@@ -5,12 +5,14 @@ broken source never blocks the others. Tests pass fake runner/http callables ins
 """
 import json
 import os
+import shutil
 import subprocess
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
 from .common import HOME, ledger_path
+from .redact import sanitize
 
 
 def judge_log_path():
@@ -156,13 +158,35 @@ def _json_or_none(text):
         return None
 
 
+class ConfigError(Exception):
+    """The monitoring host is misconfigured (for example no orca CLI): a clear config error, not an outage."""
+
+
+APP_ORCA = "/Applications/Orca.app/Contents/Resources/bin/orca"
+
+
+def orca_cli(env=None, which=None, app_path=APP_ORCA):
+    """Orca CLI path: $ORCA, $ORCA_CLI_COMMAND, orca on PATH, then the app bundle. Automations run with a minimal PATH."""
+    env = os.environ if env is None else env
+    which = which or shutil.which
+    tried = []
+    for label, candidate in (("ORCA", env.get("ORCA")), ("ORCA_CLI_COMMAND", env.get("ORCA_CLI_COMMAND")),
+                             ("PATH", which("orca")), ("app bundle", app_path)):
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+        if candidate:
+            tried.append("%s=%s" % (label, candidate))
+    raise ConfigError("orca CLI not found (tried ORCA, ORCA_CLI_COMMAND, PATH, %s%s); set ORCA_CLI_COMMAND in the automation environment"
+                      % (app_path, "; not executable: " + ", ".join(tried) if tried else ""))
+
+
 class PagedList(list):
     """A listing plus whether it is complete. complete=False means a cap or a later-page failure hid data."""
 
     def __init__(self, rows=(), complete=True, reason=None):
         super().__init__(rows)
         self.complete = complete
-        self.reason = reason
+        self.reason = sanitize(reason, 160) if reason else reason
 
 
 def _paged(fetch, key, max_pages, rows_ok=lambda r: isinstance(r, dict)):
@@ -197,13 +221,13 @@ def _orca_fetch(run, base_cmd, timeout):
 
 def orca_workers(run=run_cmd, orca=None, timeout=45, max_pages=10):
     """All local Orca workers (paged); None when orca is unavailable; .complete False when data is missing."""
-    orca = orca or os.environ.get("ORCA", "orca")
+    orca = orca or orca_cli()
     return _paged(_orca_fetch(run, [orca, "orchestration", "worker-list", "--limit", "100", "--json"], timeout), "workers", max_pages)
 
 
 def orca_items(bot, run=run_cmd, orca=None, timeout=45, max_pages=10):
     """Items of one bot including closed ones; None when unavailable; .complete False when data is missing."""
-    orca = orca or os.environ.get("ORCA", "orca")
+    orca = orca or orca_cli()
     return _paged(_orca_fetch(run, [orca, "bot", "item", "list", "--bot", bot, "--all", "--limit", "100", "--json"], timeout), "items", max_pages)
 
 

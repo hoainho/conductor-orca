@@ -163,7 +163,16 @@ def product_stages(task, cfg, now, workers_by_dispatch, gh):
     l1 = [(r.get("tests") or {}) for r in code_by_dispatch.values()]
     l1_state = "fail" if any(x.get("red") is False or x.get("green") is False for x in l1 if "green" in x or "red" in x) \
         else "pass" if any(x.get("red") and x.get("green") for x in l1) else None
-    l2_state = t(current_rows, "verify")
+    verification = {}
+    for i, row in enumerate(current_rows):
+        value = (row.get("tests") or {}).get("verify")
+        if value in (None, "n/a"):
+            continue
+        key = row.get("subtask") or row.get("dispatch") or "line-%d" % i
+        stamp = src.parse_ts(row.get("ts")) or src.parse_ts(0)
+        if key not in verification or stamp >= verification[key][0]:
+            verification[key] = (stamp, row)
+    l2_state = t([entry[1] for entry in verification.values()], "verify")
     l3_state = t(current_rows, "e2e")
     mutation = {}
     for key, row in latest([r for r in lines if any("mutation_" in c for c in src.flag_codes(r))]).items():
@@ -554,7 +563,7 @@ def main(argv=None):
     try:
         result = run_digest(load_config(args.config), md=args.format == "md", only=args.profile)
     except (OSError, ValueError, KeyError) as exc:
-        print("daily-digest: %s" % exc, file=sys.stderr)
+        print("daily-digest: %s" % sanitize(exc, 200), file=sys.stderr)
         return 2
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:

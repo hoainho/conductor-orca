@@ -31,7 +31,7 @@ def canon_pr(ref):
     return (match.group(1).lower(), int(match.group(2))) if match else None
 
 
-def lead_times(lines):
+def lead_times(lines, history=None):
     """Lead time of each accepted line: its attempt plus earlier attempts of the SAME subtask.
 
     Identity is the explicit `subtask` field. Without it only attempt 1 is certain; a later attempt is chained by
@@ -39,14 +39,16 @@ def lead_times(lines):
     """
     out = []
     groups = {}
-    for row in lines:
+    history = lines if history is None else history
+    for row in history:
         groups.setdefault((row.get("company"), row.get("item"), row.get("role")), []).append(row)
     for row in lines:
         if row.get("outcome") != "accepted":
             continue
         attempt = int(row.get("attempt") or 1)
         if row.get("subtask"):
-            chain_rows = [r for r in lines if r.get("subtask") == row.get("subtask") and r.get("company") == row.get("company")]
+            chain_rows = [r for r in groups[(row.get("company"), row.get("item"), row.get("role"))]
+                          if r.get("subtask") == row.get("subtask")]
         elif attempt == 1:
             chain_rows = [row]
         else:
@@ -59,12 +61,14 @@ def lead_times(lines):
             n = int(other.get("attempt") or 1)
             if n <= attempt and isinstance(other.get("duration_s"), (int, float)):
                 chain[n] = other["duration_s"]
-        if chain:
+        eligible = [r for r in chain_rows if int(r.get("attempt") or 1) <= attempt]
+        numbers = [int(r.get("attempt") or 1) for r in eligible]
+        if set(chain) == set(range(1, attempt + 1)) and len(numbers) == len(set(numbers)):
             out.append(sum(chain.values()))
     return out
 
 
-def window_metrics(lines, company, prs, cfg):
+def window_metrics(lines, company, prs, cfg, history=None):
     """Metrics for ledger lines already filtered to one window; prs maps pr ref -> {'escaped': bool|None}."""
     mine = [r for r in lines if r.get("company") == company]
     first = [r for r in mine if int(r.get("attempt") or 1) == 1 and r.get("outcome") in ("accepted", "send_back", "failed", "abandoned")]
@@ -73,7 +77,7 @@ def window_metrics(lines, company, prs, cfg):
     ci_first = [(r.get("tests") or {}).get("ci") for r in mine if int(r.get("attempt") or 1) == 1]
     ci_first = [c for c in ci_first if c in ("pass", "fail")]
     touches = [sum(1 for c in src.flag_codes(r) if c.startswith("owner")) for r in mine]
-    lead = lead_times(mine)
+    lead = lead_times(mine, [r for r in history if r.get("company") == company] if history is not None else None)
     unique_prs = {canon_pr(r.get("pr")) for r in accepted if canon_pr(r.get("pr"))}
     escaped = [prs[k] for k in sorted(unique_prs) if prs.get(k) is not None and prs[k].get("escaped") is not None]
     cost = {}
@@ -192,8 +196,8 @@ def scorecard(ledger, judge_log, policy, cfg, now, since_s, run=src.run_cmd, use
     prev = [r for r in ledger if src.in_window(r, start, mid)]
     prs = pr_outcomes(cur + prev, now, run) if use_gh else {}
     for name in sorted(scan_profiles(policy)):
-        a = window_metrics(cur, name, prs, cfg)
-        b = window_metrics(prev, name, prs, cfg)
+        a = window_metrics(cur, name, prs, cfg, [r for r in ledger if (src.parse_ts(r.get("ts")) or now) < now])
+        b = window_metrics(prev, name, prs, cfg, [r for r in ledger if (src.parse_ts(r.get("ts")) or mid) < mid])
         a["jev_agreement"] = jev_agreement(judge_log, ledger, name, mid, now, cfg)
         b["jev_agreement"] = jev_agreement(judge_log, ledger, name, start, mid, cfg)
         deltas = {}

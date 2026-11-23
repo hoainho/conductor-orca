@@ -316,7 +316,7 @@ class ConductorDependencies(unittest.TestCase):
                                profiles={"personal": {"company": "personal", "bot": "Nick", "status": "active"}})
         self.assertEqual(inputs["omp_version"]["rc"], 0)
         self.assertEqual(inputs["omp_version"]["command"], "omp --version")
-        self.assertEqual(inputs["orca_status"]["command"], "orca status")
+        self.assertEqual(inputs["orca_status"]["command"], src.orca_cli() + " status")
         self.assertTrue(inputs["toolkit_tests"]["ok"])
         self.assertEqual(inputs["nano_index"], [])
         self.assertEqual(hs.evaluate(inputs, CFG)["system"]["omp_version"], "ok")

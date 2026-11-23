@@ -59,8 +59,13 @@ def _candidate_selectors(role, providers, omp_config):
     return [selector for selector, _tier in _candidate_tiers(role, providers, omp_config)]
 
 
-def _quota_by_provider(raw):
-    """Provider -> (remaining fraction or None, soonest reset or None). Multiple credentials use the best one."""
+def _quota_by_provider(raw, reserve=0.0):
+    """Provider -> (remaining fraction or None, soonest reset or None, all_accounts_blocked).
+
+    Each report is one account. An account is blocked when its metadata says limitReached or allowed=False, whatever its
+    fractions say. A provider is under reserve only when every account is known and below it; an account with no usage
+    data is unknown, which counts as usable (remaining None) and never as evidence of exhaustion.
+    """
     grouped = {}
     for entry in (raw or {}).get("reports") or []:
         provider = entry.get("provider")
@@ -75,22 +80,32 @@ def _quota_by_provider(raw):
             if isinstance(reset, (int, float)) and not isinstance(reset, bool):
                 resets.append(float(reset))
         metadata = entry.get("metadata") or {}
-        if fractions:
-            remaining = min(fractions)
-        elif metadata.get("limitReached") is True or metadata.get("allowed") is False:
+        blocked = metadata.get("limitReached") is True or metadata.get("allowed") is False
+        if blocked:
             remaining = 0.0
+        elif fractions:
+            remaining = min(fractions)
         elif metadata.get("allowed") is True:
             remaining = 1.0
         else:
             remaining = None
-        grouped.setdefault(provider, []).append((remaining, min(resets) if resets else None))
+        grouped.setdefault(provider, []).append((remaining, min(resets) if resets else None, blocked))
     out = {}
-    for provider, reports in grouped.items():
-        known = [item for item in reports if item[0] is not None]
+    for provider, accounts in grouped.items():
+        live = [a for a in accounts if not a[2]]
+        known = [a for a in live if a[0] is not None]
+        unknown = [a for a in live if a[0] is None]
+        if not live:
+            out[provider] = (0.0, None, True)
+            continue
         if not known:
-            out[provider] = (None, None)
+            out[provider] = (None, None, False)
+            continue
+        best = sorted(known, key=lambda item: (-item[0], item[1] if item[1] is not None else float("inf")))[0]
+        if unknown and best[0] < reserve:
+            out[provider] = (None, None, False)      # an unknown account may still have headroom
         else:
-            out[provider] = sorted(known, key=lambda item: (-item[0], item[1] if item[1] is not None else float("inf")))[0]
+            out[provider] = (best[0], best[1], False)
     return out
 
 
@@ -149,11 +164,11 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     capabilities = providers.get("providers") or {}
     blocked = {item.get("provider") for item in (status or {}).get("blocked") or []
                if item.get("provider") and not item.get("expired")}
-    quotas = _quota_by_provider(usage)
+    reserve = float((omp_config.get("retry") or {}).get("usageReservePct", 15)) / 100.0
+    quotas = _quota_by_provider(usage, reserve)
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = int(limits.get("max_workers_per_provider", 0))
-    reserve = float((omp_config.get("retry") or {}).get("usageReservePct", 15)) / 100.0
     for order, (selector, tier) in enumerate(_candidate_tiers(role, providers, omp_config)):
         rule = None
         access_provider = provider_of(selector)
@@ -177,8 +192,10 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         elif max_per_provider and per_provider.get(access_provider, 0) >= max_per_provider:
             reason = "provider capacity reached: %d/%d" % (per_provider.get(access_provider, 0), max_per_provider)
             capacity_rejected, rule = True, "capacity"
-        remaining, reset = quotas.get(access_provider, (None, None))
-        if reason is None and remaining is not None and remaining < reserve:
+        remaining, reset, all_blocked = quotas.get(access_provider, (None, None, False))
+        if reason is None and all_blocked:
+            reason, rule = "every account of the provider is blocked by its own usage report", "blocked"
+        elif reason is None and remaining is not None and remaining < reserve:
             reason = "every account of the provider is under the %.0f%% reserve (best has %.0f%% left)" % (reserve * 100, remaining * 100)
             rule = "reserve"
         if reason is not None and rule is None:
@@ -238,9 +255,14 @@ def _orca_workers(raw):
     return result.get("workers") or []
 
 
+def _orca_cli():
+    from .health_sources import orca_cli
+    return orca_cli()
+
+
 def live_inputs():
     conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
-    orca = os.environ.get("ORCA", "orca")
+    orca = os.environ.get("ORCA") or _orca_cli()
     omp = os.environ.get("OMP", "omp")
     workers = _orca_workers(_run_json(
         [orca, "orchestration", "worker-list", "--terminal-state", "active", "--limit", "100", "--json"],

@@ -18,7 +18,7 @@ DEFAULT_SEVERITY = {
     "provider_blocked": RED, "quota_low": YELLOW, "usage_unreadable": YELLOW, "jev_unreachable": RED,
     "worker_failed": RED, "item_idle": YELLOW, "fix_rounds_exhausted": RED, "test_weakening": RED,
     "ttsr_spike": YELLOW, "token_spike": YELLOW, "scope_violation": YELLOW,
-    "collector_error": RED, "source_incomplete": YELLOW, "omp_down": RED, "orca_down": RED, "policy_check_failed": RED, "toolkit_tests_failed": RED, "nano_index_stalled": RED,
+    "collector_error": RED, "config_error": RED, "source_incomplete": YELLOW, "omp_down": RED, "orca_down": RED, "policy_check_failed": RED, "toolkit_tests_failed": RED, "nano_index_stalled": RED,
 }
 WEAKENING = ("test_weakening", "tests_removed", "weaken")
 SCOPE = ("file_out_of_scope", "file_not_reported", "scope_violation", "scope")
@@ -35,10 +35,10 @@ def orca_bot(cfg, name, profile):
 
 def finding(fid, message, scope="system", profile=None, cfg=None, command=None, output=None, **data):
     level = ((cfg or {}).get("severity") or {}).get(fid) or DEFAULT_SEVERITY.get(fid, YELLOW)
-    row = {"id": fid, "level": level, "scope": scope, "profile": profile, "message": message, "data": data}
+    row = {"id": fid, "level": level, "scope": scope, "profile": profile, "message": sanitize(message), "data": data}
     if command:
-        row["command"] = command
-        row["output"] = " ".join(str(output or "").split())[:300]
+        row["command"] = sanitize(command)
+        row["output"] = sanitize(output, 300)
     return row
 
 
@@ -198,6 +198,11 @@ def gather(cfg, policy, now, run=src.run_cmd, http=src.http_request, ledger=None
     toolkit = cfg.get("toolkit_dir") or REPO
     cache = HealthCache(cfg.get("cache_path"))
     errors = []
+    orca = None
+    try:
+        orca = src.orca_cli()
+    except src.ConfigError as exc:
+        inputs["config_errors"] = [str(exc)]
 
     def guarded(name, fn, default=None):
         try:
@@ -211,11 +216,11 @@ def gather(cfg, policy, now, run=src.run_cmd, http=src.http_request, ledger=None
         f_docker = pool.submit(probe_docker)
         f_usage = pool.submit(src.omp_usage, run, None, cmd_to)
         f_omp = pool.submit(probe_cmd, [os.environ.get("OMP", "omp"), "--version"])
-        f_orca = pool.submit(probe_cmd, [os.environ.get("ORCA", "orca"), "status"])
+        f_orca = pool.submit(probe_cmd, [orca, "status"]) if orca else None
         f_policy = pool.submit(probe_cmd, [sys.executable, os.path.join(REPO, "bin", "policy-check")], 60)
         f_index = pool.submit(probe_nano_index, cfg, http, now, cache)
-        f_workers = pool.submit(src.orca_workers, run, None, cmd_to)
-        f_items = {name: pool.submit(src.orca_items, bot, run, None, cmd_to) for name, bot in bots.items()}
+        f_workers = pool.submit(src.orca_workers, run, orca, cmd_to) if orca else None
+        f_items = {name: pool.submit(src.orca_items, bot, run, orca, cmd_to) for name, bot in bots.items()} if orca else {}
         spans = {}
         base_start = now - timedelta(days=cfg["ttsr"]["baseline_days"])
         f_spans = {name: pool.submit(src.phoenix_spans, cfg["phoenix_url"], "conductor-" + name, base_start, now, http,
@@ -223,11 +228,11 @@ def gather(cfg, policy, now, run=src.run_cmd, http=src.http_request, ledger=None
         inputs["http"] = guarded("http", f_http.result, {})
         inputs["docker"] = guarded("docker", f_docker.result)
         inputs["omp_version"] = guarded("omp_version", f_omp.result)
-        inputs["orca_status"] = guarded("orca_status", f_orca.result)
+        inputs["orca_status"] = guarded("orca_status", f_orca.result) if f_orca else None
         inputs["policy_check"] = guarded("policy_check", f_policy.result)
         inputs["nano_index"] = guarded("nano_index", f_index.result)
         inputs["usage"] = guarded("omp_usage", f_usage.result)
-        inputs["workers"] = guarded("workers", f_workers.result)
+        inputs["workers"] = guarded("workers", f_workers.result) if f_workers else None
         inputs["items"] = {name: guarded("items:%s" % name, f.result) for name, f in f_items.items()}
         for name, f in f_spans.items():
             spans[name] = guarded("phoenix:%s" % name, f.result)
@@ -303,9 +308,14 @@ def evaluate_system(inputs, cfg):
                 cfg=cfg, command="GET %s/api/v1/workspaces + git -C %s status" % (cfg["nano_brain_url"], ws["root"]),
                 output="doc_count=%s last_document_updated=%s" % (ws["doc_count"], ws["indexed_at"]), workspace=ws["name"]))
 
+    for text in inputs.get("config_errors") or []:
+        signals["orca_cli"] = "missing"
+        out.append(finding("config_error", sanitize(text, 240), cfg=cfg, command="resolve orca CLI", output=sanitize(text, 240)))
     for err in inputs.get("collector_errors") or []:
-        out.append(finding("collector_error", "bộ thu thập '%s' lỗi: %s" % (err["name"], err["error"]), cfg=cfg,
-                           command="collector " + err["name"], output=err["error"]))
+        protected = any(name in err["name"].lower() for name in ("smartosc", "playpark"))
+        detail = "chi tiết đã ẩn" if protected else sanitize(err["error"], 120)
+        out.append(finding("collector_error", "bộ thu thập '%s' lỗi: %s" % (err["name"], detail), cfg=cfg,
+                           command="collector " + err["name"], output=detail))
     usage = inputs.get("usage")
     if usage is None:
         signals["omp_usage"] = "unreadable"
@@ -408,8 +418,9 @@ def evaluate_profile(name, inputs, cfg):
         unavailable.append("items:%s" % name)
     else:
         if not getattr(items, "complete", True):
-            unavailable.append("items:%s (incomplete: %s)" % (name, getattr(items, "reason", "")))
-            out.append(finding("source_incomplete", "%s: danh sách item chưa đầy đủ (%s); có thể sót worker lỗi" % (bot, getattr(items, "reason", "")),
+            reason = "chi tiết đã ẩn" if name in ("smartosc", "playpark") else getattr(items, "reason", "")
+            unavailable.append("items:%s (incomplete: %s)" % (name, reason))
+            out.append(finding("source_incomplete", "%s: danh sách item chưa đầy đủ (%s); có thể sót worker lỗi" % (bot, reason),
                                "profile", name, cfg))
         window = timedelta(hours=cfg["worker_failure_window_h"])
         for item in items:
@@ -462,8 +473,9 @@ def evaluate_profile(name, inputs, cfg):
     # TTSR (Phoenix)
     spans = (inputs.get("spans") or {}).get(name)
     if spans is not None and not getattr(spans, "complete", True):
-        unavailable.append("phoenix:conductor-%s (incomplete: %s)" % (name, getattr(spans, "reason", "")))
-        out.append(finding("source_incomplete", "%s: span Phoenix bị cắt (%s); bỏ qua baseline TTSR" % (bot, getattr(spans, "reason", "")), "profile", name, cfg))
+        reason = "chi tiết đã ẩn" if name in ("smartosc", "playpark") else getattr(spans, "reason", "")
+        unavailable.append("phoenix:conductor-%s (incomplete: %s)" % (name, reason))
+        out.append(finding("source_incomplete", "%s: span Phoenix bị cắt (%s); bỏ qua baseline TTSR" % (bot, reason), "profile", name, cfg))
         spans = None
         ttsr = None
     else:
@@ -484,12 +496,14 @@ def evaluate(inputs, cfg):
     profiles, unavailable = {}, []
     if not getattr(inputs.get("workers"), "complete", True):
         unavailable.append("workers (incomplete: %s)" % getattr(inputs["workers"], "reason", ""))
+        findings.append(finding("source_incomplete", "danh sách worker Orca chưa đầy đủ (%s)" % getattr(inputs["workers"], "reason", ""), cfg=cfg))
     for name in sorted(inputs["profiles"]):
         f, u, info = evaluate_profile(name, inputs, cfg)
         findings += f
         unavailable += [x for x in u if x not in unavailable]
         profiles[name] = dict(info, findings=[x["id"] for x in f])
     level = "RED" if any(f["level"] == RED for f in findings) else "YELLOW" if findings else "GREEN"
+    unavailable = [sanitize(u, 200) for u in unavailable]
     return {"schema_version": 1, "generated_at": inputs["now"].isoformat(), "status": level, "findings": findings,
             "system": signals, "profiles": profiles, "unavailable": unavailable}
 

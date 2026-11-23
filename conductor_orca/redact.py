@@ -3,8 +3,9 @@ import re
 
 _URL = re.compile(r"https?://[^\s)>\]\"'<]+", re.I)
 _EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
-_KEYVAL = re.compile(r"(?i)\b([\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|authorization|credential|private[_-]?key)[\w.-]*)\s*([=:])\s*\S+")
-_BEARER = re.compile(r"(?i)\b(bearer|basic)\s+[\w.~+/=-]{6,}")
+_BEARER = re.compile(r"(?i)\b(bearer|basic|digest)\s+[\w.~+/=-]{4,}")
+_SECRET_KEY = r"[\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|authorization|credential|private[_-]?key|auth)[\w.-]*"
+_KEYVAL = re.compile(r"(?i)([\"']?" + _SECRET_KEY + r"[\"']?)\s*([=:])\s*(\"[^\"]*\"|'[^']*'|\S+)")
 _LONG = re.compile(r"\b[A-Za-z0-9_\-]{32,}\b")
 
 
@@ -17,8 +18,8 @@ def strip_url(url):
 def sanitize(text, limit=None):
     text = " ".join(str(text if text is not None else "").split())
     text = _URL.sub(lambda m: strip_url(m.group(0)), text)
-    text = _KEYVAL.sub(lambda m: "%s%s[đã ẩn]" % (m.group(1), m.group(2)), text)
     text = _BEARER.sub(lambda m: m.group(1) + " [đã ẩn]", text)
+    text = _KEYVAL.sub(lambda m: "%s%s[đã ẩn]" % (m.group(1), m.group(2)), text)
     text = _EMAIL.sub("[email]", text)
     text = _LONG.sub("[đã ẩn]", text)
     if limit and len(text) > limit:

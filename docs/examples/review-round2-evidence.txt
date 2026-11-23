@@ -1,0 +1,256 @@
+
+=== Baseline 67ef0b3 with round-two regression tests; exit 1 ===
+FFFFFFFFFFFFFFF.FEEE.FF.F
+======================================================================
+ERROR: test_minimal_path_uses_the_app_bundle_fallback (tests.test_review_round2.OrcaCliLookup.test_minimal_path_uses_the_app_bundle_fallback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 244, in test_minimal_path_uses_the_app_bundle_fallback
+    self.assertEqual(src.orca_cli(env={"PATH": "/usr/bin:/bin"}, which=lambda n: None, app_path=fake), fake)
+                     ^^^^^^^^^^^^
+AttributeError: module 'conductor_orca.health_sources' has no attribute 'orca_cli'
+
+======================================================================
+ERROR: test_missing_cli_is_a_config_error_finding_not_orca_down (tests.test_review_round2.OrcaCliLookup.test_missing_cli_is_a_config_error_finding_not_orca_down)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 228, in test_missing_cli_is_a_config_error_finding_not_orca_down
+    with mock.patch.object(src, "orca_cli", side_effect=src.ConfigError("orca CLI not found (tried ORCA, ORCA_CLI_COMMAND, PATH, app bundle)")):
+                                                        ^^^^^^^^^^^^^^^
+AttributeError: module 'conductor_orca.health_sources' has no attribute 'ConfigError'
+
+======================================================================
+ERROR: test_resolution_order_and_clear_error (tests.test_review_round2.OrcaCliLookup.test_resolution_order_and_clear_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 220, in test_resolution_order_and_clear_error
+    self.assertEqual(src.orca_cli(env={"ORCA": a, "ORCA_CLI_COMMAND": b}, which=which, app_path=app), a)
+                     ^^^^^^^^^^^^
+AttributeError: module 'conductor_orca.health_sources' has no attribute 'orca_cli'
+
+======================================================================
+FAIL: test_common_credential_encodings_are_redacted (tests.test_review_round2.B1ErrorChannels.test_common_credential_encodings_are_redacted) (case='Authorization: Bearer SYNTHETIC_CREDENTIAL')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 52, in test_common_credential_encodings_are_redacted
+    self.assertNotIn("SYNTHETIC_CREDENTIAL", out)
+AssertionError: 'SYNTHETIC_CREDENTIAL' unexpectedly found in 'Authorization:[đã ẩn] SYNTHETIC_CREDENTIAL'
+
+======================================================================
+FAIL: test_common_credential_encodings_are_redacted (tests.test_review_round2.B1ErrorChannels.test_common_credential_encodings_are_redacted) (case='{"token":"SYNTHETIC_CREDENTIAL"}')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 52, in test_common_credential_encodings_are_redacted
+    self.assertNotIn("SYNTHETIC_CREDENTIAL", out)
+AssertionError: 'SYNTHETIC_CREDENTIAL' unexpectedly found in '{"token":"SYNTHETIC_CREDENTIAL"}'
+
+======================================================================
+FAIL: test_common_credential_encodings_are_redacted (tests.test_review_round2.B1ErrorChannels.test_common_credential_encodings_are_redacted) (case='password="SYNTHETIC TWO WORDS"')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 53, in test_common_credential_encodings_are_redacted
+    self.assertNotIn("TWO WORDS", out)
+AssertionError: 'TWO WORDS' unexpectedly found in 'password=[đã ẩn] TWO WORDS"'
+
+======================================================================
+FAIL: test_common_credential_encodings_are_redacted (tests.test_review_round2.B1ErrorChannels.test_common_credential_encodings_are_redacted) (case="api_key = 'SYNTHETIC TWO WORDS'")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 53, in test_common_credential_encodings_are_redacted
+    self.assertNotIn("TWO WORDS", out)
+AssertionError: 'TWO WORDS' unexpectedly found in "api_key=[đã ẩn] TWO WORDS'"
+
+======================================================================
+FAIL: test_common_credential_encodings_are_redacted (tests.test_review_round2.B1ErrorChannels.test_common_credential_encodings_are_redacted) (case="curl -H 'Authorization: Basic SYNTHETIC_CREDENTIAL' x")
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 52, in test_common_credential_encodings_are_redacted
+    self.assertNotIn("SYNTHETIC_CREDENTIAL", out)
+AssertionError: 'SYNTHETIC_CREDENTIAL' unexpectedly found in "curl -H 'Authorization:[đã ẩn] SYNTHETIC_CREDENTIAL' x"
+
+======================================================================
+FAIL: test_digest_cli_error_is_sanitized (tests.test_review_round2.B1ErrorChannels.test_digest_cli_error_is_sanitized)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 62, in test_digest_cli_error_is_sanitized
+    self.assertNotIn("SYNTHETIC_PASSWORD", buf.getvalue())
+AssertionError: 'SYNTHETIC_PASSWORD' unexpectedly found in 'daily-digest: password=SYNTHETIC_PASSWORD\n'
+
+======================================================================
+FAIL: test_page_failure_secret_never_reaches_the_protected_digest (tests.test_review_round2.B1ErrorChannels.test_page_failure_secret_never_reaches_the_protected_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 43, in test_page_failure_secret_never_reaches_the_protected_digest
+    self.assertNotIn("SYNTHETIC_PAGE_SECRET", text)
+AssertionError: 'SYNTHETIC_PAGE_SECRET' unexpectedly found in '### SmartOSC (Yara)\n| Task | Trạng thái | Tiến độ | Việc tiếp theo / cần ai | Link |\n|---|---|---|---|---|\n| #1 (nội dung ẩn) | Đang làm | 1/8 · Thiết kế | Yara: Thiết kế | — |\n\nHệ thống: xanh (chưa có dữ liệu: items:smartosc (incomplete: page 2 failed: token=SYNTHETIC_PAGE_SECRET)){"text": "x", "tasks": [{"bot": "Yara", "profile": "smartosc", "number": 1, "title": "(n\\u1ed9i dung \\u1ea9n)", "lane": null, "status": "\\u0110ang l\\u00e0m", "progress": "1/8 \\u00b7 Thi\\u1ebft k\\u1ebf", "next": "Yara: Thi\\u1ebft k\\u1ebf", "links": [], "stages": [{"sym": "\\u2611", "label": "Ti\\u1ebfp nh\\u1eadn", "reason": null}, {"sym": "\\u2610", "label": "Thi\\u1ebft k\\u1ebf", "reason": null}, {"sym": "\\u2610", "label": "B\\u1ea1n duy\\u1ec7t thi\\u1ebft k\\u1ebf", "reason": null}, {"sym": "\\u2610", "label": "Code (0/? task con)", "reason": null}, {"sym": "\\u2610", "label": "Test (L1? L2? L3\\u2014 mut?)", "reason": null}, {"sym": "\\u2610", "label": "Review kh\\u00e1c h\\u00e3ng", "reason": null}, {"sym": "\\u2610", "label": "PR + CI", "reason": null}, {"sym": "\\u2610", "label": "Merge", "reason": null}]}]}{"schema_version": 1, "generated_at": "2026-11-23T10:00:00+00:00", "status": "YELLOW", "findings": [{"id": "source_incomplete", "level": "yellow", "scope": "profile", "profile": "smartosc", "message": "Yara: danh s\\u00e1ch item ch\\u01b0a \\u0111\\u1ea7y \\u0111\\u1ee7 (page 2 failed: token=SYNTHETIC_PAGE_SECRET); c\\u00f3 th\\u1ec3 s\\u00f3t worker l\\u1ed7i", "data": {}}], "system": {"phoenix": "ok", "collector": "ok", "nano_brain": "ok", "docker": "ok", "omp_usage": "ok", "jev": "ok (last success 2026-11-23T09:55:00+00:00)"}, "profiles": {"smartosc": {"bot": "Yara", "status": "active", "ttsr": {"current": 0, "baseline_per_window": 0.0, "spike": false}, "findings": ["source_incomplete"]}}, "unavailable": ["items:smartosc (incomplete: page 2 failed: token=SYNTHETIC_PAGE_SECRET)"]}'
+
+======================================================================
+FAIL: test_protected_error_does_not_expose_arbitrary_private_text (tests.test_review_round2.B1ErrorChannels.test_protected_error_does_not_expose_arbitrary_private_text)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 75, in test_protected_error_does_not_expose_arbitrary_private_text
+    self.assertNotIn(private, json.dumps(hs.evaluate(inputs, CFG)))
+AssertionError: 'Private internal customer details' unexpectedly found in '{"schema_version": 1, "generated_at": "2026-11-23T10:00:00+00:00", "status": "RED", "findings": [{"id": "collector_error", "level": "red", "scope": "system", "profile": null, "message": "b\\u1ed9 thu th\\u1eadp \'items:smartosc\' l\\u1ed7i: Private internal customer details", "data": {}, "command": "collector items:smartosc", "output": "Private internal customer details"}, {"id": "source_incomplete", "level": "yellow", "scope": "profile", "profile": "smartosc", "message": "Yara: danh s\\u00e1ch item ch\\u01b0a \\u0111\\u1ea7y \\u0111\\u1ee7 (Private internal customer details); c\\u00f3 th\\u1ec3 s\\u00f3t worker l\\u1ed7i", "data": {}}], "system": {"phoenix": "ok", "collector": "ok", "nano_brain": "ok", "docker": "ok", "omp_usage": "ok", "jev": "ok (last success 2026-11-23T09:55:00+00:00)"}, "profiles": {"smartosc": {"bot": "Yara", "status": "active", "ttsr": {"current": 0, "baseline_per_window": 0.0, "spike": false}, "findings": ["source_incomplete"]}}, "unavailable": ["items:smartosc (incomplete: Private internal customer details)"]}'
+
+======================================================================
+FAIL: test_unavailable_entries_are_sanitized_at_the_source (tests.test_review_round2.B1ErrorChannels.test_unavailable_entries_are_sanitized_at_the_source)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 67, in test_unavailable_entries_are_sanitized_at_the_source
+    self.assertNotIn("SYNTHETIC_PASSWORD", json.dumps(report))
+AssertionError: 'SYNTHETIC_PASSWORD' unexpectedly found in '{"schema_version": 1, "generated_at": "2026-11-23T10:00:00+00:00", "status": "YELLOW", "findings": [{"id": "source_incomplete", "level": "yellow", "scope": "profile", "profile": "personal", "message": "Nick: danh s\\u00e1ch item ch\\u01b0a \\u0111\\u1ea7y \\u0111\\u1ee7 (page 2 failed: password=SYNTHETIC_PASSWORD); c\\u00f3 th\\u1ec3 s\\u00f3t worker l\\u1ed7i", "data": {}}], "system": {"phoenix": "ok", "collector": "ok", "nano_brain": "ok", "docker": "ok", "omp_usage": "ok", "jev": "ok (last success 2026-11-23T09:55:00+00:00)"}, "profiles": {"personal": {"bot": "Nick", "status": "active", "ttsr": {"current": 0, "baseline_per_window": 0.0, "spike": false}, "findings": ["source_incomplete"]}, "playpark": {"bot": "Vesper", "status": "needs_owner", "note": "profile needs_owner (ch\\u01b0a ho\\u1ea1t \\u0111\\u1ed9ng)", "findings": []}, "smartosc": {"bot": "Yara", "status": "needs_owner", "note": "profile needs_owner (ch\\u01b0a ho\\u1ea1t \\u0111\\u1ed9ng)", "findings": []}}, "unavailable": ["items:personal (incomplete: page 2 failed: password=SYNTHETIC_PASSWORD)"]}'
+
+======================================================================
+FAIL: test_blocking_copy_is_cut_off_at_the_deadline (tests.test_review_round2.M3CopyDeadline.test_blocking_copy_is_cut_off_at_the_deadline)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 97, in test_blocking_copy_is_cut_off_at_the_deadline
+    self.assertLess(time.time() - started, 0.8)
+AssertionError: 1.2701199054718018 not less than 0.8
+
+======================================================================
+FAIL: test_incomplete_worker_list_is_a_visible_non_green_finding (tests.test_review_round2.M6WorkerOnlyIncomplete.test_incomplete_worker_list_is_a_visible_non_green_finding)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 106, in test_incomplete_worker_list_is_a_visible_non_green_finding
+    self.assertIn("source_incomplete", [f["id"] for f in report["findings"]])
+AssertionError: 'source_incomplete' not found in []
+
+======================================================================
+FAIL: test_explicit_chain_across_the_window_boundary_keeps_its_predecessor (tests.test_review_round2.M7Identity.test_explicit_chain_across_the_window_boundary_keeps_its_predecessor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 115, in test_explicit_chain_across_the_window_boundary_keeps_its_predecessor
+    self.assertEqual(out["profiles"]["personal"]["current"]["lead_time_p50_s"], 300)
+AssertionError: 200.0 != 300
+
+======================================================================
+FAIL: test_lone_later_attempt_without_predecessor_is_unknown_not_its_own_duration (tests.test_review_round2.M7Identity.test_lone_later_attempt_without_predecessor_is_unknown_not_its_own_duration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 119, in test_lone_later_attempt_without_predecessor_is_unknown_not_its_own_duration
+    self.assertEqual(sc.lead_times(lone), [])
+AssertionError: Lists differ: [200] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+200
+
+- [200]
++ []
+
+======================================================================
+FAIL: test_same_local_subtask_label_on_two_items_is_two_chains (tests.test_review_round2.M7Identity.test_same_local_subtask_label_on_two_items_is_two_chains)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 127, in test_same_local_subtask_label_on_two_items_is_two_chains
+    self.assertEqual(sorted(sc.lead_times(rows)), [100, 900])
+AssertionError: Lists differ: [900, 900] != [100, 900]
+
+First differing element 0:
+900
+100
+
+- [900, 900]
+?  ^
+
++ [100, 900]
+?  ^
+
+
+======================================================================
+FAIL: test_later_verify_pass_supersedes_older_code_row_verify_fail (tests.test_review_round2.M8NewerVerifierWins.test_later_verify_pass_supersedes_older_code_row_verify_fail)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 138, in test_later_verify_pass_supersedes_older_code_row_verify_fail
+    self.assertEqual(test["sym"], "☑", test)
+AssertionError: '✗' != '☑'
+- ✗
++ ☑
+ : {'sym': '✗', 'label': 'Test (L1✓ L2✗ L3? mut?)', 'detail': None, 'reason': 'L2 đỏ'}
+
+======================================================================
+FAIL: test_copied_npm_bin_symlink_still_resolves_its_modules (tests.test_review_round2.N1ExecutableLinks.test_copied_npm_bin_symlink_still_resolves_its_modules)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 203, in test_copied_npm_bin_symlink_still_resolves_its_modules
+    self.assertTrue(os.path.islink(link))
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_account_level_block_beats_a_positive_fraction (tests.test_review_round2.PickAccountEligibility.test_account_level_block_beats_a_positive_fraction) (meta={'limitReached': True})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 179, in test_account_level_block_beats_a_positive_fraction
+    self.assertEqual(got["provider"], "openai-codex")
+AssertionError: 'devin' != 'openai-codex'
+- devin
++ openai-codex
+
+
+======================================================================
+FAIL: test_account_level_block_beats_a_positive_fraction (tests.test_review_round2.PickAccountEligibility.test_account_level_block_beats_a_positive_fraction) (meta={'allowed': False})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 179, in test_account_level_block_beats_a_positive_fraction
+    self.assertEqual(got["provider"], "openai-codex")
+AssertionError: 'devin' != 'openai-codex'
+- devin
++ openai-codex
+
+
+======================================================================
+FAIL: test_one_low_account_plus_one_unknown_account_keeps_the_primary (tests.test_review_round2.PickAccountEligibility.test_one_low_account_plus_one_unknown_account_keeps_the_primary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-baseline.bkh2a9/tests/test_review_round2.py", line 169, in test_one_low_account_plus_one_unknown_account_keeps_the_primary
+    self.assertEqual(got["selector"], "devin/claude-sonnet-5-5:high")
+AssertionError: 'openai-codex/gpt-6.1-sol:high' != 'devin/claude-sonnet-5-5:high'
+- openai-codex/gpt-6.1-sol:high
++ devin/claude-sonnet-5-5:high
+
+
+----------------------------------------------------------------------
+Ran 20 tests in 1.558s
+
+FAILED (failures=19, errors=3)
+
+=== Current round-two regression tests; exit 0 ===
+....................
+----------------------------------------------------------------------
+Ran 20 tests in 0.767s
+
+OK
+
+=== Baseline home-isolation guard; exit 1 ===
+E
+======================================================================
+ERROR: test_default_paths_point_at_the_temp_home (tests.test_zz_home_guard.RealHomeUntouched.test_default_paths_point_at_the_temp_home)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/health-guard-baseline.t5jkAG/tests/test_zz_home_guard.py", line 12, in test_default_paths_point_at_the_temp_home
+    self.assertNotEqual(tests.TEST_HOME, tests.REAL_HOME)
+                        ^^^^^^^^^^^^^^^
+AttributeError: module 'tests' has no attribute 'TEST_HOME'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (errors=1)
+
+=== Current home-isolation guard; exit 0 ===
+...
+----------------------------------------------------------------------
+Ran 3 tests in 2.551s
+
+OK
+
+=== Current full suite; exit 0 ===
+..........................................................2026-11-23T17:38:01.613285+00:00
+RED: health-scan-error
+- [red] health-scan lỗi nội bộ: ValueError: boom
+.......................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 225 tests in 32.593s
+
+OK
