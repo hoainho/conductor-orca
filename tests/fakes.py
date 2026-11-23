@@ -10,6 +10,8 @@ if "FAIL" in " ".join(a):
     sys.exit("System One HTTP 401: bad key sk-SECRET")
 if "GARBAGE" in " ".join(a):
     print("{ not json"); sys.exit(0)
+if "BADMETA" in " ".join(a):
+    print(json.dumps({"model": 7, "answers": 5, "usage": "x", "_latency_s": "not-a-number"})); sys.exit(0)
 q = json.loads(a[a.index("--questions") + 1])
 ans = {}
 for k, v in q.items():
