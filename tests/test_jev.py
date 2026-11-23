@@ -46,7 +46,10 @@ class JevAskTest(unittest.TestCase):
             attrs = emit.call_args.args[1]
             self.assertNotIn("conductor.answers", attrs)
             self.assertEqual(attrs["conductor.answer_count"], 2)
-            self.assertEqual(attrs["conductor.confidence"], {"x": 0.8, "s": 0.9})
+            self.assertEqual(attrs["conductor.confidence_min"], 0.8)
+            self.assertAlmostEqual(attrs["conductor.confidence_mean"], 0.85)
+            self.assertNotIn("conductor.confidence", attrs)
+            self.assertNotIn("conductor.profile", attrs)  # profile travels as a resource attribute only
 
     def test_malformed_judge_metadata_cannot_affect_result(self):
         with mock.patch("conductor_orca.jev.otel.emit_span") as emit:

@@ -1,6 +1,6 @@
 # Local conductor observability (O1)
 
-Agent traces stay on this Mac: OpenTelemetry Collector Contrib `0.120.0`
+Agent traces stay on this Mac: OpenTelemetry Collector Contrib `0.165.0` (pinned by digest)
 receives OTLP on loopback, enforces a **fail-closed, metadata-only policy**, and
 exports to Arize Phoenix `15.10.0`.
 
@@ -38,58 +38,115 @@ volume grows until deleted.
 | Jev | **push**: `bin/jev-ask` emits one `conductor.jev` span per call | metadata only (profile, item, purpose, answer count, confidence numbers, latency, tokens) |
 | ledger | **explicit ingestion**: run `bin/ledger-span` | reads `~/.conductor/orca-ledger.jsonl` and `~/.conductor/ledger/*/result.json`; nothing runs it automatically |
 | Claude Code workers | OTLP via env (below) | spans only; not active until the owner applies the env |
-| Codex | `[otel]` config (below) | documented and parser-checked, **not activated** |
+| Codex | `[otel]` config plus `OTEL_RESOURCE_ATTRIBUTES` (below) | one isolated turn verified into Phoenix; **not activated** for Orca workers |
 | `~/.conductor/judge.log` | not read | Jev spans are pushed at call time instead |
 | `~/.conductor/events.log` | **not ingested at all** | no path exists yet |
 
 Gaps against the conductor-ops section 06 contract, stated plainly: the
 Collector does not tail `ledger`, `judge.log` or `events.log`; storage is SQLite,
 not Postgres; Codex is not live; nothing schedules `bin/ledger-span`. These are
-rollout items for the coordinator, not hidden behaviors.
+rollout items for the coordinator, not hidden behaviors. Codex emits ~1,280 internal
+spans per turn; only `session_task.turn`, `handle_responses` and `codex.exec` survive.
 
 ## Collector policy (fail closed, all profiles)
 
-Policy is derived **by the Collector**; senders cannot change it.
+The loopback receiver accepts payloads from any local process, so every
+sender-controlled field is untrusted. Policy is derived **by the Collector**
+and generated from field tables (`ops/observability/render_collector_config.py`;
+`--check` fails if `otel-collector.yaml` or the field list below is stale).
 
-* **Profiles.** `conductor.profile` on the resource must be a string that matches
-  `CONDUCTOR_KNOWN_PROFILES` (pipe-separated, default `personal`, set in
+* **Profiles.** `conductor.profile` on the *resource* must be a string that
+  matches `CONDUCTOR_KNOWN_PROFILES` (pipe-separated, default `personal`, set in
   `docker-compose.yml`) and `^[a-z0-9][a-z0-9-]{0,31}$`. Missing, non-string,
   unknown, differently-cased or spoofed values go to the fixed project
   `conductor-quarantine`. The Phoenix project is always
-  `conductor-<validated profile>`; a sender's `openinference.project.name` is
-  overwritten.
-* **Metadata only for every profile, including `personal`.** There is one shared
-  ingress and no content-enabled receiver. `conductor.capture_content` is
-  forced to `false`; sender values are ignored.
-* **Allowlists, not blocklists**, in every context: resource, scope, span, span
-  event. Kept span fields are model, provider, token counts, durations, HTTP
-  status codes, finish/stop reasons, a few `conductor.*` metadata fields, and
-  Claude Code's numeric/boolean request fields. Prompts, responses, tool
-  arguments/results, OpenInference `input.*`/`output.*`/`llm.*_messages`, event
-  attributes, scope attributes and every stable identity field
-  (`user.*`, `organization.id`, `session.id`, conversation/request/response IDs,
-  emails) are dropped because they are not on the list.
-* **Names and status.** Span names are normalized to a fixed set
-  (`chat`, `invoke_agent`, `execute_tool`, `conductor.jev`, `conductor.ledger`,
-  `claude_code.*`) or `unclassified`. Event and scope names become fixed
-  strings. Status text and `trace_state` are cleared. Remaining string values
-  pass through the redaction processor (email, bearer, API keys, JWT).
-* **Links.** OTTL in Collector 0.120 has no span-link context, so link
-  attributes cannot be sanitized per key. Any span that carries links is
-  dropped, except Claude Code's own tracing scope (its `llm_request` spans carry
-  one `link.type=parent_of` link). Phoenix's `spans` table has no links column,
-  so links are not stored. A local sender that spoofs that scope can still get a
-  link through the Collector, but not into Phoenix.
+  `conductor-<validated profile>`; a sender's `openinference.project.name` and a
+  span-level `conductor.profile` are ignored/dropped.
+* **Metadata only for every profile, including `personal`.** One shared ingress;
+  `conductor.capture_content` is forced to `false`.
+* **Allowlists, not blocklists**, in every context (resource, scope, span, span
+  event). Attributes not listed below are deleted. This removes prompts,
+  responses, tool arguments/results, OpenInference `input.*`/`output.*`/
+  `llm.*_messages`, event and scope attributes, paths, hostnames, URLs and every
+  stable identity field (`user.*`, `organization.id`, `session.id`, conversation,
+  request and response IDs, emails).
+* **Value rules, not truncation.** Every retained attribute must satisfy a type
+  or known-value rule; a violation deletes the attribute (numbers, booleans,
+  status codes) or replaces it with `other` (strings). A sentence in `model`,
+  `stop_reason`, `conductor.purpose`, a token count and so on therefore never
+  reaches Phoenix. Residual risk, stated plainly: a string field that is a
+  single token (a model, item, purpose, ledger id or provider name) is still
+  sender-chosen, so a hostile local sender can smuggle a 64-character
+  no-whitespace string through it. The redaction processor (email, bearer, API
+  key, JWT patterns) is the last scrub on those.
+* **Names and status.** Span names must be known values; `chat <model>`-style
+  names collapse to the bare kind, everything else becomes `unclassified` and
+  the span is **dropped** (this also removes ~1,270 internal Codex spans per
+  turn). Event and scope names become fixed strings; status text and
+  `trace_state` are cleared.
+* **Links are removed from every span.** Collector `0.165.0` supports
+  `set(span.links, nil)`, which clears all link attributes, trace state and
+  target IDs regardless of the (sender-controlled) instrumentation scope. There
+  is no Claude Code exception. A `filter/drop` backstop drops any span that still
+  has links after sanitizing, so a regression fails closed (the image pin and
+  the probe guard against that). The probe verified, at Collector egress, a
+  linked span that claims the Claude Code scope: it arrives with its metadata
+  and zero links. Clients whose spans only differ by links are kept, not
+  dropped, so there is no model-span loss from this rule.
 
-Validate and probe the policy with the shipped image (disposable container on
-`127.0.0.1:14318`, synthetic data, file exporter; touches nothing else):
+Exact retained fields (generated):
+
+<!-- fields:start (generated) -->
+
+**Numbers** (int or double; anything else is deleted): `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.response.time_to_first_chunk`, `omp.gen_ai.usage.total_tokens`, `omp.gen_ai.cost.estimated_usd`, `omp.gen_ai.cost.input_usd`, `omp.gen_ai.cost.output_usd`, `omp.gen_ai.agent.chats.count`, `omp.gen_ai.agent.chats.total_latency_ms`, `omp.gen_ai.agent.cost.estimated_usd.total`, `omp.gen_ai.agent.errors.count`, `omp.gen_ai.agent.step.count`, `omp.gen_ai.agent.step.number`, `omp.gen_ai.agent.tools.count`, `omp.gen_ai.agent.tools.ok.count`, `omp.gen_ai.agent.tools.error.count`, `omp.gen_ai.agent.tools.aborted.count`, `omp.gen_ai.agent.tools.blocked.count`, `omp.gen_ai.agent.tools.skipped.count`, `omp.gen_ai.agent.tools.timeout.count`, `omp.gen_ai.agent.tools.total_latency_ms`, `omp.gen_ai.agent.usage.input_tokens.total`, `omp.gen_ai.agent.usage.output_tokens.total`, `omp.gen_ai.agent.usage.total_tokens.total`, `omp.gen_ai.agent.usage.cache_read.input_tokens.total`, `omp.gen_ai.agent.usage.cache_creation.input_tokens.total`, `omp.gen_ai.agent.usage.reasoning.output_tokens.total`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `duration_ms`, `first_content_ms`, `ttft_ms`, `interaction.duration_ms`, `interaction.sequence`, `attempt`, `codex.turn.token_usage.input_tokens`, `codex.turn.token_usage.output_tokens`, `codex.turn.token_usage.total_tokens`, `codex.turn.token_usage.cached_input_tokens`, `codex.turn.token_usage.non_cached_input_tokens`, `codex.turn.token_usage.cache_write_input_tokens`, `codex.turn.token_usage.reasoning_output_tokens`, `codex.usage.total_tokens`, `codex.usage.reasoning_output_tokens`, `conductor.answer_count`, `conductor.latency_s`, `conductor.confidence_min`, `conductor.confidence_mean`, `conductor.requests`, `conductor.duration_s`, `conductor.cost_api_equiv_usd`, `conductor.exit_code`
+
+**Booleans** (anything else deleted): `success`
+
+**HTTP status codes** (int, or a string of exactly 100-599; else deleted): `http.response.status_code`, `http.status_code`
+
+**Strings** (full match of the rule, otherwise replaced by `other`):
+
+| Attribute | Allowed value (regex) |
+| --- | --- |
+| `gen_ai.request.model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
+| `gen_ai.response.model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
+| `model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
+| `gen_ai.provider.name` | `^[a-z][a-z0-9_.-]{0,31}$` |
+| `gen_ai.system` | `^[a-z][a-z0-9_.-]{0,31}$` |
+| `gen_ai.operation.name` | `^(chat|invoke_agent|execute_tool|text_completion|embeddings|generate_content)$` |
+| `stop_reason` | `^(end_turn|stop|tool_use|toolUse|tool_calls|max_tokens|length|stop_sequence|content_filter|refusal|pause_turn|error|aborted|timeout|completed|cancelled)$` |
+| `conductor.stop_reason` | `^(end_turn|stop|tool_use|toolUse|tool_calls|max_tokens|length|stop_sequence|content_filter|refusal|pause_turn|error|aborted|timeout|completed|cancelled)$` |
+| `span.type` | `^(interaction|llm_request|tool|tool_execution|hook|blocked_on_user)$` |
+| `speed` | `^(normal|fast)$` |
+| `effort` | `^(minimal|low|medium|high|xhigh|max|none)$` |
+| `omp.gen_ai.request.reasoning.effort` | `^(minimal|low|medium|high|xhigh|max|none)$` |
+| `llm_request.context` | `^[a-z][a-z_-]{0,31}$` |
+| `query_source_safe` | `^[a-z][a-z_-]{0,31}$` |
+| `error.type` | `^[A-Za-z][A-Za-z0-9_.]{0,63}$` |
+| `conductor.item` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.purpose` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.ledger.id` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.ledger.role` | `^[a-z][a-z_-]{0,31}$` |
+| `conductor.ledger.status` | `^[a-z][a-z_-]{0,31}$` |
+
+**Span names** (known values; anything else becomes `unclassified` and the span is dropped; a leading `chat `, `invoke_agent ` or `execute_tool ` suffix is collapsed to the bare kind): `chat|invoke_agent|execute_tool|conductor[.](jev|ledger)|claude_code[.](interaction|llm_request|tool|tool[.]blocked_on_user|tool[.]execution|hook)|session_task[.]turn|handle_responses|codex[.]exec`
+
+**Resource attributes kept**: `conductor.profile`, `conductor.capture_content`, `openinference.project.name`, `service.name`, `service.version`, `telemetry.sdk.name`, `telemetry.sdk.language`, `telemetry.sdk.version`, `os.type`, `host.arch`, `process.runtime.name`, `process.runtime.version`; string values of all except the three Collector-derived `conductor.*`/`openinference.*` ones must match `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` or become `other`.
+
+<!-- fields:end -->
+
+Validate and probe the policy with the pinned image (disposable container on
+`127.0.0.1:14318`, synthetic data, file exporter standing in for Phoenix so the
+Collector's egress is observed directly; touches nothing else):
 
 ```sh
+python3 ops/observability/render_collector_config.py --check   # config + this field list are current
 docker run --rm --network none -e CONDUCTOR_KNOWN_PROFILES=personal \
   -e OTLP_GRPC_ENDPOINT=127.0.0.1:4317 -e OTLP_HTTP_ENDPOINT=127.0.0.1:4318 \
   -e PHOENIX_ENDPOINT=http://127.0.0.1:6006 \
   -v "$PWD/ops/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro" \
-  otel/opentelemetry-collector-contrib:0.120.0 validate --config=/etc/otelcol/config.yaml
+  otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea \
+  validate --config=/etc/otelcol/config.yaml
 python3 ops/observability/collector_probe.py            # exit 0 iff all assertions hold
 O1_DOCKER_TESTS=1 python3 -I -m unittest discover -s tests -t .   # same probe inside the suite
 ```
@@ -209,9 +266,12 @@ cd "$(mktemp -d)" && CLAUDE_CODE_ENABLE_TELEMETRY=1 CLAUDE_CODE_ENHANCED_TELEMET
     --strict-mcp-config --mcp-config '{"mcpServers":{}}' --tools "" -- 'Reply exactly: ok'
 ```
 
-**Codex** reads telemetry from its user-level `[otel]` configuration. The owner
-may merge this into `~/.codex/config.toml` (this task does not touch it); it is
-parser-checked only, no Codex turn has been traced:
+**Codex** (`codex-cli 0.171.0`) reads telemetry from its user-level `[otel]`
+configuration, and its `span_attributes` are span-level only, so the profile must
+also arrive as a *resource* attribute: set `OTEL_RESOURCE_ATTRIBUTES` in the
+worker environment (without it the spans go to `conductor-quarantine`; Codex's
+own `env` resource attribute is not used for routing). The owner may merge this
+into `~/.codex/config.toml` (this task does not touch it):
 
 ```toml
 [otel]
@@ -220,16 +280,28 @@ exporter = "none"
 metrics_exporter = "none"
 log_user_prompt = false
 log_agent_responses = false
-span_attributes = { "conductor.profile" = "personal" }
 trace_exporter = { otlp-http = { endpoint = "http://127.0.0.1:4318/v1/traces", protocol = "binary", headers = {} } }
 ```
 
-For another profile change `environment` and `conductor.profile`, and add the
-profile to `CONDUCTOR_KNOWN_PROFILES`.
+Verified isolated, per-invocation recipe (nothing written to `~/.codex/config.toml`;
+`--ephemeral` skips session persistence):
+
+```sh
+cd "$(mktemp -d)" && OTEL_RESOURCE_ATTRIBUTES='conductor.profile=personal' codex exec --ephemeral \
+  --skip-git-repo-check -s read-only -C "$PWD" -c 'otel.environment="personal"' -c 'otel.exporter="none"' \
+  -c 'otel.metrics_exporter="none"' -c 'otel.log_user_prompt=false' -c 'otel.log_agent_responses=false' \
+  -c 'otel.trace_exporter={otlp-http={endpoint="http://127.0.0.1:4318/v1/traces",protocol="binary",headers={}}}' \
+  'Reply exactly: ok'
+```
+
+For another profile change `OTEL_RESOURCE_ATTRIBUTES` and add the profile to
+`CONDUCTOR_KNOWN_PROFILES`. Runtime limits: the user's global Codex hooks still
+run during `codex exec` (they are outside this change); the turn used the
+account's normal model.
 
 ## Privacy summary
 
-Loopback ports only; metadata-only allowlists on every resource/scope/span/event;
+Loopback ports only; metadata-only allowlists with value rules on every resource/scope/span/event; links removed;
 unknown profiles quarantined; identity fields never stored; redaction on what
 remains; Phoenix data lives in one named volume with no TTL. Spans exported
 before this policy existed (for example earlier omp spans that carried
@@ -239,6 +311,6 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 
 * `events.log` is not ingested; `judge.log` is not tailed; `bin/ledger-span` is
   manual; Codex is not activated; no worker env is applied yet.
-* Link attributes cannot be stripped in Collector 0.120 (see Links above).
+* Single-token string fields remain sender-chosen (see Value rules).
 * Ledger delivery is at-least-once, not exactly-once.
 * SQLite, not Postgres, backs Phoenix.

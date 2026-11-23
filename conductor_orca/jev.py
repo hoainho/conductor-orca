@@ -90,7 +90,6 @@ def _emit_span(profile, item, purpose, model, out, latency, error=None, confiden
         if latency != latency or latency in (float("inf"), float("-inf")) or latency < 0:
             raise ValueError("latency out of range")
         attributes = {
-            "conductor.profile": profile,
             "conductor.item": item,
             "conductor.purpose": purpose,
             "conductor.answer_count": len(answers) if isinstance(answers, (dict, list)) else 0,
@@ -99,8 +98,10 @@ def _emit_span(profile, item, purpose, model, out, latency, error=None, confiden
             "gen_ai.usage.output_tokens": usage.get("output_tokens"),
             "gen_ai.request.model": out.get("model") or model,
         }
-        if confidence is not None:
-            attributes["conductor.confidence"] = confidence  # numbers only; answers are never exported
+        numbers = [v for v in (confidence or {}).values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if numbers:  # numeric summary only; question names and answers are never exported
+            attributes["conductor.confidence_min"] = min(numbers)
+            attributes["conductor.confidence_mean"] = sum(numbers) / len(numbers)
         if error:
             attributes["error.type"] = "JevError"
         otel.emit_span("conductor.jev", attributes, profile=profile,
