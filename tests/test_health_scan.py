@@ -287,6 +287,7 @@ class ConductorDependencies(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             cache = hs.HealthCache(os.path.join(d, "cache.json"))
             first = hs.toolkit_tests_result(CFG, d, NOW, cache, runner)
+            self.assertIn("-B", first["command"])
             self.assertEqual((first["ok"], first["cached"]), (True, False))
             second = hs.toolkit_tests_result(CFG, d, NOW + timedelta(hours=5), cache, runner)
             self.assertTrue(second["cached"])

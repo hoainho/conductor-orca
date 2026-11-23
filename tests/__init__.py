@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
 REAL_HOME = pwd.getpwuid(os.getuid()).pw_dir
 PROTECTED = (os.path.realpath(REAL_HOME),)
 

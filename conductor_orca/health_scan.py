@@ -94,11 +94,11 @@ def toolkit_tests_result(cfg, toolkit, now, cache, runner=None):
     when = src.parse_ts(entry.get("ts"))
     if entry.get("key") == key and when and (now - when).total_seconds() < cfg["toolkit_tests_every_h"] * 3600:
         return dict(entry, cached=True)
-    cmd = [sys.executable, "-I", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
+    cmd = [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", "tests", "-t", "."]
     code, out, err = (runner or run_in)(cmd, toolkit, 600)
     text = (err + "\n" + out).strip().splitlines()
     entry = {"ts": now.isoformat(), "key": key, "ok": code == 0, "rc": code,
-             "command": "python3 -I -m unittest discover -s tests -t .  (cwd %s)" % toolkit,
+             "command": "python3 -I -B -m unittest discover -s tests -t .  (cwd %s)" % toolkit,
              "output": "\n".join(text[-1:] if code == 0 else text[-6:])}
     cache.data["toolkit_tests"] = entry
     return dict(entry, cached=False)
