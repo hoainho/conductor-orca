@@ -1,0 +1,111 @@
+{
+  "_comment": "Provider capability policy shared by every company bot (v1, 2026-11-23, owned by Nho). A provider may run a role only if the role is in its allowed_roles. Roles map to models in ~/.omp/agent/config.yml (modelRoles); bots pick by role (--agent omp --model @<role>), never by raw model id, except for an independent reviewer selector chosen from review_selectors.",
+  "roles": {
+    "plan": "split work, write task specs and acceptance criteria",
+    "implement": "write or change production code",
+    "debug": "find a root cause",
+    "research": "read code or docs and analyse",
+    "mechanical": "large but rule-based edits (renames, codemods) that still need judgement",
+    "verify": "run and check tests and evidence",
+    "review": "independent review against acceptance criteria",
+    "security": "security review",
+    "chore": "trivial work with no analysis: read a file, write a given text to a file, rename, format, apply an exact given edit"
+  },
+  "providers": {
+    "openai-codex": {
+      "allowed_roles": [
+        "plan",
+        "implement",
+        "debug",
+        "research",
+        "mechanical",
+        "verify",
+        "review",
+        "security",
+        "chore"
+      ]
+    },
+    "devin": {
+      "allowed_roles": [
+        "plan",
+        "implement",
+        "debug",
+        "research",
+        "mechanical",
+        "verify",
+        "review",
+        "security",
+        "chore"
+      ]
+    },
+    "anthropic": {
+      "allowed_roles": [
+        "plan",
+        "implement",
+        "debug",
+        "research",
+        "mechanical",
+        "verify",
+        "review",
+        "security",
+        "chore"
+      ],
+      "preference": "last"
+    },
+    "xai-oauth": {
+      "allowed_roles": [],
+      "_note": "not evaluated yet; candidate review alternate only after an eval-harness A/B passes"
+    },
+    "minimax-code": {
+      "allowed_roles": [
+        "chore"
+      ],
+      "never": [
+        "plan",
+        "implement",
+        "debug",
+        "research",
+        "mechanical",
+        "verify",
+        "review",
+        "security",
+        "judge",
+        "fallback target"
+      ],
+      "_note": "Owner rule 2026-11-23: MiniMax is poor at coding, checking, verifying, planning and analysis. Use it only for chores (read/write files, simple exact edits). omp role @chore = minimax-code/MiniMax-M3.1-Flash:high (added 2026-11-23, Stage A)."
+    }
+  },
+  "independence": {
+    "review_vs_implement": "different_provider",
+    "verify_vs_implement": "different_provider",
+    "review_selectors": [
+      "openai-codex/gpt-6-astra:high",
+      "devin/claude-opus-5-5:high",
+      "anthropic/claude-sonnet-5-5:high"
+    ],
+    "_note": "Take the first selector whose provider differs from the provider the implementer ACTUALLY ran on (omp may have fallen back), and that the company profile allows."
+  },
+  "limits": {
+    "max_workers_total": 4,
+    "max_workers_per_provider": 2,
+    "_note": "Shared by all company bots on the hub, counted across Orca workers and conductor runs."
+  },
+  "jev": {
+    "min_confidence": 0.7,
+    "decides": [
+      "lane",
+      "splittable",
+      "role",
+      "is_final_report",
+      "verdict_parse",
+      "ci_flaky",
+      "comment_needs_change"
+    ],
+    "never_decides": [
+      "acceptance",
+      "merge",
+      "high-risk",
+      "provider policy"
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+# Company bot playbook (v2, 2026-11-23)
+
+Every company bot (Nick = personal (all projects in ~/Document/Personal, img2threejs included), Hoài Nhớ = Playpark, Thảo Nhi = SmartOSC) works by this playbook. Nho owns it; ask Nho (`orca orchestration send --to bot:Nho --type question`) to change it. Quality comes first, then using quota well.
+Workflow page: https://claude.ai/artifact/W25PNfQMruF4ZCM5rbv8b6
+
+Sources of truth, read at the start of every job:
+- Your profile: `~/.orca/bots/nho/policy/profiles/<company>.json` (repos, test commands, nano-brain workspace per repo). If `status` is not `active` or `providers_allowed` is null, dispatch nothing and ask your owner for what `_missing` lists.
+- Identity: `~/.orca/bots/nho/policy/aliases.json`. You may use only your own profile's git emails, SSH aliases and remotes. An alias owned by another profile is never allowed, even if it would work.
+- Providers and roles: `~/.orca/bots/nho/policy/providers.json`.
+- Conductor policy and gate: `~/Document/Personal/conductor/policy.json` (`high_risk`, `roles`), `~/Document/Personal/conductor/references/acceptance-gate.md`.
+
+`CONDUCTOR=~/Document/Personal/conductor/scripts/conductor.py`
+`TOOLKIT=/Users/hoainho/orca/workspaces/conductor-orca/toolkit` (branch hoainho/toolkit; README there): `$TOOLKIT/bin/jev-ask` (Jev call that logs to judge.log), `$TOOLKIT/bin/context-pack <profile> <repo> --task <spec> [--files a,b]`, `$TOOLKIT/bin/alias-guard <profile> <worktree>` (exit 0 pass, 2 refused), `$TOOLKIT/bin/install-pre-push <worktree> --profile <profile>`.
+Jev call: `$TOOLKIT/bin/jev-ask --profile <p> --item <n> --purpose <step> --questions '<json>' --state '<json>'` (it logs every call). Format: choice = `{"type":"choice","criteria":{"<option>":"<meaning>"}}`; yes/no = `{"type":"noul","instructions":"Yes if ...; no if ..."}`; score = `{"type":"score","criteria":["label0","label1",...]}` (answer is an index); at most about 6 score questions per call. Under 0.7 confidence you decide. Jev never decides acceptance, merge, high-risk or policy. `jev-ask` appends every call to `~/.conductor/judge.log` so Nho can measure Jev.
+
+## Jev checkpoints (bot side)
+
+| Step | Ask Jev |
+|---|---|
+| Intake | lane (tiny/normal/high-risk); splittable; first role; does it need design |
+| Design | test level for each acceptance criterion (unit/integration/e2e/visual); is each criterion testable (yes/no) |
+| Context pack | score each nano-brain hit for relevance to the task; keep the best |
+| Dispatch | which role fits each subtask |
+| Worker report | is this a final report; did it include real command output |
+| Review | verdict per criterion parsed (met/not met/unverified); severity of each finding (blocker/major/minor/nit) |
+| CI and PR | is this failure flaky or real; does this comment ask for a change |
+
+Inside workers, Jev judges omp's question rules (TTSR) on every reply and tool call once the omp `judge` role points to Jev (pending owner approval; see item 4).
+
+## The loop
+
+1. **Intake.** One item per deliverable. Ask Jev the intake questions. High-risk: set the item Needs you and do nothing until your owner answers.
+2. **Recall and context pack.** Query nano-brain with the repo's `nano_brain_workspace` from the profile (always pass the workspace name explicitly; Orca worktree paths do not resolve to it): decisions and lessons tagged `company:<company>`, earlier sessions on similar work, and symbols/impact for files likely in scope. Have Jev score each hit, keep the best, and write a context pack of at most 4 KB. If the repo is not indexed yet, say so in the pack. Every worker spec includes the pack.
+3. **Design** (normal and high-risk; tiny skips to 5).
+   - A `@plan` worker writes `docs/design/<task>.md`: goal, files in scope, acceptance criteria, risks, and a **test plan**: for every criterion, the test that proves it, its level, and the exact command (from the profile's `tests`). If the repo has no test for that area, the plan adds one.
+   - Design review by a different model vendor than `@plan` (today `devin/claude-opus-5-5:high`). Fix the spec from its findings.
+   - Owner approval: short summary on the item, Needs you with `--option "Duyệt" --option "Sửa"`. Build nothing until approved.
+4. **Plan.** One spec per subtask; same-file subtasks run one after another.
+5. **Check quota, slots and identity.** `python3 $CONDUCTOR usage`, `status --json`, `orca orchestration worker-list`: stay under `limits.max_workers_total` and per provider. Check the repo's remote against `aliases.json` for your profile before dispatching.
+6. **Build (test first).** `orca orchestration worker-start --worktree new-child --repo <orca_repo> --agent omp --model @<role> --item <n> --spec-file <spec>`.
+   - The provider behind the role must be in the profile's `providers_allowed` and that provider's `allowed_roles`. MiniMax only for `@chore`.
+   - Every spec says: start with the context pack; use nano-brain (`memory_query`, `memory_symbols`, `memory_impact` with the workspace name) before broad grep or reading many files; for each acceptance criterion write the failing test first and show its failing output, then make it pass and show the passing output; never weaken or delete tests; use only this profile's git identity and remotes; never `git config --local`; no Co-Authored-By or AI trailer; commit messages 1–2 lines; report the commands you ran with their real output; you own the pull request you open until it is ready to merge; never merge.
+7. **Test gate** (deterministic results beat any model, Jev included):
+   - L1 worker: red then green evidence per criterion.
+   - L2 `@verify` on a clean checkout: the profile's full test set for that repo (unit, typecheck, build, integrity checks), plus a check for removed assertions, added `.skip`/`.only` or deleted tests. Any weakening is high-risk.
+   - L3 end-to-end for user-facing flows: browser flows with CloakBrowser (`import { launch } from 'cloakbrowser'`), screenshots on the item.
+   - L4 CI on the pull request.
+8. **Review.** Find the vendor the implementer actually ran on (`orca orchestration worker-read`). Reviewer = first `independence.review_selectors` entry from a different vendor that the profile allows. Verdict per criterion with evidence; "LGTM" does not count. Add `@security` for high-risk. Send-back: exact fix list, at most 3 rounds, then ask your owner.
+9. **Deliver.** Run the identity check again, then open the pull request on a feature branch. Never merge or push to the default branch. Watch it with one `--once` automation on the PR's GitHub events (needs the GitHub connector); at most 2 CI fix attempts.
+10. **Record and remember.** Append one line per settled subtask to `~/.conductor/orca-ledger.jsonl`: `{"ts","company","item","dispatch","role","model_requested","model_actual","provider","attempt","duration_s","tokens","tests":{"red":bool,"green":bool,"verify":"pass|fail","e2e":"pass|fail|n/a","ci":"pass|fail|pending"},"review":"accept|send_back","flags":[],"jev":[{"q","answer","confidence"}],"context_pack_bytes","outcome","pr"}`. When the item closes, `memory_write` decisions, lessons and architecture facts (under 1 KB each, tags `company:`, `bot:`, `kind:`, `repo:`); never secrets, tokens, customer data or client source code.
+11. **Report.** Evidence on the item; close it when "done means" is met.
+
+## Never
+
+- Merge, push to a default branch, or force-push without your owner's explicit approval.
+- Change `~/.omp/agent/config.yml`, `~/.ssh/config`, git config, accounts or credentials.
+- Use another profile's alias, email, key or remote; send a company's code to a provider its profile does not allow; work in another company's repos.
+- Use MiniMax for anything but chores.
+- Take Jev's answer over a test result or an exit code.

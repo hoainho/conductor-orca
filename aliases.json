@@ -1,0 +1,58 @@
+{
+  "_comment": "Identity policy (v1, 2026-11-23). Every alias (git author email, SSH host alias, remote prefix, GitHub account) belongs to exactly ONE profile. A profile may use only its own aliases; using an alias owned by another profile is always refused (example: Hoài Nhớ/Playpark aliases can never be used by Thảo Nhi/SmartOSC). 'global' means the value in the global gitconfig. Enforced by bin/alias-guard (deterministic) and a Jev-judged TTSR rule inside workers.",
+  "profiles": {
+    "personal": {
+      "bot": "Nick",
+      "git_emails": [
+        "global"
+      ],
+      "ssh_aliases": [
+        "github-hoainho.com"
+      ],
+      "remote_prefixes": [
+        "https://github.com/img2threejs/",
+        "https://github.com/hoainho/",
+        "https://github.com/workspace-backup-nhonh/",
+        "https://github.com/nano-step/"
+      ],
+      "gh_account": "gh default login",
+      "status": "active",
+      "_note": "all personal projects under ~/Document/Personal (28 git repos surveyed 2026-11-23; 5 have no remote)"
+    },
+    "playpark": {
+      "bot": "Hoài Nhớ",
+      "git_emails": null,
+      "ssh_aliases": null,
+      "remote_prefixes": null,
+      "gh_account": null,
+      "status": "needs_owner"
+    },
+    "smartosc": {
+      "bot": "Thảo Nhi",
+      "git_emails": null,
+      "ssh_aliases": null,
+      "remote_prefixes": null,
+      "gh_account": null,
+      "status": "needs_owner"
+    }
+  },
+  "unassigned_ssh_aliases": [
+    "github-gear.com",
+    "gitlab-hoainho.com",
+    "gitlab-hoainho.kimex.io",
+    "github-brian.com",
+    "bitbucket-phuocnh.org",
+    "github-nhonh.com",
+    "github-ryan.com",
+    "github-tavin.com",
+    "github-vinn.com",
+    "github-kirk.com",
+    "github-david.com",
+    "github-tomle.com",
+    "bitbucket-rick-nguyen.org",
+    "github-jack.com",
+    "github-rick.com",
+    "github-rickuride.com"
+  ],
+  "_finding": "Most ssh aliases use the same key file (id_rsa); only github-gear.com (id_ed25519) and github-rickuride.com have their own. On GitHub the key decides the account, so aliases sharing id_rsa are the same GitHub identity and are NOT isolated from each other. Real isolation needs one key per profile."
+}

@@ -1,0 +1,91 @@
+{
+  "company": "personal",
+  "bot": "Nick",
+  "repos": [
+    {
+      "name": "img2threejs",
+      "orca_repo": "id:6c6653c6-9359-4864-aedc-48d275bb45ed",
+      "github": "img2threejs/img2threejs",
+      "tests": {
+        "unit": "npm test",
+        "package": "npm run package:check"
+      },
+      "nano_brain_workspace": "img2threejs"
+    },
+    {
+      "name": "img2",
+      "orca_repo": "id:c4725740-5526-4c45-907c-c4ff596c88f4",
+      "github": "img2threejs/img2",
+      "tests": {
+        "unit": "npm test"
+      },
+      "nano_brain_workspace": "img2"
+    },
+    {
+      "name": "img2threejs-showcase",
+      "orca_repo": "id:60aa667d-a9f5-425a-99e3-41801629b87d",
+      "github": "img2threejs/img2threejs-showcase",
+      "tests": {
+        "build": "npm run build",
+        "integrity": "npm run check:donate && npm run check:iphone-duo && npm run check:tropical-island",
+        "e2e": "CloakBrowser (import { launch } from 'cloakbrowser') for UI flows"
+      },
+      "nano_brain_workspace": "img2threejs-showcase"
+    },
+    {
+      "name": "img2interior",
+      "orca_repo": "id:45775ad4-6a02-4283-a6af-c1b8eb7d3328",
+      "github": "img2threejs/img2interior",
+      "tests": {
+        "_gap": "no test script found; the design step must define a check"
+      },
+      "nano_brain_workspace": "img2interior"
+    },
+    {
+      "name": "img2threejs-character",
+      "orca_repo": "id:1bf6811d-3d2d-44d1-8a35-62d686e6bf57",
+      "github": "workspace-backup-nhonh/img2threejs-character",
+      "tests": {
+        "_gap": "no package.json/test script found; the design step must define a check"
+      },
+      "nano_brain_workspace": "img2threejs-character"
+    },
+    {
+      "name": "wild-crown",
+      "orca_repo": "id:b7852dab-3326-423d-8427-b05e79ffd510",
+      "github": "img2threejs/wild-crown",
+      "_note": "sparse checkout + LFS; verify tsc and git status in the worker worktree",
+      "tests": {
+        "typecheck": "npm run typecheck",
+        "build": "npm run build"
+      },
+      "nano_brain_workspace": "wild-crown"
+    }
+  ],
+  "providers_allowed": [
+    "openai-codex",
+    "devin",
+    "anthropic",
+    "minimax-code"
+  ],
+  "git_identity": "global gitconfig (personal alias); never git config --local; never Co-Authored-By",
+  "tickets": "github",
+  "chat": null,
+  "high_risk_extra": [
+    "publishing a release or npm package",
+    "changing img2 routing benchmarks' expected results"
+  ],
+  "quota_share": null,
+  "hours": null,
+  "night_shift": false,
+  "nano_brain_tags": [
+    "company:personal"
+  ],
+  "status": "active",
+  "identity": "see ../aliases.json profiles.personal",
+  "workspace_root": "/Users/hoainho/Document/Personal",
+  "workspace_root_note": "owner decision 2026-11-23: Nick is the bot for all personal work; img2threejs repos stay here; each indexed repo has its own nano-brain workspace, everything else is in the 'Personal' workspace",
+  "workspace_rule": "One workspace per profile: its repos, git identity, Orca worktrees and nano-brain workspaces all live under workspace_root; nothing from another profile's root is read, indexed or written.",
+  "scope": "Owner's personal work: every project under workspace_root (~/Document/Personal, 28 git repos). img2threejs is the typical example; repos listed below have known test commands. Any other git repo under workspace_root belongs to this profile too; read its test commands from its package.json/Makefile at design time.",
+  "nano_brain_default_workspace": "Personal"
+}

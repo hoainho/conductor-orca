@@ -1,0 +1,26 @@
+{
+  "company": "smartosc",
+  "bot": "Thảo Nhi",
+  "repos": [],
+  "providers_allowed": null,
+  "git_identity": null,
+  "tickets": null,
+  "chat": null,
+  "high_risk_extra": [
+    "client data",
+    "production config"
+  ],
+  "quota_share": null,
+  "hours": null,
+  "night_shift": false,
+  "nano_brain_tags": [
+    "company:smartosc"
+  ],
+  "status": "needs_owner",
+  "_missing": "repos (none on the MacBook; maybe on the Mac mini), which providers may read client code, git email, ticket system (Jira?), chat workspace. Until providers_allowed is set the bot dispatches nothing. Also: which ssh alias / git email / GitHub org belongs to this profile, and its test commands.",
+  "identity": "see ../aliases.json; needs owner",
+  "workspace_root": "/Users/hoainho/Document/smartosc",
+  "workspace_root_note": "created 2026-11-23 (empty); owner fills the profile on 2026-12-01",
+  "workspace_rule": "One workspace per profile: its repos, git identity, Orca worktrees and nano-brain workspaces all live under workspace_root; nothing from another profile's root is read, indexed or written.",
+  "nano_brain_workspace": "smartosc"
+}
