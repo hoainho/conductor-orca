@@ -1,6 +1,6 @@
 # Company bot playbook (v2, 2026-11-23)
 
-Every company bot (Nick = personal (all projects in ~/Document/Personal, img2threejs included), Hoài Nhớ = Playpark, Thảo Nhi = SmartOSC) works by this playbook. Nho owns it; ask Nho (`orca orchestration send --to bot:Nho --type question`) to change it. Quality comes first, then using quota well.
+Every company bot (Nick = personal (all projects in ~/Document/Personal, img2threejs included), Vesper = Playpark, Yara = SmartOSC) works by this playbook. Nho owns it; ask Nho (`orca orchestration send --to bot:Nho --type question`) to change it. Quality comes first, then using quota well.
 Workflow page: https://claude.ai/artifact/W25PNfQMruF4ZCM5rbv8b6
 
 Sources of truth, read at the start of every job:

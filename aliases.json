@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "_comment": "Identity policy (v1, 2026-11-23). Every alias (git author email, SSH host alias, remote prefix, GitHub account) belongs to exactly ONE profile. A profile may use only its own aliases; using an alias owned by another profile is always refused (example: Hoài Nhớ/Playpark aliases can never be used by Thảo Nhi/SmartOSC). 'global' means the value in the global gitconfig. Enforced by bin/alias-guard (deterministic) and a Jev-judged TTSR rule inside workers.",
+  "_comment": "Identity policy (v1, 2026-11-23). Every alias (git author email, SSH host alias, remote prefix, GitHub account) belongs to exactly ONE profile. A profile may use only its own aliases; using an alias owned by another profile is always refused (example: Vesper/Playpark aliases can never be used by Yara/SmartOSC). 'global' means the value in the global gitconfig. Enforced by bin/alias-guard (deterministic) and a Jev-judged TTSR rule inside workers.",
   "profiles": {
     "personal": {
       "bot": "Nick",
@@ -21,7 +21,7 @@
       "_note": "all personal projects under ~/Document/Personal (28 git repos surveyed 2026-11-23; 5 have no remote)"
     },
     "playpark": {
-      "bot": "Hoài Nhớ",
+      "bot": "Vesper",
       "git_emails": null,
       "ssh_aliases": null,
       "remote_prefixes": null,
@@ -29,7 +29,7 @@
       "status": "needs_owner"
     },
     "smartosc": {
-      "bot": "Thảo Nhi",
+      "bot": "Yara",
       "git_emails": null,
       "ssh_aliases": null,
       "remote_prefixes": null,
