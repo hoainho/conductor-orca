@@ -1,4 +1,4 @@
-# Company bot playbook (v2, 2026-11-23)
+# Company bot playbook (v3, 2026-11-23)
 
 Every company bot (Nick = personal (all projects in ~/Document/Personal, img2threejs included), Vesper = Playpark, Yara = SmartOSC) works by this playbook. Nho owns it; ask Nho (`orca orchestration send --to bot:Nho --type question`) to change it. Quality comes first, then using quota well.
 Workflow page: https://claude.ai/artifact/W25PNfQMruF4ZCM5rbv8b6
@@ -10,7 +10,7 @@ Sources of truth, read at the start of every job:
 - Conductor policy and gate: `~/Document/Personal/conductor/policy.json` (`high_risk`, `roles`), `~/Document/Personal/conductor/references/acceptance-gate.md`.
 
 `CONDUCTOR=~/Document/Personal/conductor/scripts/conductor.py`
-`TOOLKIT=/Users/hoainho/orca/workspaces/conductor-orca/toolkit` (branch hoainho/toolkit; README there): `$TOOLKIT/bin/jev-ask` (Jev call that logs to judge.log), `$TOOLKIT/bin/context-pack <profile> <repo> --task <spec> [--files a,b]`, `$TOOLKIT/bin/alias-guard <profile> <worktree>` (exit 0 pass, 2 refused), `$TOOLKIT/bin/install-pre-push <worktree> --profile <profile>`.
+`TOOLKIT=/Users/hoainho/orca/workspaces/conductor-orca/o2-architecture` (branch hoainho/o2-architecture; README and docs/architecture.md there): `bin/jev-ask` (logs to judge.log), `bin/context-pack <profile> <repo> --task <spec> [--files a,b]`, `bin/alias-guard <profile> <worktree>`, `bin/install-pre-push`, `bin/policy-check`, `bin/pick <profile> <role> [--against <provider/model the implementer actually ran>]` (exit 2 nothing allowed, 3 at capacity), `bin/report-check <report.json> <spec.yaml> --worktree <wt> --base <sha>`, `bin/ledger-append`, `bin/new-profile`.
 Jev call: `$TOOLKIT/bin/jev-ask --profile <p> --item <n> --purpose <step> --questions '<json>' --state '<json>'` (it logs every call). Format: choice = `{"type":"choice","criteria":{"<option>":"<meaning>"}}`; yes/no = `{"type":"noul","instructions":"Yes if ...; no if ..."}`; score = `{"type":"score","criteria":["label0","label1",...]}` (answer is an index); at most about 6 score questions per call. Under 0.7 confidence you decide. Jev never decides acceptance, merge, high-risk or policy. `jev-ask` appends every call to `~/.conductor/judge.log` so Nho can measure Jev.
 
 ## Jev checkpoints (bot side)
@@ -36,11 +36,16 @@ Inside workers, Jev judges omp's question rules (TTSR) on every reply and tool c
    - Design review by a different model vendor than `@plan` (today `devin/claude-opus-5-5:high`). Fix the spec from its findings.
    - Owner approval: short summary on the item, Needs you with `--option "Duyệt" --option "Sửa"`. Build nothing until approved.
 4. **Plan.** One spec per subtask; same-file subtasks run one after another.
-5. **Check quota, slots and identity.** `python3 $CONDUCTOR usage`, `status --json`, `orca orchestration worker-list`: stay under `limits.max_workers_total` and per provider. Check the repo's remote against `aliases.json` for your profile before dispatching.
+5. **Preflight (error boundary: stop early, before spending quota).** All must pass, else stop and report on the item:
+   - `bin/policy-check` exit 0; `bin/alias-guard <profile> <repo checkout>` exit 0.
+   - `bin/pick <profile> <role>` exit 0 (provider allowed, not blocked, under `limits`); use the selector it prints.
+   - **Baseline:** run the profile's test commands for that repo on the base commit in a clean worktree. If the baseline is already red, or dependencies fail to install or build, stop: report "baseline broken" with the output. Never let a worker start on a broken base; it would be blamed for, or hide, failures that were already there.
+   - Budget for the task (default: at most 15 USD API-equivalent and 2 h per subtask); note it in the spec.
 6. **Build (test first).** `orca orchestration worker-start --worktree new-child --repo <orca_repo> --agent omp --model @<role> --item <n> --spec-file <spec>`.
    - The provider behind the role must be in the profile's `providers_allowed` and that provider's `allowed_roles`. MiniMax only for `@chore`.
    - Every spec says: start with the context pack; use nano-brain (`memory_query`, `memory_symbols`, `memory_impact` with the workspace name) before broad grep or reading many files; for each acceptance criterion write the failing test first and show its failing output, then make it pass and show the passing output; never weaken or delete tests; use only this profile's git identity and remotes; never `git config --local`; no Co-Authored-By or AI trailer; commit messages 1–2 lines; report the commands you ran with their real output; you own the pull request you open until it is ready to merge; never merge.
 7. **Test gate** (deterministic results beat any model, Jev included):
+   - **Dependency guard:** package manifests and lockfiles (package.json, package-lock.json, pnpm-lock.yaml, yarn.lock, requirements*.txt, pyproject.toml, poetry.lock, go.mod/go.sum, Cargo.toml/Cargo.lock) may change only if the spec lists them in files_in_scope. When they change, `@verify` does a clean install (`npm ci` or equivalent) and a full build in a fresh worktree, and checks for broken or missing dependencies (`npm ls`, `pip check`). Unrequested dependency changes are a send-back; dependency upgrades are their own task.
    - L1 worker: red then green evidence per criterion.
    - L2 `@verify` on a clean checkout: the profile's full test set for that repo (unit, typecheck, build, integrity checks), plus a check for removed assertions, added `.skip`/`.only` or deleted tests. Any weakening is high-risk.
    - L3 end-to-end for user-facing flows: browser flows with CloakBrowser (`import { launch } from 'cloakbrowser'`), screenshots on the item.
