@@ -33,6 +33,14 @@ class O2CliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(json.loads(result.stdout)["selector"], "anthropic/claude-sonnet-5-5:high")
 
+    def test_pick_cli_rejects_missing_or_unrecognized_actual_implementer(self):
+        for extra in ([], ["--against", "devin"]):
+            with self.subTest(extra=extra):
+                result = self.run_tool("pick", "personal", "review", "--json", *extra,
+                                       env=self.policy_env())
+                self.assertEqual(result.returncode, 2, result.stderr + result.stdout)
+                self.assertIn("actual implementer model", json.loads(result.stderr)["error"])
+
     def test_report_check_cli_passes_fixture(self):
         result = self.run_tool("report-check", os.path.join(FIXTURES, "worker-report.json"),
                                os.path.join(FIXTURES, "task-spec.yaml"))

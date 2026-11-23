@@ -26,7 +26,7 @@ Contract version 1 consists of seven JSON Schemas in `schemas/`:
 - `ledger-line`: one settled-subtask record plus immutable policy/model provenance.
 - `judge-log-line`: one Jev observation, including failures.
 
-Every record carries `schema_version`. Contract readers reject versions they do not implement. `report-check` adds semantic checks that JSON Schema cannot express: every specified criterion appears once and is met; unit criteria show a non-zero red run and a zero green run; changed files stay within scope; no test is removed; and an optional git diff contains no removed assertions, deleted tests or new skip/only markers.
+Every record carries `schema_version`. Contract readers reject versions they do not implement. `report-check` adds semantic checks that JSON Schema cannot express: every specified criterion appears once and is met; unit criteria show a non-zero red run and a zero green run; reported and actual Git changes stay within scope; no test is removed; and an optional read-only worktree inspection covers committed, staged, unstaged and untracked files for removed assertions, deleted tests or new skip/only markers.
 
 ## Model selection
 
@@ -34,7 +34,7 @@ Every record carries `schema_version`. Contract readers reject versions they do 
 
 1. profile provider allowlist and provider role capability;
 2. the hard rule that MiniMax serves only `chore`;
-3. independence from `--against` by model vendor, not access provider;
+3. independence from the required, recognized actual implementer model in `--against` by model vendor, not access provider;
 4. non-expired conductor provider blocks;
 5. total and per-provider capacity across live Orca workers plus conductor runs;
 6. positive quota evidence, ranked by remaining fraction and then sooner reset.

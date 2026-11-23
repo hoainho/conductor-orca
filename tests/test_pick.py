@@ -28,6 +28,19 @@ class PickTest(unittest.TestCase):
         rejected = {x["selector"]: x["reason"] for x in got["considered"] if not x["allowed"]}
         self.assertIn("same model vendor", rejected["openai-codex/gpt-6-astra:high"])
 
+    def test_review_and_verify_require_actual_implementer_model(self):
+        for role in ("review", "verify"):
+            with self.subTest(role=role), self.assertRaisesRegex(
+                    picker.NoChoiceError, "actual implementer model"):
+                self.choose(role=role)
+
+    def test_actual_implementer_model_must_be_one_recognized_selector(self):
+        for against in ("devin", "devin/not-a-real-model:high",
+                        "devin/gpt-6-2-sol:high,anthropic/claude-sonnet-5-5:high"):
+            with self.subTest(against=against), self.assertRaisesRegex(
+                    picker.NoChoiceError, "recognized actual implementer model"):
+                self.choose(role="review", against=against)
+
     def test_blocked_and_exhausted_providers_are_skipped(self):
         got = self.choose(status={"blocked": [{"provider": "openai-codex", "expired": False}]},
                           quota=usage(("devin", 0, 1000), ("openai-codex", 1, 1000),

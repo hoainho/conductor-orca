@@ -110,7 +110,24 @@ def _counts(workers, conductor_running):
     return len(rows), counts
 
 
+def _actual_implementer_vendor(role, against, extra_rules):
+    if role not in ("review", "verify"):
+        return vendor_of(against, extra_rules) if against else None
+    if not against:
+        raise NoChoiceError("%s selection requires --against with the actual implementer model" % role)
+    selectors = selectors_of(against)
+    base = selectors[0].split(":", 1)[0] if len(selectors) == 1 else ""
+    if base.count("/") != 1 or not all(base.split("/", 1)):
+        raise NoChoiceError("--against must be one recognized actual implementer model selector")
+    vendor = vendor_of(selectors[0], extra_rules)
+    if vendor.startswith("unknown:"):
+        raise NoChoiceError("--against must be one recognized actual implementer model selector")
+    return vendor
+
+
 def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage):
+    extra_rules = providers.get("vendors") or {}
+    against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = int(limits.get("max_workers_total", 0))
@@ -122,8 +139,6 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     blocked = {item.get("provider") for item in (status or {}).get("blocked") or []
                if item.get("provider") and not item.get("expired")}
     quotas = _quota_by_provider(usage)
-    against_vendor = vendor_of(against) if against else None
-    extra_rules = providers.get("vendors") or {}
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = int(limits.get("max_workers_per_provider", 0))
@@ -221,6 +236,7 @@ def main(argv=None):
         policy = load_policy(policy_dir())
         if args.profile not in policy["profiles"]:
             raise NoChoiceError("unknown profile %r" % args.profile)
+        _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
         conductor, workers, quota = live_inputs()
         result = choose(policy["profiles"][args.profile], args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,

@@ -31,6 +31,19 @@ def good_report():
 
 
 class ReportCheckTest(unittest.TestCase):
+    def make_repo(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        subprocess.run(["git", "init", "-q", "-b", "main", temp.name], check=True)
+        os.makedirs(os.path.join(temp.name, "src"))
+        with open(os.path.join(temp.name, "src", "a.py"), "w") as f:
+            f.write("VALUE = 1\n")
+        subprocess.run(["git", "-C", temp.name, "add", "."], check=True)
+        subprocess.run(["git", "-C", temp.name, "-c", "user.name=Test", "-c", "user.email=t@t",
+                        "commit", "-qm", "base"], check=True)
+        base = subprocess.check_output(["git", "-C", temp.name, "rev-parse", "HEAD"], text=True).strip()
+        return temp.name, base
+
     def test_complete_report_passes(self):
         self.assertEqual(report.check_report(good_report(), SPEC)["errors"], [])
 
@@ -70,6 +83,51 @@ class ReportCheckTest(unittest.TestCase):
             f.write("def test_a():\n    pass\n")
         result = report.check_report(good_report(), SPEC, worktree=d, base=base)
         self.assertTrue(any(e["code"] == "test_weakening" for e in result["errors"]), result)
+
+    def test_actual_committed_change_outside_scope_is_rejected_when_report_omits_it(self):
+        worktree, base = self.make_repo()
+        with open(os.path.join(worktree, "secrets.txt"), "w") as f:
+            f.write("not in scope\n")
+        subprocess.run(["git", "-C", worktree, "add", "secrets.txt"], check=True)
+        subprocess.run(["git", "-C", worktree, "-c", "user.name=Test", "-c", "user.email=t@t",
+                        "commit", "-qm", "out-of-scope"], check=True)
+
+        result = report.check_report(good_report(), SPEC, worktree=worktree, base=base)
+        actual_scope_errors = [e for e in result["errors"]
+                               if e["code"] == "file_out_of_scope" and e.get("path") == "secrets.txt"]
+        self.assertEqual(len(actual_scope_errors), 1, result)
+        self.assertIn("file_not_reported", [e["code"] for e in result["errors"]])
+
+    def test_actual_untracked_change_outside_scope_is_rejected(self):
+        worktree, base = self.make_repo()
+        with open(os.path.join(worktree, "untracked-secret.txt"), "w") as f:
+            f.write("not in scope\n")
+
+        result = report.check_report(good_report(), SPEC, worktree=worktree, base=base)
+
+        actual_scope_errors = [e for e in result["errors"]
+                               if e["code"] == "file_out_of_scope"
+                               and e.get("path") == "untracked-secret.txt"
+                               and e.get("source") == "git"]
+        self.assertEqual(len(actual_scope_errors), 1, result)
+
+    def test_untracked_test_is_quality_checked_without_touching_index(self):
+        worktree, base = self.make_repo()
+        with open(os.path.join(worktree, "src", "a.py"), "w") as f:
+            f.write("VALUE = 2\n")
+        subprocess.run(["git", "-C", worktree, "add", "src/a.py"], check=True)
+        os.makedirs(os.path.join(worktree, "tests"))
+        with open(os.path.join(worktree, "tests", "test_a.py"), "w") as f:
+            f.write("import unittest\n\n@unittest.skip('later')\ndef test_a():\n    assert True\n")
+        with open(os.path.join(worktree, ".git", "index"), "rb") as f:
+            index_before = f.read()
+
+        result = report.check_report(good_report(), SPEC, worktree=worktree, base=base)
+
+        with open(os.path.join(worktree, ".git", "index"), "rb") as f:
+            self.assertEqual(f.read(), index_before)
+        self.assertIn({"kind": "skip_or_only_added", "path": "tests/test_a.py", "count": 1},
+                      result["quality_flags"])
 
 
 if __name__ == "__main__":

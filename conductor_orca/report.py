@@ -117,20 +117,57 @@ def _git(worktree, *args):
     return subprocess.run(["git", "-C", worktree] + list(args), capture_output=True, text=True)
 
 
-def test_weakening_flags(worktree, base):
-    diff = _git(worktree, "diff", "--find-renames", "--no-color", "--no-ext-diff", base)
+def _git_paths(worktree, description, *args):
+    result = subprocess.run(["git", "-C", worktree] + list(args), capture_output=True)
+    if result.returncode:
+        raise ValueError("%s failed: %s" %
+                         (description, result.stderr.decode("utf-8", "replace").strip()[:300]))
+    return [raw.decode("utf-8", "surrogateescape") for raw in result.stdout.split(b"\0") if raw]
+
+
+def git_changes(worktree, base):
+    """Return (all changed paths, untracked paths) without modifying the caller's index."""
+    tracked = _git_paths(worktree, "git diff --name-only", "diff", "--name-only", "-z",
+                         "--no-ext-diff", "--no-textconv", base)
+    untracked = _git_paths(worktree, "git ls-files --others", "ls-files", "--others",
+                           "--exclude-standard", "-z")
+    return set(tracked) | set(untracked), untracked
+
+
+def _untracked_test_flags(worktree, paths):
+    flags = []
+    placeholder = "tests/__untracked__.py"
+    header = ("diff --git a/%s b/%s\nnew file mode 100644\n--- /dev/null\n+++ b/%s\n"
+              % (placeholder, placeholder, placeholder))
+    for path in paths:
+        if not TEST_PATH_RE.search(path):
+            continue
+        current = os.path.join(worktree, path)
+        if not os.path.isfile(current):
+            continue
+        with open(current, "rb") as handle:
+            raw = handle.read()
+        if b"\0" in raw:
+            continue
+        text = raw.decode("utf-8", "replace")
+        patch = header + "@@ -0,0 +1,%d @@\n" % len(text.splitlines())
+        patch += "\n".join("+" + line for line in text.split("\n"))
+        for flag in quality_flags(patch):
+            flag["path"] = path
+            flags.append(flag)
+    return flags
+
+
+def test_weakening_flags(worktree, base, untracked=None):
+    diff = _git(worktree, "diff", "--find-renames", "--no-color", "--no-ext-diff",
+                "--no-textconv", base)
     if diff.returncode:
         raise ValueError("git diff failed: %s" % diff.stderr.strip()[:300])
     flags = quality_flags(diff.stdout)
-    names = subprocess.run(["git", "-C", worktree, "diff", "--name-only", "-z", base],
-                           capture_output=True)
-    if names.returncode:
-        raise ValueError("git diff --name-only failed: %s" % names.stderr.decode("utf-8", "replace")[:300])
+    names = _git_paths(worktree, "git diff --name-only", "diff", "--name-only", "-z",
+                       "--no-ext-diff", "--no-textconv", base)
     already = {(item.get("kind"), item.get("path")) for item in flags}
-    for raw in names.stdout.split(b"\0"):
-        if not raw:
-            continue
-        path = raw.decode("utf-8", "surrogateescape")
+    for path in names:
         if not TEST_PATH_RE.search(path) or ("assertions_removed", path) in already:
             continue
         old = subprocess.run(["git", "-C", worktree, "show", "%s:%s" % (base, path)], capture_output=True)
@@ -144,6 +181,10 @@ def test_weakening_flags(worktree, base):
         if new_count < old_count:
             flags.append({"kind": "assertions_removed", "path": path,
                           "removed": old_count - new_count, "added": 0, "how": "whole-file count"})
+    if untracked is None:
+        untracked = _git_paths(worktree, "git ls-files --others", "ls-files", "--others",
+                               "--exclude-standard", "-z")
+    flags.extend(_untracked_test_flags(worktree, untracked))
     return flags
 
 
@@ -183,7 +224,8 @@ def check_report(worker_report, task_spec, worktree=None, base=None):
                 _error(errors, "green_not_passing", "unit criterion %s lacks zero-exit green evidence" % criterion_id,
                        criterion=criterion_id)
     scope = set(task_spec.get("files_in_scope") or [])
-    for path in worker_report.get("files_changed") or []:
+    reported = set(worker_report.get("files_changed") or [])
+    for path in reported:
         if path not in scope:
             _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
     if worker_report.get("tests_removed") != 0:
@@ -194,7 +236,17 @@ def check_report(worker_report, task_spec, worktree=None, base=None):
             _error(errors, "base_required", "--base is required with --worktree")
         else:
             try:
-                flags = test_weakening_flags(worktree, base)
+                actual, untracked = git_changes(worktree, base)
+                for path in sorted(actual - scope):
+                    if path not in reported:
+                        _error(errors, "file_out_of_scope",
+                               "actual Git change %s is outside files_in_scope" % path,
+                               path=path, source="git")
+                for path in sorted(actual - reported):
+                    _error(errors, "file_not_reported",
+                           "actual Git change %s is missing from files_changed" % path,
+                           path=path)
+                flags = test_weakening_flags(worktree, base, untracked=untracked)
             except (OSError, ValueError) as exc:
                 _error(errors, "diff_error", str(exc))
             for flag in flags:
