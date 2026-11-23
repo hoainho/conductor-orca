@@ -1,0 +1,65 @@
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: "${env:OTLP_GRPC_ENDPOINT}" }
+      http: { endpoint: "${env:OTLP_HTTP_ENDPOINT}" }
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+  # Default profile; a sender may override via OTEL_RESOURCE_ATTRIBUTES=conductor.profile=<name>.
+  resource/profile:
+    attributes:
+      - { key: conductor.profile, value: "${env:CONDUCTOR_PROFILE}", action: insert }
+  transform/profile:
+    error_mode: ignore
+    trace_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["conductor.capture_content"], "true") where resource.attributes["conductor.capture_content"] == nil and resource.attributes["conductor.profile"] == "personal"
+          - set(resource.attributes["conductor.capture_content"], "false") where resource.attributes["conductor.capture_content"] == nil
+          - set(resource.attributes["openinference.project.name"], Concat(["conductor-", resource.attributes["conductor.profile"]], ""))
+  # Content capture is personal-only: any other profile keeps metadata, loses prompt/response bodies.
+  transform/content:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - delete_key(span.attributes, "gen_ai.input.messages") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "gen_ai.output.messages") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "gen_ai.system_instructions") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "gen_ai.tool.call.arguments") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "gen_ai.tool.call.result") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "gen_ai.tool.definitions") where resource.attributes["conductor.capture_content"] != "true"
+          - delete_key(span.attributes, "conductor.answers") where resource.attributes["conductor.capture_content"] != "true"
+  # Secrets/PII scrub on every span attribute value.
+  redaction:
+    allow_all_keys: true
+    blocked_values:
+      - '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'            # email
+      - '(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}'                       # bearer token
+      - '\bsk-[A-Za-z0-9_-]{16,}'                                   # sk-... API keys
+      - '\b(?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{16,}'            # GitHub tokens
+      - '\bAKIA[0-9A-Z]{16}\b'                                      # AWS access key id
+      - '\bAIza[0-9A-Za-z_-]{30,}'                                  # Google API key
+      - '\bxox[baprs]-[A-Za-z0-9-]{10,}'                            # Slack tokens
+      - '\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'  # JWT
+    summary: silent
+  batch:
+    timeout: 2s
+
+exporters:
+  otlphttp/phoenix:
+    endpoint: "${env:PHOENIX_ENDPOINT}"
+    tls: { insecure: true }
+    retry_on_failure: { enabled: true, max_elapsed_time: 60s }
+
+service:
+  telemetry:
+    metrics: { level: none }
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/profile, transform/profile, transform/content, redaction, batch]
+      exporters: [otlphttp/phoenix]

@@ -17,12 +17,16 @@ class JevAskTest(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"CONDUCTOR": make_fake_conductor(self.d), "JEV_LOG": self.log})
         self.env.start()
         self.addCleanup(self.env.stop)
+        self.telemetry = mock.patch("conductor_orca.jev.otel.emit_span")
+        self.telemetry.start()
+        self.addCleanup(self.telemetry.stop)
 
     def lines(self):
         return [json.loads(l) for l in open(self.log)]
 
     def test_logs_one_line_with_all_fields(self):
-        out = jev.ask(Q, {"t": 1}, profile="alpha", item="7", purpose="lane")
+        with mock.patch("conductor_orca.jev.otel.emit_span") as emit:
+            out = jev.ask(Q, {"t": 1}, profile="alpha", item="7", purpose="lane")
         self.assertEqual(out["answers"]["x"]["choice"], "yes")
         (e,) = self.lines()
         self.assertEqual({"ts", "profile", "item", "purpose", "questions", "answers", "confidence", "latency_s", "tokens"}, set(e) - {"error"})
@@ -31,6 +35,18 @@ class JevAskTest(unittest.TestCase):
         self.assertEqual(e["latency_s"], 0.25)
         self.assertEqual(e["tokens"], {"input": 10, "output": 2})
         self.assertEqual(e["questions"], Q)
+        emit.assert_called_once()
+        self.assertEqual(emit.call_args.args[0], "conductor.jev")
+        self.assertEqual(emit.call_args.kwargs["profile"], "alpha")
+
+    def test_personal_span_includes_answers_and_nonpersonal_is_metadata_only(self):
+        with mock.patch("conductor_orca.jev.otel.emit_span") as emit:
+            jev.ask(Q, profile="personal")
+        self.assertIn("conductor.answers", emit.call_args.args[1])
+        with mock.patch("conductor_orca.jev.otel.emit_span") as emit:
+            jev.ask(Q, profile="client-a")
+        self.assertNotIn("conductor.answers", emit.call_args.args[1])
+        self.assertEqual(emit.call_args.args[1]["conductor.answer_count"], 2)
 
     def test_appends_every_call(self):
         jev.ask(Q, profile="a")

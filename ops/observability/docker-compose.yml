@@ -1,0 +1,37 @@
+# Local-only observability for the conductor: OTel Collector -> Arize Phoenix.
+# Start: docker compose -f ops/observability/docker-compose.yml up -d
+name: conductor-observability
+
+services:
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    restart: unless-stopped
+    environment:
+      CONDUCTOR_PROFILE: ${CONDUCTOR_PROFILE:-personal}
+      OTLP_GRPC_ENDPOINT: 0.0.0.0:4317   # host publish below is loopback-only
+      OTLP_HTTP_ENDPOINT: 0.0.0.0:4318
+      PHOENIX_ENDPOINT: http://phoenix:6006
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+    depends_on:
+      - phoenix
+
+  phoenix:
+    image: arizephoenix/phoenix:version-15.10.0
+    restart: unless-stopped
+    environment:
+      PHOENIX_WORKING_DIR: /data          # sqlite lives here (own named volume)
+      PHOENIX_HOST: 0.0.0.0
+      PHOENIX_PORT: "6006"
+      PHOENIX_ENABLE_PROMETHEUS: "false"
+    volumes:
+      - phoenix-data:/data
+    ports:
+      - "127.0.0.1:6006:6006"   # UI + REST API + OTLP/HTTP
+
+volumes:
+  phoenix-data:

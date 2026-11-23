@@ -5,6 +5,8 @@ import subprocess
 import sys
 import time
 
+from conductor_orca import otel
+
 DEFAULT_CONDUCTOR = os.path.expanduser("~/Document/Personal/conductor/scripts/conductor.py")
 DEFAULT_LOG = os.path.expanduser("~/.conductor/judge.log")
 
@@ -63,15 +65,37 @@ def ask(questions, state=None, profile=None, item=None, purpose=None, model=None
     except (OSError, subprocess.TimeoutExpired) as e:
         error = "judge call failed: %s" % e
     wall = round(time.time() - t0, 2)
+    span_end_ns = time.time_ns()
+    span_attributes = {
+        "conductor.profile": profile,
+        "conductor.item": item,
+        "conductor.purpose": purpose,
+        "conductor.answer_count": len((out or {}).get("answers") or {}),
+        "conductor.latency_s": entry.get("latency_s", wall),
+    }
     if error:
         entry.update(answers=None, confidence=None, latency_s=wall, tokens=None, error=error)
         _append_log(entry)
+        span_attributes.update({"error.type": "JevError", "error.message": error})
+        otel.emit_span("conductor.jev", span_attributes, profile=profile,
+                       start_ns=span_end_ns - int(wall * 1_000_000_000), end_ns=span_end_ns, status="error")
         raise JevError(error)
     usage = out.get("usage") or {}
     entry.update(answers=out.get("answers"), confidence=_confidences(out.get("answers")),
                  latency_s=out.get("_latency_s", wall),
                  tokens={"input": usage.get("input_tokens"), "output": usage.get("output_tokens")})
     _append_log(entry)
+    span_attributes.update({
+        "conductor.latency_s": entry["latency_s"],
+        "gen_ai.usage.input_tokens": usage.get("input_tokens"),
+        "gen_ai.usage.output_tokens": usage.get("output_tokens"),
+        "gen_ai.request.model": out.get("model") or model,
+    })
+    if otel.content_capture_enabled(profile):
+        span_attributes["conductor.answers"] = out.get("answers")
+        span_attributes["conductor.confidence"] = entry["confidence"]
+    otel.emit_span("conductor.jev", span_attributes, profile=profile,
+                   start_ns=span_end_ns - int(float(entry["latency_s"]) * 1_000_000_000), end_ns=span_end_ns)
     return out
 
 
