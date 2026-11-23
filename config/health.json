@@ -75,5 +75,10 @@
     "stall_hours": 12,
     "max_dirty_files": 200
   },
-  "cache_path": null
+  "cache_path": null,
+  "toolkit_tests_enabled": true,
+  "protected_profiles": [
+    "playpark",
+    "smartosc"
+  ]
 }

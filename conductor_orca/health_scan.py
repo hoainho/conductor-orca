@@ -10,6 +10,7 @@ from datetime import timedelta
 from . import health_sources as src
 from .common import load_policy, policy_dir
 from .health_config import load_config
+from .redact import sanitize
 
 RED, YELLOW = "red", "yellow"
 DEFAULT_SEVERITY = {
@@ -17,7 +18,7 @@ DEFAULT_SEVERITY = {
     "provider_blocked": RED, "quota_low": YELLOW, "usage_unreadable": YELLOW, "jev_unreachable": RED,
     "worker_failed": RED, "item_idle": YELLOW, "fix_rounds_exhausted": RED, "test_weakening": RED,
     "ttsr_spike": YELLOW, "token_spike": YELLOW, "scope_violation": YELLOW,
-    "omp_down": RED, "orca_down": RED, "policy_check_failed": RED, "toolkit_tests_failed": RED, "nano_index_stalled": RED,
+    "collector_error": RED, "source_incomplete": YELLOW, "omp_down": RED, "orca_down": RED, "policy_check_failed": RED, "toolkit_tests_failed": RED, "nano_index_stalled": RED,
 }
 WEAKENING = ("test_weakening", "tests_removed", "weaken")
 SCOPE = ("file_out_of_scope", "file_not_reported", "scope_violation", "scope")
@@ -106,12 +107,15 @@ def toolkit_tests_result(cfg, toolkit, now, cache, runner=None):
 def probe_nano_index(cfg, http, now, cache):
     """Per workspace: doc count, last index update, newest file change; stalled when files changed long after the index."""
     status, text = http("GET", cfg["nano_brain_url"].rstrip("/") + "/api/v1/workspaces", cfg["http_timeout_s"])
-    try:
-        workspaces = json.loads(text).get("workspaces") if status == 200 else None
-    except ValueError:
-        workspaces = None
-    if workspaces is None:
+    if status != 200:
         return None
+    try:
+        workspaces = json.loads(text)
+    except ValueError:
+        raise ValueError("nano-brain /api/v1/workspaces returned invalid JSON")
+    workspaces = workspaces.get("workspaces") if isinstance(workspaces, dict) else None
+    if not isinstance(workspaces, list) or not all(isinstance(w, dict) for w in workspaces):
+        raise ValueError("nano-brain /api/v1/workspaces returned an unexpected shape")
     previous = cache.data.get("nano_index") or {}
     out, remember = [], {}
     for ws in workspaces:
@@ -193,6 +197,14 @@ def gather(cfg, policy, now, run=src.run_cmd, http=src.http_request, ledger=None
 
     toolkit = cfg.get("toolkit_dir") or REPO
     cache = HealthCache(cfg.get("cache_path"))
+    errors = []
+
+    def guarded(name, fn, default=None):
+        try:
+            return fn()
+        except Exception as exc:  # one broken collector must not discard the others' evidence
+            errors.append({"name": name, "error": "%s: %s" % (type(exc).__name__, sanitize(exc, 120))})
+            return default
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         f_http = pool.submit(probe_http)
@@ -208,28 +220,37 @@ def gather(cfg, policy, now, run=src.run_cmd, http=src.http_request, ledger=None
         base_start = now - timedelta(days=cfg["ttsr"]["baseline_days"])
         f_spans = {name: pool.submit(src.phoenix_spans, cfg["phoenix_url"], "conductor-" + name, base_start, now, http,
                                      8, cfg["ttsr"]["max_pages"]) for name in profiles}
-        inputs["http"] = f_http.result()
-        inputs["docker"] = f_docker.result()
-        inputs["omp_version"] = f_omp.result()
-        inputs["orca_status"] = f_orca.result()
-        inputs["policy_check"] = f_policy.result()
-        inputs["nano_index"] = f_index.result()
-        inputs["usage"] = f_usage.result()
-        inputs["workers"] = f_workers.result()
-        inputs["items"] = {name: f.result() for name, f in f_items.items()}
+        inputs["http"] = guarded("http", f_http.result, {})
+        inputs["docker"] = guarded("docker", f_docker.result)
+        inputs["omp_version"] = guarded("omp_version", f_omp.result)
+        inputs["orca_status"] = guarded("orca_status", f_orca.result)
+        inputs["policy_check"] = guarded("policy_check", f_policy.result)
+        inputs["nano_index"] = guarded("nano_index", f_index.result)
+        inputs["usage"] = guarded("omp_usage", f_usage.result)
+        inputs["workers"] = guarded("workers", f_workers.result)
+        inputs["items"] = {name: guarded("items:%s" % name, f.result) for name, f in f_items.items()}
         for name, f in f_spans.items():
-            spans[name] = f.result()
+            spans[name] = guarded("phoenix:%s" % name, f.result)
         inputs["spans"] = spans
-    inputs["toolkit_tests"] = toolkit_tests_result(cfg, toolkit, now, cache, toolkit_runner)
-    cache.save()
-    inputs["ledger"] = ledger if ledger is not None else src.load_ledger()
-    inputs["judge_log"] = judge_log if judge_log is not None else src.load_judge_log()
+    inputs["toolkit_tests"] = guarded("toolkit_tests", lambda: toolkit_tests_result(cfg, toolkit, now, cache, toolkit_runner)) \
+        if cfg.get("toolkit_tests_enabled", True) else None
+    inputs["ledger"] = guarded("ledger", lambda: ledger if ledger is not None else src.load_ledger())
+    inputs["judge_log"] = guarded("judge_log", lambda: judge_log if judge_log is not None else src.load_judge_log(), [])
     last = jev_last_success(inputs["judge_log"])
     inputs["jev"] = {"last_success": last, "probe": None}
     if last is None or (now - last).total_seconds() > cfg["jev_stale_s"]:
-        inputs["jev"]["probe"] = (jev_probe or default_jev_probe)()
-        if inputs["jev"]["probe"].get("ok"):
-            inputs["jev"]["last_success"] = now
+        attempt = cache.data.get("jev_probe") or {}
+        when = src.parse_ts(attempt.get("ts"))
+        if when and 0 <= (now - when).total_seconds() < cfg["jev_stale_s"] and attempt.get("ok") is False:
+            inputs["jev"]["probe"] = {"ok": False, "error": attempt.get("error"), "reused": True}
+        else:
+            probe = guarded("jev_probe", lambda: (jev_probe or default_jev_probe)(), {"ok": False, "error": "probe crashed"})
+            inputs["jev"]["probe"] = probe
+            cache.data["jev_probe"] = {"ts": now.isoformat(), "ok": bool(probe.get("ok")), "error": probe.get("error")}
+            if probe.get("ok"):
+                inputs["jev"]["last_success"] = now
+    cache.save()
+    inputs["collector_errors"] = errors
     return inputs
 
 
@@ -282,6 +303,9 @@ def evaluate_system(inputs, cfg):
                 cfg=cfg, command="GET %s/api/v1/workspaces + git -C %s status" % (cfg["nano_brain_url"], ws["root"]),
                 output="doc_count=%s last_document_updated=%s" % (ws["doc_count"], ws["indexed_at"]), workspace=ws["name"]))
 
+    for err in inputs.get("collector_errors") or []:
+        out.append(finding("collector_error", "bộ thu thập '%s' lỗi: %s" % (err["name"], err["error"]), cfg=cfg,
+                           command="collector " + err["name"], output=err["error"]))
     usage = inputs.get("usage")
     if usage is None:
         signals["omp_usage"] = "unreadable"
@@ -383,6 +407,10 @@ def evaluate_profile(name, inputs, cfg):
     if items is None:
         unavailable.append("items:%s" % name)
     else:
+        if not getattr(items, "complete", True):
+            unavailable.append("items:%s (incomplete: %s)" % (name, getattr(items, "reason", "")))
+            out.append(finding("source_incomplete", "%s: danh sách item chưa đầy đủ (%s); có thể sót worker lỗi" % (bot, getattr(items, "reason", "")),
+                               "profile", name, cfg))
         window = timedelta(hours=cfg["worker_failure_window_h"])
         for item in items:
             links = item.get("links") or []
@@ -432,9 +460,17 @@ def evaluate_profile(name, inputs, cfg):
             out.append(finding("token_spike", "%s: token/task %d gấp %.1f lần trung vị %d (item %s)" % (
                 bot, total, total / median, median, row.get("item")), "profile", name, cfg, item=row.get("item")))
     # TTSR (Phoenix)
-    ttsr = ttsr_signal((inputs.get("spans") or {}).get(name), now, cfg)
-    if (inputs.get("spans") or {}).get(name) is None:
-        unavailable.append("phoenix:conductor-%s" % name)
+    spans = (inputs.get("spans") or {}).get(name)
+    if spans is not None and not getattr(spans, "complete", True):
+        unavailable.append("phoenix:conductor-%s (incomplete: %s)" % (name, getattr(spans, "reason", "")))
+        out.append(finding("source_incomplete", "%s: span Phoenix bị cắt (%s); bỏ qua baseline TTSR" % (bot, getattr(spans, "reason", "")), "profile", name, cfg))
+        spans = None
+        ttsr = None
+    else:
+        ttsr = ttsr_signal(spans, now, cfg)
+    if spans is None:
+        if "phoenix:conductor-%s" % name not in unavailable and not any(u.startswith("phoenix:conductor-%s" % name) for u in unavailable):
+            unavailable.append("phoenix:conductor-%s" % name)
     else:
         info["ttsr"] = ttsr
         if ttsr["spike"]:
@@ -446,6 +482,8 @@ def evaluate_profile(name, inputs, cfg):
 def evaluate(inputs, cfg):
     findings, signals = evaluate_system(inputs, cfg)
     profiles, unavailable = {}, []
+    if not getattr(inputs.get("workers"), "complete", True):
+        unavailable.append("workers (incomplete: %s)" % getattr(inputs["workers"], "reason", ""))
     for name in sorted(inputs["profiles"]):
         f, u, info = evaluate_profile(name, inputs, cfg)
         findings += f
@@ -481,6 +519,29 @@ def run_scan(cfg=None, now=None, **kwargs):
     return evaluate(inputs, cfg), inputs
 
 
+def write_summary(path, text):
+    tmp = "%s.tmp.%d" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(tmp, path)
+
+
+def scanner_error(precheck, out, exc):
+    """Sanitized RED result for any unexpected failure. Never raises; never leaves a stale summary behind."""
+    reason = "%s: %s" % (type(exc).__name__, sanitize(exc, 160))
+    text = "%s\nRED: health-scan-error\n- [red] health-scan lỗi nội bộ: %s\n" % (src.now_utc().isoformat(), reason)
+    print(text, file=sys.stderr, end="")
+    if out:
+        try:
+            write_summary(out, text)
+        except Exception:
+            try:
+                os.remove(out)          # a stale GREEN must not outlive a failed scan
+            except OSError:
+                pass
+    return 0 if precheck else 2
+
+
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="health-scan", description="Hourly health signals per system and profile.")
@@ -491,21 +552,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         report, _inputs = run_scan(load_config(args.config))
-    except (OSError, ValueError, KeyError) as exc:
-        print("health-scan: %s" % exc, file=sys.stderr)
-        # A broken scanner must not silently look green: wake Nho.
-        if args.precheck and args.out:
-            with open(args.out, "w") as handle:
-                handle.write("RED: health-scan-error\n- %s\n" % exc)
-        return 0 if args.precheck else 2
-    text = render_precheck(report)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text)
-    if args.json:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
-    elif not args.precheck:
-        sys.stdout.write(text)
+        text = render_precheck(report)
+        if args.out:
+            write_summary(args.out, text)
+        if args.json:
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+        elif not args.precheck:
+            sys.stdout.write(text)
+    except Exception as exc:  # the CLI boundary: configuration, collection, evaluation, rendering and the summary write
+        return scanner_error(args.precheck, args.out, exc)
     if args.precheck:
         return 0 if report["status"] == "RED" else 1
     return 0

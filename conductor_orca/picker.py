@@ -31,22 +31,32 @@ def _fallbacks(selector, omp_config):
     return out
 
 
-def _candidate_selectors(role, providers, omp_config):
+def _candidate_tiers(role, providers, omp_config):
+    """[(selector, tier)] in walk order. Role route entries and omp fallback chains are one tier each, in order; the
+    independence review_selectors are an unordered pool sharing the last tier."""
     route = (omp_config.get("modelRoles") or {}).get(role)
     if not route:
         raise NoChoiceError("omp modelRoles has no selector for role %s" % role)
     primary = selectors_of(route)
-    values = list(primary)
+    ordered = list(primary)
     if primary:
-        values.extend(_fallbacks(primary[0], omp_config))
-    if role in ("review", "verify"):
-        values.extend((providers.get("independence") or {}).get("review_selectors") or [])
+        ordered.extend(_fallbacks(primary[0], omp_config))
     seen, out = set(), []
-    for value in values:
+    for value in ordered:
         if value not in seen:
             seen.add(value)
-            out.append(value)
+            out.append((value, len(out)))
+    pool = len(out)
+    if role in ("review", "verify"):
+        for value in (providers.get("independence") or {}).get("review_selectors") or []:
+            if value not in seen:
+                seen.add(value)
+                out.append((value, pool))
     return out
+
+
+def _candidate_selectors(role, providers, omp_config):
+    return [selector for selector, _tier in _candidate_tiers(role, providers, omp_config)]
 
 
 def _quota_by_provider(raw):
@@ -143,7 +153,9 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = int(limits.get("max_workers_per_provider", 0))
-    for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
+    reserve = float((omp_config.get("retry") or {}).get("usageReservePct", 15)) / 100.0
+    for order, (selector, tier) in enumerate(_candidate_tiers(role, providers, omp_config)):
+        rule = None
         access_provider = provider_of(selector)
         vendor = vendor_of(selector, extra_rules)
         reason = None
@@ -159,36 +171,46 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "same model vendor %s as --against" % vendor
         elif vendor in set(exclude_vendors or ()):
             reason = "model vendor %s excluded (earlier reviewer)" % vendor
+            rule = "excluded"
         elif access_provider in blocked:
-            reason = "provider is blocked by conductor status"
+            reason, rule = "provider is blocked by conductor status", "blocked"
         elif max_per_provider and per_provider.get(access_provider, 0) >= max_per_provider:
             reason = "provider capacity reached: %d/%d" % (per_provider.get(access_provider, 0), max_per_provider)
-            capacity_rejected = True
+            capacity_rejected, rule = True, "capacity"
         remaining, reset = quotas.get(access_provider, (None, None))
-        if reason is None and remaining is not None and remaining <= 0:
-            reason = "provider quota is exhausted"
-        item = {"selector": selector, "provider": access_provider, "vendor": vendor,
+        if reason is None and remaining is not None and remaining < reserve:
+            reason = "every account of the provider is under the %.0f%% reserve (best has %.0f%% left)" % (reserve * 100, remaining * 100)
+            rule = "reserve"
+        if reason is not None and rule is None:
+            rule = "excluded"
+        item = {"selector": selector, "provider": access_provider, "vendor": vendor, "tier": tier, "rule": rule,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
         considered.append(item)
         if reason is None:
-            # Unknown quota is usable but ranks below positive evidence.
-            eligible.append((-(remaining if remaining is not None else -1.0),
+            # Walk order decides; quota only breaks ties inside one tier. Unknown quota ranks below positive evidence.
+            eligible.append((tier, -(remaining if remaining is not None else -1.0),
                              reset if reset is not None else float("inf"), order, item))
     if not eligible:
         if capacity_rejected:
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
-    selected = sorted(eligible, key=lambda row: row[:3])[0][3]
+    selected = sorted(eligible, key=lambda row: row[:4])[0][4]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
+    first = considered[0]
+    if selected is first:
+        reasons.append("primary %s selected" % first["selector"])
+    else:
+        reasons.append("primary %s skipped by rule %s: %s" % (first["selector"], first["rule"], first["reason"]))
     if against_vendor:
         reasons.append("model vendor %s is independent from %s" % (selected["vendor"], against_vendor))
     reasons.append("selected %s with remaining=%s reset=%s; running=%d/%s, provider=%d/%s" % (
         selected["provider"], quota_text, selected["reset"], total, max_total or "unlimited",
         per_provider.get(selected["provider"], 0), max_per_provider or "unlimited"))
     return dict(selected, role=role, against=against, reasons=reasons, considered=considered,
+                primary={"selector": first["selector"], "selected": selected is first, "rule": None if selected is first else first["rule"]},
                 capacity={"total": total, "per_provider": per_provider})
 
 

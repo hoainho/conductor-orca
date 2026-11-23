@@ -1,6 +1,7 @@
 """scorecard: weekly quality/cost metrics per profile from the ledger, judge.log and gh, with week-over-week deltas."""
 import json
 import os
+import re
 import sys
 from datetime import timedelta
 
@@ -23,18 +24,41 @@ def mean(values):
     return None if not values else round(sum(values) / len(values), 2)
 
 
+def canon_pr(ref):
+    """('owner/repo', number) for 'owner/repo#n' or a github pull URL, else None."""
+    ref = str(ref or "").strip()
+    match = re.fullmatch(r"([\w.-]+/[\w.-]+)#(\d+)", ref) or re.search(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", ref)
+    return (match.group(1).lower(), int(match.group(2))) if match else None
+
+
 def lead_times(lines):
-    """Per accepted line: duration of its attempt plus earlier attempts of the same (company, item, role) chain."""
+    """Lead time of each accepted line: its attempt plus earlier attempts of the SAME subtask.
+
+    Identity is the explicit `subtask` field. Without it only attempt 1 is certain; a later attempt is chained by
+    (company, item, role) only when no attempt number repeats in that group, otherwise it is unknown and skipped.
+    """
     out = []
+    groups = {}
+    for row in lines:
+        groups.setdefault((row.get("company"), row.get("item"), row.get("role")), []).append(row)
     for row in lines:
         if row.get("outcome") != "accepted":
             continue
-        chain = {}
-        for other in lines:
-            if (other.get("company"), other.get("item"), other.get("role")) != (row.get("company"), row.get("item"), row.get("role")):
+        attempt = int(row.get("attempt") or 1)
+        if row.get("subtask"):
+            chain_rows = [r for r in lines if r.get("subtask") == row.get("subtask") and r.get("company") == row.get("company")]
+        elif attempt == 1:
+            chain_rows = [row]
+        else:
+            chain_rows = groups[(row.get("company"), row.get("item"), row.get("role"))]
+            numbers = [int(r.get("attempt") or 1) for r in chain_rows]
+            if len(numbers) != len(set(numbers)):
                 continue
-            if int(other.get("attempt") or 1) <= int(row.get("attempt") or 1) and isinstance(other.get("duration_s"), (int, float)):
-                chain[int(other.get("attempt") or 1)] = other["duration_s"]
+        chain = {}
+        for other in chain_rows:
+            n = int(other.get("attempt") or 1)
+            if n <= attempt and isinstance(other.get("duration_s"), (int, float)):
+                chain[n] = other["duration_s"]
         if chain:
             out.append(sum(chain.values()))
     return out
@@ -50,8 +74,8 @@ def window_metrics(lines, company, prs, cfg):
     ci_first = [c for c in ci_first if c in ("pass", "fail")]
     touches = [sum(1 for c in src.flag_codes(r) if c.startswith("owner")) for r in mine]
     lead = lead_times(mine)
-    escaped_known = [prs.get(r.get("pr")) for r in accepted if r.get("pr") and prs.get(r.get("pr")) is not None]
-    escaped = [p for p in escaped_known if p.get("escaped") is not None]
+    unique_prs = {canon_pr(r.get("pr")) for r in accepted if canon_pr(r.get("pr"))}
+    escaped = [prs[k] for k in sorted(unique_prs) if prs.get(k) is not None and prs[k].get("escaped") is not None]
     cost = {}
     for r in accepted:
         total = src.tokens_total(r.get("tokens"))
@@ -73,6 +97,7 @@ def window_metrics(lines, company, prs, cfg):
         "test_weakening_flags": len(weakened) if mine else None,
         "ci_first_try_pass": ratio(sum(1 for c in ci_first if c == "pass"), len(ci_first)),
         "lead_time_p50_s": src.percentile(lead, 50), "lead_time_p90_s": src.percentile(lead, 90),
+        "lead_time_unknown": len(accepted) - len(lead),
         "owner_touches": sum(touches) if mine else None,
         "tokens_per_accepted": {k: {"n": len(v), "mean": round(sum(v) / len(v))} for k, v in sorted(cost.items())},
         "nano_brain": {"with_pack": {"n": len(pack_with), "mean_tokens": mean(pack_with)},
@@ -139,18 +164,20 @@ def escaped_defects(pr_ref, merged_at, run=src.run_cmd, window_days=14):
 
 
 def pr_outcomes(lines, now, run=src.run_cmd):
-    """pr ref -> {'escaped': bool|None, 'merged_at': dt|None} for accepted lines with a PR."""
-    from .health_digest import gh_pr_state, parse_pr_ref
-    out = {}
-    for ref in sorted({r.get("pr") for r in lines if r.get("outcome") == "accepted" and r.get("pr")}):
+    """canonical (repo, number) -> {'escaped': bool|None, 'merged_at': dt|None} for accepted lines with a PR."""
+    from .health_digest import parse_pr_ref
+    out, refs = {}, {}
+    for r in lines:
+        if r.get("outcome") == "accepted" and canon_pr(r.get("pr")):
+            refs.setdefault(canon_pr(r["pr"]), r["pr"])
+    for key, ref in sorted(refs.items()):
         args = parse_pr_ref(ref)
         code, text, _e = run(["gh", "pr", "view"] + (args or []) + ["--json", "mergedAt"], 30) if args else (1, "", "")
         try:
             merged = src.parse_ts(json.loads(text).get("mergedAt")) if code == 0 else None
         except ValueError:
             merged = None
-        # A PR merged less than 14 days ago may still earn an escaped defect; report what is visible so far.
-        out[ref] = {"merged_at": merged, "escaped": escaped_defects(ref, merged, run) if merged else None}
+        out[key] = {"merged_at": merged, "escaped": escaped_defects(ref, merged, run) if merged else None}
     return out
 
 

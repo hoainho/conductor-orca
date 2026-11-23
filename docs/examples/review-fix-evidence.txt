@@ -1,0 +1,70 @@
+== BEFORE (7a95cd8 + new tests): test_review_fixes.py
+Ran 35 tests in 7.388s
+
+FAILED (failures=28, errors=11)
+   1 ERROR: test_cap_with_cursor_left_is_marked_incomplete (tests.test_review_fixes.Pagination.test_cap_with_cursor_left_is_marked_incomplete)
+   1 ERROR: test_complete_listing_stays_complete_and_phoenix_cap_is_flagged (tests.test_review_fixes.Pagination.test_complete_listing_stays_complete_and_phoenix_cap_is_flagged)
+   1 ERROR: test_deadline_object_refuses_to_start_a_step_without_time (tests.test_review_fixes.Deadlines.test_deadline_object_refuses_to_start_a_step_without_time)
+   1 ERROR: test_incomplete_sources_never_look_healthy_and_keep_found_reds (tests.test_review_fixes.Pagination.test_incomplete_sources_never_look_healthy_and_keep_found_reds)
+   1 ERROR: test_mixed_stacks_share_one_budget (tests.test_review_fixes.Deadlines.test_mixed_stacks_share_one_budget)
+   1 ERROR: test_non_dict_spec_and_timeout_are_exit_3_not_broken_dependencies (tests.test_review_fixes.ExitCodes.test_non_dict_spec_and_timeout_are_exit_3_not_broken_dependencies)
+   1 ERROR: test_one_failing_collector_does_not_discard_other_outage_evidence (tests.test_review_fixes.CliBoundary.test_one_failing_collector_does_not_discard_other_outage_evidence)
+   1 ERROR: test_personal_profile_redacts_secrets_but_keeps_ordinary_text (tests.test_review_fixes.ProtectedProfilePrivacy.test_personal_profile_redacts_secrets_but_keeps_ordinary_text)
+   1 ERROR: test_protected_profiles_leak_nothing_in_any_renderer (tests.test_review_fixes.ProtectedProfilePrivacy.test_protected_profiles_leak_nothing_in_any_renderer)
+   1 ERROR: test_sanitize_and_canonical_link_rules (tests.test_review_fixes.ProtectedProfilePrivacy.test_sanitize_and_canonical_link_rules)
+   1 ERROR: test_second_page_failure_is_marked_incomplete_not_complete (tests.test_review_fixes.Pagination.test_second_page_failure_is_marked_incomplete_not_complete)
+   1 FAIL: test_absolute_in_tree_manifest_symlink_cannot_write_back (tests.test_review_fixes.DepGuardSymlinks.test_absolute_in_tree_manifest_symlink_cannot_write_back)
+   1 FAIL: test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output (tests.test_review_fixes.DepGuardSymlinks.test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output) (name='dist')
+   1 FAIL: test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output (tests.test_review_fixes.DepGuardSymlinks.test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output) (name='package-lock.json')
+   1 FAIL: test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output (tests.test_review_fixes.DepGuardSymlinks.test_escaping_links_are_rejected_for_manifest_lockfile_and_build_output) (name='package.json')
+   1 FAIL: test_fail_then_pass_same_dispatch_is_no_longer_failed (tests.test_review_fixes.RepairedAttempts.test_fail_then_pass_same_dispatch_is_no_longer_failed)
+   1 FAIL: test_failed_probe_is_remembered_and_not_repeated_within_the_hour (tests.test_review_fixes.JevProbeBudget.test_failed_probe_is_remembered_and_not_repeated_within_the_hour)
+   1 FAIL: test_git_metadata_link_is_rejected (tests.test_review_fixes.DepGuardSymlinks.test_git_metadata_link_is_rejected)
+   1 FAIL: test_import_failure_in_the_launcher_is_red_exit_0 (tests.test_review_fixes.CliBoundary.test_import_failure_in_the_launcher_is_red_exit_0)
+   1 FAIL: test_malformed_manifest_is_structured_exit_3_for_both_tools (tests.test_review_fixes.ExitCodes.test_malformed_manifest_is_structured_exit_3_for_both_tools) (tool='dep-guard')
+   1 FAIL: test_malformed_manifest_is_structured_exit_3_for_both_tools (tests.test_review_fixes.ExitCodes.test_malformed_manifest_is_structured_exit_3_for_both_tools) (tool='mutation-check')
+   1 FAIL: test_mutmut_pinned_junit_states (tests.test_review_fixes.FalseGreen.test_mutmut_pinned_junit_states)
+   1 FAIL: test_nonzero_stryker_exit_with_a_report_is_exit_3 (tests.test_review_fixes.FalseGreen.test_nonzero_stryker_exit_with_a_report_is_exit_3)
+   1 FAIL: test_one_escaped_pr_referenced_twice_counts_once (tests.test_review_fixes.ScorecardIdentity.test_one_escaped_pr_referenced_twice_counts_once)
+   1 FAIL: test_parallel_same_role_subtasks_do_not_collide (tests.test_review_fixes.ScorecardIdentity.test_parallel_same_role_subtasks_do_not_collide)
+   1 FAIL: test_python_setup_overrun_stops_before_pip (tests.test_review_fixes.Deadlines.test_python_setup_overrun_stops_before_pip)
+   1 FAIL: test_redispatch_with_explicit_subtask_supersedes_and_mutation_flag_follows_latest (tests.test_review_fixes.RepairedAttempts.test_redispatch_with_explicit_subtask_supersedes_and_mutation_flag_follows_latest)
+   1 FAIL: test_retry_chain_needs_explicit_identity_when_ambiguous (tests.test_review_fixes.ScorecardIdentity.test_retry_chain_needs_explicit_identity_when_ambiguous)
+   1 FAIL: test_runtime_error_mutant_and_unknown_status_reject_the_run (tests.test_review_fixes.FalseGreen.test_runtime_error_mutant_and_unknown_status_reject_the_run)
+   1 FAIL: test_stale_green_summary_is_replaced_when_scan_fails (tests.test_review_fixes.CliBoundary.test_stale_green_summary_is_replaced_when_scan_fails)
+   1 FAIL: test_symlink_escaping_the_target_is_refused_and_inner_links_cannot_write_back (tests.test_review_fixes.MutationIsolation.test_symlink_escaping_the_target_is_refused_and_inner_links_cannot_write_back)
+   1 FAIL: test_target_is_byte_identical_after_success_failure_and_timeout (tests.test_review_fixes.MutationIsolation.test_target_is_byte_identical_after_success_failure_and_timeout) (mode='crash')
+   1 FAIL: test_target_is_byte_identical_after_success_failure_and_timeout (tests.test_review_fixes.MutationIsolation.test_target_is_byte_identical_after_success_failure_and_timeout) (mode='hang')
+   1 FAIL: test_target_is_byte_identical_after_success_failure_and_timeout (tests.test_review_fixes.MutationIsolation.test_target_is_byte_identical_after_success_failure_and_timeout) (mode='ok')
+   1 FAIL: test_unexpected_exception_anywhere_is_sanitized_red_exit_0 (tests.test_review_fixes.CliBoundary.test_unexpected_exception_anywhere_is_sanitized_red_exit_0) (exc='AttributeError')
+   1 FAIL: test_unexpected_exception_anywhere_is_sanitized_red_exit_0 (tests.test_review_fixes.CliBoundary.test_unexpected_exception_anywhere_is_sanitized_red_exit_0) (exc='RuntimeError')
+   1 FAIL: test_unexpected_exception_anywhere_is_sanitized_red_exit_0 (tests.test_review_fixes.CliBoundary.test_unexpected_exception_anywhere_is_sanitized_red_exit_0) (exc='TypeError')
+   1 FAIL: test_unwritable_summary_is_still_red_exit_0_with_stderr_fallback (tests.test_review_fixes.CliBoundary.test_unwritable_summary_is_still_red_exit_0_with_stderr_fallback)
+   1 FAIL: test_wrong_shape_json_from_a_source_is_red_not_a_crash_exit_1 (tests.test_review_fixes.CliBoundary.test_wrong_shape_json_from_a_source_is_red_not_a_crash_exit_1)
+
+== BEFORE: test_pick.py
+Ran 16 tests in 0.001s
+
+FAILED (failures=3, errors=2)
+ERROR: test_primary_excluded_by_independence_falls_to_the_next_chain_entry (tests.test_pick.PickTest.test_primary_excluded_by_independence_falls_to_the_next_chain_entry)
+ERROR: test_primary_skipped_at_provider_capacity (tests.test_pick.PickTest.test_primary_skipped_at_provider_capacity)
+FAIL: test_fallbacks_are_walked_in_chain_order_not_by_quota (tests.test_pick.PickTest.test_fallbacks_are_walked_in_chain_order_not_by_quota)
+FAIL: test_primary_is_chosen_when_healthy_even_if_a_fallback_has_more_quota (tests.test_pick.PickTest.test_primary_is_chosen_when_healthy_even_if_a_fallback_has_more_quota)
+FAIL: test_primary_skipped_when_every_account_is_under_the_reserve (tests.test_pick.PickTest.test_primary_skipped_when_every_account_is_under_the_reserve)
+
+== AFTER: full suite
+----------------------------------------------------------------------
+Ran 202 tests in 24.648s
+
+OK
+
+== live precheck
+2026-11-23T16:56:25.077717+00:00
+GREEN
+- chưa có dữ liệu: ledger
+
+== bin/pick personal implement
+devin/claude-sonnet-5-5:high
+- role implement resolved from omp modelRoles and fallbacks
+- primary devin/claude-sonnet-5-5:high selected
+- selected devin with remaining=0.720 reset=1795939200000.0; running=0/8, provider=0/2

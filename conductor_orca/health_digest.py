@@ -8,6 +8,7 @@ from . import health_sources as src
 from .common import load_policy, policy_dir, vendor_of
 from .health_config import load_config
 from .health_scan import RED, evaluate, gather, orca_bot, scan_profiles
+from .redact import sanitize, strip_url
 
 LIMIT = 3500
 NO_TASKS = "Hôm nay không có task nào được giao."
@@ -122,9 +123,19 @@ def product_stages(task, cfg, now, workers_by_dispatch, gh):
                 owner_action = "duyệt thiết kế"
         stages += [design, approve]
 
-    code_by_dispatch = {}
-    for row in code:
-        code_by_dispatch[row.get("dispatch") or "%s/%s" % (row.get("role"), row.get("attempt"))] = row
+    def rank(row):
+        return (int(row.get("attempt") or 1), src.parse_ts(row.get("ts")) or src.parse_ts(0))
+
+    def latest(rows):
+        """Current state per subtask: the highest attempt (then newest line) of each subtask / dispatch. Older attempts are history."""
+        best = {}
+        for i, row in enumerate(rows):
+            key = row.get("subtask") or row.get("dispatch") or "line-%d" % i
+            if key not in best or rank(row) >= rank(best[key]):
+                best[key] = row
+        return best
+
+    code_by_dispatch = latest(code)
     total = len(code_by_dispatch)
     done = sum(1 for r in code_by_dispatch.values() if r.get("outcome") == "accepted")
     failed = [r for r in code_by_dispatch.values() if r.get("outcome") in ("failed", "abandoned")]
@@ -148,13 +159,18 @@ def product_stages(task, cfg, now, workers_by_dispatch, gh):
         vals = [v for v in vals if v not in (None, "n/a")]
         return "fail" if "fail" in vals else "pass" if vals else None
 
-    l1 = [(r.get("tests") or {}) for r in code]
+    current_rows = list(code_by_dispatch.values()) + list(latest(verify).values())
+    l1 = [(r.get("tests") or {}) for r in code_by_dispatch.values()]
     l1_state = "fail" if any(x.get("red") is False or x.get("green") is False for x in l1 if "green" in x or "red" in x) \
         else "pass" if any(x.get("red") and x.get("green") for x in l1) else None
-    l2_state = t(verify + code, "verify")
-    l3_state = t(verify + code, "e2e")
-    flags = [c for r in lines for c in src.flag_codes(r)]
-    mut = "fail" if any("mutation_fail" in c for c in flags) else "pass" if any("mutation_pass" in c for c in flags) else None
+    l2_state = t(current_rows, "verify")
+    l3_state = t(current_rows, "e2e")
+    mutation = {}
+    for key, row in latest([r for r in lines if any("mutation_" in c for c in src.flag_codes(r))]).items():
+        codes = src.flag_codes(row)
+        mutation[key] = "fail" if any("mutation_fail" in c for c in codes) else "pass" if any("mutation_pass" in c for c in codes) else None
+    known = [v for v in mutation.values() if v]
+    mut = "fail" if "fail" in known else "pass" if known else None
     mark = {"pass": "✓", "fail": "✗", None: "?"}
     detail = "L1%s L2%s L3%s mut%s" % (mark[l1_state], mark[l2_state], "—" if l3_state is None and not code else mark[l3_state], mark[mut])
     if "fail" in (l1_state, l2_state, l3_state):
@@ -219,7 +235,7 @@ def nho_stages(task):
     done = task["status"] == "done"
     if not parts:
         return [_stage(UNKNOWN, "chưa rõ done-means")], None
-    return [_stage(OK if done else TODO, short(p, 42)) for p in parts], None
+    return [_stage(OK if done else TODO, short(sanitize(p), 42)) for p in parts], None
 
 
 def _question_text(question):
@@ -243,34 +259,45 @@ def pr_url(ref):
     return "https://github.com/%s/pull/%s" % (match.group(1), match.group(2)) if match else None
 
 
-def task_links(task):
-    """Real links only: PR refs from the ledger and URLs the item itself carries (description, link refs)."""
+_GH_PR = re.compile(r"^https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)$")
+_ARTIFACT = re.compile(r"^https://claude\.ai/artifact/([\w-]+)$")
+_DESIGN = re.compile(r"^https://github\.com/([\w.-]+/[\w.-]+)/blob/[\w./-]+/docs/design/[\w./-]+\.md$")
+
+
+def canonical_link(url, protected):
+    """(label, canonical URL) for an approved, credential-free link, else None. Protected profiles get GitHub PR links only."""
+    clean = strip_url(str(url or "").strip().rstrip(".,;"))
+    match = _GH_PR.match(clean)
+    if match:
+        return "PR #%s" % match.group(2), clean
+    if protected:
+        return None
+    if _ARTIFACT.match(clean):
+        return "Artifact", clean
+    if _DESIGN.match(clean):
+        return "Thiết kế", clean
+    return None
+
+
+def task_links(task, protected):
+    """Real links only: PR refs from the ledger and approved URLs the item carries, reduced to canonical form."""
     out, seen = [], set()
-
-    def add(label, url):
-        if url and url not in seen:
-            seen.add(url)
-            out.append((label, url))
-
-    for row in task["ledger"]:
-        url = pr_url(row.get("pr"))
-        if url:
-            add("PR #%s" % url.rstrip("/").split("/")[-1], url)
+    candidates = [pr_url(r.get("pr")) or r.get("pr") for r in task["ledger"] if r.get("pr")]
     item = task["item"]
     texts = [item.get("description") or "", item.get("closeNote") or ""] + [str(l.get("ref") or "") for l in task["links"]
                                                                               if l.get("kind") != "dispatch"]
     for text in texts:
-        for url in URL_RE.findall(text):
-            url = url.rstrip(".,;")
-            if re.search(r"github\.com/.+/pull/\d+", url):
-                add("PR #%s" % url.rstrip("/").split("/")[-1], url)
-            elif "claude.ai/artifact" in url:
-                add("Artifact", url)
-            elif "/docs/design/" in url or "design" in url.lower():
-                add("Thiết kế", url)
-            else:
-                add("Tài liệu", url)
+        candidates += URL_RE.findall(text)
+    for url in candidates:
+        found = canonical_link(url, protected)
+        if found and found[1] not in seen:
+            seen.add(found[1])
+            out.append(found)
     return out
+
+
+def is_protected(cfg, profile):
+    return profile in set(cfg.get("protected_profiles") or [])
 
 
 def classify(task, cfg, now, workers_by_dispatch, gh):
@@ -280,8 +307,9 @@ def classify(task, cfg, now, workers_by_dispatch, gh):
         stages, owner_action, _pr = product_stages(task, cfg, now, workers_by_dispatch, gh)
     question = _question_text(task["question"])
     owner_who = None
+    protected = is_protected(cfg, task["profile"])
     if task["status"] == "needs_you":
-        owner_action = question or owner_action or "trả lời item"
+        owner_action = ("trả lời câu hỏi trên item" if protected else sanitize(question, 90)) if question else (owner_action or "trả lời item")
     if owner_action:
         owner_who = "Bạn"
     live = any(l.get("kind") == "dispatch" and l.get("state") == "working"
@@ -347,7 +375,7 @@ def classify(task, cfg, now, workers_by_dispatch, gh):
     else:
         nxt = "%s: %s" % (task["bot"], where)
     return {"status": status, "stages": stages, "progress": progress, "next": nxt, "owner": owner_action if owner_who else None,
-            "where": where, "links": task_links(task), "group": STATUS_ORDER.get(status, 2)}
+            "where": where, "links": task_links(task, protected), "group": STATUS_ORDER.get(status, 2)}
 
 
 # ---- build ----------------------------------------------------------------------------------------------------
@@ -388,7 +416,25 @@ def build_tasks(inputs, cfg, now, run=src.run_cmd):
             gh[ref] = info
     for task in tasks:
         task["view"] = classify(task, cfg, now, workers_by_dispatch, gh)
+        task["public"] = project(task, cfg)
     return tasks, unavailable
+
+
+def project(task, cfg):
+    """The only record any renderer may read. Protected profiles expose no free-form text at all."""
+    view = task["view"]
+    protected = is_protected(cfg, task["profile"])
+    return {"bot": task["bot"], "profile": task["profile"], "group": task["title_group"], "number": task["number"],
+            "title": "(nội dung ẩn)" if protected else sanitize(task["title"], 80),
+            "status": view["status"], "progress": sanitize(view["progress"], 90), "next": sanitize(view["next"], 110),
+            "owner": sanitize(view["owner"], 110) if view["owner"] else None, "links": list(view["links"]),
+            "lane": None if protected else task["lane"], "view_group": view["group"]}
+
+
+def to_json(tasks, text):
+    return {"text": text, "tasks": [{k: t["public"][k] for k in ("bot", "profile", "number", "title", "lane", "status", "progress", "next", "links")}
+                                    | {"stages": [{k: s[k] for k in ("sym", "label", "reason")} for s in t["view"]["stages"]]}
+                                    for t in tasks]}
 
 
 # ---- render ---------------------------------------------------------------------------------------------------
@@ -408,12 +454,12 @@ def system_lines(report, quota_findings):
         return ["Hệ thống: chưa rõ (health-scan không chạy được)"]
     reds = [f for f in report["findings"] if f["level"] == RED and f["id"] != "provider_blocked"]
     if reds:
-        line = "Hệ thống: đỏ — " + "; ".join(short(f["message"], 70) for f in reds)
+        line = "Hệ thống: đỏ — " + "; ".join(short(sanitize(f["message"]), 70) for f in reds)
     else:
         line = "Hệ thống: xanh" + (" (chưa có dữ liệu: %s)" % ", ".join(report["unavailable"][:3]) if report["unavailable"] else "")
     out = [line]
     for f in quota_findings[:2]:
-        out.append("Quota: " + short(f["message"], 110))
+        out.append("Quota: " + short(sanitize(f["message"]), 110))
     return out
 
 
@@ -421,15 +467,15 @@ def render_table(group_title, rows, md, name_len, link_md=True):
     if md:
         out = ["### " + group_title, "| Task | Trạng thái | Tiến độ | Việc tiếp theo / cần ai | Link |", "|---|---|---|---|---|"]
         for t in rows:
-            v = t["view"]
-            out.append("| %s | %s | %s | %s | %s |" % (cell("#%s %s" % (t["number"], short(t["title"], name_len))), v["status"],
-                                                    cell(v["progress"]), cell(v["next"]), link_cell(v["links"], link_md)))
+            p = t["public"]
+            out.append("| %s | %s | %s | %s | %s |" % (cell("#%s %s" % (p["number"], short(p["title"], name_len))), p["status"],
+                                                    cell(p["progress"]), cell(p["next"]), link_cell(p["links"], link_md)))
     else:
         out = [group_title.upper()]
         for t in rows:
-            v = t["view"]
-            out.append("- #%s %s [%s] %s | %s | %s" % (t["number"], short(t["title"], name_len), v["status"], v["progress"], v["next"],
-                                                     link_cell(v["links"], False)))
+            p = t["public"]
+            out.append("- #%s %s [%s] %s | %s | %s" % (p["number"], short(p["title"], name_len), p["status"], p["progress"], p["next"],
+                                                     link_cell(p["links"], False)))
     return out
 
 
@@ -450,15 +496,15 @@ def compose(tasks, report, order, md=True, limit=LIMIT):
             live = [t for t in rows if t["view"]["group"] != 3]
             keep = done_rows[: (99 if level == 0 else 3 if level == 1 else 1)]
             shown = live + keep
-            title = "%s (%s)" % (rows[0]["title_group"], rows[0]["bot"])
+            title = "%s (%s)" % (rows[0]["public"]["group"], rows[0]["public"]["bot"])
             out += render_table(title, shown, md, name_len) + [""]
             if len(done_rows) > len(keep):
                 out.append("+%d task đã xong khác" % (len(done_rows) - len(keep)))
-        asks = [t for t in tasks if t["view"]["owner"]]
+        asks = [t for t in tasks if t["public"]["owner"]]
         if asks:
             out.append("Cần bạn quyết:")
             for t in asks[: (99 if level == 0 else 5)]:
-                out.append("- [%s] #%s: %s" % (t["bot"], t["number"], short(t["view"]["owner"], 90 if level < 2 else 60)))
+                out.append("- [%s] #%s: %s" % (t["public"]["bot"], t["public"]["number"], short(t["public"]["owner"], 90 if level < 2 else 60)))
             out.append("")
         return out
 
@@ -514,11 +560,7 @@ def main(argv=None):
         with open(args.out, "w", encoding="utf-8") as handle:
             handle.write(result["text"] + "\n")
     if args.json:
-        slim = [{"bot": t["bot"], "profile": t["profile"], "number": t["number"], "title": t["title"], "lane": t["lane"],
-                 "status": t["view"]["status"], "progress": t["view"]["progress"], "next": t["view"]["next"],
-                 "links": t["view"]["links"], "stages": [{k: s[k] for k in ("sym", "label", "reason")} for s in t["view"]["stages"]]}
-                for t in result["tasks"]]
-        print(json.dumps({"text": result["text"], "tasks": slim}, indent=2, ensure_ascii=False))
+        print(json.dumps(to_json(result["tasks"], result["text"]), indent=2, ensure_ascii=False))
     else:
         print(result["text"])
     return 0

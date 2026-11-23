@@ -3,6 +3,37 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-from conductor_orca.health_scan import main
 
-sys.exit(main())
+
+def _fallback(exc):
+    """Import or launch failure: still report RED in --precheck mode so a broken scanner never looks GREEN."""
+    argv = sys.argv[1:]
+    precheck = "--precheck" in argv
+    out = None
+    for i, a in enumerate(argv):
+        if a == "--out" and i + 1 < len(argv):
+            out = argv[i + 1]
+        elif a.startswith("--out="):
+            out = a.split("=", 1)[1]
+    text = "RED: health-scan-error\n- [red] health-scan không khởi động được: %s\n" % type(exc).__name__
+    sys.stderr.write(text)
+    if out:
+        try:
+            with open(out, "w") as handle:
+                handle.write(text)
+        except Exception:
+            try:
+                os.remove(out)
+            except OSError:
+                pass
+    return 0 if precheck else 2
+
+
+try:
+    from conductor_orca.health_scan import main
+    code = main()
+except SystemExit:
+    raise
+except Exception as exc:
+    code = _fallback(exc)
+sys.exit(code)

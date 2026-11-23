@@ -156,57 +156,68 @@ def _json_or_none(text):
         return None
 
 
-def orca_workers(run=run_cmd, orca=None, timeout=45, max_pages=5):
-    """All local Orca workers (paged), or None when orca is unavailable."""
-    orca = orca or os.environ.get("ORCA", "orca")
+class PagedList(list):
+    """A listing plus whether it is complete. complete=False means a cap or a later-page failure hid data."""
+
+    def __init__(self, rows=(), complete=True, reason=None):
+        super().__init__(rows)
+        self.complete = complete
+        self.reason = reason
+
+
+def _paged(fetch, key, max_pages, rows_ok=lambda r: isinstance(r, dict)):
+    """fetch(cursor) -> (decoded dict or None, error text). Collects pages; a cap or a failure marks the result incomplete."""
     rows, cursor = [], None
-    for _ in range(max_pages):
-        cmd = [orca, "orchestration", "worker-list", "--limit", "100", "--json"]
-        if cursor:
-            cmd += ["--cursor", cursor]
-        code, out, _err = run(cmd, timeout)
-        data = _json_or_none(out) if code == 0 else None
-        if not isinstance(data, dict):
-            return None if not rows else rows
-        result = data.get("result") or {}
-        rows += result.get("workers") or []
+    for page in range(max_pages):
+        data, error = fetch(cursor)
+        result = data.get("result") if isinstance(data, dict) and isinstance(data.get("result"), dict) else None
+        if result is None or not isinstance(result.get(key) or [], list):
+            if not rows and page == 0:
+                return None
+            return PagedList(rows, False, "page %d failed: %s" % (page + 1, error or "unexpected response shape"))
+        rows += [r for r in (result.get(key) or []) if rows_ok(r)]
         cursor = result.get("nextCursor")
         if not cursor:
-            break
-    return rows
+            return PagedList(rows)
+    return PagedList(rows, False, "cursor still present after %d pages" % max_pages)
 
 
-def orca_items(bot, run=run_cmd, orca=None, timeout=45, max_pages=3):
-    """Items of one bot including closed ones, or None when unavailable."""
+def _orca_fetch(run, base_cmd, timeout):
+    def fetch(cursor):
+        cmd = list(base_cmd) + (["--cursor", cursor] if cursor else [])
+        code, out, err = run(cmd, timeout)
+        if code != 0:
+            return None, (err or out).strip()[:120]
+        data = _json_or_none(out)
+        if isinstance(data, dict) and data.get("ok") is False:
+            return None, "ok=false"
+        return data, None
+    return fetch
+
+
+def orca_workers(run=run_cmd, orca=None, timeout=45, max_pages=10):
+    """All local Orca workers (paged); None when orca is unavailable; .complete False when data is missing."""
     orca = orca or os.environ.get("ORCA", "orca")
-    items, cursor = [], None
-    for _ in range(max_pages):
-        cmd = [orca, "bot", "item", "list", "--bot", bot, "--all", "--limit", "100", "--json"]
-        if cursor:
-            cmd += ["--cursor", cursor]
-        code, out, _err = run(cmd, timeout)
-        data = _json_or_none(out) if code == 0 else None
-        if not isinstance(data, dict) or not data.get("ok", True):
-            return None if not items else items
-        result = data.get("result") or {}
-        items += result.get("items") or []
-        cursor = result.get("nextCursor")
-        if not cursor:
-            break
-    return items
+    return _paged(_orca_fetch(run, [orca, "orchestration", "worker-list", "--limit", "100", "--json"], timeout), "workers", max_pages)
+
+
+def orca_items(bot, run=run_cmd, orca=None, timeout=45, max_pages=10):
+    """Items of one bot including closed ones; None when unavailable; .complete False when data is missing."""
+    orca = orca or os.environ.get("ORCA", "orca")
+    return _paged(_orca_fetch(run, [orca, "bot", "item", "list", "--bot", bot, "--all", "--limit", "100", "--json"], timeout), "items", max_pages)
 
 
 def omp_usage(run=run_cmd, omp=None, timeout=45):
     omp = omp or os.environ.get("OMP", "omp")
     code, out, _err = run([omp, "usage", "--json"], timeout)
     data = _json_or_none(out) if code == 0 else None
-    return data if isinstance(data, dict) else None
+    return data if isinstance(data, dict) and isinstance(data.get("reports", []), list) else None
 
 
 def phoenix_spans(base, project, start, end, http=http_request, timeout=8, max_pages=10):
-    """Spans of one Phoenix project in [start, end), or None when the project/API is unavailable."""
+    """Spans of one Phoenix project in [start, end); None when the project/API is unavailable; .complete False when truncated."""
     spans, cursor = [], None
-    for _ in range(max_pages):
+    for page in range(max_pages):
         url = "%s/v1/projects/%s/spans?limit=1000&start_time=%s&end_time=%s" % (
             base.rstrip("/"), urllib.request.quote(project, safe=""),
             urllib.request.quote(start.isoformat()), urllib.request.quote(end.isoformat()))
@@ -214,13 +225,13 @@ def phoenix_spans(base, project, start, end, http=http_request, timeout=8, max_p
             url += "&cursor=" + urllib.request.quote(cursor, safe="")
         status, text = http("GET", url, timeout)
         data = _json_or_none(text) if status == 200 else None
-        if not isinstance(data, dict):
-            return None if not spans else spans
-        spans += data.get("data") or []
+        if not isinstance(data, dict) or not isinstance(data.get("data") or [], list):
+            return None if not spans and page == 0 else PagedList(spans, False, "page %d failed (HTTP %s)" % (page + 1, status))
+        spans += [x for x in (data.get("data") or []) if isinstance(x, dict)]
         cursor = data.get("next_cursor")
         if not cursor:
-            break
-    return spans
+            return PagedList(spans)
+    return PagedList(spans, False, "cursor still present after %d pages" % max_pages)
 
 
 def mask_email(email):

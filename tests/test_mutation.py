@@ -127,7 +127,7 @@ class Check(unittest.TestCase):
         self.assertEqual(logged["argv"][0], "--yes")
         self.assertEqual(logged["cfg"]["mutate"], ["src/a.js:2-2"])
         self.assertEqual(logged["cfg"]["commandRunner"]["command"], "npm test --silent")
-        self.assertEqual(os.path.realpath(logged["cwd"]), os.path.realpath(self.repo))
+        self.assertNotEqual(os.path.realpath(logged["cwd"]), os.path.realpath(self.repo))     # runs in an isolated copy
         self.assertEqual(digest(os.path.join(self.repo, "package.json")), self.pkg_hash)
         self.assertFalse(os.path.exists(os.path.join(self.repo, ".stryker-tmp-mc")))
         self.assertEqual(sh(["git", "status", "--porcelain"], self.repo).split(), ["M", "src/a.js"])
