@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "company": "personal",
   "bot": "Nick",
   "repos": [

@@ -1,4 +1,5 @@
 {
+  "schema_version": 1,
   "_comment": "Identity policy (v1, 2026-11-23). Every alias (git author email, SSH host alias, remote prefix, GitHub account) belongs to exactly ONE profile. A profile may use only its own aliases; using an alias owned by another profile is always refused (example: Hoài Nhớ/Playpark aliases can never be used by Thảo Nhi/SmartOSC). 'global' means the value in the global gitconfig. Enforced by bin/alias-guard (deterministic) and a Jev-judged TTSR rule inside workers.",
   "profiles": {
     "personal": {
