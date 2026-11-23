@@ -125,7 +125,8 @@ def _actual_implementer_vendor(role, against, extra_rules):
     return vendor
 
 
-def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage):
+def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
+           exclude_vendors=()):
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     limits = providers.get("limits") or {}
@@ -156,6 +157,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "MiniMax is allowed only for chore"
         elif against_vendor and vendor == against_vendor:
             reason = "same model vendor %s as --against" % vendor
+        elif vendor in set(exclude_vendors or ()):
+            reason = "model vendor %s excluded (earlier reviewer)" % vendor
         elif access_provider in blocked:
             reason = "provider is blocked by conductor status"
         elif max_per_provider and per_provider.get(access_provider, 0) >= max_per_provider:
@@ -230,6 +233,7 @@ def main(argv=None):
     parser.add_argument("profile")
     parser.add_argument("role")
     parser.add_argument("--against", help="provider/model selector the implementer actually ran")
+    parser.add_argument("--exclude-vendor", action="append", default=[], help="also reject this model vendor (repeatable)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -240,7 +244,8 @@ def main(argv=None):
         conductor, workers, quota = live_inputs()
         result = choose(policy["profiles"][args.profile], args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
-                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota)
+                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
+                        exclude_vendors=args.exclude_vendor)
     except (OSError, ValueError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}

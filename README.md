@@ -80,6 +80,10 @@ Limits: the judge only sees what omp feeds it (the reply or tool call). `alias-g
 
 Validation evidence: `docs/examples/ttsr-validation.txt` (19 cases, prefilter by `omp ttsr test` plus question by Jev). Live check in a scratch repo with `.omp/rules/danger-guard.md`: with the overlay a forced push made omp inject the rule ("I violated the repository rule..."); with the overlay a benign `git push -u origin feat/...` was not flagged; without the overlay the forced push was not flagged.
 
+### Monitoring and correctness (see [`docs/monitoring.md`](docs/monitoring.md))
+
+- `bin/health-scan [--precheck --out F] [--json]`: hourly system and per-profile signals (RED wakes Nho). `bin/daily-digest [--format md|plain] [--profile P]`: Vietnamese task report with tables and links. `bin/scorecard --since 7d [--json]`: weekly quality metrics. `bin/audit-sample --since 7d`: 1-in-5 audit specs with a third-vendor reviewer. `bin/mutation-check <worktree> --base SHA`: mutation score on changed code only (exit 0/2/3). `bin/dep-guard <worktree> --base SHA [--spec S] [--install]`: dependency scope and clean-install check (exit 0/2/3). Thresholds: `config/health.json`.
+
 ## How bots and workers call them
 
 | Who | When | Call |

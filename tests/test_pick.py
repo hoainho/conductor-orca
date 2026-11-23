@@ -6,13 +6,14 @@ from tests.o2_fixtures import OMP_CONFIG, PROFILE, PROVIDERS, clone, usage
 
 class PickTest(unittest.TestCase):
     def choose(self, role="implement", against=None, status=None, workers=None, conductor_running=None, quota=None,
-               profile=None, providers=None, omp=None):
+               profile=None, providers=None, omp=None, exclude_vendors=()):
         return picker.choose(
             profile or PROFILE, role, against=against, providers=providers or PROVIDERS,
             omp_config=omp or OMP_CONFIG, status=status or {"blocked": []}, workers=workers or [],
             conductor_running=conductor_running or [],
             usage=quota or usage(("devin", .5, 2000), ("openai-codex", .8, 3000),
                                  ("anthropic", .7, 1000), ("minimax-code", .9, 4000)),
+            exclude_vendors=exclude_vendors,
         )
 
     def test_prefers_more_remaining_quota_then_earlier_reset(self):
@@ -27,6 +28,16 @@ class PickTest(unittest.TestCase):
         self.assertEqual(got["vendor"], "anthropic")
         rejected = {x["selector"]: x["reason"] for x in got["considered"] if not x["allowed"]}
         self.assertIn("same model vendor", rejected["openai-codex/gpt-6-astra:high"])
+
+    def test_excluded_vendor_is_skipped_for_a_third_vendor_reviewer(self):
+        first = self.choose(role="review", against="devin/gpt-6-2-sol:high")
+        self.assertEqual(first["vendor"], "anthropic")
+        try:
+            second = self.choose(role="review", against="devin/gpt-6-2-sol:high", exclude_vendors=("anthropic",))
+        except picker.NoChoiceError as exc:
+            self.assertIn("excluded (earlier reviewer)", str(exc))
+        else:
+            self.assertNotIn(second["vendor"], ("anthropic", "openai"))
 
     def test_review_and_verify_require_actual_implementer_model(self):
         for role in ("review", "verify"):

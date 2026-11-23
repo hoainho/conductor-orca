@@ -1,0 +1,258 @@
+
+$ bin/health-scan --precheck --out ~/.conductor/health-last.txt   # live system, 2026-11-23
+exit=1
+2026-11-23T16:29:50.622076+00:00
+GREEN
+- chưa có dữ liệu: ledger
+
+$ bin/health-scan --precheck (second run, index baseline now cached)
+exit=1
+2026-11-23T16:30:07.070613+00:00
+GREEN
+- chưa có dữ liệu: ledger
+
+$ bin/health-scan --json | python3 -c 'print system signals'
+{
+ "phoenix": "ok",
+ "collector": "ok",
+ "nano_brain": "ok",
+ "docker": "ok",
+ "omp_version": "ok",
+ "orca_status": "ok",
+ "policy_check": "ok",
+ "toolkit_tests": "ok",
+ "nano_index": "ok",
+ "omp_usage": "ok",
+ "jev": "ok (last success 2026-11-23T23:25:38+07:00)"
+}
+GREEN ['ledger']
+
+$ bin/daily-digest
+### Nền tảng (Nho)
+| Task | Trạng thái | Tiến độ | Việc tiếp theo / cần ai | Link |
+|---|---|---|---|---|
+| #1 Chuyển conductor sang bot Orca | Chờ bạn duyệt | chưa rõ · 1 phần done-means | Bạn: Owner muốn chạy task thật đầu tiên với Nick, để kiểm tra chất lượng v… | — |
+| #2 Bot riêng cho từng công ty | Đang làm | chưa rõ · 2 phần done-means | Nho: đang làm | — |
+| #3 Tối ưu model OMP và thử harness Devin | Đang làm | chưa rõ · 3 phần done-means | Nho: chưa bắt đầu | — |
+| #4 Jev trong worker, lớp test, nano-brain, alias… | Đang làm | chưa rõ · 3 phần done-means | Nho: đang làm | [Artifact](https://claude.ai/artifact/W25PNfQMruF4ZCM5rbv8b6) |
+| #5 Quan sát và vận hành: OTel + Phoenix, chỉ số… | Đang làm | chưa rõ · 3 phần done-means | Nho: đang làm | [Artifact](https://claude.ai/artifact/61mdZ4SVSijDfqpstAZYUX) |
+| #9 Giám sát sức khỏe và độ đúng của 3 profile | Đang làm | chưa rõ · 1 phần done-means | Nho: đang làm | — |
+| #6 Cải tạo kiến trúc conductor-orca: policy là c… | Xong | 2/2 · xong | — | — |
+| #7 Sửa lỗi 127 của hook Warp trong Codex | Xong | 1/1 · xong | — | — |
+| #8 Bỏ cảnh báo multi_agent khi mở Codex trong Or… | Xong | 2/2 · xong | — | — |
+
+Cần bạn quyết:
+- [Nho] #1: Owner muốn chạy task thật đầu tiên với Nick, để kiểm tra chất lượng v…
+
+Hệ thống: xanh (chưa có dữ liệu: ledger)
+
+$ bin/scorecard --since 7d | head -8
+Scorecard 7 ngày (so với kỳ trước)
+ledger chưa tồn tại: chưa có dữ liệu
+
+== Nick (personal) — 0 task nhận, 0 dòng ledger ==
+  chưa có dữ liệu
+  Duyệt lần đầu: chưa có dữ liệu · vòng sửa TB: chưa có dữ liệu
+  Lỗi lọt (14 ngày): chưa có dữ liệu (đã kiểm 0 PR) · test nguyên vẹn: chưa có dữ liệu
+  CI qua ngay lần đầu: chưa có dữ liệu · chạm của owner: chưa có dữ liệu
+
+$ bin/audit-sample --since 7d
+Audit mẫu 1/5: 0 subtask đã giao, chọn 0
+
+$ bin/mutation-check <scratch clone of ~/Document/Personal/img2threejs> --base d508b59   # change: validateRef length guard, no test for it
+{
+  "schema_version": 1,
+  "worktree": "/private/tmp/claude-501/-Users-hoainho-orca-workspaces-conductor-orca-health/95f57767-7c7f-4bff-b30c-5c382843d4d4/scratchpad/img2threejs-scratch",
+  "base": "d508b596cb221f1509f6e50ab68fce275a5cfb44",
+  "min_score": 0.6,
+  "status": "below_threshold",
+  "stack": "javascript",
+  "score": 0.3636,
+  "killed": 4,
+  "survived": 7,
+  "survived_mutants": [
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "LogicalOperator",
+      "replacement": "typeof ref !== 'string' && ref.length > 64",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "ConditionalExpression",
+      "replacement": "false",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "EqualityOperator",
+      "replacement": "ref.length >= 64",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 109,
+      "mutator": "BlockStatement",
+      "replacement": "{}",
+      "status": "Survived"
+    },
+    {
+      "file": "bin/img2threejs.mjs",
+      "line": 110,
+      "mutator": "StringLiteral",
+      "replacement": "\"\"",
+      "status": "Survived"
+    }
+  ],
+  "files": [
+    "bin/img2threejs.mjs"
+  ],
+  "no_coverage": 0,
+  "timeout_killed": 0,
+  "ignored": 0,
+  "tools": [
+    {
+      "tool": "stryker 9.6.1",
+      "duration_s": 97.6,
+      "test_command": "npm test --silent",
+      "mutate": [
+        "bin/img2threejs.mjs:109-111"
+      ]
+    }
+  ],
+  "exit": 2
+}
+exit=2
+
+$ bin/mutation-check <python scratch repo> --base <sha>   # mutmut 2.5.1 in a temp venv
+{
+  "schema_version": 1,
+  "worktree": "/private/tmp/claude-501/-Users-hoainho-orca-workspaces-conductor-orca-health/95f57767-7c7f-4bff-b30c-5c382843d4d4/scratchpad/pyrepo",
+  "base": "765189d38d322db4748aa5dd633f53191cbe135b",
+  "min_score": 0.6,
+  "status": "below_threshold",
+  "stack": "python",
+  "score": 0.3333,
+  "killed": 1,
+  "survived": 2,
+  "survived_mutants": [
+    {
+      "file": "calc.py",
+      "line": 5,
+      "mutator": "Mutant #2",
+      "replacement": "",
+      "status": "Survived"
+    },
+    {
+      "file": "calc.py",
+      "line": 7,
+      "mutator": "Mutant #3",
+      "replacement": "",
+      "status": "Survived"
+    }
+  ],
+  "files": [
+    "calc.py"
+  ],
+  "no_coverage": 0,
+  "timeout_killed": 0,
+  "ignored": 0,
+  "tools": [
+    {
+      "tool": "mutmut 2.5.1",
+      "duration_s": 3.8,
+      "test_command": "/var/folders/cr/mdhp0z2s2mg7tkq80pc5dnlm0000gn/T/mutation-check-py-rhsrc53a/venv/bin/python -m unittest discover -s tests -t .",
+      "mutate": [
+        "calc.py"
+      ]
+    }
+  ],
+  "exit": 2
+}
+exit=2
+
+$ bin/dep-guard <scratch clone> --base d508b59 --spec <spec without package.json>   # exit 2
+{
+  "schema_version": 1,
+  "worktree": "/private/tmp/claude-501/-Users-hoainho-orca-workspaces-conductor-orca-health/95f57767-7c7f-4bff-b30c-5c382843d4d4/scratchpad/img2threejs-scratch",
+  "base": "d508b596cb221f1509f6e50ab68fce275a5cfb44",
+  "changed": [
+    "package.json"
+  ],
+  "out_of_scope": [
+    "package.json"
+  ],
+  "install": null,
+  "status": "out_of_scope",
+  "exit": 2
+}
+exit=2
+
+$ bin/dep-guard ... --spec <spec with package.json> --install   # real npm in a temp copy
+{
+  "schema_version": 1,
+  "worktree": "/private/tmp/claude-501/-Users-hoainho-orca-workspaces-conductor-orca-health/95f57767-7c7f-4bff-b30c-5c382843d4d4/scratchpad/img2threejs-scratch",
+  "base": "d508b596cb221f1509f6e50ab68fce275a5cfb44",
+  "changed": [
+    "package.json"
+  ],
+  "out_of_scope": [],
+  "install": [
+    {
+      "kind": "node",
+      "dir": ".",
+      "files": [
+        "package.json"
+      ],
+      "steps": [
+        {
+          "step": "install",
+          "command": "npm install --no-audit --no-fund",
+          "exit": 0,
+          "timed_out": false,
+          "seconds": 0.5,
+          "ok": true,
+          "output": "added 2 packages in 312ms"
+        },
+        {
+          "step": "deps",
+          "command": "npm ls --all",
+          "exit": 0,
+          "timed_out": false,
+          "seconds": 0.4,
+          "ok": true,
+          "output": "img2threejs@0.1.1 /private/var/folders/cr/mdhp0z2s2mg7tkq80pc5dnlm0000gn/T/dep-guard-rglhheql/copy\n└─┬ is-odd@3.0.1\n  └── is-number@6.0.0"
+        }
+      ]
+    }
+  ],
+  "status": "ok",
+  "exit": 0,
+  "install_failures": []
+}
+exit=0
+
+$ python3 -I -m unittest discover -s tests -t .
+..........................................................health-scan: boom
+.......................................................................................................
+----------------------------------------------------------------------
+Ran 161 tests in 15.279s
+
+OK

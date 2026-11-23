@@ -1,0 +1,79 @@
+{
+  "_comment": "Defaults for health-scan, daily-digest and scorecard. Override with HEALTH_CONFIG=<file>; only the keys you set change (deep merge).",
+  "phoenix_url": "http://127.0.0.1:6006",
+  "collector_url": "http://127.0.0.1:4318",
+  "nano_brain_url": "http://localhost:3101",
+  "http_timeout_s": 4,
+  "cmd_timeout_s": 45,
+  "jev_stale_s": 3600,
+  "quota_warn_remaining": 0.1,
+  "quota_use_before_reset": {
+    "min_remaining": 0.5,
+    "within_h": 36
+  },
+  "worker_failure_window_h": 24,
+  "idle_hours": {
+    "in_progress": 12,
+    "planned": 72
+  },
+  "flag_window_h": 24,
+  "max_fix_rounds": 3,
+  "ttsr": {
+    "window_h": 3,
+    "baseline_days": 7,
+    "factor": 3.0,
+    "min_count": 5,
+    "max_pages": 10
+  },
+  "token_spike": {
+    "factor": 3.0,
+    "min_samples": 5,
+    "window_h": 24,
+    "baseline_days": 14
+  },
+  "jev_agreement": {
+    "purposes": [
+      "verdict",
+      "review"
+    ],
+    "positive": [
+      "met",
+      "accept",
+      "accepted",
+      "pass",
+      "yes"
+    ],
+    "negative": [
+      "not_met",
+      "unverified",
+      "send_back",
+      "fail",
+      "no"
+    ]
+  },
+  "min_group_n": 3,
+  "severity": {
+    "jev_unreachable": "red",
+    "usage_unreadable": "yellow"
+  },
+  "orca_bots": {
+    "personal": "Nick",
+    "playpark": "Vesper",
+    "smartosc": "Yara"
+  },
+  "nho_bot": "Nho",
+  "profile_titles": {
+    "personal": "Personal",
+    "playpark": "Playpark",
+    "smartosc": "SmartOSC"
+  },
+  "nho_title": "Nền tảng",
+  "orca_bots_comment": "Orca bot name per profile (Nick=Personal, Vesper=Playpark, Yara=SmartOSC). Nho's own items (Nền tảng) use nho_bot.",
+  "toolkit_tests_every_h": 24,
+  "toolkit_dir": null,
+  "nano_index": {
+    "stall_hours": 12,
+    "max_dirty_files": 200
+  },
+  "cache_path": null
+}
