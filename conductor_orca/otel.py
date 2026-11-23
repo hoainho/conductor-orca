@@ -2,12 +2,19 @@
 
 The module deliberately implements only the protobuf fields needed by this
 repository.  Emission is best effort: callers never receive exporter errors.
+
+Local-only: the destination must be the loopback Collector (http, literal
+127.0.0.1 or [::1], port 4318, path /v1/traces, no credentials).  Proxies and
+redirects are never followed.  The emitter is metadata-only: it has no
+content-capture switch, and the Collector re-derives the policy anyway.
 """
 import json
 import os
 import struct
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -68,8 +75,29 @@ def _attributes(values, field=1):
     return b"".join(encoded)
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "::1")
+LOCAL_PORT = 4318
+LOCAL_PATH = "/v1/traces"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a loopback Collector never needs to redirect; refuse all
+
+
+def _build_opener():
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+
+_OPENER = _build_opener()
+
+
+def _send(request, timeout):
+    return _OPENER.open(request, timeout=timeout)
+
+
 def _endpoint(explicit=None):
-    if explicit:
+    if explicit is not None:
         return explicit
     trace_endpoint = os.environ.get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
     if trace_endpoint:
@@ -77,26 +105,32 @@ def _endpoint(explicit=None):
     base = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT")
     if not base:
         return DEFAULT_ENDPOINT
-    return base.rstrip("/") + "/v1/traces"
+    return base.rstrip("/") + LOCAL_PATH
 
 
-def _capture_content(profile):
-    configured = os.environ.get("CONDUCTOR_CAPTURE_CONTENT")
-    if configured is None:
-        return profile == "personal"
-    return configured.strip().lower() in ("1", "true", "yes", "on")
-
-
-def content_capture_enabled(profile=None):
-    """Return the privacy policy decision for the given profile."""
-    return _capture_content(profile or os.environ.get("CONDUCTOR_PROFILE") or "personal")
+def validate_endpoint(url):
+    """Return url if it is the local loopback OTLP traces endpoint, else raise ValueError."""
+    if not isinstance(url, str) or url != url.strip() or not url:
+        raise ValueError("endpoint is empty or malformed")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "http":
+        raise ValueError("endpoint scheme must be http (loopback only)")
+    if "@" in parsed.netloc or parsed.username is not None or parsed.password is not None:
+        raise ValueError("endpoint must not carry credentials")
+    if parsed.hostname not in LOOPBACK_HOSTS:
+        raise ValueError("endpoint host must be a literal loopback address")
+    if parsed.port != LOCAL_PORT:
+        raise ValueError("endpoint port must be %d" % LOCAL_PORT)
+    if parsed.path != LOCAL_PATH or parsed.query or parsed.fragment:
+        raise ValueError("endpoint path must be exactly %s" % LOCAL_PATH)
+    return url
 
 
 def _payload(name, attributes, profile, start_ns, end_ns, status, trace_id, span_id):
     resource = _attributes({
         "service.name": "conductor-orca",
         "conductor.profile": profile,
-        "conductor.capture_content": "true" if _capture_content(profile) else "false",
+        "conductor.capture_content": "false",
     })
     scope = _string(1, "conductor-orca.stdlib-otlp") + _string(2, "1")
     span = b"".join((
@@ -139,11 +173,12 @@ def emit_span(name, attributes=None, profile=None, start_ns=None, end_ns=None,
         trace_id = trace_id or os.urandom(16)
         span_id = span_id or os.urandom(8)
         body = _payload(name, attributes or {}, profile, start_ns, end_ns, status, trace_id, span_id)
+        url = validate_endpoint(_endpoint(endpoint))
         request = urllib.request.Request(
-            _endpoint(endpoint), data=body, method="POST",
+            url, data=body, method="POST",
             headers={"Content-Type": "application/x-protobuf", "User-Agent": "conductor-orca/otel"},
         )
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _send(request, timeout) as response:
             if response.status < 200 or response.status >= 300:
                 raise OSError("collector returned HTTP %s" % response.status)
         return True

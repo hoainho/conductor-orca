@@ -25,7 +25,7 @@ def log_path():
 
 def _confidences(answers):
     out = {}
-    for name, a in (answers or {}).items():
+    for name, a in (answers.items() if isinstance(answers, dict) else ()):
         if isinstance(a, dict) and "confidence" in a:
             out[name] = a["confidence"]
     return out
@@ -65,38 +65,49 @@ def ask(questions, state=None, profile=None, item=None, purpose=None, model=None
     except (OSError, subprocess.TimeoutExpired) as e:
         error = "judge call failed: %s" % e
     wall = round(time.time() - t0, 2)
-    span_end_ns = time.time_ns()
-    span_attributes = {
-        "conductor.profile": profile,
-        "conductor.item": item,
-        "conductor.purpose": purpose,
-        "conductor.answer_count": len((out or {}).get("answers") or {}),
-        "conductor.latency_s": entry.get("latency_s", wall),
-    }
     if error:
         entry.update(answers=None, confidence=None, latency_s=wall, tokens=None, error=error)
         _append_log(entry)
-        span_attributes.update({"error.type": "JevError", "error.message": error})
-        otel.emit_span("conductor.jev", span_attributes, profile=profile,
-                       start_ns=span_end_ns - int(wall * 1_000_000_000), end_ns=span_end_ns, status="error")
+        _emit_span(profile, item, purpose, model, None, wall, error=error)
         raise JevError(error)
-    usage = out.get("usage") or {}
+    usage = out.get("usage") if isinstance(out.get("usage"), dict) else {}
     entry.update(answers=out.get("answers"), confidence=_confidences(out.get("answers")),
                  latency_s=out.get("_latency_s", wall),
                  tokens={"input": usage.get("input_tokens"), "output": usage.get("output_tokens")})
     _append_log(entry)
-    span_attributes.update({
-        "conductor.latency_s": entry["latency_s"],
-        "gen_ai.usage.input_tokens": usage.get("input_tokens"),
-        "gen_ai.usage.output_tokens": usage.get("output_tokens"),
-        "gen_ai.request.model": out.get("model") or model,
-    })
-    if otel.content_capture_enabled(profile):
-        span_attributes["conductor.answers"] = out.get("answers")
-        span_attributes["conductor.confidence"] = entry["confidence"]
-    otel.emit_span("conductor.jev", span_attributes, profile=profile,
-                   start_ns=span_end_ns - int(float(entry["latency_s"]) * 1_000_000_000), end_ns=span_end_ns)
+    _emit_span(profile, item, purpose, model, out, entry["latency_s"], confidence=entry["confidence"])
     return out
+
+
+def _emit_span(profile, item, purpose, model, out, latency, error=None, confidence=None):
+    """Best-effort metadata-only span. Nothing here may change the judge result."""
+    try:
+        end_ns = time.time_ns()
+        out = out if isinstance(out, dict) else {}
+        usage = out.get("usage") if isinstance(out.get("usage"), dict) else {}
+        answers = out.get("answers")
+        latency = float(latency)
+        if latency != latency or latency in (float("inf"), float("-inf")) or latency < 0:
+            raise ValueError("latency out of range")
+        attributes = {
+            "conductor.profile": profile,
+            "conductor.item": item,
+            "conductor.purpose": purpose,
+            "conductor.answer_count": len(answers) if isinstance(answers, (dict, list)) else 0,
+            "conductor.latency_s": latency,
+            "gen_ai.usage.input_tokens": usage.get("input_tokens"),
+            "gen_ai.usage.output_tokens": usage.get("output_tokens"),
+            "gen_ai.request.model": out.get("model") or model,
+        }
+        if confidence is not None:
+            attributes["conductor.confidence"] = confidence  # numbers only; answers are never exported
+        if error:
+            attributes["error.type"] = "JevError"
+        otel.emit_span("conductor.jev", attributes, profile=profile,
+                       start_ns=end_ns - int(latency * 1_000_000_000), end_ns=end_ns,
+                       status="error" if error else "ok")
+    except Exception as exc:  # malformed metadata must never affect the judge result
+        otel._log_failure("jev span skipped: %s" % exc)
 
 
 def main(argv=None):

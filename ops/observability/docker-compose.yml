@@ -8,7 +8,8 @@ services:
     command: ["--config=/etc/otelcol/config.yaml"]
     restart: unless-stopped
     environment:
-      CONDUCTOR_PROFILE: ${CONDUCTOR_PROFILE:-personal}
+      # Pipe-separated profile names the Collector accepts; anything else goes to project conductor-quarantine.
+      CONDUCTOR_KNOWN_PROFILES: ${CONDUCTOR_KNOWN_PROFILES:-personal}
       OTLP_GRPC_ENDPOINT: 0.0.0.0:4317   # host publish below is loopback-only
       OTLP_HTTP_ENDPOINT: 0.0.0.0:4318
       PHOENIX_ENDPOINT: http://phoenix:6006

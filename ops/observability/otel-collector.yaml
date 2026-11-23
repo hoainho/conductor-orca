@@ -1,3 +1,15 @@
+# Fail-closed, metadata-only shared ingress (every profile, including personal).
+#
+# Policy lives HERE, not in senders:
+#   - The profile claimed by a sender (resource attr conductor.profile, string only) is accepted only if it
+#     matches CONDUCTOR_KNOWN_PROFILES (pipe-separated, default "personal"). Anything else (missing,
+#     non-string, unknown, spoofed) goes to the fixed project "conductor-quarantine".
+#   - The Phoenix project and conductor.capture_content=false are derived by the Collector; sender values are overwritten.
+#   - Attributes are ALLOWLISTED in every context (resource, scope, span, event, link); everything else is dropped.
+#   - Span/event/scope names, status text and trace_state are replaced by safe fixed values.
+#   - Stable account/org/session/conversation/request identity fields are not on any allowlist.
+#   - The redaction processor remains as a last-line value scrub on what is allowed.
+# There is deliberately no content-enabled receiver or pipeline.
 receivers:
   otlp:
     protocols:
@@ -8,32 +20,61 @@ processors:
   memory_limiter:
     check_interval: 1s
     limit_mib: 256
-  # Default profile; a sender may override via OTEL_RESOURCE_ATTRIBUTES=conductor.profile=<name>.
-  resource/profile:
-    attributes:
-      - { key: conductor.profile, value: "${env:CONDUCTOR_PROFILE}", action: insert }
+
+  # 1. Decide the profile before anything is dropped.
   transform/profile:
     error_mode: ignore
     trace_statements:
       - context: resource
         statements:
-          - set(resource.attributes["conductor.capture_content"], "true") where resource.attributes["conductor.capture_content"] == nil and resource.attributes["conductor.profile"] == "personal"
-          - set(resource.attributes["conductor.capture_content"], "false") where resource.attributes["conductor.capture_content"] == nil
+          - set(resource.attributes["conductor.profile.valid"], resource.attributes["conductor.profile"]) where IsString(resource.attributes["conductor.profile"]) and IsMatch(resource.attributes["conductor.profile"], "^(?:${env:CONDUCTOR_KNOWN_PROFILES})$") and IsMatch(resource.attributes["conductor.profile"], "^[a-z0-9][a-z0-9-]{0,31}$")
+          - set(resource.attributes["conductor.profile.valid"], "quarantine") where resource.attributes["conductor.profile.valid"] == nil
+          - set(resource.attributes["conductor.profile"], resource.attributes["conductor.profile.valid"])
           - set(resource.attributes["openinference.project.name"], Concat(["conductor-", resource.attributes["conductor.profile"]], ""))
-  # Content capture is personal-only: any other profile keeps metadata, loses prompt/response bodies.
-  transform/content:
+          - set(resource.attributes["conductor.capture_content"], "false")
+
+  # 1b. OTTL 0.120 has no span-link context and span.links cannot be cleared, so link attributes cannot be
+  # sanitized per key. Fail closed: drop any span that carries links, except Claude Code's own tracing scope
+  # (its llm_request spans carry one structural link, link.type=parent_of). Phoenix has no links column
+  # (spans table verified), so links never reach storage either way.
+  filter/links:
+    error_mode: propagate
+    traces:
+      span:
+        - 'Len(links) > 0 and instrumentation_scope.name != "com.anthropic.claude_code.tracing"'
+
+  # 2. Allowlist attributes and neutralize names/status in every context.
+  transform/sanitize:
     error_mode: ignore
     trace_statements:
+      - context: resource
+        statements:
+          - keep_matching_keys(resource.attributes, "^(conductor\\.profile|conductor\\.capture_content|openinference\\.project\\.name|service\\.name|service\\.version|telemetry\\.sdk\\.(name|language|version)|os\\.type|host\\.arch|process\\.runtime\\.(name|version))$")
+          - set(resource.attributes["service.name"], "unknown") where resource.attributes["service.name"] != nil and not IsMatch(resource.attributes["service.name"], "^[A-Za-z0-9._-]{1,64}$")
+      - context: scope
+        statements:
+          - delete_matching_keys(scope.attributes, ".*")
+          - set(scope.name, "sanitized")
+          - set(scope.version, "")
       - context: span
         statements:
-          - delete_key(span.attributes, "gen_ai.input.messages") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "gen_ai.output.messages") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "gen_ai.system_instructions") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "gen_ai.tool.call.arguments") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "gen_ai.tool.call.result") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "gen_ai.tool.definitions") where resource.attributes["conductor.capture_content"] != "true"
-          - delete_key(span.attributes, "conductor.answers") where resource.attributes["conductor.capture_content"] != "true"
-  # Secrets/PII scrub on every span attribute value.
+          # keep model / duration / token / status-code style metadata only
+          - keep_matching_keys(span.attributes, "^(gen_ai\\.(request\\.model|response\\.model|provider\\.name|system|operation\\.name|response\\.finish_reasons|usage\\.[a-z_.]+|agent\\.name)|omp\\.gen_ai\\.agent\\.[a-z_.]+|llm\\.(model_name|provider|system|token_count\\.[a-z_.]+|cost\\.[a-z_.]+)|openinference\\.span\\.kind|http\\.(status_code|response\\.status_code)|error\\.type|status_code|model|input_tokens|output_tokens|cache_read_tokens|cache_creation_tokens|duration_ms|first_content_ms|interaction\\.duration_ms|ttft_ms|success|attempt|speed|effort|stop_reason|span\\.type|llm_request\\.context|query_source_safe|claude_code\\.[a-z_.]*(model|tokens|duration|success|status_code|attempt|ttft)[a-z_.]*|conductor\\.(profile|item|purpose|answer_count|latency_s|confidence|requests|duration_s|cost_api_equiv_usd|exit_code|stop_reason|ledger\\.(id|role|status)))$")
+          # a single attribute can still be long free text (item/purpose/stop_reason): cap it
+          - truncate_all(span.attributes, 128)
+          # names: keep known safe shapes, collapse "<kind> <free text>" to the kind, else a fixed name
+          - set(span.name, "chat") where IsMatch(span.name, "^chat( |$)")
+          - set(span.name, "invoke_agent") where IsMatch(span.name, "^invoke_agent( |$)")
+          - set(span.name, "execute_tool") where IsMatch(span.name, "^execute_tool( |$)")
+          - set(span.name, "unclassified") where not IsMatch(span.name, "^(chat|invoke_agent|execute_tool|conductor\\.(jev|ledger)|claude_code\\.(interaction|llm_request|tool|tool\\.[a-z_]+|hook|api_request))$")
+          - set(span.status.message, "")
+          - set(span.trace_state, "")
+      - context: spanevent
+        statements:
+          - delete_matching_keys(spanevent.attributes, ".*")
+          - set(spanevent.name, "event")
+
+  # last-line value scrub on whatever survived the allowlist
   redaction:
     allow_all_keys: true
     blocked_values:
@@ -61,5 +102,5 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resource/profile, transform/profile, transform/content, redaction, batch]
+      processors: [memory_limiter, filter/links, transform/profile, transform/sanitize, redaction, batch]
       exporters: [otlphttp/phoenix]
