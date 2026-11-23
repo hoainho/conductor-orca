@@ -87,9 +87,9 @@
     "_note": "Take the first selector from a different model vendor than the model the implementer actually ran, including any fallback, and permitted by the company profile."
   },
   "limits": {
-    "max_workers_total": 4,
+    "max_workers_total": 8,
     "max_workers_per_provider": 2,
-    "_note": "Shared by all company bots on the hub, counted across Orca workers and conductor runs."
+    "_note": "Shared by all company bots on the hub, counted across Orca workers and conductor runs. Owner raised the total from 4 to 8 on 2026-11-23. Heavy jobs (build, e2e, mutation) are limited separately to 2 at a time (playbook)."
   },
   "jev": {
     "min_confidence": 0.7,

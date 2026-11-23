@@ -1,4 +1,4 @@
-# Company bot playbook (v4, 2026-11-23)
+# Company bot playbook (v5, 2026-11-23)
 
 Every company bot (Nick = personal (all projects in ~/Document/Personal, img2threejs included), Vesper = Playpark, Yara = SmartOSC) works by this playbook. Nho owns it; ask Nho (`orca orchestration send --to bot:Nho --type question`) to change it. Quality comes first, then using quota well.
 Workflow page: https://claude.ai/artifact/W25PNfQMruF4ZCM5rbv8b6
@@ -42,6 +42,11 @@ Inside workers, Jev judges omp's question rules (TTSR) on every reply and tool c
    - `bin/pick <profile> <role>` exit 0 (provider allowed, not blocked, under `limits`); use the selector it prints.
    - **Baseline:** run the profile's test commands for that repo on the base commit in a clean worktree. If the baseline is already red, or dependencies fail to install or build, stop: report "baseline broken" with the output. Never let a worker start on a broken base; it would be blamed for, or hide, failures that were already there.
    - Budget for the task (default: at most 15 USD API-equivalent and 2 h per subtask); note it in the spec.
+5b. **Several projects at once** (owner rule 2026-11-23):
+   - Priority: put `[P0]`, `[P1]` or `[P2]` at the start of the item title; when `pick` reports capacity (exit 3), start the highest priority first, oldest first within a priority.
+   - Heavy jobs (full build, e2e browser runs, mutation-check, clean installs) run at most 2 at a time on the hub, across all bots; the rest wait.
+   - Ports: every worktree uses its own dev-server and e2e ports. Pick a free port at run time (bind port 0 and read it back) and pass it through PORT or the tool's flag; never assume 5173 or 3000.
+   - Nick keeps one chat per project (`orca orchestration send --to bot:Nick --chat new --subject "<project>: <task>"`); items belong to that chat, so mail from one project never lands in another's context.
 6. **Build (test first).** `orca orchestration worker-start --worktree new-child --repo <orca_repo> --agent omp --model @<role> --item <n> --spec-file <spec>`.
    - The provider behind the role must be in the profile's `providers_allowed` and that provider's `allowed_roles`. MiniMax only for `@chore`.
    - Every spec says: start with the context pack; use nano-brain (`memory_query`, `memory_symbols`, `memory_impact` with the workspace name) before broad grep or reading many files; for each acceptance criterion write the failing test first and show its failing output, then make it pass and show the passing output; never weaken or delete tests; use only this profile's git identity and remotes; never `git config --local`; no Co-Authored-By or AI trailer; commit messages 1–2 lines; report the commands you ran with their real output; you own the pull request you open until it is ready to merge; never merge.
