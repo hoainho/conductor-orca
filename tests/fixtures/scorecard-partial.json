@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-23T10:00:00+00:00",
+  "window_s": 604800,
+  "profiles": {
+    "personal": {
+      "bot": "[không dùng](https://example.invalid)",
+      "current": {
+        "lines": 5,
+        "accepted": 3,
+        "first_pass_acceptance": 0,
+        "fix_rounds_avg": 1.33,
+        "escaped_defects": 0,
+        "escaped_checked": 3,
+        "test_integrity": 0.8,
+        "test_weakening_flags": 1,
+        "ci_first_try_pass": 0.5,
+        "lead_time_p50_s": 1200,
+        "lead_time_p90_s": 3600,
+        "owner_touches": 0,
+        "tokens_per_accepted": {
+          "implement|private/model-id": {"n": 3, "mean": 1234}
+        },
+        "nano_brain": {
+          "with_pack": {"n": 2, "mean_tokens": 1000},
+          "without_pack": {"n": 1, "mean_tokens": 1700},
+          "delta_tokens": null,
+          "note": "so sánh quan sát, không phải nhân quả"
+        },
+        "jev_agreement": {"pairs": 2, "agreement": 0.5}
+      },
+      "previous": {},
+      "delta": {
+        "first_pass_acceptance": -0.25,
+        "fix_rounds_avg": 0.33,
+        "test_integrity": 0,
+        "ci_first_try_pass": -0.5,
+        "lead_time_p50_s": 300,
+        "lead_time_p90_s": 0,
+        "owner_touches": 0,
+        "accepted": 1,
+        "escaped_defects": 0
+      }
+    },
+    "playpark": {
+      "bot": "ignored",
+      "current": {
+        "lines": 2,
+        "accepted": 1,
+        "first_pass_acceptance": null,
+        "fix_rounds_avg": 0,
+        "escaped_defects": null,
+        "escaped_checked": 0,
+        "test_integrity": 1,
+        "test_weakening_flags": 0,
+        "ci_first_try_pass": null,
+        "lead_time_p50_s": null,
+        "lead_time_p90_s": null,
+        "owner_touches": 1,
+        "tokens_per_accepted": {},
+        "nano_brain": {
+          "with_pack": {"n": 0, "mean_tokens": null},
+          "without_pack": {"n": 1, "mean_tokens": null},
+          "delta_tokens": null,
+          "note": "so sánh quan sát, không phải nhân quả"
+        },
+        "jev_agreement": {"pairs": 0, "agreement": null}
+      },
+      "previous": {},
+      "delta": {}
+    }
+  }
+}

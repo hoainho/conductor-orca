@@ -82,7 +82,7 @@ Validation evidence: `docs/examples/ttsr-validation.txt` (19 cases, prefilter by
 
 ### Monitoring and correctness (see [`docs/monitoring.md`](docs/monitoring.md))
 
-- `bin/health-scan [--precheck --out F] [--json]`: hourly system and per-profile signals (RED wakes Nho). `bin/daily-digest [--format md|plain] [--profile P]`: Vietnamese task report with tables and links. `bin/scorecard --since 7d [--json]`: weekly quality metrics. `bin/audit-sample --since 7d`: 1-in-5 audit specs with a third-vendor reviewer. `bin/mutation-check <worktree> --base SHA`: mutation score on changed code only (exit 0/2/3). `bin/dep-guard <worktree> --base SHA [--spec S] [--install]`: dependency scope and clean-install check (exit 0/2/3). Thresholds: `config/health.json`.
+- `bin/health-scan [--precheck --out F] [--json]`: hourly system and per-profile signals (RED wakes Nho). `bin/daily-digest [--format md|plain] [--profile P]`: Vietnamese task report with tables and links. `bin/scorecard --since 7d [--json]`: weekly quality metrics; pipe its JSON to `bin/scorecard-item` for compact Markdown in the private Orca Item. `bin/audit-sample --since 7d`: 1-in-5 audit specs with a third-vendor reviewer. `bin/mutation-check <worktree> --base SHA`: mutation score on changed code only (exit 0/2/3). `bin/dep-guard <worktree> --base SHA [--spec S] [--install]`: dependency scope and clean-install check (exit 0/2/3). Thresholds: `config/health.json`.
 
 ## How bots and workers call them
 
