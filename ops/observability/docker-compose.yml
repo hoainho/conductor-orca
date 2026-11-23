@@ -24,6 +24,7 @@ services:
     image: arizephoenix/phoenix:version-15.10.0
     restart: unless-stopped
     environment:
+      OPENSSL_armcap: "0"               # avoids SIGILL in OpenSSL's CPU probe on this host
       PHOENIX_WORKING_DIR: /data          # sqlite lives here (own named volume)
       PHOENIX_HOST: 0.0.0.0
       PHOENIX_PORT: "6006"

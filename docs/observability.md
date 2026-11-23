@@ -150,3 +150,10 @@ attributes, and set `conductor.capture_content` to `false`.
 
 Undo the staged macOS values with `launchctl unsetenv <NAME>` for each name
 above before relaunching Orca.
+
+## Measured omp overhead
+
+`omp -p --model @chore` wall time, 3 runs each: telemetry on 3.68/2.42/1.74 s,
+off 2.59/1.94/1.93 s. The difference is within run-to-run model latency noise
+(no measurable exporter cost). On this Apple Silicon host Phoenix needs
+`OPENSSL_armcap=0` (set in the compose file) to avoid a SIGILL in OpenSSL's CPU probe.
