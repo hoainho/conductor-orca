@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-23T10:00:00+00:00",
+  "window_s": 604800,
+  "profiles": {
+    "personal": {
+      "bot": "Nick Mới",
+      "workspace_root": "/khong-duoc-hien-thi",
+      "current": {"lines": 0, "accepted": 0},
+      "delta": {"accepted": 0}
+    },
+    "playpark": {
+      "bot": "Vesper",
+      "current": {"lines": 0, "accepted": 0},
+      "delta": {"accepted": 0}
+    },
+    "smartosc": {
+      "current": {"lines": 0, "accepted": 0},
+      "delta": {"accepted": 0}
+    },
+    "unrelated-profile": {
+      "bot": "Không được hiển thị",
+      "current": {"lines": 99, "accepted": 99},
+      "delta": {"accepted": 99}
+    }
+  }
+}

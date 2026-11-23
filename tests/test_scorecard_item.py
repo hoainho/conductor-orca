@@ -9,6 +9,7 @@ from conductor_orca import scorecard_item
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "scorecard-partial.json")
+IDENTITIES = os.path.join(ROOT, "tests", "fixtures", "scorecard-identities.json")
 NOW = datetime(2026, 11, 23, 12, 0, tzinfo=timezone.utc)
 
 
@@ -21,20 +22,34 @@ class ScorecardItemRender(unittest.TestCase):
         text = scorecard_item.render(self.fixture(), now=NOW)
         self.assertIn("# Bảng chất lượng O3", text)
         self.assertIn("## Nick · Cá nhân", text)
-        self.assertIn("## Hoài Nhớ · Playpark", text)
-        self.assertIn("## Thảo Nhi · SmartOSC", text)
+        self.assertIn("## Vesper · Playpark", text)
+        self.assertIn("## SmartOSC", text)
         self.assertIn("Duyệt lần đầu: 0%", text)
         self.assertIn("Lỗi lọt trong 14 ngày: 0", text)
         self.assertIn("chạm owner: 0", text)
         self.assertIn("Duyệt lần đầu: chưa có dữ liệu", text)
         self.assertIn("Hồ sơ này không có", text)
 
-    def test_does_not_expose_upstream_labels_identifiers_or_links(self):
-        text = scorecard_item.render(self.fixture(), now=NOW)
+    def test_does_not_expose_metric_identifiers_or_render_name_markup(self):
+        data = self.fixture()
+        data["profiles"]["personal"]["bot"] = "Nick\n## Ops [West] <script>"
+        text = scorecard_item.render(data, now=NOW)
         self.assertNotIn("private/model-id", text)
-        self.assertNotIn("example.invalid", text)
-        self.assertNotIn("không dùng", text)
+        self.assertNotIn("<script>", text)
+        self.assertNotIn("\n## Ops", text)
+        self.assertIn(r"## Nick \#\# Ops \[West\] &lt;script&gt; · Cá nhân", text)
         self.assertIn("Token/task đã nhận · Lập trình", text)
+
+    def test_scorecard_identity_rename_and_company_fallback(self):
+        with open(IDENTITIES, encoding="utf-8") as handle:
+            text = scorecard_item.render(json.load(handle), now=NOW)
+        self.assertIn("## Nick Mới · Cá nhân", text)
+        self.assertIn("## Vesper · Playpark", text)
+        self.assertIn("## SmartOSC", text)
+        self.assertNotIn("Hoài Nhớ", text)
+        self.assertNotIn("Thảo Nhi", text)
+        self.assertNotIn("Không được hiển thị", text)
+        self.assertNotIn("/khong-duoc-hien-thi", text)
 
     def test_stale_snapshot_is_explicit(self):
         text = scorecard_item.render(
@@ -54,7 +69,7 @@ class ScorecardItemRender(unittest.TestCase):
         data["profiles"]["personal"]["current"]["lines"] = 0
         data["profiles"]["personal"]["current"]["accepted"] = 0
         text = scorecard_item.render(data, now=NOW)
-        section = text.split("## Nick · Cá nhân", 1)[1].split("## Hoài Nhớ", 1)[0]
+        section = text.split("## Nick · Cá nhân", 1)[1].split("## Vesper", 1)[0]
         self.assertIn("Mẫu: 0 task", section)
         self.assertIn("Chưa có mẫu", section)
         self.assertNotIn("Duyệt lần đầu: 0%", section)

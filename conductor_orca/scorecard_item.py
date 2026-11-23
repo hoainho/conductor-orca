@@ -1,15 +1,17 @@
 """Render scorecard schema v1 JSON as compact Markdown for a private Orca Item."""
+import html
 import json
 import math
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 
 
 NO_DATA = "chưa có dữ liệu"
 PROFILES = (
-    ("personal", "Nick", "Cá nhân"),
-    ("playpark", "Hoài Nhớ", "Playpark"),
-    ("smartosc", "Thảo Nhi", "SmartOSC"),
+    ("personal", "Cá nhân"),
+    ("playpark", "Playpark"),
+    ("smartosc", "SmartOSC"),
 )
 ROLE_LABELS = {
     "implement": "Lập trình",
@@ -24,6 +26,17 @@ ROLE_LABELS = {
 
 def _object(value):
     return value if isinstance(value, dict) else {}
+
+
+def _display_name(value):
+    """A policy-provided bot name rendered as one escaped, plain-text line."""
+    if not isinstance(value, str):
+        return None
+    value = " ".join(value.split())
+    if not value:
+        return None
+    value = html.escape(value, quote=False)
+    return re.sub(r"([\\`*_\[\]{}()#+.!|>\-])", r"\\\1", value)
 
 
 def _number(value):
@@ -142,9 +155,10 @@ def _token_lines(current):
     return lines
 
 
-def _profile_lines(data, key, heading, company, source_unavailable):
-    lines = ["## %s · %s" % (heading, company)]
+def _profile_lines(data, key, company, source_unavailable):
     profile = _object(_object(data.get("profiles")).get(key))
+    bot = _display_name(profile.get("bot"))
+    lines = ["## %s" % ((bot + " · " + company) if bot else company)]
     current = _object(profile.get("current"))
     delta = _object(profile.get("delta"))
     if source_unavailable:
@@ -210,8 +224,8 @@ def render(data, now=None):
         lines.append("- Trạng thái dữ liệu: **cũ** — ảnh chụp đã quá một kỳ báo cáo.")
     else:
         lines.append("- Trạng thái dữ liệu: hiện hành.")
-    for key, heading, company in PROFILES:
-        lines.extend([""] + _profile_lines(data, key, heading, company, source_unavailable))
+    for key, company in PROFILES:
+        lines.extend([""] + _profile_lines(data, key, company, source_unavailable))
     lines.extend(["", "_Chỉ trình bày số liệu do scorecard cung cấp; không suy diễn hay tính lại chỉ số._"])
     return "\n".join(lines)
 

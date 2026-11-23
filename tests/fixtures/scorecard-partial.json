@@ -4,7 +4,7 @@
   "window_s": 604800,
   "profiles": {
     "personal": {
-      "bot": "[không dùng](https://example.invalid)",
+      "bot": "Nick",
       "current": {
         "lines": 5,
         "accepted": 3,
@@ -43,7 +43,7 @@
       }
     },
     "playpark": {
-      "bot": "ignored",
+      "bot": "Vesper",
       "current": {
         "lines": 2,
         "accepted": 1,
