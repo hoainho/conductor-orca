@@ -5,6 +5,8 @@ import subprocess
 import sys
 import time
 
+from .schema import SCHEMA_VERSION
+
 DEFAULT_CONDUCTOR = os.path.expanduser("~/Document/Personal/conductor/scripts/conductor.py")
 DEFAULT_LOG = os.path.expanduser("~/.conductor/judge.log")
 
@@ -47,7 +49,8 @@ def ask(questions, state=None, profile=None, item=None, purpose=None, model=None
     if timeout:
         cmd += ["--timeout", str(timeout)]
     t0 = time.time()
-    entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "profile": profile, "item": item, "purpose": purpose,
+    entry = {"schema_version": SCHEMA_VERSION, "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+             "profile": profile, "item": item, "purpose": purpose,
              "questions": json.loads(questions_json) if questions_json.lstrip().startswith("{") else questions_json}
     error = None
     out = None

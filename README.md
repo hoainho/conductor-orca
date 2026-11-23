@@ -5,7 +5,17 @@ Policy lives in `~/.orca/bots/nho/policy` (`playbook.md`, `providers.json`, `ali
 
 Tests: `python3 -I -m unittest discover -s tests -t .` (Jev, nano-brain and git are mocked or scratch repos).
 
+Architecture and contract versioning: [`docs/architecture.md`](docs/architecture.md).
+
 ## Tools
+
+### Architecture gates
+
+- `bin/policy-check [--json]` validates the policy schemas, unique alias ownership, role/provider routing, vendor independence and the MiniMax-only-for-chore rule. `POLICY_DIR` and `OMP_CONFIG` override fixture locations; it never writes policy.
+- `bin/pick <profile> <role> [--against provider/model] [--json]` chooses a selector from omp roles/fallbacks after policy, model-vendor independence, conductor blocks, Orca/conductor capacity and omp quota checks. Exit 2 means no permitted selector; exit 3 means capacity is full.
+- `bin/report-check <report.json> <spec.yaml> [--worktree PATH --base SHA]` enforces criterion evidence, scope and no removed tests. With a worktree it ports conductor's test-weakening checks over the real diff.
+- `bin/ledger-append [record.json|-]` stamps a valid ledger line with schema/policy/playbook/model-role provenance and appends it to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`).
+- `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. Apply writes only the profile, a null identity entry and the root directory; it prints but never executes the NanoBrain and `orca bot create --offer` commands.
 
 ### `bin/jev-ask`: Jev call with a log
 Thin wrapper around `conductor.py judge` (same question schema as `playbook.md`).
@@ -16,8 +26,8 @@ bin/jev-ask --profile img2threejs --item 12 --purpose lane \
   --state '{"task":"fix typo in README"}'
 ```
 
-- Prints the Jev answer JSON. Appends one line per call to `~/.conductor/judge.log` (`JEV_LOG` overrides):
-  `{ts, profile, item, purpose, questions, answers, confidence, latency_s, tokens}`. Failed calls are logged too, with `error`.
+- Prints the Jev answer JSON. Appends one versioned line per call to `~/.conductor/judge.log` (`JEV_LOG` overrides):
+  `{schema_version, ts, profile, item, purpose, questions, answers, confidence, latency_s, tokens}`. Failed calls are logged too, with `error`.
 - Never touches the TypeSafe key (`conductor.py` fetches it and redacts it). Exit 0 ok, 1 on a TypeSafe error (short reason on stderr), 2 bad input.
 - Schemas verified against the live API: `choice` = `criteria` object; `noul` = `instructions`; **`score` = `criteria` is a _list_ of labels** (`score` is then an index in `0..len-1`).
 - `conductor.py judge` truncates its output at 4000 chars, so keep a call to about 6 score questions (the wrapper reports an unparseable result as an error).
