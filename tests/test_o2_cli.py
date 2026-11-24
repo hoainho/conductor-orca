@@ -33,6 +33,25 @@ class O2CliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(json.loads(result.stdout)["selector"], "anthropic/claude-sonnet-5-5:high")
 
+    def pick_env(self, orca):
+        return dict(self.policy_env(), CONDUCTOR=os.path.join(FIXTURES, "bin", "fake-conductor"),
+                    ORCA=os.path.join(FIXTURES, "bin", orca), OMP=os.path.join(FIXTURES, "bin", "fake-omp"),
+                    OMP_SLOTS_DB=os.path.join(tempfile.mkdtemp(), "absent.sqlite"))
+
+    def test_pick_counts_live_workers_whose_terminal_state_is_retained(self):
+        result = self.run_tool("pick", "personal", "implement", "--json", env=self.pick_env("fake-orca-retained-live"))
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        chosen = json.loads(result.stdout)
+        rejected = {x["provider"]: x["reason"] for x in chosen["considered"] if not x["allowed"]}
+        self.assertIn("provider capacity reached: 2/2", rejected["anthropic"])
+        self.assertEqual(chosen["capacity"]["per_provider"], {"anthropic": 2})
+        self.assertNotEqual(chosen["provider"], "anthropic")
+
+    def test_pick_fails_closed_when_worker_enumeration_is_incomplete(self):
+        result = self.run_tool("pick", "personal", "implement", "--json", env=self.pick_env("fake-orca-truncated"))
+        self.assertEqual(result.returncode, 2, result.stderr + result.stdout)
+        self.assertIn("occupancy is unknown", json.loads(result.stderr)["error"])
+
     def test_pick_cli_rejects_missing_or_unrecognized_actual_implementer(self):
         for extra in ([], ["--against", "devin"]):
             with self.subTest(extra=extra):
