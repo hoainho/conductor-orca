@@ -170,13 +170,18 @@ class RaceAndReceiptTest(Fleet):
         self.rows(*[row(i) for i in range(1, 7)])
         self.state["start"] = {"mode": "ok", "hide": True}
         self.write()
-        self.assertEqual(self.dispatch().returncode, 0)             # seat 7 accepted, not listed yet
+        self.set_limits(8, 0)                                       # positive total: the control for the lease-held seat
+        wts = [os.path.join(self.root, "seat%d" % n) for n in range(3)]
+        for wt in wts:
+            self.git_clone(wt)
+        go = lambda n, spec=None: self.dispatch("implement", "--item", str(25 + n), "--worktree", "path:" + wts[n], spec=spec)
+        self.assertEqual(go(0).returncode, 0)                       # seat 7 accepted, not listed yet
         other = os.path.join(self.root, "other.md")
         put(other, slurp(REAL_SPEC) + "\nsecond scope\n")
-        self.assertEqual(self.dispatch("implement", "--item", "25", spec=other).returncode, 0)   # seat 8, still not listed
+        self.assertEqual(go(1, other).returncode, 0)                # seat 8, still not listed
         third = os.path.join(self.root, "third.md")
         put(third, slurp(REAL_SPEC) + "\nthird scope\n")
-        got = self.dispatch("implement", "--item", "26", spec=third)
+        got = go(2, third)
         self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "at_total_capacity"), got.stdout)
         self.assertEqual(self.receipt(got)["capacity"]["leases"], 2)
         self.state = jload(self.fake_state)                                      # the fake recorded the hidden rows
@@ -201,7 +206,7 @@ class RaceAndReceiptTest(Fleet):
         variants = []
         for tag, extra, budget in (("prose", [], ("--budget-usd", "5", "--budget-time", "35m")),
                                    ("budget", [], ("--budget-usd", "6", "--budget-time", "40m")),
-                                   ("name", ["--display-name", "other title"], ("--budget-usd", "5", "--budget-time", "35m"))):
+                                   ("title", ["--task-title", "another title"], ("--budget-usd", "5", "--budget-time", "35m"))):
             spec = os.path.join(self.root, "v-%s.md" % tag)
             put(spec, slurp(REAL_SPEC) + "\nedited %s\n" % tag)
             again = self.dispatch("implement", *extra, spec=spec, budget=budget)
@@ -284,7 +289,7 @@ class RaceAndReceiptTest(Fleet):
             self.git_clone(wt)
         self.rows(row(1, workspace="id1::" + os.path.realpath(wt_a)))
         got = self.dispatch("implement", "--worktree", "path:" + wt_a, "--repo", "path:" + wt_a, "--item", "31")
-        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "duplicate_scope"), got.stdout)
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "write_scope_occupied"), got.stdout)
         got = self.dispatch("implement", "--worktree", "path:" + wt_b, "--repo", "path:" + wt_b, "--item", "32")
         self.assertEqual(got.returncode, 0, got.stdout)
 
@@ -549,7 +554,7 @@ class UnrestrictedCountsTest(Fleet):
         wt = self.mk("writer")
         self.rows(row(1, workspace="id::" + os.path.realpath(wt)))
         got = self.dispatch("implement", "--item", "40", "--worktree", "path:" + wt, "--repo", "path:" + wt)
-        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "duplicate_scope"), got.stdout)
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "write_scope_occupied"), got.stdout)
         other = self.mk("writer2")
         self.assertEqual(self.dispatch("implement", "--item", "41", "--worktree", "path:" + other, "--repo", "path:" + other).returncode, 0)
         again = self.dispatch("implement", "--item", "41", "--worktree", "path:" + other, "--repo", "path:" + other)

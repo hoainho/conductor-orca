@@ -36,7 +36,7 @@ class RuntimeRoleTest(Fleet):
 
     def go(self, role, *extra, wt=None, env=None):
         wt = wt or self.wt
-        return self.dispatch(role, "--worktree", "path:" + wt, "--repo", "path:" + wt, "--against", CLAUDE, *extra, env=env)
+        return self.dispatch(role, "--worktree", "path:" + wt, "--repo", "path:" + wt, "--against", CLAUDE, "--read-only", *extra, env=env)
 
     def test_home_config_alone_refuses_review_and_verify_after_claude_work(self):
         for role in ("review", "verify"):

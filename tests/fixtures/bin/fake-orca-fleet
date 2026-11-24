@@ -116,8 +116,8 @@ if cmd == "worker-show":
                                      "createdAt": row.get("_created", "2026-01-01 00:00:00")},
                         "worker": {"state": row["workerState"], "agentTerminalHandle": row.get("agentTerminalHandle"),
                                    "worktreeId": row["projection"]["workspace"]["id"], "residualResources": [], "effects": [],
-                                   "startOptions": {"launch": {"requested": {"agent": "omp", "model": row.get("_model", "@implement")}},
-                                                    "resolvedWorktreeId": row["projection"]["workspace"]["id"]}},
+                                   "startOptions": dict({"launch": {"requested": {"agent": "omp", "model": row.get("_model", "@implement")}},
+                                                         "resolvedWorktreeId": row["projection"]["workspace"]["id"]}, **(row.get("_options") or {}))},
                         "terminalResource": row.get("resource")}
                 for section, patch in (row.get("_show") or {}).items():
                     if isinstance(patch, dict) and isinstance(show.get(section), dict):
@@ -141,6 +141,8 @@ if cmd == "request-show":
 
 if cmd == "worker-start":
     assert "--full" in rest, "classification must read the installed full envelope"
+    if flag("--worktree") not in ("new-child", "new-top-level") and any(f in rest for f in ("--repo", "--name", "--base-branch", "--display-name", "--comment", "--setup")):
+        fail("invalid_argument: Creation and setup options apply only to new-child or new-top-level worktrees.", 1)   # installed contract
     with Locked() as state:
         mode = (state.get("start") or {}).get("mode", "ok")
         delay = (state.get("start") or {}).get("delay", 0)
@@ -165,6 +167,7 @@ if cmd == "worker-start":
         wt = flag("--worktree") or "current"
         ws = "ws-new%02d::%s" % (n, wt[5:] if wt.startswith("path:") else "/tmp/new%02d" % n)
         model = flag("--model", "")
+        options = {k: flag("--" + k) for k in ("worktree", "repo", "name", "base-branch")}
         row = {"dispatchId": "ctx_new%02d" % n, "taskId": "task_new%02d" % n, "runId": run, "workerState": "ready", "dispatchStatus": "dispatched",
                "agentTerminalHandle": handle, "terminalState": "active", "coordinatedFrom": None,
                "resource": {"id": "wtr_new%02d" % n, "ownershipState": "owned", "releaseState": "not_requested", "terminalHandle": handle,
@@ -172,7 +175,7 @@ if cmd == "worker-start":
                             "originDispatchId": "ctx_new%02d" % n, "ownerDispatchId": "ctx_new%02d" % n, "releaseCompletedAt": None},
                "projection": {"provider": {"id": "omp", "model": model}, "host": {"kind": "local", "id": "local"}, "workspace": {"id": ws},
                               "stage": {"worker": "ready"}, "outcome": "in_progress", "liveness": {"verdict": "live"}, "resource": {"state": "owned"}},
-               "_incarnation": "structured:new%02d" % n, "_model": model, "_created": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
+               "_incarnation": "structured:new%02d" % n, "_model": model, "_options": {"worktree": options["worktree"], "repo": options["repo"], "name": options["name"]}, "_created": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
         state.setdefault("tasks", []).append({"id": row["taskId"], "run_id": run, "spec": stdin_text or "", "status": "ready"})
         if (state.get("start") or {}).get("hide"):
             state.setdefault("pending_rows", []).append(row)

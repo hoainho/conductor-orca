@@ -396,6 +396,7 @@ def _parser():
                  "timeout-ms", "setup", "environment"):
         p.add_argument("--" + name)
     p.add_argument("--keep-open", action="store_true")
+    p.add_argument("--read-only", action="store_true", help="caller attests this worker only reads the checkout (review/verify/research/security roles only)")
     return p
 
 
@@ -416,6 +417,8 @@ def _parse(argv):
     if not (math.isfinite(wait) and 0 <= wait <= LOCK_WAIT_MAX):
         raise Refusal("shape_unsupported", "--lock-wait must be finite in 0..%d" % LOCK_WAIT_MAX)
     args.lock_wait_s = wait
+    if args.read_only and args.role not in READ_ONLY_ROLES:
+        raise Refusal("shape_unsupported", "--read-only can only be attested for roles %s, not %s" % (", ".join(READ_ONLY_ROLES), args.role))
     if not (args.item or (args.worktree or "").startswith("path:") or args.name):
         raise Refusal("scope_undefined", "a launch needs a work unit that does not depend on prose or budget: pass --item <n>, --name <worktree name> or --worktree path:<dir>")
     return args
@@ -492,24 +495,97 @@ def _repo_path(repo):
     raise Refusal("shape_unsupported", "--repo %s: only path:, id: and name: selectors are bound to a checkout" % repo)
 
 
+def _git(path, *args):
+    done = subprocess.run(["git", "-C", path] + list(args), capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _common_dir(path):
+    out = _git(path, "rev-parse", "--git-common-dir")
+    return os.path.realpath(out if os.path.isabs(out) else os.path.join(path, out)) if out else None
+
+
+CREATION_FLAGS = ("base_branch", "name", "display_name", "comment", "setup")
+
+
 def _target(args):
-    """The directory OMP will start in (or the repo a new worktree comes from), and the stable scope facts."""
+    """The directory OMP will start in (or the repo a new worktree comes from) and the stable write-scope facts.
+
+    `--repo` is dispatcher metadata for an existing worktree: it is checked against the target and never forwarded, because the
+    installed worker-start rejects creation flags (--repo, --name, --base-branch, --display-name, --comment, --setup) unless the
+    worktree is new-child/new-top-level."""
     worktree = args.worktree or "current"
     if worktree in ("new-child", "new-top-level"):
         if not args.repo:
             raise Refusal("shape_unsupported", "--worktree %s needs an explicit --repo so identity and config can be bound to it" % worktree)
         repo = _repo_path(args.repo)
-        return {"kind": "new", "path": None, "repo": repo, "ref": args.base_branch,
-                "canonical": "new:%s:%s" % (repo, args.name or args.item)}
+        unit = args.item or args.name                       # a new worktree's unit of work: the item; a name only when there is none
+        return {"kind": "new", "path": None, "repo": repo, "ref": args.base_branch, "selector": worktree, "repo_selector": args.repo,
+                "name": args.name, "unit": unit, "write_scope": "new:%s:%s" % (repo, unit)}
     if worktree in ("current", "active"):
         path = os.path.realpath(os.getcwd())
     elif worktree.startswith("path:"):
         path = os.path.realpath(worktree[5:])
     else:
         raise Refusal("shape_unsupported", "--worktree %s cannot be bound to a directory the toolkit reads; use path:<dir>, current, new-child or new-top-level" % worktree)
+    present = [n.replace("_", "-") for n in CREATION_FLAGS if getattr(args, n, None)]
+    if present:
+        raise Refusal("shape_unsupported", "%s are creation flags the installed worker-start rejects for an existing worktree; use new-child/new-top-level or drop them" %
+                      ", ".join("--" + n for n in present))
     if not os.path.isdir(path):
         raise Refusal("target_unprovable", "launch worktree %s does not exist" % path)
-    return {"kind": "existing", "path": path, "repo": _repo_path(args.repo) if args.repo else path, "ref": None, "canonical": "path:" + path}
+    top = _git(path, "rev-parse", "--show-toplevel")
+    if not top or os.path.realpath(top) != path:
+        raise Refusal("target_unprovable", "%s is not the root of a git worktree" % path)
+    repo = path
+    if args.repo:                                           # dispatcher-only identity binding: the selected repo must own this worktree
+        repo = _repo_path(args.repo)
+        if _common_dir(repo) is None or _common_dir(repo) != _common_dir(path):
+            raise Refusal("target_unprovable", "--repo %s does not own worktree %s (different git repository)" % (args.repo, path))
+    return {"kind": "existing", "path": path, "repo": repo, "ref": None, "selector": "path:" + path, "repo_selector": args.repo, "name": None,
+            "unit": args.item or path, "write_scope": "checkout:" + path}
+
+
+READ_ONLY_ROLES = ("review", "verify", "research", "security")
+
+
+_CREATION = ("--repo", "--name", "--base-branch", "--display-name", "--comment", "--setup")
+
+
+def _native_contract(launch):
+    """Offline check of the argv against the installed worker-start contract (harvested from orca 1.4.271: creation and setup
+    options apply only to new-child or new-top-level worktrees; --task/--terminal/--retry-* are never sent)."""
+    worktree = launch[launch.index("--worktree") + 1] if "--worktree" in launch else None
+    creating = worktree in ("new-child", "new-top-level")
+    bad = [f for f in _CREATION if f in launch] if not creating else []
+    if bad or any(f in launch for f in ("--task", "--terminal", "--retry-of", "--retry-request", "--on")):
+        raise Refusal("native_contract", "argv would be rejected by the installed worker-start: %s" % (bad or "existing-task/terminal flags"))
+
+
+def _write_exclusion(args, target, view):
+    """Exclusive write ownership of one canonical checkout, across roles and items. Occupants are every listed dispatch whose workspace
+    is that checkout (live or unknown) and every lease on it that has not settled, including reserved, ambiguous and
+    accepted-not-yet-visible ones. Only a caller-attested read-only launch may share a checkout, and only with occupants
+    that were themselves attested read-only through their lease; a roster row without such a lease is treated as a writer. Disjoint
+    checkouts and new worktrees of different units never conflict. No count is involved."""
+    if target["kind"] != "existing":
+        return
+    attested = {l.get("dispatch") for l in view["leases"] if l.get("read_only") and l.get("dispatch")}
+    lease_attested = {l["id"] for l in view["leases"] if l.get("read_only")}
+    for lease in view["leases"]:
+        if (lease.get("target") or {}).get("write_scope") != target["write_scope"]:
+            continue
+        if args.read_only and lease["id"] in lease_attested:
+            continue
+        raise Refusal("write_scope_occupied", "checkout %s is held by lease %s (%s, role %s, item %s, state %s); writers do not share a checkout" %
+                      (target["path"], lease["id"], lease.get("profile"), lease.get("role"), lease.get("item"), lease["state"]), 3, lease=lease["id"])
+    for seat in view["live"] + view["uncertain"]:
+        if not (seat.get("workspace") or "").endswith("::" + target["path"]):
+            continue
+        if args.read_only and set(seat["dispatches"]) <= attested:
+            continue
+        raise Refusal("write_scope_occupied", "checkout %s already has a worker (%s, %s); writers do not share a checkout" %
+                      (target["path"], seat["key"], seat.get("model")), 3)
 
 
 def _identity_preflight(profile, target):
@@ -526,9 +602,10 @@ def _identity_preflight(profile, target):
 
 
 def _scope_key(args, target):
-    """Business scope: who it is for and what it works on. Never prose, budget, display name or payload bytes."""
-    return taskspec.sha256("\x1f".join(["scope-v2", args.profile, args.role, args.item or "", args.run or "", target["canonical"],
-                                       target["repo"] or "", args.name or ""]))
+    """Same-work attempt identity: who it is for, which role, which unit (item, else name, else checkout) and where. A new
+    worktree's display name is not part of it when an item exists, so renaming cannot start a second attempt at the same unit."""
+    return taskspec.sha256("\x1f".join(["scope-v3", args.profile, args.role, args.run or "", target["write_scope"],
+                                       target["repo"] or "", args.item or target["unit"] or ""]))
 
 
 # ---------------------------------------------------------------- start classification (installed --full envelope)
@@ -607,6 +684,9 @@ def dispatch(argv):
         raise Refusal("policy_invalid", "policy-check fails: %s" % "; ".join(e["message"] for e in verdict["errors"][:3]), errors=verdict["errors"][:5])
     if args.profile not in loaded["profiles"]:
         raise Refusal("no_eligible_target", "unknown profile %r" % args.profile)
+    if loaded["profiles"][args.profile].get("status") != "active":
+        raise Refusal("profile_inactive", "profile %s has status %r; only an active profile may dispatch, whatever providers_allowed still lists" %
+                      (args.profile, loaded["profiles"][args.profile].get("status")))
     identity = _identity_preflight(args.profile, target)
     spec_sha = budget["spec_sha256"]
     lock = AdmissionLock()
@@ -632,12 +712,9 @@ def dispatch(argv):
         for lease in view["leases"]:
             if lease["scope"] == scope:
                 if lease["state"] in ("ambiguous", "reserved"):
-                    raise Refusal("ambiguous_hold", "an earlier start of this business scope has an unknown outcome (lease %s); reconcile it with proof, do not resend, editing the spec or budget does not change that" % lease["id"], 5, lease=lease["id"])
-                raise Refusal("duplicate_scope", "this business scope is already dispatched and live (lease %s)" % lease["id"], 3, lease=lease["id"])
-        if target["kind"] == "existing":
-            for seat in view["live"] + view["uncertain"]:
-                if seat.get("agent") == "omp" and seat.get("model") == "@" + args.role and (seat.get("workspace") or "").endswith("::" + target["path"]):
-                    raise Refusal("duplicate_scope", "worktree %s already has a live %s worker (%s)" % (target["path"], args.role, seat["key"]), 3)
+                    raise Refusal("ambiguous_hold", "an earlier start of this unit of work has an unknown outcome (lease %s); reconcile it with proof, do not resend; editing the spec, budget or a new worktree's name does not change that" % lease["id"], 5, lease=lease["id"])
+                raise Refusal("duplicate_scope", "this unit of work is already dispatched and live (lease %s)" % lease["id"], 3, lease=lease["id"])
+        _write_exclusion(args, target, view)
         rows = _worker_rows(view)
         try:
             per_provider = picker._limit(limits, "max_workers_per_provider")
@@ -668,14 +745,20 @@ def dispatch(argv):
                 raise Refusal("route_pressure", "measured condition on route %s: %s" % (route, "; ".join(gated["reasons"])), 3, pressure=gated)
         lease_id = "L-" + uuid.uuid4().hex[:12]
         launch = ["worker-start", "--spec-file", "-", "--agent", "omp", "--model", "@" + args.role, "--full"]
-        for name in ("worktree", "repo", "base-branch", "name", "display-name", "comment", "item", "for", "task-title", "run"):
+        launch += ["--worktree", target["selector"]]
+        if target["kind"] == "new":                          # creation flags exist only for a new worktree
+            for name in ("repo", "base-branch", "name", "display-name", "comment"):
+                value = getattr(args, name.replace("-", "_"))
+                if value:
+                    launch += ["--" + name, value]
+            launch += ["--setup", "skip"]
+        for name in ("item", "for", "task-title", "run"):
             value = getattr(args, name.replace("-", "_"))
             if value:
                 launch += ["--" + name, value]
         if args.keep_open:
             launch.append("--keep-open")
-        if (args.worktree or "") in ("new-child", "new-top-level"):
-            launch += ["--setup", "skip"]
+        _native_contract(launch)
         timeout_ms = int(args.timeout_ms or 60000)
         launch += ["--timeout-ms", str(timeout_ms)]
         os.makedirs(os.path.join(state_dir(), "intents"), mode=0o700, exist_ok=True)
@@ -684,7 +767,7 @@ def dispatch(argv):
             f.write(final)
         leases = _load("leases.json", {})
         leases[lease_id] = {"state": "reserved", "scope": scope, "profile": args.profile, "role": args.role, "item": args.item,
-                            "run_flag": args.run, "target": target, "spec_sha256": spec_sha, "original_sha256": budget["original_sha256"],
+                            "run_flag": args.run, "target": target, "read_only": bool(args.read_only), "worktree_selector": target["selector"], "spec_sha256": spec_sha, "original_sha256": budget["original_sha256"],
                             "argv_sha256": taskspec.sha256(json.dumps(launch)), "intent_file": intent_path,
                             "pid": os.getpid(), "created": now(), "created_utc": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
         _save("leases.json", leases)
@@ -757,7 +840,8 @@ def dispatch_main(argv=None):
 
 # ---------------------------------------------------------------- reconcile with proof
 def _lease_context_matches(lease, shown):
-    """Does the full worker-show record carry this lease's own launch context (role, agent, target, time, Run)?"""
+    """Does the full worker-show record carry this lease's own launch context: role/agent, worktree shape, repository and
+    name for a new worktree or the exact checkout for an existing one, creation time and Run? None when it does, else why not."""
     dispatch_record, worker = shown["dispatch"], shown["worker"]
     options = worker.get("startOptions") if isinstance(worker.get("startOptions"), dict) else {}
     requested = ((options.get("launch") or {}).get("requested")) or {}
@@ -765,8 +849,20 @@ def _lease_context_matches(lease, shown):
         return "launch role/agent do not match"
     target = lease["target"]
     resolved = options.get("resolvedWorktreeId") or worker.get("worktreeId") or ""
-    if target["kind"] == "existing" and os.path.realpath(resolved.split("::", 1)[-1]) != target["path"]:
-        return "worktree does not match %s" % target["path"]
+    if target["kind"] == "existing":
+        if os.path.realpath(resolved.split("::", 1)[-1]) != target["path"]:
+            return "worktree does not match %s" % target["path"]
+    else:
+        if options.get("worktree") != target["selector"]:
+            return "worktree shape %r is not %r" % (options.get("worktree"), target["selector"])
+        if options.get("repo") != target.get("repo_selector"):
+            return "repository selector %r is not %r" % (options.get("repo"), target.get("repo_selector"))
+        if (options.get("name") or None) != (target.get("name") or None):
+            return "worktree name %r is not %r" % (options.get("name"), target.get("name"))
+        if target.get("repo_selector", "").startswith("id:") and not resolved.startswith(target["repo_selector"][3:] + "::"):
+            return "resolved workspace %s is not in repository %s" % (resolved, target["repo_selector"])
+        if not resolved:
+            return "no resolved workspace on the dispatch"
     created = _norm_ts(dispatch_record.get("createdAt"))
     if not created or created < lease["created_utc"]:
         return "dispatch is older than the lease"
@@ -804,11 +900,12 @@ def _reconcile(args, leases, view):
             raise Refusal("reconcile_refused", "dispatch %s does not match lease %s: %s" % (args.dispatch, args.lease, mismatch))
         if not _task_spec_matches(lease, shown):
             raise Refusal("reconcile_refused", "the Run task for %s does not hold exactly the validated spec bytes of lease %s" % (args.dispatch, args.lease))
-        if lease.get("request_id"):
+        if lease.get("request_id"):                      # a known request must positively resolve to exactly this dispatch
             receipt = _call(["request-show", "--request", lease["request_id"]], "orca request-show")
             body = receipt.get("receipt") if isinstance(receipt.get("receipt"), dict) else {}
-            if receipt.get("state") == "completed" and body.get("dispatchId") not in (None, args.dispatch):
-                raise Refusal("reconcile_refused", "the recorded request resolved to dispatch %s, not %s" % (body.get("dispatchId"), args.dispatch))
+            if receipt.get("state") != "completed" or body.get("dispatchId") != args.dispatch:
+                raise Refusal("reconcile_refused", "request %s is %s and names dispatch %r, not %s: no positive completed correlation, the hold stays" %
+                              (lease["request_id"], receipt.get("state"), body.get("dispatchId"), args.dispatch), 5)
         lease.update(state="started", dispatch=args.dispatch, task=shown["dispatch"].get("taskId"), run=shown["dispatch"].get("runId"),
                      reconciled=args.reason, reconciled_at=now(), accepted_unobserved=None)
         return "started"
