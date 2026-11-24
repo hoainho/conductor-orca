@@ -33,8 +33,8 @@
       "type": "object",
       "required": ["max_workers_total", "max_workers_per_provider"],
       "properties": {
-        "max_workers_total": {"type": "integer", "minimum": 1},
-        "max_workers_per_provider": {"type": "integer", "minimum": 1}
+        "max_workers_total": {"type": "integer", "minimum": 0},
+        "max_workers_per_provider": {"type": "integer", "minimum": 0}
       }
     },
     "jev": {"type": "object"}
