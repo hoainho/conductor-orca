@@ -207,16 +207,16 @@ def live_inputs(omp_config):
     """Conductor status, every occupying Orca worker (all Runs, all pages) plus open cooperative leases, and quota.
 
     A live worker whose terminal state is retained still occupies a slot, so the old `--terminal-state active`
-    filter undercounted it. Incomplete or unclassifiable Orca data fails closed instead of reading as zero."""
+    filter undercounted it. Incomplete, unverifiable or unattributable Orca data (a settled dispatch whose terminal is
+    not released, a role alias instead of a model) fails closed instead of reading as zero or as a guessed provider."""
     conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
     omp = os.environ.get("OMP", "omp")
     try:
-        workers, _ = omp_slots.collect_orca(omp_config, allow_alias=True)   # advisory selection only; `reserve` is the strict gate
+        workers, _ = omp_slots.collect_orca(omp_config)
         if os.path.exists(omp_slots.db_path()):
             conn = omp_slots.connect()
             try:
-                seen = {row["dispatch"] for row in workers}
-                workers = workers + [row for row in omp_slots.leased_rows(conn) if row["dispatch"] not in seen]
+                workers = workers + omp_slots.leased_rows(conn)
             finally:
                 conn.close()
     except omp_slots.SlotError as exc:

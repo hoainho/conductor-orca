@@ -248,11 +248,14 @@ class CapacityTest(StoreCase):
         with self.assertRaisesRegex(S.OccupancyUnknown, "appears twice"):
             self.reserve(make_plan(0), rows=ext("anthropic", n=1) * 2, limits=NO_COUNT_CAPS)
 
-    def test_observed_provider_that_contradicts_the_reservation_fails_closed(self):
+    def test_observed_provider_that_differs_from_the_producer_is_a_distinct_actor_not_a_contradiction(self):
+        """Intentionally reversed (item 24 second send-back): actor and producer are distinct participants, so differing
+        providers are legitimate. An unverified actor (no workspace) still fails closed."""
         wrong = [{"identity": "orca:d-parent", "source": "orca", "dispatch": "d-parent", "provider": "anthropic",
                   "selector": "anthropic/x", "host": "local", "worktree": None}]
-        with self.assertRaisesRegex(S.OccupancyUnknown, "runs on anthropic"):
+        with self.assertRaisesRegex(S.OccupancyUnknown, "enclosing actor"):
             self.reserve(make_plan(0), rows=wrong)
+        self.reserve(make_plan(0), rows=[outer_row(provider="anthropic")])
 
     def test_failing_observer_never_reserves(self):
         def boom():
@@ -369,7 +372,7 @@ class ZeroCountCapTest(StoreCase):
             self.reserve(make_plan(0, dispatch="h3", worktree="/wt/3", task="t3", heavy=True), limits=NO_COUNT_CAPS, heavy=None)
         wrong = [{"identity": "orca:d9", "source": "orca", "dispatch": "d9", "provider": "anthropic",
                   "selector": "anthropic/x", "host": "local", "worktree": None}]
-        with self.assertRaisesRegex(S.OccupancyUnknown, "runs on anthropic"):
+        with self.assertRaisesRegex(S.OccupancyUnknown, "enclosing actor"):     # intentionally reversed: unverified actor, not a provider mismatch
             self.reserve(make_plan(0, dispatch="d9", worktree="/wt/9", task="t9"), limits=NO_COUNT_CAPS, rows=wrong)
 
         def boom():
@@ -524,15 +527,14 @@ class ObservationRigorTest(unittest.TestCase):
         alias = pager([[orca_row("a", model="@implement")]], total=1)
         with self.assertRaisesRegex(S.OccupancyUnknown, "not proof of its provider"):
             collect(alias)
-        rows, _ = collect(alias, corroborated={"a": "anthropic/claude-sonnet-5-5:high"})
-        self.assertEqual(rows[0]["provider"], "anthropic")
-        rows, _ = collect(alias, allow_alias=True)               # advisory pick only
-        self.assertEqual(rows[0]["provider"], "devin")
 
     def test_live_model_and_corroboration_must_agree(self):
-        run = pager([[orca_row("a", model="devin/claude-sonnet-5-5:high")]], total=1)
+        row = orca_row("a", model="devin/claude-sonnet-5-5:high")
+        row["resource"]["endpointIncarnation"] = "structured:s1"
+        claim = {"dispatch": "a", "selector": "anthropic/claude-sonnet-5-5:high", "incarnation": "structured:s1",
+                 "source": "execution_host", "observed_at_ms": NOW * 1000 - 1000}
         with self.assertRaisesRegex(S.OccupancyUnknown, "corroboration says"):
-            collect(run, corroborated={"a": "anthropic/claude-sonnet-5-5:high"})
+            collect(pager([[row]], total=1), corroborated={"a": claim})
 
     def test_a_positive_release_alone_never_settles_an_unverifiable_live_claim(self):
         row = orca_row("a", verdict="unverifiable", outcome="in_progress", terminal="released")
@@ -839,32 +841,40 @@ def collect(run, **kw):
 class ObservationTest(unittest.TestCase):
     def test_live_worker_with_retained_terminal_still_occupies_in_its_own_provider(self):
         row = orca_row("d1", terminal="retained", model="openai-codex/gpt-6.1-sol:high")
-        state, observed = S.classify_orca_worker(row, CFG, {})
+        state, observed = S.classify_orca_worker(row, {})
         self.assertEqual((state, observed["provider"], observed["identity"]), ("occupying", "openai-codex", "orca:d1"))
 
-    def test_launch_alias_is_resolved_through_role_and_never_becomes_provider_omp(self):
-        _, observed = S.classify_orca_worker(orca_row("d1", model="@implement"), CFG, {})
-        self.assertEqual(observed["provider"], "devin")
+    def test_launch_alias_is_never_resolved_through_current_config(self):
+        """Intentionally reversed (item 24 second send-back): a mutable role alias is not historical execution identity."""
+        with self.assertRaisesRegex(S.OccupancyUnknown, "not proof of its provider"):
+            S.classify_orca_worker(orca_row("d1", model="@implement"), {})
 
-    def test_null_model_needs_exact_corroboration_else_fail_closed(self):
+    def test_null_model_needs_a_bound_corroboration_else_fail_closed(self):
         row = orca_row("d1", model=None, terminal="retained")
+        row["resource"]["endpointIncarnation"] = "structured:s1"
         with self.assertRaisesRegex(S.OccupancyUnknown, "no resolvable model/provider"):
-            S.classify_orca_worker(row, CFG, {})
-        _, observed = S.classify_orca_worker(row, CFG, {"d1": "anthropic/claude-sonnet-5-5:high"})
+            S.classify_orca_worker(row, {})
+        claim = {"dispatch": "d1", "selector": "anthropic/claude-sonnet-5-5:high", "incarnation": "structured:s1",
+                 "source": "execution_host", "observed_at_ms": NOW * 1000 - 1000}
+        _, observed = S.classify_orca_worker(row, {"d1": claim}, now_ms=NOW * 1000)
         self.assertEqual(observed["provider"], "anthropic")
 
     def test_unresolvable_alias_and_unverifiable_unsettled_rows_fail_closed(self):
         with self.assertRaises(S.OccupancyUnknown):
-            S.classify_orca_worker(orca_row("d1", model="@nope"), CFG, {})
+            S.classify_orca_worker(orca_row("d1", model="@nope"), {})
         with self.assertRaisesRegex(S.OccupancyUnknown, "unverifiable liveness"):
-            S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="in_progress", terminal="retained"), CFG, {})
+            S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="in_progress", terminal="retained"), {})
 
-    def test_exited_and_settled_rows_do_not_occupy_and_idle_live_rows_are_reported(self):
-        self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="exited", outcome="failed", terminal="released"), CFG, {})[0], "settled")
-        self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="succeeded", terminal=None,
-                                                         detail="settled", dispatch_status="completed"), CFG, {})[0], "settled")
+    def test_exited_and_released_rows_do_not_occupy_and_idle_live_rows_are_reported(self):
+        self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="exited", outcome="failed", terminal="released"), {})[0], "settled")
+        # Intentionally reversed: a settled dispatch with unverifiable liveness and no release evidence is no longer "settled".
+        with self.assertRaisesRegex(S.OccupancyUnknown, "unverifiable liveness"):
+            S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="succeeded", terminal=None,
+                                            detail="settled", dispatch_status="completed"), {})
+        self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="succeeded", terminal="released",
+                                                         detail="settled", dispatch_status="completed"), {})[0], "settled")
         state, _ = S.classify_orca_worker(orca_row("d1", outcome="succeeded", terminal="retained", activity="done",
-                                                   detail="settled", dispatch_status="completed"), CFG, {})
+                                                   detail="settled", dispatch_status="completed"), {})
         self.assertEqual(state, "idle")
 
     def test_every_page_is_read_and_totals_must_match(self):

@@ -1,4 +1,5 @@
-"""Scoped item-24 pilot runner: one writing OMP parent plus up to six read-only children, run by native `omp task`.
+"""Scoped item-24 pilot runner: one writing OMP parent plus up to six children (read-only readers, or implementers with
+disjoint write paths) on one shared worktree, run by native `omp task`.
 
 Authority boundary: this runs a single `omp -p` producer in its own process group, behind a reservation in
 `omp_slots`. Native OMP does the spawning, model resolution, request budgets and cost cap; `ops/omp-pilot/pilot-guard.ts`
@@ -25,6 +26,8 @@ SUPPORTED_OMP = "19.1.0"
 _SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|"
                      r"(?i:api[_-]?key|token|secret|password)\"?\s*[:=]\s*\"?[^\s\",}]{8,})")
 KILL_GRACE_S = 10
+MAX_PHASES = 4                  # sequential phases of one task; the task still has at most omp_slots.MAX_CHILDREN children
+CUMULATIVE_USD_CEILING = 10     # same ceiling as one plan's max_cost_usd, applied to the sum of a task's phases
 
 
 def omp_bin():
@@ -178,9 +181,10 @@ def audit_write_scopes(plan):
                             raise omp_slots.PlanError("write scope %s of %s contains a symlink (%s)" % (rel, child["id"], name))
 
 
-def preflight_models(plan, run=None):
-    """Every pinned selector must exist and carry a non-zero catalog price, or --max-cost cannot bind it."""
-    run = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=120))
+def preflight_models(plan, run=None, env=None):
+    """Every pinned selector must exist and carry a non-zero catalog price, or --max-cost cannot bind it. `env` is the
+    environment the producer will launch with, so the catalog checked is the one it will actually use."""
+    run = run or (lambda argv: subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env))
     result = run([omp_bin(), "models", "--json", "--no-extensions"])
     if result.returncode:
         raise omp_slots.SlotError("omp models failed: %s" % result.stderr.strip()[:200])
@@ -226,8 +230,9 @@ def _add(a, b):
 
 
 def parse_stream(path):
-    """-> dict of parent messages and task results from the `--mode json` stream. Unparseable lines are counted."""
-    parent, results, bad = [], {}, 0
+    """-> dict of parent messages and task results from the `--mode json` stream. Unparseable lines are counted. The first
+    terminal row per child is kept; a repeated id is recorded in `duplicates` (replayed or conflicting evidence)."""
+    parent, results, duplicates, bad = [], {}, [], 0
     ended = False
     with open(path, errors="replace") as f:
         for line in f:
@@ -247,8 +252,66 @@ def parse_stream(path):
             elif kind == "tool_execution_end" and event.get("toolName") == "task":
                 for row in ((event.get("result") or {}).get("details") or {}).get("results") or []:
                     if isinstance(row, dict) and isinstance(row.get("id"), str):
-                        results[row["id"]] = row
-    return {"parent": parent, "results": results, "bad_lines": bad, "agent_ended": ended}
+                        if row["id"] in results:
+                            duplicates.append(row["id"])
+                        else:
+                            results[row["id"]] = row
+    return {"parent": parent, "results": results, "duplicates": sorted(set(duplicates)), "bad_lines": bad, "agent_ended": ended}
+
+
+def endpoint_summary(path, offset=0):
+    """Summarise a loopback fixture endpoint's own request log (JSON lines from ops/omp-pilot/mock_provider.py) from byte
+    `offset`, with the delivery outcomes it appended to the sidecar `<path>.delivery`. This is independent of the
+    producer's stream: it counts every request the endpoint received, including tool-less auxiliary ones, repeated
+    sequence numbers (replayed evidence) and requests the client abandoned. A request with no recorded delivery
+    outcome is `undelivered`, never assumed served."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        data = f.read()
+    delivery = {}
+    try:
+        with open(path + ".delivery", errors="replace") as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and isinstance(row.get("delivered"), bool):
+                    delivery[row.get("seq")] = row["delivered"]
+    except OSError:
+        pass
+    seen, summary = set(), {"requests": 0, "auxiliary": 0, "aborted": 0, "undelivered": 0, "duplicates": 0, "bad_lines": 0,
+                            "input_tokens": 0, "output_tokens": 0, "by_model": {}, "source": "loopback endpoint log",
+                            "sha256": hashlib.sha256(data).hexdigest()}
+    for line in data.decode(errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            summary["bad_lines"] += 1
+            continue
+        seq = row.get("seq") if isinstance(row, dict) else None
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            summary["bad_lines"] += 1
+            continue
+        if seq in seen:
+            summary["duplicates"] += 1
+            continue
+        seen.add(seq)
+        summary["requests"] += 1
+        if not row.get("tools"):
+            summary["auxiliary"] += 1
+        summary["by_model"][str(row.get("model"))] = summary["by_model"].get(str(row.get("model")), 0) + 1
+        outcome = delivery.get(seq)
+        if outcome is True:
+            summary["input_tokens"] += int(row.get("prompt_tokens") or 0)
+            summary["output_tokens"] += int(row.get("completion_tokens") or 0)
+        elif outcome is False:
+            summary["aborted"] += 1
+        else:
+            summary["undelivered"] += 1
+    return summary
 
 
 def read_guard_events(path):
@@ -265,7 +328,11 @@ def read_guard_events(path):
     return rows
 
 
-def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s):
+def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s, endpoint=None, group_cleanup="none"):
+    """Settlement evidence plus accounting. Three different things are kept apart: `stream` (what the producer's own stream
+    attributes to a message/child row), `catalog_estimate_usd` (omp catalog price x those stream tokens: an estimate, not
+    a bill) and `whole_tree` (requests the independent endpoint log saw). Anything the stream cannot attribute makes the
+    accounting partial and no actual spend is reported."""
     parent_models = sorted({"%s/%s" % (m.get("provider"), m.get("model")) for m in parsed["parent"]})
     parent_tokens = {"input": 0, "cache_read": 0, "cache_write": 0, "output": 0}
     parent_cost, complete = 0.0, True
@@ -294,6 +361,7 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
     spawned = [e.get("spawnKey") for e in guard_events if e.get("ev") == "spawn_allowed"]
     denied = [{k: e.get(k) for k in ("ev", "tool", "child", "spawnKey", "reason")}
               for e in guard_events if str(e.get("ev", "")).endswith("denied")]
+    stream_requests = len(parsed["parent"]) + child_requests
     partial = []
     if not complete:
         partial.append("a message or child result carries no cost total")
@@ -301,77 +369,138 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
         partial.append("the parent stream is missing or did not end cleanly")
     if parsed["bad_lines"]:
         partial.append("%d unparseable stream lines" % parsed["bad_lines"])
+    if parsed.get("duplicates"):
+        partial.append("duplicate terminal result for child %s: replayed or conflicting evidence is not summed" % parsed["duplicates"])
     aborted = sorted(k for k, v in parsed["results"].items() if v.get("aborted"))
     if aborted:
         partial.append("aborted children %s: in-flight requests are not fully measured" % aborted)
     missing = sorted(set(e.get("spawnKey") for e in guard_events if e.get("ev") == "spawn_allowed") - set(parsed["results"]))
     if missing:
         partial.append("spawned children without a result row: %s" % missing)
-    actual = round(parent_cost + child_cost, 6) if not partial else None
-    return {"producer_exit": exit_info, "group_empty": group_empty, "spawned": spawned, "children": children,
-            "parent_models": parent_models, "actual_usd": actual,
+    whole = {"status": "unknown", "source": None, "scope": "producer process tree only"}
+    if endpoint is None:
+        whole["reasons"] = ["no independent endpoint request evidence"]
+        partial.append("no independent endpoint evidence: tool-less auxiliary, aborted and duplicate requests of the process "
+                       "tree cannot be attributed to a stream row, so the whole-tree total is unknown")
+    else:
+        reasons = []
+        if endpoint["aborted"]:
+            reasons.append("%d aborted request(s): usage of abandoned in-flight work is not measured" % endpoint["aborted"])
+        if endpoint["undelivered"]:
+            reasons.append("%d undelivered request record(s) without a delivery outcome" % endpoint["undelivered"])
+        if endpoint["duplicates"]:
+            reasons.append("%d duplicate request record(s): replayed endpoint evidence" % endpoint["duplicates"])
+        if endpoint["bad_lines"]:
+            reasons.append("%d unparseable endpoint log line(s)" % endpoint["bad_lines"])
+        unattributed = max(0, endpoint["requests"] - stream_requests)
+        if endpoint["requests"] < stream_requests:
+            reasons.append("fewer endpoint requests (%d) than the stream claims (%d): conflicting evidence" % (
+                endpoint["requests"], stream_requests))
+        whole.update(status="complete" if not reasons else "partial", source=endpoint["source"], reasons=reasons,
+                     requests=endpoint["requests"], auxiliary=endpoint["auxiliary"], aborted=endpoint["aborted"],
+                     duplicates=endpoint["duplicates"], unattributed_requests=unattributed,
+                     input_tokens=endpoint["input_tokens"], output_tokens=endpoint["output_tokens"],
+                     by_model=endpoint["by_model"], endpoint_log_sha256=endpoint["sha256"])
+        partial += ["whole tree: " + r for r in reasons]
+        if unattributed:
+            partial.append("%d endpoint requests were served but only %d stream-attributed: %d unattributed "
+                           "(%d tool-less auxiliary request(s) carry no stream cost)" % (
+                               endpoint["requests"], stream_requests, unattributed, endpoint["auxiliary"]))
+    observed = round(parent_cost + child_cost, 6)
+    actual = observed if not partial else None
+    return {"producer_exit": exit_info, "group_empty": group_empty, "group_cleanup": group_cleanup, "spawned": spawned,
+            "children": children, "parent_models": parent_models, "actual_usd": actual,
             "accounting": {"complete": not partial, "partial_reasons": partial,
-                           "usd_lower_bound_observed": round(parent_cost + child_cost, 6),
+                           "whole_tree": whole,
+                           "excluded_scope": ["enclosing outer Orca actor: its requests and spend are not measured here",
+                                              "provider-side billing and quota: not observed by this runner"],
+                           "stream": {"requests": stream_requests, "parent_requests": len(parsed["parent"]),
+                                      "child_requests": child_requests,
+                                      "tokens": _add(parent_tokens, child_tokens)},
+                           "catalog_estimate_usd": observed if complete else None,
+                           "usd_lower_bound_observed": observed,
                            "elapsed_s": round(elapsed_s, 3), "parent_requests": len(parsed["parent"]),
                            "child_requests": child_requests, "parent_tokens": parent_tokens,
-                           "child_tokens": child_tokens, "usd_api_equivalent": actual,
-                           "usd_basis": "omp catalog price x observed tokens; not a bill and not a shared hard cap",
+                           "child_tokens": child_tokens,
+                           "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not a whole-tree actual "
+                                        "and not a shared hard cap",
                            "denied": denied, "stream_bad_lines": parsed["bad_lines"]}}
 
 
 # ---------------------------------------------------------------- run
 
-def _kill_group(pgid, proc):
-    for sig, wait in ((signal.SIGTERM, KILL_GRACE_S), (signal.SIGKILL, KILL_GRACE_S)):
-        try:
-            os.killpg(pgid, sig)
-        except ProcessLookupError:
-            break
-        try:
-            proc.wait(timeout=wait)
-            break
-        except subprocess.TimeoutExpired:
-            continue
-
-
 def _group_empty(pgid):
+    """True: no member remains. False: a member remains. None: the group could not be observed (never read as empty)."""
     try:
         os.killpg(pgid, 0)
     except ProcessLookupError:
         return True
-    except PermissionError:
-        return False
+    except OSError:
+        return None
     return False
+
+
+def _kill_group(pgid, proc):
+    """Terminate the producer's own process group and return whether it is verifiably empty: True, False (a member
+    survived SIGKILL) or None (cannot observe). Only the group this runner created is ever signalled (pgid is the
+    launched leader's pid, never the runner's own group) and only while a member is observed to remain; a group that is
+    unobservable at the start is never signalled blindly. After a signal, a transient observation failure (a zombie
+    member reads as EPERM on macOS until its parent reaps it) is polled out within the grace period."""
+    if pgid != proc.pid or pgid <= 1 or pgid == os.getpgrp():
+        return None
+    state = _group_empty(pgid)
+    if state is not False:
+        return state
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            return True
+        except OSError:
+            pass                                  # not signalled: the wait below only observes
+        deadline = time.monotonic() + KILL_GRACE_S
+        while time.monotonic() < deadline:
+            proc.poll()                           # reap the leader so a zombie never reads as a live member
+            if _group_empty(pgid) is True:
+                return True
+            time.sleep(0.05)
+    proc.poll()
+    return _group_empty(pgid)
 
 
 WAIT_SLACK_S = 30
 
 
 def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, external_heavy=None, preflight=True,
-              clock=time.time, wait_s=None, fixture_agent_dir=None):
+              clock=time.time, wait_s=None, fixture_agent_dir=None, endpoint_log=None, endpoint_offset=0):
     """Reserve -> run the one producer -> settle on evidence. Returns the report dict; raises before spawning.
     Paid mode stays blocked: only plans whose every provider is a loopback fixture (models.yml in `fixture_agent_dir`)
-    may run."""
+    may run, and that same directory is exported to the producer as PI_CODING_AGENT_DIR so the checked configuration is the
+    launched one. `endpoint_log` (the fixture endpoint's own request log, read from byte `endpoint_offset`) is the only
+    source of whole-tree request evidence; without it the whole tree is reported unknown."""
     blockers = paid_blockers(plan, fixture_agent_dir)
     if blockers:
         raise PaidBlocked("paid mode is blocked: " + "; ".join(blockers))
     audit_write_scopes(plan)
+    env = dict(os.environ, NO_COLOR="1")
+    if fixture_agent_dir:
+        env["PI_CODING_AGENT_DIR"] = os.path.realpath(fixture_agent_dir)
     if preflight:
-        preflight_models(plan)
+        preflight_models(plan, env=env)
     os.makedirs(run_dir, exist_ok=True)
     paths = write_runtime(plan, run_dir)
+    env["OMP_PILOT_POLICY"] = paths["policy"]
     reservation = omp_slots.reserve(conn, plan, limits=limits, observe=observe, pool_usd=pool_usd,
                                     external_heavy=external_heavy)
     if reservation["reused"]:
         raise omp_slots.ReservationConflict("cohort already reserved as %s; settle or reconcile it first" % reservation["reservation_id"])
     rid, token = reservation["reservation_id"], reservation["token"]
     started = clock()
-    interrupted, cancel = None, None
+    interrupted, cancel, terminated = None, None, False
     with open(paths["stream"] + ".raw", "wb") as out, open(paths["stderr"] + ".raw", "wb") as err:
         try:
             proc = subprocess.Popen(omp_argv(plan, paths, prompt), cwd=plan["worktree"], stdin=subprocess.DEVNULL,
-                                    stdout=out, stderr=err, start_new_session=True,
-                                    env=dict(os.environ, OMP_PILOT_POLICY=paths["policy"], NO_COLOR="1"))
+                                    stdout=out, stderr=err, start_new_session=True, env=env)
         except OSError:
             omp_slots.release_unstarted(conn, rid, token)
             raise
@@ -390,7 +519,15 @@ def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, externa
             interrupted, cancel = "cancelled: %s" % type(exc).__name__, exc
         finally:
             if proc.returncode is None:
+                terminated = True
                 _kill_group(pgid, proc)
+    # A member can outlive its leader (a helper the producer left behind). Escalate only when one is observed to remain;
+    # an unobservable group is never signalled and keeps the slot.
+    group = _group_empty(pgid)
+    if group is False:
+        terminated = True
+        group = _kill_group(pgid, proc)
+    cleanup = ("unverified" if group is None else "survived" if group is False else "terminated" if terminated else "none")
     elapsed = clock() - started
     for name in ("stream", "stderr"):
         with open(paths[name] + ".raw", errors="replace") as src, open(paths[name], "w") as dst:
@@ -398,7 +535,9 @@ def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, externa
         os.remove(paths[name] + ".raw")
     parsed = parse_stream(paths["stream"])
     exit_info = {"pid": proc.pid, "code": proc.returncode}
-    evidence = build_evidence(plan, parsed, read_guard_events(paths["guard_events"]), exit_info, _group_empty(pgid), elapsed)
+    endpoint = endpoint_summary(endpoint_log, endpoint_offset) if endpoint_log else None
+    evidence = build_evidence(plan, parsed, read_guard_events(paths["guard_events"]), exit_info, group, elapsed,
+                              endpoint=endpoint, group_cleanup=cleanup)
     if interrupted == "wall-clock timeout":
         # A timeout is ambiguous about what the children were doing: keep the lease for reconciliation.
         omp_slots.mark_unsettled(conn, rid, "producer wall-clock timeout")
@@ -423,6 +562,66 @@ def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, externa
     return report
 
 
+def validate_phases(plans):
+    """A task's sequential phases: one task, one canonical worktree, one enclosing dispatch; at most MAX_PHASES phases,
+    omp_slots.MAX_CHILDREN children and CUMULATIVE_USD_CEILING worst-case dollars in total. Write ownership may overlap
+    ACROSS phases only because the parent runner proves phase N settled before phase N+1 reserves; inside one phase
+    overlapping write scopes remain refused by `validate_plan`. Plans must already be validated."""
+    if not plans:
+        raise omp_slots.PlanError("a phased run needs at least one phase")
+    if len(plans) > MAX_PHASES:
+        raise omp_slots.PlanError("%d phases exceed the cap of %d" % (len(plans), MAX_PHASES))
+    first = plans[0]
+    for plan in plans[1:]:
+        for key, label in (("worktree", "worktree"), ("task_id", "task"), ("parent_dispatch", "dispatch"), ("host", "host")):
+            if plan[key] != first[key]:
+                raise omp_slots.PlanError("phases must name the same %s (%r vs %r)" % (label, first[key], plan[key]))
+    ids, agent_pin = [], {}
+    for plan in plans:
+        for child in plan["children"]:
+            if child["id"] in ids:
+                raise omp_slots.PlanError("child id %s repeats across phases" % child["id"])
+            ids.append(child["id"])
+            if agent_pin.setdefault(child["agent"], child["selector"]) != child["selector"]:
+                raise omp_slots.PlanError("agent %s is pinned to two different selectors across phases" % child["agent"])
+    if len(ids) > omp_slots.MAX_CHILDREN:
+        raise omp_slots.PlanError("%d children across phases exceed the cap of %d" % (len(ids), omp_slots.MAX_CHILDREN))
+    total = sum(omp_slots.worst_case_usd(plan) for plan in plans)
+    if total > CUMULATIVE_USD_CEILING + 1e-9:
+        raise omp_slots.PlanError("cumulative worst case %.2f USD across phases exceeds the ceiling of %s" % (
+            total, CUMULATIVE_USD_CEILING))
+
+
+def run_phases(plans, *, conn, run_dir, prompt, limits, pool_usd, observe, after_phase=None, external_heavy=None, **run_kw):
+    """Parent-scheduled sequential phases of one task on one shared worktree (the overlap queue/handoff OMP 19.1.0 has no
+    native hook for). Phase N+1 is reserved and launched only after phase N's reservation settled (producer exited,
+    process group verified empty), so the store's one-writer-per-worktree row and the guard's per-process ownership never
+    overlap in time. `after_phase(index, report)` runs in the parent after each settled phase (integration, Git, the
+    acceptance tests: never a child) and must return true for the next phase to start. Returns
+    {"phases": [{"index", "status": settled|unsettled|not_run, ...}], "completed": bool}."""
+    validate_phases(plans)
+    prompts = list(prompt) if isinstance(prompt, (list, tuple)) else [prompt] * len(plans)
+    if len(prompts) != len(plans):
+        raise omp_slots.PlanError("%d prompts for %d phases" % (len(prompts), len(plans)))
+    phases, halt = [], None
+    for index, plan in enumerate(plans):
+        if halt:
+            phases.append({"index": index, "status": "not_run", "reason": halt})
+            continue
+        phase_kw = dict(run_kw)
+        if phase_kw.get("endpoint_log") and os.path.exists(phase_kw["endpoint_log"]):
+            phase_kw["endpoint_offset"] = os.path.getsize(phase_kw["endpoint_log"])     # only this phase's requests
+        report = run_pilot(plan, conn=conn, run_dir=os.path.join(run_dir, "phase-%d" % index), prompt=prompts[index],
+                           limits=limits, pool_usd=pool_usd, observe=observe, external_heavy=external_heavy, **phase_kw)
+        settled = bool(report["settlement"]["settled"])
+        phases.append({"index": index, "status": "settled" if settled else "unsettled", "report": report})
+        if not settled:
+            halt = "previous phase is not settled (phase %d); no later phase may write" % index
+        elif after_phase is not None and not after_phase(index, report):
+            halt = "stopped by the parent after phase %d" % index
+    return {"phases": phases, "completed": all(p["status"] == "settled" for p in phases) and halt is None}
+
+
 # ---------------------------------------------------------------- CLI
 
 def _load_plan(path, args):
@@ -438,13 +637,25 @@ def _load_plan(path, args):
 
 
 def _corroborations(values):
+    """`--corroborate` takes one JSON record per worker: {dispatch, selector, incarnation, source, observed_at_ms}. It is
+    bound to that dispatch, its execution incarnation and a fresh observation at classification time."""
     out = {}
     for item in values or []:
-        dispatch, sep, selector = item.partition("=")
-        if not sep or not omp_slots._ID.match(dispatch) or not omp_slots._SELECTOR.match(selector):
-            raise omp_slots.PlanError("--corroborate expects <dispatch>=<provider/model>, got %r" % item)
-        out[dispatch] = selector
+        try:
+            claim = json.loads(item)
+        except ValueError:
+            raise omp_slots.PlanError("--corroborate expects one JSON record, got %r" % item[:60])
+        problem = omp_slots.corroboration_shape_problem(claim)
+        if problem:
+            raise omp_slots.PlanError("--corroborate: %s" % problem)
+        if claim["dispatch"] in out:
+            raise omp_slots.PlanError("--corroborate names dispatch %s twice" % claim["dispatch"])
+        out[claim["dispatch"]] = claim
     return out
+
+
+CORROBORATE_HELP = ("JSON {dispatch, selector, incarnation, source, observed_at_ms}: a provider claim for a live worker with no "
+                    "exact model, bound to its dispatch, execution incarnation and a fresh observation")
 
 
 def main(argv=None):
@@ -461,7 +672,7 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("plan")
         p.add_argument("--pool-usd", type=float, required=True, help="shared concurrent worst-case USD pool")
-        p.add_argument("--corroborate", action="append", help="<dispatch>=<provider/model> for an observed worker with no model")
+        p.add_argument("--corroborate", action="append", help=CORROBORATE_HELP)
         p.add_argument("--external-heavy", type=int)
         if name == "run":
             p.add_argument("--prompt-file", required=True)
@@ -472,14 +683,25 @@ def main(argv=None):
     settle.add_argument("evidence")
     status = sub.add_parser("status")
     status.add_argument("--json", action="store_true")
+    inventory = sub.add_parser("inventory", help="read-only: caller's CLI visibility versus the strict all-Run inventory")
+    inventory.add_argument("--corroborate", action="append", help=CORROBORATE_HELP)
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "inventory":
+            report = omp_slots.inventory_diagnostic(load_omp_config(args.omp_config), corroborated=_corroborations(args.corroborate))
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return 0 if report["inventory"]["complete"] else 3
         if args.cmd == "status":
             conn = omp_slots.connect(args.db)
             rows = [dict(r) for r in conn.execute(
                 "SELECT id, task_id, parent_dispatch, state, heavy, worst_case_usd, actual_usd FROM reservations ORDER BY created_at")]
-            print(json.dumps({"reservations": rows, "open_members": omp_slots.open_members(conn)}, indent=2, default=str))
-            return 0
+            body = {"reservations": rows}
+            try:
+                body["open_members"] = omp_slots.open_members(conn)
+            except omp_slots.OccupancyUnknown as exc:        # a malformed store is reported, never read as empty
+                body.update(open_members=None, persistence_error=str(exc))
+            print(json.dumps(body, indent=2, default=str))
+            return 0 if "persistence_error" not in body else 3
         if args.cmd == "settle":
             conn = omp_slots.connect(args.db)
             with open(args.evidence) as f:

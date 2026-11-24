@@ -19,7 +19,7 @@ from .common import provider_of, selectors_of
 
 SCHEMA_VERSION = 1
 MAX_CHILDREN = 6   # owner-approved per-parent concurrency; one nesting level
-CHILD_ROLES = ("verify", "research")   # read-only evidence roles; never implement/chore/review (no final review role)
+CHILD_ROLES = ("verify", "research")   # roles of read-only children; chore/review are never children (no final review role)
 WRITER_ROLE = "implement"      # a child with an assigned write scope is an implementer; it is never the final reviewer
 PARENT_TOOLS = ("read", "grep", "glob", "write", "task")   # no bash/eval/launch/edit: every tool has a path-checked argument
 HOST = "local"
@@ -284,7 +284,8 @@ def cohort_key(plan):
 
 
 def open_members(conn):
-    """Members of unsettled reservations (reserved or awaiting reconcile) with their cohort."""
+    """Members of unsettled reservations (reserved or awaiting reconcile) with their cohort. Refuses a malformed store."""
+    check_persisted(conn)
     return [dict(r) for r in conn.execute(
         "SELECT m.*, r.parent_dispatch, r.worktree, r.host, r.heavy, r.state AS reservation_state "
         "FROM members m JOIN reservations r ON r.id=m.reservation_id WHERE r.state != 'settled' AND m.state != 'settled'")]
@@ -307,37 +308,67 @@ def _count_cap(limits, key):
 
 
 _STATES = frozenset(("reserved", "settled", "reconcile"))
+_TOKEN_HASH = re.compile(r"^[0-9a-f]{64}$")
+
+
+def validate_reservation(conn, row):
+    """An unsettled reservation must still be exactly what this code wrote: row columns, plan, producer binding and every
+    member (kind, role, exact selector, provider, agent, state) must agree, or its occupancy cannot be trusted.
+    Raises OccupancyUnknown; callers keep the reservation untouched."""
+    def bad(why):
+        raise OccupancyUnknown("persisted reservation %s is malformed: %s" % (row["id"], why))
+    if row["state"] not in _STATES:
+        bad("state %r" % row["state"])
+    if row["host"] != HOST:
+        bad("host %r" % row["host"])
+    if not isinstance(row["worktree"], str) or not os.path.isabs(row["worktree"]) or row["worktree"] != canonical_path(row["worktree"]):
+        bad("worktree %r is not a canonical absolute path" % row["worktree"])
+    value = row["worst_case_usd"]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        bad("worst_case_usd %r is not a finite non-negative number" % (value,))
+    if row["actual_usd"] is not None and (isinstance(row["actual_usd"], bool) or not isinstance(row["actual_usd"], (int, float))
+                                          or not math.isfinite(row["actual_usd"]) or row["actual_usd"] < 0):
+        bad("actual_usd %r" % row["actual_usd"])
+    if row["heavy"] not in (0, 1):
+        bad("heavy %r" % row["heavy"])
+    if not isinstance(row["token_hash"], str) or not _TOKEN_HASH.match(row["token_hash"]):
+        bad("token_hash is not a sha256 digest")
+    try:
+        plan = json.loads(row["plan_json"])
+    except (TypeError, ValueError):
+        bad("plan_json is not JSON")
+    if not isinstance(plan, dict) or set(plan) != PLAN_KEYS or plan_hash(plan) != row["plan_hash"]:
+        bad("plan_json does not match its recorded hash/shape")
+    try:
+        expected = {(m[0], m[1], m[2], m[3], m[4], m[5], "reserved") for m in plan_members(plan)}
+        planned_cost = worst_case_usd(plan)
+        key = cohort_key(plan)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        bad("plan_json has no usable members/budget")
+    if plan["worktree"] != row["worktree"] or plan["parent_dispatch"] != row["parent_dispatch"] or plan["host"] != row["host"]:
+        bad("plan_json disagrees with the indexed host/worktree/dispatch")
+    if plan["task_id"] != row["task_id"] or key != row["cohort_key"]:
+        bad("plan_json disagrees with the indexed task/cohort")
+    if plan["heavy"] is not bool(row["heavy"]) or abs(planned_cost - row["worst_case_usd"]) > 1e-9:
+        bad("heavy/worst-case spend disagrees with the plan")
+    if row["producer_json"] is not None:
+        try:
+            producer = json.loads(row["producer_json"])
+        except (TypeError, ValueError):
+            bad("producer_json is not JSON")
+        if (not isinstance(producer, dict) or set(producer) != {"pid", "start"} or isinstance(producer["pid"], bool)
+                or not isinstance(producer["pid"], int) or not isinstance(producer["start"], str)):
+            bad("producer_json is not exactly {pid, start}")
+    stored = [tuple(m) for m in conn.execute(
+        "SELECT member_id, kind, role, selector, provider, agent, state FROM members WHERE reservation_id=?", (row["id"],))]
+    if len(stored) != len(expected) or set(stored) != expected:
+        bad("member rows (kind/role/selector/provider/agent/state) do not match the plan")
 
 
 def check_persisted(conn):
     """Every unsettled row must still have the shape this code wrote: otherwise capacity cannot be trusted."""
-    for row in conn.execute("SELECT * FROM reservations WHERE state != 'settled'"):
-        def bad(why, row=row):
-            raise OccupancyUnknown("persisted reservation %s is malformed: %s" % (row["id"], why))
-        if row["state"] not in _STATES:
-            bad("state %r" % row["state"])
-        if row["host"] != HOST:
-            bad("host %r" % row["host"])
-        if not isinstance(row["worktree"], str) or not os.path.isabs(row["worktree"]) or row["worktree"] != canonical_path(row["worktree"]):
-            bad("worktree %r is not a canonical absolute path" % row["worktree"])
-        for column in ("worst_case_usd",):
-            value = row[column]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-                bad("%s %r is not a finite non-negative number" % (column, value))
-        if row["actual_usd"] is not None and (not isinstance(row["actual_usd"], (int, float)) or not math.isfinite(row["actual_usd"]) or row["actual_usd"] < 0):
-            bad("actual_usd %r" % row["actual_usd"])
-        if row["heavy"] not in (0, 1):
-            bad("heavy %r" % row["heavy"])
-        try:
-            plan = json.loads(row["plan_json"])
-        except ValueError:
-            bad("plan_json is not JSON")
-        if not isinstance(plan, dict) or set(plan) != PLAN_KEYS or plan_hash(plan) != row["plan_hash"]:
-            bad("plan_json does not match its recorded hash/shape")
-        if plan["worktree"] != row["worktree"] or plan["parent_dispatch"] != row["parent_dispatch"] or plan["host"] != row["host"]:
-            bad("plan_json disagrees with the indexed host/worktree/dispatch")
-        if conn.execute("SELECT COUNT(*) FROM members WHERE reservation_id=?", (row["id"],)).fetchone()[0] != 1 + len(plan["children"]):
-            bad("member rows do not match the plan")
+    for row in conn.execute("SELECT * FROM reservations WHERE state != 'settled'").fetchall():
+        validate_reservation(conn, row)
 
 
 def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=None):
@@ -370,12 +401,8 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
             raise ReservationConflict("dispatch or writer worktree already has open reservation %s" % clash["id"])
 
         leases = leased_rows(conn)
-        # Native producers and the Orca actors that enclose them are distinct participants: both are counted. No Orca
-        # field binds a worker row to a process/session, so no trusted identity can merge them.
-        provider_of_dispatch = {r["parent_dispatch"]: r["provider"] for r in conn.execute(
-            "SELECT r.parent_dispatch, m.provider FROM reservations r JOIN members m ON m.reservation_id=r.id "
-            "WHERE r.state != 'settled' AND m.kind='parent'")}
-        provider_of_dispatch[plan["parent_dispatch"]] = provider_of(plan["parent"]["selector"])
+        # Native producers and the Orca actors that enclose them are distinct participants: both are counted, each against
+        # its own provider. No Orca field binds a worker row to a process/session, so no trusted identity can merge them.
         external, outer = [], None
         observed = observe()
         seen_identity = set()
@@ -384,9 +411,6 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
                 raise OccupancyUnknown("observed identity %s appears twice" % row.get("identity"))
             seen_identity.add(row.get("identity"))
             dispatch = row.get("dispatch")
-            if dispatch in provider_of_dispatch and provider_of_dispatch[dispatch] != row.get("provider"):
-                raise OccupancyUnknown("observed %s runs on %s but the reservation says %s" % (
-                    dispatch, row.get("provider"), provider_of_dispatch[dispatch]))
             row_host = row.get("host", plan["host"])
             row_tree = canonical_path(row["worktree"]) if isinstance(row.get("worktree"), str) else None
             if dispatch == plan["parent_dispatch"]:
@@ -445,9 +469,10 @@ def record_producer(conn, rid, pid, start, now=None):
     """Bind the exact producer process (pid + start time) to the reservation; set once."""
     now = time.time() if now is None else now
     with _Tx(conn):
-        row = conn.execute("SELECT state, producer_json FROM reservations WHERE id=?", (rid,)).fetchone()
+        row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
         if not row or row["state"] == "settled":
             raise ReservationConflict("reservation %s is not open" % rid)
+        validate_reservation(conn, row)
         producer = {"pid": int(pid), "start": str(start)}
         if row["producer_json"] and json.loads(row["producer_json"]) != producer:
             raise ReservationConflict("reservation %s already bound to another producer" % rid)
@@ -555,6 +580,7 @@ def settle(conn, rid, evidence, *, probe=process_start, now=None):
             raise ReservationConflict("unknown reservation %s" % rid)
         if row["state"] == "settled":
             return {"reservation_id": rid, "settled": True, "already": True, "problems": []}
+        validate_reservation(conn, row)
         plan = json.loads(row["plan_json"])
         producer = json.loads(row["producer_json"]) if row["producer_json"] else None
         problems = verify_settlement(plan, producer, evidence, probe)
@@ -580,11 +606,12 @@ def release_unstarted(conn, rid, token, now=None):
     holds the token, and only a reservation with no bound producer qualifies."""
     now = time.time() if now is None else now
     with _Tx(conn):
-        row = conn.execute("SELECT state, producer_json, token_hash FROM reservations WHERE id=?", (rid,)).fetchone()
+        row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
         if not row:
             raise ReservationConflict("unknown reservation %s" % rid)
         if row["state"] == "settled":
             return False
+        validate_reservation(conn, row)
         if not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != row["token_hash"]:
             raise ReservationConflict("release token does not match reservation %s" % rid)
         if row["producer_json"]:
@@ -599,9 +626,10 @@ def mark_unsettled(conn, rid, reason, now=None):
     """Timeout / cancellation without proof: the lease stays and is flagged for reconciliation."""
     now = time.time() if now is None else now
     with _Tx(conn):
-        row = conn.execute("SELECT state FROM reservations WHERE id=?", (rid,)).fetchone()
+        row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
         if not row or row["state"] == "settled":
             return False
+        validate_reservation(conn, row)
         conn.execute("UPDATE reservations SET state='reconcile', updated_at=? WHERE id=?", (now, rid))
         _event(conn, rid, "reconcile_required", {"problems": [reason]}, now)
         return True
@@ -626,20 +654,51 @@ def _run_json(argv):
         raise OccupancyUnknown("%s returned invalid JSON: %s" % (argv[0], exc))
 
 
-def _resolve_selector(raw, omp_config):
-    if not isinstance(raw, str) or not raw:
-        return None
-    if raw.startswith("@"):
-        route = selectors_of((omp_config.get("modelRoles") or {}).get(raw[1:]))
-        raw = route[0] if route else None
-    return raw if raw and _SELECTOR.match(raw) else None
+CORROBORATION_KEYS = frozenset(("dispatch", "selector", "incarnation", "source", "observed_at_ms"))
 
 
-def classify_orca_worker(row, omp_config, corroborated, allow_alias=True):
+def corroboration_shape_problem(claim):
+    """None when `claim` is a well-formed corroboration record, else why not."""
+    if not isinstance(claim, dict) or set(claim) != CORROBORATION_KEYS:
+        return "a corroboration must be exactly %s" % sorted(CORROBORATION_KEYS)
+    for key in ("dispatch", "incarnation", "source"):
+        if not isinstance(claim[key], str) or not claim[key].strip():
+            return "corroboration %s must be a non-empty string" % key
+    if not _ID.match(claim["dispatch"]):
+        return "corroboration dispatch is not a dispatch id"
+    if not isinstance(claim["selector"], str) or not _SELECTOR.match(claim["selector"]) or claim["selector"].startswith("@"):
+        return "corroboration selector must be one exact provider/model[:level], never a role alias"
+    at = claim["observed_at_ms"]
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
+        return "corroboration observed_at_ms must be a finite number of milliseconds"
+    return None
+
+
+def _binding_problem(claim, dispatch, incarnation, now_ms):
+    """Why a corroboration may not support a positive result for this worker row, or None."""
+    problem = corroboration_shape_problem(claim)
+    if problem:
+        return problem
+    if claim["dispatch"] != dispatch:
+        return "corroboration is for dispatch %s, not %s" % (claim["dispatch"], dispatch)
+    if not isinstance(incarnation, str) or not incarnation:
+        return "the worker row carries no execution incarnation, so a corroboration cannot be bound to it"
+    if claim["incarnation"] != incarnation:
+        return "corroboration is for incarnation %s, the worker row is %s" % (claim["incarnation"], incarnation)
+    age = now_ms - claim["observed_at_ms"]
+    if age > FRESH_MS or -age > FUTURE_SKEW_MS:
+        return "corroboration is stale or from the future (%d ms off)" % age
+    return None
+
+
+def classify_orca_worker(row, corroborated, now_ms=None):
     """-> ('occupying'|'idle'|'settled', observed-row dict). Raises OccupancyUnknown rather than guessing.
-    `allow_alias=False` (every reservation route) refuses to infer a provider from a role alias or an absent model."""
+    A settled dispatch is not process exit: only an exited verdict or a released terminal clears occupancy. A mutable
+    role alias (or an absent model) is never identity; a provider comes from the worker's exact live model or from a
+    corroboration bound to this dispatch, its execution incarnation, a source and a fresh observation."""
     if not isinstance(row, dict) or not isinstance(row.get("dispatchId"), str):
         raise OccupancyUnknown("worker row has no dispatchId")
+    now_ms = time.time() * 1000 if now_ms is None else now_ms
     dispatch = row["dispatchId"]
     proj = row.get("projection") if isinstance(row.get("projection"), dict) else {}
     verdict = (proj.get("liveness") or {}).get("verdict")
@@ -653,8 +712,8 @@ def classify_orca_worker(row, omp_config, corroborated, allow_alias=True):
         return "settled", None
     if verdict == "live":
         state = "idle" if dispatch_done and activity in ("done", "idle") else "occupying"
-    elif verdict == "unverifiable" and dispatch_done:
-        return "settled", None             # Orca itself recorded the dispatch settled; no process claim is made either way
+    elif verdict == "unverifiable" and dispatch_done and terminal == "released":
+        return "settled", None             # the dispatch settled AND Orca independently released its terminal
     elif terminal == "active":
         state = "occupying"
     else:
@@ -663,21 +722,32 @@ def classify_orca_worker(row, omp_config, corroborated, allow_alias=True):
     if state == "idle":
         return "idle", None
     live_model = (proj.get("provider") or {}).get("model")
-    claimed = corroborated.get(dispatch)
-    if claimed is not None and isinstance(live_model, str) and live_model and not live_model.startswith("@"):
-        if _SELECTOR.match(live_model) and live_model.split(":", 1)[0] != claimed.split(":", 1)[0]:
-            raise OccupancyUnknown("live worker %s runs %s but the corroboration says %s" % (dispatch, live_model, claimed))
-    if not allow_alias and claimed is None and not (isinstance(live_model, str) and _SELECTOR.match(live_model)):
-        raise OccupancyUnknown("live worker %s has model %r: a role alias or absent model is not proof of its provider; "
-                               "corroborate it explicitly" % (dispatch, live_model))
-    selector = _resolve_selector(claimed or live_model, omp_config)
-    if not selector:
-        raise OccupancyUnknown("live worker %s has no resolvable model/provider; corroborate it explicitly" % dispatch)
+    live_exact = isinstance(live_model, str) and bool(_SELECTOR.match(live_model)) and not live_model.startswith("@")
+    incarnation = (row.get("resource") or {}).get("endpointIncarnation")
+    claim = corroborated.get(dispatch)
+    if claim is not None:
+        problem = _binding_problem(claim, dispatch, incarnation, now_ms)
+        if problem:
+            raise OccupancyUnknown("live worker %s: %s" % (dispatch, problem))
+        if live_exact and live_model.split(":", 1)[0] != claim["selector"].split(":", 1)[0]:
+            raise OccupancyUnknown("live worker %s runs %s but the corroboration says %s" % (dispatch, live_model, claim["selector"]))
+    if live_exact:
+        selector = live_model
+    elif claim is not None:
+        selector = claim["selector"]
+    elif isinstance(live_model, str) and live_model:
+        raise OccupancyUnknown("live worker %s has model %r: a role alias is not proof of its provider; corroborate it with "
+                               "a record bound to its dispatch, incarnation, source and freshness" % (dispatch, live_model))
+    else:
+        raise OccupancyUnknown("live worker %s has no resolvable model/provider; corroborate it with a bound record" % dispatch)
     workspace = (proj.get("workspace") or {}).get("id") or row.get("resource", {}).get("worktreeId") or ""
-    return "occupying", {"identity": "orca:" + dispatch, "source": "orca", "dispatch": dispatch, "run": row.get("runId"),
-                         "provider": provider_of(selector), "selector": selector,
-                         "host": (proj.get("host") or {}).get("id") or "local",
-                         "worktree": workspace.split("::", 1)[1] if "::" in workspace else None}
+    observed = {"identity": "orca:" + dispatch, "source": "orca", "dispatch": dispatch, "run": row.get("runId"),
+                "provider": provider_of(selector), "selector": selector,
+                "host": (proj.get("host") or {}).get("id") or "local",
+                "worktree": workspace.split("::", 1)[1] if "::" in workspace else None}
+    if claim is not None and not live_exact:
+        observed["corroboration"] = {k: claim[k] for k in sorted(CORROBORATION_KEYS)}
+    return "occupying", observed
 
 
 FRESH_MS = 5 * 60 * 1000       # a live verdict older than this (or from the future) is not evidence
@@ -727,7 +797,7 @@ def _pages(run_json, argv, key, max_pages, what):
 
 
 def collect_orca(omp_config, *, run_json=_run_json, orca=None, corroborated=None, max_pages=200, max_runs=1000,
-                 now=None, allow_alias=False):
+                 now=None):
     """Authoritative enumeration: run-list (cursor-paged) then an explicit --run worker-list (cursor-paged) per Run.
     Never relies on the caller's implicit Run scope. Anything incomplete, stale, duplicated or unverifiable raises
     OccupancyUnknown. Workers attached to no Run cannot be enumerated this way and are outside this view."""
@@ -759,7 +829,7 @@ def collect_orca(omp_config, *, run_json=_run_json, orca=None, corroborated=None
                 raise OccupancyUnknown("orca worker inventory of %s changed between pages" % run_id)
             for worker in workers:
                 _check_row(worker, run_id, now_ms, seen)
-                state, observed = classify_orca_worker(worker, omp_config, corroborated, allow_alias=allow_alias)
+                state, observed = classify_orca_worker(worker, corroborated, now_ms=now_ms)
                 count += 1
                 if state == "occupying":
                     rows.append(observed)
@@ -808,3 +878,30 @@ def occupancy_rows(omp_config, conn=None, **kwargs):
     leases = leased_rows(conn) if conn is not None else []
     lease_dispatches = {r["dispatch"] for r in leases if r["dispatch"]}
     return leases + [r for r in observe()["rows"] if r.get("dispatch") not in lease_dispatches]
+
+
+def inventory_diagnostic(omp_config, *, run_json=_run_json, orca=None, corroborated=None, now=None):
+    """Read-only: what this caller's CLI view shows (visibility) versus whether the strict all-Run inventory succeeded.
+    They are different facts. `bound_view_proven` is true only when Orca itself reports scope.source == "bound" for this
+    caller; an unbound caller reports "all" and proves nothing about a bound view. No identity is borrowed or altered."""
+    orca = orca or os.environ.get("ORCA", "orca")
+    visibility = {"scope_source": None, "bound_view_proven": False, "total_dispatches": None, "error": None}
+    try:
+        body = run_json([orca, "orchestration", "worker-list", "--limit", "1", "--json"])
+        result = body.get("result") if isinstance(body, dict) and body.get("ok") is True else None
+        scope = (result.get("scope") or {}).get("source") if isinstance(result, dict) and isinstance(result.get("scope"), dict) else None
+        if scope not in ("flag", "bound", "all"):
+            raise OccupancyUnknown("worker-list reported no recognisable scope.source")
+        page = result.get("page") if isinstance(result.get("page"), dict) else {}
+        visibility.update(scope_source=scope, bound_view_proven=scope == "bound", total_dispatches=page.get("total"))
+    except OccupancyUnknown as exc:
+        visibility["error"] = str(exc)
+    try:
+        rows, meta = collect_orca(omp_config, run_json=run_json, orca=orca, corroborated=corroborated, now=now)
+        inventory = {"complete": True, "runs": meta["runs"], "enumerated": meta["enumerated"], "occupying": len(rows),
+                     "idle_live_excluded": len(meta["idle_live_excluded"])}
+    except OccupancyUnknown as exc:
+        inventory = {"complete": False, "reason": str(exc)}
+    return {"visibility": visibility, "inventory": inventory,
+            "note": "visibility is the caller's own CLI scope; inventory success is the explicit all-Run enumeration. "
+                    "Dispatches attached to no Run are outside the inventory."}

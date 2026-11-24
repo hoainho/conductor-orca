@@ -1,5 +1,5 @@
 {
-  "root": "<WORKDIR>/repo",
+  "root": "/private<WORKDIR>/repo",
   "events_path": "<WORKDIR>/run/guard-events.jsonl",
   "max_children": 2,
   "parent_tools": [
@@ -15,14 +15,16 @@
       "selector": "mockq/mock-b:high",
       "scope": [
         "fixture/alpha.txt"
-      ]
+      ],
+      "write": []
     },
     "C2": {
       "agent": "pilot-beta",
       "selector": "mockq/mock-b:high",
       "scope": [
         "fixture/zone2"
-      ]
+      ],
+      "write": []
     }
   }
 }

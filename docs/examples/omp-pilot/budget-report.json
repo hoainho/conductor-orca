@@ -2,7 +2,7 @@
   "artifacts": {
     "guard_events": {
       "path": "<WORKDIR>/run/guard-events.jsonl",
-      "sha256": "f1e3a1ca305c68776fc3c4dccb7e9445c6807a8b8f05dceb3b006f5ecca104d8"
+      "sha256": "e298fc2b0452fea530327f845a2a6d699fa9e5d6f06c7dd6111f7b615feb9380"
     },
     "overlay": {
       "path": "<WORKDIR>/run/overlay.json",
@@ -10,7 +10,7 @@
     },
     "policy": {
       "path": "<WORKDIR>/run/guard-policy.json",
-      "sha256": "85e71b49be26700aae40a7480515e152d93b8f57218071ff0243d75d21357d71"
+      "sha256": "fcb58ab1179020546b620efb15d88b565137473cbc90be7734547c3b8cad352c"
     },
     "stderr": {
       "path": "<WORKDIR>/run/stderr.txt",
@@ -18,11 +18,12 @@
     },
     "stream": {
       "path": "<WORKDIR>/run/stream.jsonl",
-      "sha256": "e9f1faa641b2c1a4c4d06ba522c862a62d4a6a00ff6a113c3cea08ac16f9e751"
+      "sha256": "8177adf8e36d1e619e47139aefb3648ce819fd1b7330b58dee5f80c3b2f7c3f7"
     }
   },
   "evidence": {
     "accounting": {
+      "catalog_estimate_usd": 1.87,
       "child_requests": 17,
       "child_tokens": {
         "cache_read": 0,
@@ -30,8 +31,13 @@
         "input": 1500,
         "output": 150
       },
+      "complete": false,
       "denied": [],
-      "elapsed_s": 0.619,
+      "elapsed_s": 0.672,
+      "excluded_scope": [
+        "enclosing outer Orca actor: its requests and spend are not measured here",
+        "provider-side billing and quota: not observed by this runner"
+      ],
       "parent_requests": 2,
       "parent_tokens": {
         "cache_read": 0,
@@ -39,17 +45,50 @@
         "input": 200,
         "output": 20
       },
+      "partial_reasons": [
+        "aborted children ['C1']: in-flight requests are not fully measured",
+        "35 endpoint requests were served but only 19 stream-attributed: 16 unattributed (18 tool-less auxiliary request(s) carry no stream cost)"
+      ],
+      "stream": {
+        "child_requests": 17,
+        "parent_requests": 2,
+        "requests": 19,
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 1700,
+          "output": 170
+        }
+      },
       "stream_bad_lines": 0,
-      "usd_api_equivalent": 1.87,
-      "usd_basis": "omp catalog price x observed tokens; not a bill and not a shared hard cap"
+      "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not a whole-tree actual and not a shared hard cap",
+      "usd_lower_bound_observed": 1.87,
+      "whole_tree": {
+        "aborted": 0,
+        "auxiliary": 18,
+        "by_model": {
+          "mock-a": 14,
+          "mock-b": 21
+        },
+        "duplicates": 0,
+        "endpoint_log_sha256": "0197ad85955776453bd8e96e221473fea32b860afc97fd1305e6f1db0b2506a8",
+        "input_tokens": 3500,
+        "output_tokens": 350,
+        "reasons": [],
+        "requests": 35,
+        "scope": "producer process tree only",
+        "source": "loopback endpoint log",
+        "status": "complete",
+        "unattributed_requests": 16
+      }
     },
-    "actual_usd": 1.87,
+    "actual_usd": null,
     "children": {
       "C1": {
         "aborted": true,
         "agent": "pilot-alpha",
         "cost_usd": 1.4300000000000004,
-        "duration_ms": 110,
+        "duration_ms": 134,
         "exit_code": 1,
         "fallback": false,
         "requests": 15,
@@ -65,7 +104,7 @@
         "aborted": false,
         "agent": "pilot-beta",
         "cost_usd": 0.22,
-        "duration_ms": 74,
+        "duration_ms": 79,
         "exit_code": 0,
         "fallback": false,
         "requests": 2,
@@ -78,13 +117,14 @@
         }
       }
     },
+    "group_cleanup": "none",
     "group_empty": true,
     "parent_models": [
       "mockp/mock-a"
     ],
     "producer_exit": {
       "code": 0,
-      "pid": 48923
+      "pid": 68562
     },
     "spawned": [
       "C1",
@@ -128,19 +168,19 @@
     "--max-time",
     "120s",
     "--cwd",
-    "<WORKDIR>/repo",
+    "/private<WORKDIR>/repo",
     "--append-system-prompt",
     "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
     "<prompt>"
   ],
-  "plan_sha256": "3f0680288fcbc0beaa97b009c58005f0378dce09379e5b409215ae79ec9058a1",
-  "reservation_id": "res_4f6e55964c228d81",
+  "plan_sha256": "af492a46a536426335e83e1525522ce38440eeb18068dfb5acbedfb13a8091f0",
+  "reservation_id": "res_4147e2861e46c0d7",
   "schema_version": 1,
   "settlement": {
     "already": false,
-    "charged_usd": 1.87,
+    "charged_usd": 6.0,
     "problems": [],
-    "reservation_id": "res_4f6e55964c228d81",
+    "reservation_id": "res_4147e2861e46c0d7",
     "settled": true
   }
 }

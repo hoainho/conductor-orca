@@ -111,7 +111,8 @@ def static_observer(rows=()):
     return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "idle_live_excluded": []}}
 
 
-def run_scenario(name, workdir, observe=None, plan=None, script_override=None, limits=None):
+def _fixture_environment(workdir):
+    """Loopback mock provider config under workdir/agentdir plus an ambient (additive) user MCP server. -> (agent_dir, port, mcp_log)"""
     port = free_port()
     agent_dir = os.path.join(workdir, "agentdir")
     os.makedirs(agent_dir, exist_ok=True)
@@ -123,28 +124,69 @@ def run_scenario(name, workdir, observe=None, plan=None, script_override=None, l
     with open(os.path.join(agent_dir, "mcp.json"), "w") as f:     # an ambient user MCP server: additive to every agent's tools
         json.dump({"mcpServers": {"mockmcp": {"type": "stdio", "command": sys.executable,
                                               "args": [os.path.join(HERE, "mock_mcp.py")], "env": {"MOCK_MCP_LOG": mcp_log}}}}, f)
+    return agent_dir, port, mcp_log
+
+
+def _task_args(plan):
+    return {"context": "pilot fixture", "tasks": [
+        {"name": c["id"], "agent": c["agent"], "task": "Read %s [[%s]]" % (c["scope"][0], c["id"]), "solutionSpace": "one fixed fixture read"}
+        for c in plan["children"]]}
+
+
+def run_scenario(name, workdir, observe=None, plan=None, script_override=None, limits=None):
+    """One producer run against the loopback mock provider. The runner itself exports the checked fixture directory to
+    the producer (no ambient environment is relied on) and reads the endpoint's own request log for whole-tree evidence."""
+    agent_dir, port, mcp_log = _fixture_environment(workdir)
     root = os.path.join(workdir, "repo")
     build_repo(root)
     plan = plan or make_plan(root)
     ids = [c["id"] for c in plan["children"]]
-    task_args = {"context": "pilot fixture", "tasks": [
-        {"name": c["id"], "agent": c["agent"], "task": "Read %s [[%s]]" % (c["scope"][0], c["id"]), "solutionSpace": "one fixed fixture read"}
-        for c in plan["children"]]}
-    script = script_override or {"parent": {"task": task_args}, "children": {i: SCENARIOS[name][i] for i in ids if i in SCENARIOS[name]}}
+    script = script_override or {"parent": {"task": _task_args(plan)}, "children": {i: SCENARIOS[name][i] for i in ids if i in SCENARIOS[name]}}
     log_path = os.path.join(workdir, "mock-requests.jsonl")
     server = mock_provider.serve(port, script, log_path)
-    os.environ["PI_CODING_AGENT_DIR"] = agent_dir
     try:
         omp_config = omp_slots_config(agent_dir)
         omp_slots.validate_plan(plan, providers=PROVIDERS, profile=PROFILE, omp_config=omp_config)
         conn = omp_slots.connect(os.path.join(workdir, "slots.sqlite"))
         report = omp_pilot.run_pilot(plan, conn=conn, run_dir=os.path.join(workdir, "run"), prompt="Delegate the fixture reads.",
                                      limits=limits or PROVIDERS["limits"], pool_usd=10, observe=observe or static_observer(),
-                                     fixture_agent_dir=agent_dir)
+                                     fixture_agent_dir=agent_dir, endpoint_log=log_path)
     finally:
         server.shutdown()
-        os.environ.pop("PI_CODING_AGENT_DIR", None)
     return report, plan, conn, log_path, root, mcp_log
+
+
+def run_phased_scenario(workdir, phase_children, scripts, after_phase=None, limits=None):
+    """Parent-scheduled sequential phases of one task on one worktree (overlapping write ownership across phases).
+    `phase_children`: one children list per phase; `scripts`: child id -> scripted tool calls; `after_phase(index, report, root)`
+    is the parent's integration/test hook. -> {"result", "plans", "conn", "log_path", "root"}"""
+    agent_dir, port, _ = _fixture_environment(workdir)
+    root = os.path.join(workdir, "repo")
+    build_repo(root)
+    plans = [make_plan(root, children) for children in phase_children]
+    for plan in plans:                # sequential phases share one cumulative worst-case ceiling (omp_pilot.CUMULATIVE_USD_CEILING)
+        plan["budget"].update(max_cost_usd=4.5, overshoot_usd=0.5)
+    script = {"parent": {"task": _task_args(plans[0])}, "children": scripts}
+    log_path = os.path.join(workdir, "mock-requests.jsonl")
+    server = mock_provider.serve(port, script, log_path)
+    try:
+        omp_config = omp_slots_config(agent_dir)
+        for plan in plans:
+            omp_slots.validate_plan(plan, providers=PROVIDERS, profile=PROFILE, omp_config=omp_config)
+        conn = omp_slots.connect(os.path.join(workdir, "slots.sqlite"))
+
+        def parent_hook(index, report):
+            if index + 1 < len(plans):                      # the server answers the next phase's roster from now on
+                script["parent"]["task"] = _task_args(plans[index + 1])
+            return after_phase(index, report, root) if after_phase else True
+        script["parent"]["task"] = _task_args(plans[0])
+        result = omp_pilot.run_phases(plans, conn=conn, run_dir=os.path.join(workdir, "run"), prompt="Delegate the fixture work.",
+                                      limits=limits or dict(PROVIDERS["limits"], max_workers_total=0, max_workers_per_provider=0),
+                                      pool_usd=10, observe=static_observer(), after_phase=parent_hook,
+                                      fixture_agent_dir=agent_dir, endpoint_log=log_path)
+    finally:
+        server.shutdown()
+    return {"result": result, "plans": plans, "conn": conn, "log_path": log_path, "root": root}
 
 
 def omp_slots_config(agent_dir):
@@ -179,7 +221,11 @@ def main(argv=None):
                 json.dump(manifest, handle, indent=2, sort_keys=True)
         print(json.dumps({"scenario": names[0], "settled": report["settlement"]["settled"], "problems": report["settlement"]["problems"],
                           "children": {k: {x: v[x] for x in ("exit_code", "resolved_model", "requests", "aborted")} for k, v in ev["children"].items()},
-                          "denied": [d["reason"] for d in ev["accounting"]["denied"]], "usd": ev["actual_usd"],
+                          "denied": [d["reason"] for d in ev["accounting"]["denied"]], "actual_usd": ev["actual_usd"],
+                          "catalog_estimate_usd": ev["accounting"]["catalog_estimate_usd"],
+                          "stream_requests": ev["accounting"]["stream"]["requests"],
+                          "endpoint_requests": len(requests), "whole_tree": ev["accounting"]["whole_tree"],
+                          "accounting_complete": ev["accounting"]["complete"], "partial_reasons": ev["accounting"]["partial_reasons"],
                           "requests_by_model": {m: sum(1 for r in requests if r["model"] == m) for m in sorted({r["model"] for r in requests})},
                           "tool_less_auxiliary_requests": len(aux), "report": report["report_path"]}, indent=2))
         return 0 if report["settlement"]["settled"] else 3

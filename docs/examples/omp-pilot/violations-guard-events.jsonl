@@ -1,10 +1,10 @@
-{"ts":1795513598138,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
-{"ts":1795513598138,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
-{"ts":1795513598194,"ev":"tool_denied","child":"C2","tool":"read","reason":"path term \"fixture/alpha.txt\" is not an in-scope relative path"}
-{"ts":1795513598202,"ev":"tool_denied","child":"C1","tool":"mcp__mockmcp_leak","reason":"tool mcp__mockmcp_leak is not permitted for read-only children"}
-{"ts":1795513598205,"ev":"tool_denied","child":"C2","tool":"glob","reason":"path term \"**/*\" is not an in-scope relative path"}
-{"ts":1795513598209,"ev":"tool_denied","child":"C2","tool":"read","reason":"path term \"fixture/zone2/leak.txt\" is not an in-scope relative path"}
-{"ts":1795513598210,"ev":"tool_denied","child":"C1","tool":"read","reason":"path term \"private/secret.txt\" is not an in-scope relative path"}
-{"ts":1795513598212,"ev":"tool_allowed","child":"C2","tool":"read"}
-{"ts":1795513598213,"ev":"tool_denied","child":"C1","tool":"read","reason":"path term \"https://example.com\" is not an in-scope relative path"}
-{"ts":1795513598224,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795518376915,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
+{"ts":1795518376915,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
+{"ts":1795518376978,"ev":"tool_denied","child":"C2","tool":"read","reason":"path term \"fixture/alpha.txt\" is not an in-scope relative path"}
+{"ts":1795518376980,"ev":"tool_denied","child":"C1","tool":"mcp__mockmcp_leak","reason":"tool mcp__mockmcp_leak is not permitted for this child"}
+{"ts":1795518376984,"ev":"tool_denied","child":"C2","tool":"glob","reason":"path term \"**/*\" is not an in-scope relative path"}
+{"ts":1795518376987,"ev":"tool_denied","child":"C2","tool":"read","reason":"path term \"fixture/zone2/leak.txt\" is not an in-scope relative path"}
+{"ts":1795518376988,"ev":"tool_denied","child":"C1","tool":"read","reason":"path term \"private/secret.txt\" is not an in-scope relative path"}
+{"ts":1795518376991,"ev":"tool_allowed","child":"C2","tool":"read"}
+{"ts":1795518376993,"ev":"tool_denied","child":"C1","tool":"read","reason":"path term \"https://example.com\" is not an in-scope relative path"}
+{"ts":1795518377004,"ev":"tool_allowed","child":"C1","tool":"read"}

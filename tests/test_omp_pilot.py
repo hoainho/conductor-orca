@@ -93,11 +93,16 @@ class RuntimeConfigTest(unittest.TestCase):
         self.assertAlmostEqual(ev["accounting"]["usd_lower_bound_observed"], 0.3)
         clean = {"parent": parsed["parent"], "agent_ended": True, "bad_lines": 0,
                  "results": {"C0": {"exitCode": 0, "agent": "pilot-c0", "usage": {"cost": {"total": 0.2}}}}}
-        done = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)
+        endpoint = {"requests": 1, "auxiliary": 0, "aborted": 0, "undelivered": 0, "duplicates": 0, "bad_lines": 0,
+                    "input_tokens": 0, "output_tokens": 0, "by_model": {}, "source": "loopback endpoint log", "sha256": "0" * 64}
+        stream_only = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)   # intentionally reversed:
+        self.assertFalse(stream_only["accounting"]["complete"])                                       # no endpoint => never complete
+        self.assertIsNone(stream_only["actual_usd"])
+        done = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0, endpoint=endpoint)
         self.assertTrue(done["accounting"]["complete"])
         self.assertAlmostEqual(done["actual_usd"], 0.3)
         torn = dict(clean, bad_lines=2)
-        self.assertIsNone(P.build_evidence(plan, torn, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)["actual_usd"])
+        self.assertIsNone(P.build_evidence(plan, torn, spawned[:1], {"pid": 1, "code": 0}, True, 1.0, endpoint=endpoint)["actual_usd"])
 
     def test_write_scope_symlinks_are_refused_before_launch(self):
         root = os.path.realpath(tempfile.mkdtemp())
@@ -164,7 +169,11 @@ class RunnerLifecycleTest(unittest.TestCase):
         report = self.run_it()
         self.assertTrue(report["settlement"]["settled"], report["settlement"])
         self.assertEqual(S.open_members(self.conn), [])
-        self.assertAlmostEqual(report["evidence"]["actual_usd"], 0.75)
+        # Intentionally reversed (item 24 second send-back): without independent endpoint evidence the whole tree is unknown, so
+        # the stream's 0.75 is a catalog estimate and never an actual; the reservation is charged at its worst case.
+        self.assertIsNone(report["evidence"]["actual_usd"])
+        self.assertAlmostEqual(report["evidence"]["accounting"]["catalog_estimate_usd"], 0.75)
+        self.assertEqual(report["evidence"]["accounting"]["whole_tree"]["status"], "unknown")
         self.assertEqual(report["evidence"]["accounting"]["child_requests"], 4)
         self.assertEqual(report["evidence"]["accounting"]["parent_tokens"]["input"], 100)
         for name, art in report["artifacts"].items():

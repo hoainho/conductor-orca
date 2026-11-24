@@ -3,7 +3,9 @@
 
 Script JSON: {"parent": {"task": <task tool arguments>}, "children": {"<child id>": [{"name": tool, "args": {...}}, ...]}}
 A child is recognised by the marker `[[<id>]]` inside its assignment. After its scripted calls it answers with text.
-Every request is appended to the log as JSON: model, advertised tool names, and the tool call it was answered with.
+Every request is appended to the log as JSON before it is answered: seq, model, advertised tool names, the tool call it was
+answered with and the usage it will report. After the answer is written (or the client went away) the outcome is appended
+to the sidecar `<log>.delivery` as {"seq", "delivered"}: this is the independent whole-tree request evidence the runner reads.
 """
 import json
 import re
@@ -16,6 +18,7 @@ _MARKER = re.compile(r"\[\[([A-Za-z0-9_.-]+)\]\]")
 
 def make_handler(script, log_path):
     lock = threading.Lock()
+    counter = [0]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -44,12 +47,16 @@ def make_handler(script, log_path):
                 call = steps[answered] if answered < len(steps) else None
             elif "task" in tools and answered == 0:
                 call = {"name": "task", "args": script["parent"]["task"]}
+            usage = {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}
             with lock, open(log_path, "a") as f:
+                counter[0] += 1
+                seq = counter[0]
                 first = messages[0].get("content") if messages else ""
                 first = first if isinstance(first, str) else json.dumps(first)
-                f.write(json.dumps({"model": body.get("model"), "tools": tools, "child": child,
-                                    "call": call and call["name"], "purpose": first[:120]}) + "\n")
-            usage = {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}
+                f.write(json.dumps({"seq": seq, "model": body.get("model"), "tools": tools, "child": child,
+                                    "call": call and call["name"], "purpose": first[:120],
+                                    "prompt_tokens": usage["prompt_tokens"],
+                                    "completion_tokens": usage["completion_tokens"]}) + "\n")
 
             def chunk(delta, finish=None):
                 return "data: %s\n\n" % json.dumps({"id": "m", "object": "chat.completion.chunk", "created": 1,
@@ -67,6 +74,7 @@ def make_handler(script, log_path):
             out.append("data: %s\n\n" % json.dumps({"id": "m", "object": "chat.completion.chunk", "created": 1,
                                                     "model": body.get("model"), "choices": [], "usage": usage}))
             out.append("data: [DONE]\n\n")
+            delivered = True
             try:
                 self.send_response(200)
                 self.send_header("content-type", "text/event-stream")
@@ -75,7 +83,9 @@ def make_handler(script, log_path):
                     self.wfile.write(part.encode())
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
-                pass                      # the client aborted an auxiliary request; that is not a server fault
+                delivered = False         # the client aborted an auxiliary request; that is not a server fault
+            with lock, open(log_path + ".delivery", "a") as f:
+                f.write(json.dumps({"seq": seq, "delivered": delivered}) + "\n")
 
     return Handler
 
