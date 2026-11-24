@@ -1,0 +1,16 @@
+diff --git a/cmd/nano-brain/main.go b/cmd/nano-brain/main.go
+--- a/cmd/nano-brain/main.go
++++ b/cmd/nano-brain/main.go
+@@ -629,7 +629,11 @@ func startServer(configPath string) {
+ 	if cfg.CodeSummarization.Enabled && cfg.CodeSummarization.ProviderURL != "" {
+ 		csProvider := codesummarize.NewLLMProvider(cfg.CodeSummarization, logger)
+ 		csBudget := codesummarize.NewBudgetTracker(queries)
+-		csSvc := codesummarize.NewService(cfg.CodeSummarization, csProvider, csBudget, queries, eq, logger).
++		var csEmbedQ codesummarize.EmbedQueue
++		if eq != nil {
++			csEmbedQ = eq
++		}
++		csSvc := codesummarize.NewService(cfg.CodeSummarization, csProvider, csBudget, queries, csEmbedQ, logger).
+ 			WithWorkspaceLister(queries)
+ 		srv.SetCodeSummarizer(csSvc)
+ 		fw.WithSummarizeNotify(csSvc.Notify)

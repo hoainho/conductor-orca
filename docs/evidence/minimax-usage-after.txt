@@ -1,0 +1,11 @@
+Usage · fetched 34.4s ago
+
+Minimax Code — 1 account
+  ● account 1
+      ● General 5 Hour  ██░░░░░░░░░░░░░░░░░░░░░░░░░░  8.0% used · resets in 2h47m
+      ● General 7 Day   █░░░░░░░░░░░░░░░░░░░░░░░░░░░  3.0% used · resets in 5d11h
+      ● Video 24 Hour   ████████████████████████████  100.0% used · resets in 11h47m
+        Requests: 5/5
+      ● Video 7 Day     ████░░░░░░░░░░░░░░░░░░░░░░░░  15.0% used · resets in 5d11h
+        Requests: 5/35
+  capacity: 5h → 0.08/1 account used (0.92× quota left) · 1d → 1.00/1 account used (0.00× quota left) · 7d → 0.15/1 account used (0.85× quota left)
