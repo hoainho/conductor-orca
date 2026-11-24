@@ -27,6 +27,15 @@ class PolicyCheckTest(unittest.TestCase):
     def test_valid_policy_passes(self):
         self.assertEqual(self.errors(), [])
 
+    def test_per_provider_zero_passes_and_malformed_limits_fail(self):
+        for value, ok in ((0, True), (2, True), (-1, False), (True, False), ("2", False), (1.5, False)):
+            providers = clone(PROVIDERS)
+            providers["limits"]["max_workers_per_provider"] = value
+            self.write("providers.json", providers)
+            with self.subTest(value=value):
+                codes = [e["code"] for e in self.errors()]
+                self.assertEqual(codes == [], ok, codes)
+
     def test_alias_owned_by_two_profiles_fails(self):
         aliases = clone(ALIASES)
         aliases["profiles"]["other"] = clone(aliases["profiles"]["personal"])

@@ -34,7 +34,7 @@
       "required": ["max_workers_total", "max_workers_per_provider"],
       "properties": {
         "max_workers_total": {"type": "integer", "minimum": 1},
-        "max_workers_per_provider": {"type": "integer", "minimum": 1}
+        "max_workers_per_provider": {"type": "integer", "minimum": 0, "description": "0 = no per-provider count cap; the host total, quota, block, role and vendor gates still apply"}
       }
     },
     "jev": {"type": "object"}

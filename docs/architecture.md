@@ -19,7 +19,7 @@ Dependencies point inward: CLI wrappers parse input and collect observations, do
 Contract version 1 consists of seven JSON Schemas in `schemas/`:
 
 - `profile`: one company/bot boundary, its root, repositories, provider allowlist and required roles.
-- `providers`: role definitions, provider capabilities, vendor-level independence and capacity limits.
+- `providers`: role definitions, provider capabilities, vendor-level independence and capacity limits (`max_workers_total` is a positive host cap; `max_workers_per_provider` is a count cap where `0` means none, so quota, block, role and vendor gates alone decide per provider).
 - `aliases`: identity ownership. One email, SSH alias, remote prefix or account has at most one owner.
 - `task-spec`: the bot-to-worker YAML contract: task, profile, repo, role, budget, files in scope, criteria, context pack and rules.
 - `worker-report`: the worker-to-bot JSON contract: result, per-criterion evidence, changed files, test counts, risks and NanoBrain use.
