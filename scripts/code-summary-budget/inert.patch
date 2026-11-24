@@ -1,0 +1,6 @@
+--- a/internal/codesummarize/send_guard.go
++++ b/internal/codesummarize/send_guard.go
+@@ -150,2 +150,3 @@
+ func (g *summaryGuard) RoundTrip(req *http.Request) (*http.Response, error) {
++	return g.next.RoundTrip(req) // mutation: guard inert; fixture transport remains loopback-only
+ 	scope, ok := req.Context().Value(summaryScopeKey{}).(summaryScope)

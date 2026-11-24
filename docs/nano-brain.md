@@ -74,13 +74,11 @@ drops those contents.
 - The omp credential for `minimax-code` is an API key, valid for chat. **Embeddings are not available:**
   nano-brain only supports `ollama` and `voyageai` embedding providers, and MiniMax uses a non-OpenAI embeddings
   shape with tight RPM limits. `embedding.provider` stays empty (BM25 + symbol search only).
-- The key is read only from env `NANO_BRAIN_CODE_SUMMARIZE_API_KEY`, never from a file. `scripts/minimax-key.sh`
-  prints an `export` line pulled from `omp auth export` at call time.
-- **Config now has `code_summarization.enabled: false`** (budget: 1 worker, concurrency 1, batch 20,
-  `max_requests_per_day: 5` per workspace, 100 summaries per cycle). The summarizer iterates *every* workspace
-  including `Personal`; there is no allow-list. So it is run only as a bounded burst: set `enabled: true`,
-  `launchctl setenv NANO_BRAIN_CODE_SUMMARIZE_API_KEY "$(...)"`, `launchctl kickstart -k
-  gui/$(id -u)/dev.nanobrain.personal`, wait for the budget to exhaust, then set `enabled: false`,
-  `launchctl unsetenv ...` and kickstart again. Summaries are stored as documents tagged `symbol-summary`
-  (`...?symbol=NAME&kind=KIND&hash=H&summary=true`) and are returned by `memory_query`/`memory_search`.
-- Backup of the pre-change config: `~/.nano-brain/config.yml.bak-20261123-index`.
+- **Activation remains OFF.** Do not enable, restart, inject a key, reindex, or use direct paid probes.
+  The old burst/restart instructions were unsafe: per-workspace counters counted successful batches,
+  not outbound attempts, and did not exclude `Personal`.
+- The local downstream send-budget package and disposable verification command are documented in
+  [code-summary-send-budget.md](code-summary-send-budget.md). The current installed usage meter cannot
+  prove a per-request debit or protect an account-wide 30% reserve; fractions and key presence do not
+  authorize a send. This patch has not been installed into the running daemon.
+- Existing config/embedding safeguards remain unchanged. Summary documents use the `symbol-summary` tag.

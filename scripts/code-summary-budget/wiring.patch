@@ -1,0 +1,165 @@
+--- a/internal/codesummarize/provider.go
++++ b/internal/codesummarize/provider.go
+@@ -3,9 +3,9 @@
+ import (
+ 	"bytes"
+ 	"context"
++	"crypto/sha256"
+ 	"encoding/json"
+ 	"fmt"
+-	"io"
+ 	"net/http"
+ 	"strings"
+ 	"time"
+@@ -30,7 +30,9 @@
+ 	}
+ 	return &LLMProvider{
+ 		httpClient: &http.Client{
+-			Timeout: timeout,
++			Timeout:       timeout,
++			Transport:     newSummaryGuard(),
++			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+ 		},
+ 		providerURL:     strings.TrimRight(cfg.ProviderURL, "/"),
+ 		apiKey:          cfg.APIKey,
+@@ -68,6 +70,29 @@
+ 	if len(symbols) == 0 {
+ 		return nil, nil
+ 	}
++	if p.model != summaryModel || p.providerURL+"/chat/completions" != summaryEndpoint {
++		return nil, fmt.Errorf("summary send refused: provider route forbidden")
++	}
++	scope, ok := ctx.Value(summaryScopeKey{}).(summaryScope)
++	if !ok {
++		return nil, fmt.Errorf("summary send refused: workspace unbound")
++	}
++	scope.paths = make([]string, 0, len(symbols))
++	for _, symbol := range symbols {
++		scope.paths = append(scope.paths, symbol.File)
++		if gc := graphContexts[symbol.File+"::"+symbol.Name]; gc != nil {
++			for _, caller := range gc.Callers {
++				if file, _, qualified := strings.Cut(caller.Name, "::"); qualified {
++					scope.paths = append(scope.paths, file)
++				}
++			}
++			for _, callee := range gc.Callees {
++				if file, _, qualified := strings.Cut(callee, "::"); qualified {
++					scope.paths = append(scope.paths, file)
++				}
++			}
++		}
++	}
+ 
+ 	prompt := BuildBatchPromptWithContext(symbols, graphContexts)
+ 
+@@ -84,6 +109,8 @@
+ 	if err != nil {
+ 		return nil, fmt.Errorf("marshal request: %w", err)
+ 	}
++	scope.payload = sha256.Sum256(bodyBytes)
++	ctx = context.WithValue(ctx, summaryScopeKey{}, scope)
+ 
+ 	endpoint := p.providerURL + "/chat/completions"
+ 
+@@ -91,12 +118,14 @@
+ 		Str("endpoint", endpoint).
+ 		Str("model", p.model).
+ 		Int("symbol_count", len(symbols)).
+-		Msg("codesummarize: sending LLM request")
++		Msg("codesummarize: preparing guarded LLM request")
+ 
+ 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+ 	if err != nil {
+ 		return nil, fmt.Errorf("create request: %w", err)
+ 	}
++	// No body replay for 307/308 or a transport-level retry.
++	req.GetBody = nil
+ 
+ 	req.Header.Set("Content-Type", "application/json")
+ 	if p.apiKey != "" {
+@@ -110,8 +139,7 @@
+ 	defer resp.Body.Close()
+ 
+ 	if resp.StatusCode != http.StatusOK {
+-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(respBody))
++		return nil, fmt.Errorf("HTTP %d: summary provider refused request", resp.StatusCode)
+ 	}
+ 
+ 	var chatResp chatResponse
+--- a/internal/codesummarize/provider_test.go
++++ b/internal/codesummarize/provider_test.go
+@@ -1,11 +1,13 @@
+ package codesummarize
+ 
+ import (
+-	"context"
+ 	"encoding/json"
+ 	"net/http"
+ 	"net/http/httptest"
++	"path/filepath"
++	"strings"
+ 	"testing"
++	"time"
+ 
+ 	"github.com/nano-brain/nano-brain/internal/config"
+ 	"github.com/rs/zerolog"
+@@ -139,7 +141,7 @@
+ 	for _, tt := range tests {
+ 		t.Run(tt.name, func(t *testing.T) {
+ 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-				if r.URL.Path != "/chat/completions" {
++				if r.URL.Path != "/v1/chat/completions" {
+ 					t.Errorf("unexpected path: %s", r.URL.Path)
+ 				}
+ 
+@@ -160,16 +162,25 @@
+ 			defer server.Close()
+ 
+ 			cfg := config.CodeSummarizationConfig{
+ 				ProviderURL: server.URL,
+ 				APIKey:      "test-key",
+ 				Model:       "test-model",
+ 				MaxOutputTokens: 1000,
+ 			}
+ 
+ 			logger := zerolog.Nop()
+ 			provider := NewLLMProvider(cfg, logger)
++			configureSummaryFixture(t, provider, server.URL, filepath.Join(t.TempDir(), "attempts.sqlite"), time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC))
++			// Bind existing synthetic inputs/responses to the scoped source root.
++			for i := range tt.symbols {
++				old := tt.symbols[i].File
++				tt.symbols[i].File = fixtureRoot + "/" + old
++				for j := range tt.mockResponse.Choices {
++					tt.mockResponse.Choices[j].Message.Content = strings.ReplaceAll(tt.mockResponse.Choices[j].Message.Content, old, tt.symbols[i].File)
++				}
++			}
+ 
+-			ctx := context.Background()
++			ctx := fixtureContext()
+ 			summaries, err := provider.SummarizeBatch(ctx, tt.symbols, nil)
+ 
+ 			if tt.expectError {
+--- a/internal/codesummarize/service.go
++++ b/internal/codesummarize/service.go
+@@ -108,6 +108,7 @@
+ 		return p1 + p2, e1 + e2
+ 	}
+ 
++	ctx = context.WithValue(ctx, summaryScopeKey{}, summaryScope{workspace: workspaceHash})
+ 	summaries, err := s.sendWithRetry(ctx, batch, graphContexts)
+ 	if err != nil {
+ 		errType := "transient_exhausted"
+--- a/internal/codesummarize/retry.go
++++ b/internal/codesummarize/retry.go
+@@ -24,6 +24,10 @@
+ 		return ErrorTransient
+ 	}
+ 	errStr := err.Error()
++	if strings.Contains(errStr, "summary send refused:") || strings.Contains(errStr, "summary quota refused:") ||
++		strings.Contains(errStr, "summary daily attempt ceiling") || strings.Contains(errStr, "summary ledger") {
++		return ErrorPermanent
++	}
+ 
+ 	if transientRegex.MatchString(errStr) ||
+ 		strings.Contains(errStr, "context deadline") ||

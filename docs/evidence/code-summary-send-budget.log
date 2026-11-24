@@ -1,0 +1,264 @@
+source_base=49e058f3869df010f512a516a1bbab540804ff89
+copy=/tmp/nano-summary-budget-verify.Q80bVg
++ go test ./internal/codesummarize -run ^TestSendBudgetUnscopedCannotSend$ -count=1 (expected RED)
+--- FAIL: TestSendBudgetUnscopedCannotSend (0.00s)
+    send_guard_red_test.go:25: unscoped content escaped: error=<nil> provider_requests=1; want refusal and 0
+FAIL
+FAIL	github.com/nano-brain/nano-brain/internal/codesummarize	0.335s
+FAIL
+red_exit=1
++ git apply inert.patch; go test guarded paths (expected RED)
+--- FAIL: TestSendBudgetQuotaAndWorkspace (0.02s)
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/missing (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/unknown_debit (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/unbound_account (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/unbounded_concurrent_use (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/expired (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_credential (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_payload (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/stale (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/future (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/low (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/near_threshold (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/second_window_low (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/missing_window (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/video_not_text (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/duplicate_window (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/unknown_reset (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_endpoint (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_model (0.00s)
+        send_guard_test.go:167: error=<nil> requests=1 want=0
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/Personal (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/name_only (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_hash (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/wrong_root (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/foreign_source (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/symlink (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+    --- FAIL: TestSendBudgetQuotaAndWorkspace/graph_source (0.00s)
+        send_guard_test.go:200: refusal failed: <nil> requests=1
+--- FAIL: TestSendBudgetConcurrentLastSlotAndDay (0.00s)
+    send_guard_test.go:226: allowed=6 requests=6 claims=1499
+--- FAIL: TestSendBudgetTimeoutRestartRetryRedirect (0.06s)
+    send_guard_test.go:261: SQL logic error: no such table: summary_attempts_v1 (1)
+--- FAIL: TestSendBudgetReservationsAndBrokenLedger (0.00s)
+    --- FAIL: TestSendBudgetReservationsAndBrokenLedger/reserved_last_unit (0.00s)
+        send_guard_test.go:316: expected fail closed
+    --- FAIL: TestSendBudgetReservationsAndBrokenLedger/corrupt (0.00s)
+        send_guard_test.go:316: expected fail closed
+    --- FAIL: TestSendBudgetReservationsAndBrokenLedger/unavailable (0.00s)
+        send_guard_test.go:316: expected fail closed
+    --- FAIL: TestSendBudgetReservationsAndBrokenLedger/clock_rollback (0.00s)
+        send_guard_test.go:316: expected fail closed
+--- FAIL: TestSendBudgetMultipleProcesses (0.01s)
+    send_guard_test.go:362: child exit: exit status 1
+--- FAIL: TestSendBudgetProcessCrashConsumed (0.01s)
+    send_guard_test.go:407: crashed send refunded
+--- FAIL: TestSendBudgetInstalledPercentMeterCannotAuthorize (0.00s)
+    send_guard_test.go:435: percent-only meter authorized send
+--- FAIL: TestSendBudgetConcurrentQuotaReservation (0.00s)
+    send_guard_test.go:463: SQL logic error: no such table: summary_attempts_v1 (1)
+--- FAIL: TestSendBudgetRedirectNeverResends (0.00s)
+    --- FAIL: TestSendBudgetRedirectNeverResends/Moved_Permanently (0.00s)
+        send_guard_test.go:479: SQL logic error: no such table: summary_attempts_v1 (1)
+    --- FAIL: TestSendBudgetRedirectNeverResends/Found (0.00s)
+        send_guard_test.go:479: SQL logic error: no such table: summary_attempts_v1 (1)
+    --- FAIL: TestSendBudgetRedirectNeverResends/See_Other (0.00s)
+        send_guard_test.go:479: SQL logic error: no such table: summary_attempts_v1 (1)
+    --- FAIL: TestSendBudgetRedirectNeverResends/Temporary_Redirect (0.00s)
+        send_guard_test.go:479: SQL logic error: no such table: summary_attempts_v1 (1)
+    --- FAIL: TestSendBudgetRedirectNeverResends/Permanent_Redirect (0.00s)
+        send_guard_test.go:479: SQL logic error: no such table: summary_attempts_v1 (1)
+FAIL
+FAIL	github.com/nano-brain/nano-brain/internal/codesummarize	0.464s
+FAIL
+inert_exit=1
+e34cdeeab49a0b117226becdaa815f63560d59673b39a0013673df87d0e86c4e
+disposable_container=nano-summary-budget-verify-67909 loopback_port=50540
++ go test -race ./internal/codesummarize -count=1 -v
+=== RUN   TestBuildBatchPrompt
+=== RUN   TestBuildBatchPrompt/single_symbol
+=== RUN   TestBuildBatchPrompt/three_symbols
+=== RUN   TestBuildBatchPrompt/empty_symbols
+--- PASS: TestBuildBatchPrompt (0.00s)
+    --- PASS: TestBuildBatchPrompt/single_symbol (0.00s)
+    --- PASS: TestBuildBatchPrompt/three_symbols (0.00s)
+    --- PASS: TestBuildBatchPrompt/empty_symbols (0.00s)
+=== RUN   TestLLMProvider_SummarizeBatch
+=== RUN   TestLLMProvider_SummarizeBatch/successful_batch_with_matching_results
+=== RUN   TestLLMProvider_SummarizeBatch/partial_match_-_only_some_results_match_input
+=== RUN   TestLLMProvider_SummarizeBatch/response_with_markdown_code_fence
+=== RUN   TestLLMProvider_SummarizeBatch/empty_symbols
+=== RUN   TestLLMProvider_SummarizeBatch/HTTP_error
+=== RUN   TestLLMProvider_SummarizeBatch/empty_choices_in_response
+--- PASS: TestLLMProvider_SummarizeBatch (0.03s)
+    --- PASS: TestLLMProvider_SummarizeBatch/successful_batch_with_matching_results (0.01s)
+    --- PASS: TestLLMProvider_SummarizeBatch/partial_match_-_only_some_results_match_input (0.01s)
+    --- PASS: TestLLMProvider_SummarizeBatch/response_with_markdown_code_fence (0.01s)
+    --- PASS: TestLLMProvider_SummarizeBatch/empty_symbols (0.00s)
+    --- PASS: TestLLMProvider_SummarizeBatch/HTTP_error (0.01s)
+    --- PASS: TestLLMProvider_SummarizeBatch/empty_choices_in_response (0.01s)
+=== RUN   TestSendBudgetUnscopedCannotSend
+--- PASS: TestSendBudgetUnscopedCannotSend (0.00s)
+=== RUN   TestSendBudgetQuotaAndWorkspace
+=== RUN   TestSendBudgetQuotaAndWorkspace/allowed
+=== RUN   TestSendBudgetQuotaAndWorkspace/missing
+=== RUN   TestSendBudgetQuotaAndWorkspace/unknown_debit
+=== RUN   TestSendBudgetQuotaAndWorkspace/unbound_account
+=== RUN   TestSendBudgetQuotaAndWorkspace/unbounded_concurrent_use
+=== RUN   TestSendBudgetQuotaAndWorkspace/expired
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_credential
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_payload
+=== RUN   TestSendBudgetQuotaAndWorkspace/stale
+=== RUN   TestSendBudgetQuotaAndWorkspace/future
+=== RUN   TestSendBudgetQuotaAndWorkspace/low
+=== RUN   TestSendBudgetQuotaAndWorkspace/exact_threshold
+=== RUN   TestSendBudgetQuotaAndWorkspace/near_threshold
+=== RUN   TestSendBudgetQuotaAndWorkspace/second_window_low
+=== RUN   TestSendBudgetQuotaAndWorkspace/missing_window
+=== RUN   TestSendBudgetQuotaAndWorkspace/video_not_text
+=== RUN   TestSendBudgetQuotaAndWorkspace/duplicate_window
+=== RUN   TestSendBudgetQuotaAndWorkspace/unknown_reset
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_endpoint
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_model
+=== RUN   TestSendBudgetQuotaAndWorkspace/Personal
+=== RUN   TestSendBudgetQuotaAndWorkspace/name_only
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_hash
+=== RUN   TestSendBudgetQuotaAndWorkspace/wrong_root
+=== RUN   TestSendBudgetQuotaAndWorkspace/foreign_source
+=== RUN   TestSendBudgetQuotaAndWorkspace/symlink
+=== RUN   TestSendBudgetQuotaAndWorkspace/fallback
+=== RUN   TestSendBudgetQuotaAndWorkspace/graph_source
+--- PASS: TestSendBudgetQuotaAndWorkspace (0.08s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/allowed (0.01s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/missing (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/unknown_debit (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/unbound_account (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/unbounded_concurrent_use (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/expired (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_credential (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_payload (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/stale (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/future (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/low (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/exact_threshold (0.01s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/near_threshold (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/second_window_low (0.01s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/missing_window (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/video_not_text (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/duplicate_window (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/unknown_reset (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_endpoint (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_model (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/Personal (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/name_only (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_hash (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/wrong_root (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/foreign_source (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/symlink (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/fallback (0.00s)
+    --- PASS: TestSendBudgetQuotaAndWorkspace/graph_source (0.00s)
+=== RUN   TestSendBudgetConcurrentLastSlotAndDay
+--- PASS: TestSendBudgetConcurrentLastSlotAndDay (0.17s)
+=== RUN   TestSendBudgetTimeoutRestartRetryRedirect
+--- PASS: TestSendBudgetTimeoutRestartRetryRedirect (0.07s)
+=== RUN   TestSendBudgetReservationsAndBrokenLedger
+=== RUN   TestSendBudgetReservationsAndBrokenLedger/reserved_last_unit
+=== RUN   TestSendBudgetReservationsAndBrokenLedger/corrupt
+=== RUN   TestSendBudgetReservationsAndBrokenLedger/unavailable
+=== RUN   TestSendBudgetReservationsAndBrokenLedger/clock_rollback
+--- PASS: TestSendBudgetReservationsAndBrokenLedger (0.02s)
+    --- PASS: TestSendBudgetReservationsAndBrokenLedger/reserved_last_unit (0.01s)
+    --- PASS: TestSendBudgetReservationsAndBrokenLedger/corrupt (0.00s)
+    --- PASS: TestSendBudgetReservationsAndBrokenLedger/unavailable (0.00s)
+    --- PASS: TestSendBudgetReservationsAndBrokenLedger/clock_rollback (0.01s)
+=== RUN   TestSendBudgetProcessHelper
+--- PASS: TestSendBudgetProcessHelper (0.00s)
+=== RUN   TestSendBudgetMultipleProcesses
+    send_guard_test.go:368: separate_processes=6 provider_requests=1 durable_attempts=1500
+--- PASS: TestSendBudgetMultipleProcesses (1.22s)
+=== RUN   TestSendBudgetProcessCrashConsumed
+    send_guard_test.go:418: killed_after_receipt=true restarted_provider_requests=2 durable_attempts=1500
+--- PASS: TestSendBudgetProcessCrashConsumed (0.09s)
+=== RUN   TestSendBudgetInstalledPercentMeterCannotAuthorize
+--- PASS: TestSendBudgetInstalledPercentMeterCannotAuthorize (0.27s)
+=== RUN   TestSendBudgetConcurrentQuotaReservation
+--- PASS: TestSendBudgetConcurrentQuotaReservation (0.07s)
+=== RUN   TestSendBudgetRedirectNeverResends
+=== RUN   TestSendBudgetRedirectNeverResends/Moved_Permanently
+=== RUN   TestSendBudgetRedirectNeverResends/Found
+=== RUN   TestSendBudgetRedirectNeverResends/See_Other
+=== RUN   TestSendBudgetRedirectNeverResends/Temporary_Redirect
+=== RUN   TestSendBudgetRedirectNeverResends/Permanent_Redirect
+--- PASS: TestSendBudgetRedirectNeverResends (0.04s)
+    --- PASS: TestSendBudgetRedirectNeverResends/Moved_Permanently (0.01s)
+    --- PASS: TestSendBudgetRedirectNeverResends/Found (0.01s)
+    --- PASS: TestSendBudgetRedirectNeverResends/See_Other (0.01s)
+    --- PASS: TestSendBudgetRedirectNeverResends/Temporary_Redirect (0.01s)
+    --- PASS: TestSendBudgetRedirectNeverResends/Permanent_Redirect (0.01s)
+PASS
+ok  	github.com/nano-brain/nano-brain/internal/codesummarize	3.446s
+green_exit=0
++ CGO_ENABLED=0 go build -trimpath -o nano-brain-budget ./cmd/nano-brain
+build_exit=0
+eb4560b1800f803ebb0cda9d77c1309e56db07e4f350c6f8cb12489b176c5f41  nano-brain-budget
++ go test -c -tags summaryfixture -o summary-runtime.test ./internal/codesummarize
+native_fixture_build_exit=0
++ SUMMARY_DISPOSABLE_DSN=<owned-container> ./summary-runtime.test -test.run ^TestSendBudgetNativeRuntime$ -test.v
+=== RUN   TestSendBudgetNativeRuntime
+2026/11/24 22:26:38 OK   00001_initial_schema.sql (52.01ms)
+2026/11/24 22:26:38 OK   00002_fix_chunk_unique_constraint.sql (5.16ms)
+2026/11/24 22:26:38 OK   00003_add_source_path_unique.sql (5.74ms)
+2026/11/24 22:26:38 OK   00004_hnsw_embedding_schema.sql (6.44ms)
+2026/11/24 22:26:38 OK   00005_bm25_search_vector.sql (6.16ms)
+2026/11/24 22:26:38 OK   00006_add_supersedes.sql (4.25ms)
+2026/11/24 22:26:38 OK   00007_search_telemetry.sql (5.51ms)
+2026/11/24 22:26:38 OK   00008_knowledge_graph.sql (11.41ms)
+2026/11/24 22:26:38 OK   00009_collection_extensions.sql (2.57ms)
+2026/11/24 22:26:38 OK   00010_drop_content_hash_unique.sql (2.49ms)
+2026/11/24 22:26:38 OK   00011_add_fk_documents_workspace.sql (4.03ms)
+2026/11/24 22:26:38 OK   00012_graph_edge_references.sql (3.15ms)
+2026/11/24 22:26:38 OK   00013_bm25_include_title.sql (5.17ms)
+2026/11/24 22:26:38 OK   00014_add_chunks_embed_status_index.sql (3.35ms)
+2026/11/24 22:26:38 OK   00015_add_documents_timestamp_indexes.sql (6.19ms)
+2026/11/24 22:26:38 OK   00016_symbol_aware_chunking.sql (11.14ms)
+2026/11/24 22:26:38 OK   00017_code_summarization_usage.sql (4.54ms)
+2026/11/24 22:26:38 OK   00018_code_summarization_failures.sql (8.37ms)
+2026/11/24 22:26:38 OK   00019_auto_summarization.sql (2.94ms)
+2026/11/24 22:26:38 OK   00020_chunk_entities.sql (8.23ms)
+2026/11/24 22:26:38 OK   00021_pagerank_importance.sql (13.82ms)
+2026/11/24 22:26:38 OK   00022_graph_context_hash.sql (8.75ms)
+2026/11/24 22:26:38 OK   00023_bm25_configurable_language.sql (4.06ms)
+2026/11/24 22:26:38 OK   00024_flow_edge_types.sql (2.91ms)
+2026/11/24 22:26:38 OK   00025_integration_edge_type.sql (3.13ms)
+2026/11/24 22:26:38 OK   00026_function_flowcharts.sql (7.82ms)
+2026/11/24 22:26:38 OK   00027_reconcile_edge_type.sql (3.23ms)
+2026/11/24 22:26:38 goose: successfully migrated database to version: 27
+    send_guard_runtime_test.go:105: native_runtime=RunOnce->splitAndSend->sendWithRetry->SummarizeBatch->guard->SQLite_COMMIT->local_HTTP provider_requests=3 durable_attempts=3 stored_summaries=1 graph_processed=1 denied_errors=1 ordinary_write=ok
+--- PASS: TestSendBudgetNativeRuntime (1.30s)
+PASS
+native_runtime_exit=0
+activation=OFF
+paid_summary_requests=0
