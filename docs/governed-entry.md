@@ -95,6 +95,15 @@ independently established), so a lost reply with no recorded request id can stay
 
 ## Lock and leases
 
+**Persisted leases from earlier checkpoints.** Under the admission lock every lease is recognized before use. A lease written by 34ad293/50d5be4
+(`target.canonical`) is brought to the current shape from its own recorded facts (checkout realpath, unit, scope-v3 hash); the earlier hash is kept
+as `legacy.scope_v2`, and holder, request id, intent file, receipts and every other field are kept. A lease whose identity cannot be derived (c6779d4 and
+older wrote no target, or a partial/foreign record) gets `unresolved{why}` and holds every launch it could affect (same profile and an existing
+checkout, the same spec, or the same/unknown item) with `unresolved_hold` (exit 5); another profile's, or a disjoint new worktree for another item, proceeds.
+No lease is deleted, nothing is acknowledged in bulk, and `reconcile --resolution started` is refused for an unresolved lease (only `not_started` with
+Orca's own failed-without-effects proof clears it). Checkout identity is compared as directories (real path, then `samefile`), so a roster workspace
+`<repository id>::<path>` spelled through a symlink or trailing slash occupies the same checkout; the repository id stays on the seat and in the refusal.
+
 `$STATE/admission.lock` (flock) is held from inventory to the recorded start outcome. `leases.json`: `reserved` → `started` or
 `ambiguous`. A started lease holds its seat until the dispatch is visible. A live worker in the same `path:` worktree and role
 blocks a second.
@@ -112,18 +121,26 @@ the wrapper itself, its ancestors (the caller's shell/terminal), init, or any pi
 exits normally or with an error, leftover recorded helpers are stopped before completion is reported. The final `payload_exit` receipt
 carries `tree{recorded_pids, cause: cancel|timeout|leftover_helpers|null, killed, events[{signal, pids, t}]}`. If a recorded process is
 not provably gone after the drain window the wrapper exits 70 `termination_unverified` with the pids; it never reports completion over a
-live owned helper. Not covered: work started without the wrapper, detached/manual jobs, a helper that scrubs its environment *and*
+live owned helper. The wait itself is bounded: if the process table cannot be read for KILL_AFTER_S (20 s) in a row the wrapper stops its
+direct child (the one process it holds by handle; nothing else, since ownership of any other pid is unproven), and once that child is
+reaped, or a stop has run KILL_AFTER_S + DRAIN_S without proof, it exits 70 `termination_unverified` even if it recorded nothing:
+`tree.observation` is `ok | process_table_unreadable | drain_expired` and `tree.waited_s` is the measured wait. Not covered: work started without the wrapper, detached/manual jobs, a helper that scrubs its environment *and*
 detaches between two polls, Orca setup hooks.
 
 **Pressure signals.** Every signal reports a state: `observed` | `unobserved` (source answered, no sample in window) | `stale` (newest
 record older than 900 s) | `unreadable` (cannot be read/parsed) | `future` (records dated after now + 5 s were ignored and counted). Only
 `observed` evidence gates; a missing, stale, unreadable or future-dated source never gates and never counts as a healthy observation.
-Sources, read-only: host memory/swap (`memory_pressure -Q`, `sysctl vm.swapusage`), paging I/O (`vm_stat` Pageouts+Swapouts, gated only when
-**every** sample interval is >= 2000 pages/s, not one burst), open-file table (`kern.num_files / kern.maxfiles` >= 90 %), work-directory free
+Freshness belongs to the route being attempted: the stats state is the newest record of THAT provider (`route_newest_age_s`; the source's
+newest record of any provider is reported only as `source_newest_age_s`), and a note counts only inside its own window (a retry-after until
+its end, resource-error 300 s, latency 600 s), else the notes state is `stale`. `errors` and `latency` carry their own state and counts.
+Sources, read-only: host memory/swap (`memory_pressure -Q`, `sysctl vm.swapusage`), paging I/O (`vm_stat` Pageouts+Swapouts; every reading is
+stamped with a monotonic clock as it returns and rates and the reported window use those stamps, never the requested sleeps; gated only when
+**every** measured interval is >= 2000 pages/s, not one burst; an interval under 0.05 s is `unmeasurable`), open-file table (`kern.num_files / kern.maxfiles` >= 90 %), work-directory free
 space (`statvfs`, < 2 %), and disk MB/s from `iostat` as a reported number only. **Not measured:** disk queue depth and service latency
 (macOS tools do not expose them), CPU, per-process memory. Provider route: the OMP stats database (`~/.omp/stats.db`, opened `mode=ro`,
-override `OMP_STATS_DB`): a `429 ... retry-after-ms=N` message binds that provider until its own end time; >= 3 `stop_reason=error` rows in
-300 s or p95 TTFT >= 120 s over >= 20 rows in 600 s gate it; plus explicit `bin/preflight note --route R --kind retry-after|resource-error|latency`
+override `OMP_STATS_DB`): a `429 ... retry-after-ms=N` message binds that provider until its own end time; >= 3 counted error rows in
+300 s (counted = provider pressure 429/529/overloaded/quota, resource ENOSPC/ENOMEM/EMFILE/out of memory, transient 5xx/timeout/connection
+loss; an ordinary 4xx such as `400 unsupported parameter`, and unclassified text, are reported under `errors.by_class` and never gate) or p95 TTFT >= 120 s over >= 20 rows in 600 s gate it; plus explicit `bin/preflight note --route R --kind retry-after|resource-error|latency`
 facts. Thresholds are defaults, uncalibrated, and never count workers.
 
 **Where each signal applies.** Launch: `bin/dispatch` gates exactly the access provider of the role's primary target (the route that will be

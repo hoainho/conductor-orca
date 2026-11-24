@@ -104,20 +104,45 @@ if cmd == "worker-list":
         result["warnings"] = state["warnings"]
     emit({"ok": True, "result": result})
 
+def settle_row(row, how):
+    """Terminal shapes harvested from installed worker-list/worker-show records (outcome/stage.dispatch/stage.detail, released resource)."""
+    ok = how == "succeeded"
+    row.update(workerState="succeeded" if ok else "failed", dispatchStatus="completed" if ok else "failed", terminalState="released")
+    if isinstance(row.get("resource"), dict):
+        row["resource"].update(ownershipState="released", releaseState="released", releaseCompletedAt="2026-01-01 00:00:00")
+    row["projection"]["stage"] = {"worker": row["workerState"], "dispatch": row["dispatchStatus"], "detail": "settled" if ok else "process_exited"}
+    row["projection"]["outcome"] = "succeeded" if ok else "failed"
+    row["projection"]["liveness"] = {"verdict": "exited"}
+    row["projection"]["resource"] = {"state": "released"}
+
+
 if cmd == "worker-show":
     assert "--full" in rest
     with Locked() as state:
         for row in state["rows"] + state.get("pending_rows", []):
             if row["dispatchId"] == flag("--dispatch"):
+                plan = state.get("completion") or {}
+                ws_path = row["projection"]["workspace"]["id"].split("::", 1)[-1]
+                spec = (plan.get("by_path") or {}).get(os.path.realpath(ws_path)) or plan.get("default")
+                if spec and row.get("workerState") == "ready":
+                    seen = state.setdefault("polls", {})
+                    seen[row["dispatchId"]] = seen.get(row["dispatchId"], 0) + 1
+                    if spec["mode"] in ("succeeded", "failed") and seen[row["dispatchId"]] > spec.get("after", 0):
+                        settle_row(row, spec["mode"])
+                        row["_completed"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+                    elif spec["mode"] == "outcome_odd":
+                        row["projection"]["outcome"] = "unknown"
+                        row["projection"]["stage"] = {"worker": "ready", "dispatch": "completed", "detail": "settled"}
                 show = {"dispatch": {"id": row["dispatchId"], "runId": row.get("runId"), "taskId": row.get("taskId"),
                                      "processIncarnation": row.get("_incarnation"), "assigneeHandle": row.get("agentTerminalHandle"),
-                                     "hostScope": {"kind": "local", "hostId": "local"}, "status": "dispatched",
-                                     "followUpOf": None, "completedAt": None, "capabilityRevokedAt": None,
+                                     "hostScope": {"kind": "local", "hostId": "local"}, "status": row.get("dispatchStatus", "dispatched"),
+                                     "followUpOf": None, "completedAt": row.get("_completed"), "capabilityRevokedAt": None,
                                      "createdAt": row.get("_created", "2026-01-01 00:00:00")},
                         "worker": {"state": row["workerState"], "agentTerminalHandle": row.get("agentTerminalHandle"),
                                    "worktreeId": row["projection"]["workspace"]["id"], "residualResources": [], "effects": [],
                                    "startOptions": dict({"launch": {"requested": {"agent": "omp", "model": row.get("_model", "@implement")}},
                                                          "resolvedWorktreeId": row["projection"]["workspace"]["id"]}, **(row.get("_options") or {}))},
+                        "projection": dict(public(row["projection"]), id=row["dispatchId"], dispatchId=row["dispatchId"], taskId=row.get("taskId"), runId=row.get("runId")),
                         "terminalResource": row.get("resource")}
                 for section, patch in (row.get("_show") or {}).items():
                     if isinstance(patch, dict) and isinstance(show.get(section), dict):
@@ -190,6 +215,8 @@ if cmd == "worker-start":
             data["dispatchId"] = row["dispatchId"]
             data["recovery"]["dispatchId"] = row["dispatchId"]
         emit({"ok": False, "error": {"code": "runtime_timeout", "message": "the mutation may already have taken effect", "data": data}}, 1)
+    if mode == "missing_id":
+        emit({"ok": True, "result": {"state": "ready", "agent": "omp", "model": model, "runId": run}})
     result = {"dispatchId": row["dispatchId"], "taskId": row["taskId"], "runId": run,
               "state": "outcome_unknown" if mode == "unobserved" else "ready", "agent": "omp", "model": model,
               "effects": [{"kind": "worktree", "action": "reused", "id": ws}, {"kind": "terminal", "role": "agent", "action": "created", "id": handle}],

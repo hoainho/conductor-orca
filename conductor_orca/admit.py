@@ -331,17 +331,74 @@ def _alive(pid):
         return False
 
 
+def recognize_lease(lease_id, lease):
+    """Bring one persisted lease to the current shape without losing anything it recorded, or mark it unresolved.
+
+    Current leases carry target.write_scope/selector. A lease written by the checkpoints before scope-v3 (50d5be4, 34ad293) carries
+    target.canonical instead: its checkout/unit are re-derived from its own recorded facts, the earlier scope hash is kept as
+    `legacy.scope_v2`, and its holder, receipts, intent file and request id stay as they were. A lease whose identity cannot be derived
+    (older checkpoint, partial or foreign record) is never read as vacant: it is marked `unresolved` and holds the work it could affect
+    (see _unresolved_blocks) until reconciled with proof."""
+    if not isinstance(lease, dict):
+        raise Refusal("state_unreadable", "lease %s in %s is not a record; nothing was launched and nothing was changed" % (lease_id, _path("leases.json")), 4)
+    target = lease.get("target")
+    if isinstance(target, dict) and "write_scope" in target and "selector" in target:
+        return lease
+    if lease.get("legacy") or lease.get("unresolved"):
+        return lease                                             # already recognized (and persisted) under an earlier lock
+    out = dict(lease)
+    why = None
+    if not isinstance(lease.get("profile"), str) or not isinstance(lease.get("role"), str):
+        why = "no profile/role recorded"
+    elif not (isinstance(target, dict) and target.get("kind") in ("existing", "new") and isinstance(target.get("canonical"), str)
+              and isinstance(target.get("repo"), str)):
+        why = "no target/canonical identity recorded (checkpoint older than the canonical-target lease)"
+    elif target["kind"] == "existing":
+        path = target.get("path")
+        if not isinstance(path, str) or target["canonical"] != "path:" + path:
+            why = "recorded checkout path and canonical identity disagree"
+        else:
+            real = os.path.realpath(path)
+            unit = lease.get("item") or real
+            out["target"] = dict(target, path=real, write_scope="checkout:" + real, unit=unit, selector="path:" + real, legacy=True)
+    else:
+        prefix = "new:%s:" % target["repo"]
+        if not target["canonical"].startswith(prefix) or len(target["canonical"]) == len(prefix):
+            why = "recorded new-worktree identity and repository disagree"
+        else:
+            unit = lease.get("item") or target["canonical"][len(prefix):]
+            out["target"] = dict(target, write_scope="new:%s:%s" % (target["repo"], unit), unit=unit, legacy=True)
+    if why:
+        out["unresolved"] = {"why": why, "scope_recorded": lease.get("scope")}
+        return out
+    out["legacy"] = {"shape": "canonical-v2", "scope_v2": lease.get("scope")}
+    out["scope"] = _scope_hash(lease["profile"], lease["role"], lease.get("run_flag"), out["target"]["write_scope"], target["repo"], out["target"]["unit"])
+    return out
+
+
+def _unresolved_blocks(lease, args, target, spec_sha):
+    """Does a lease whose identity is unknown hold this launch? Whatever it could be: an existing checkout of the same profile, the same
+    item or the same validated spec. Launches that provably cannot touch it (another profile; a new worktree for another unit) go on."""
+    if lease.get("profile") not in (None, args.profile) and isinstance(lease.get("profile"), str):
+        return False
+    if target["kind"] == "existing" or lease.get("spec_sha256") == spec_sha:
+        return True
+    return not lease.get("item") or lease.get("item") == args.item
+
+
 def settle_leases(inventory, holding_lock):
-    """Reconcile stored leases against the inventory. Returns (leases kept, seat-holding leases)."""
+    """Reconcile stored leases against the inventory. Returns (leases kept, seat-holding leases). Legacy shapes are recognized here
+    (under the admission lock when the caller holds it, which also persists the augmentation; read-only callers see it in memory)."""
     leases, kept, seats = _load("leases.json", {}), {}, []
     visible = inventory["dispatch_ids"]
     counted = {d for seat in inventory["seats"] for d in seat["dispatches"]}
     for lease_id, lease in sorted(leases.items()):
-        state = lease["state"]
+        lease = recognize_lease(lease_id, lease)
+        state = lease.get("state")
         if state == "reserved" and (holding_lock or not _alive(lease.get("pid"))):
             state = lease["state"] = "ambiguous"          # the owner died or lost its lock before recording a receipt
             lease["note"] = "owner stopped between reserving and recording the start outcome"
-        if state == "started":
+        if state == "started" and lease.get("dispatch"):
             if lease["dispatch"] in visible:
                 if lease["dispatch"] not in counted:
                     continue                              # visible and settled: the lease has nothing left to guard
@@ -562,6 +619,24 @@ def _native_contract(launch):
         raise Refusal("native_contract", "argv would be rejected by the installed worker-start: %s" % (bad or "existing-task/terminal flags"))
 
 
+def _same_checkout(a, b):
+    """Same directory whatever the spelling: real path first, then the filesystem's own identity (case-insensitive volumes, bind-like aliases)."""
+    if not a or not b:
+        return False
+    ra, rb = os.path.realpath(a), os.path.realpath(b)
+    if ra == rb:
+        return True
+    try:
+        return os.path.samefile(ra, rb)
+    except OSError:
+        return False
+
+
+def _workspace_path(workspace):
+    """Directory part of an Orca workspace id `<repository id>::<path>` (the repository id stays on the seat); None if it has none."""
+    return workspace.split("::", 1)[1] if isinstance(workspace, str) and "::" in workspace else None
+
+
 def _write_exclusion(args, target, view):
     """Exclusive write ownership of one canonical checkout, across roles and items. Occupants are every listed dispatch whose workspace
     is that checkout (live or unknown) and every lease on it that has not settled, including reserved, ambiguous and
@@ -573,19 +648,20 @@ def _write_exclusion(args, target, view):
     attested = {l.get("dispatch") for l in view["leases"] if l.get("read_only") and l.get("dispatch")}
     lease_attested = {l["id"] for l in view["leases"] if l.get("read_only")}
     for lease in view["leases"]:
-        if (lease.get("target") or {}).get("write_scope") != target["write_scope"]:
+        held = lease.get("target") or {}
+        if held.get("write_scope") != target["write_scope"] and not (held.get("kind") == "existing" and _same_checkout(held.get("path"), target["path"])):
             continue
         if args.read_only and lease["id"] in lease_attested:
             continue
         raise Refusal("write_scope_occupied", "checkout %s is held by lease %s (%s, role %s, item %s, state %s); writers do not share a checkout" %
                       (target["path"], lease["id"], lease.get("profile"), lease.get("role"), lease.get("item"), lease["state"]), 3, lease=lease["id"])
     for seat in view["live"] + view["uncertain"]:
-        if not (seat.get("workspace") or "").endswith("::" + target["path"]):
+        if not _same_checkout(_workspace_path(seat.get("workspace")), target["path"]):
             continue
         if args.read_only and set(seat["dispatches"]) <= attested:
             continue
-        raise Refusal("write_scope_occupied", "checkout %s already has a worker (%s, %s); writers do not share a checkout" %
-                      (target["path"], seat["key"], seat.get("model")), 3)
+        raise Refusal("write_scope_occupied", "checkout %s already has a worker (%s, %s, workspace %s); writers do not share a checkout" %
+                      (target["path"], seat["key"], seat.get("model"), seat.get("workspace")), 3, workspace=seat.get("workspace"))
 
 
 def _identity_preflight(profile, target):
@@ -604,8 +680,11 @@ def _identity_preflight(profile, target):
 def _scope_key(args, target):
     """Same-work attempt identity: who it is for, which role, which unit (item, else name, else checkout) and where. A new
     worktree's display name is not part of it when an item exists, so renaming cannot start a second attempt at the same unit."""
-    return taskspec.sha256("\x1f".join(["scope-v3", args.profile, args.role, args.run or "", target["write_scope"],
-                                       target["repo"] or "", args.item or target["unit"] or ""]))
+    return _scope_hash(args.profile, args.role, args.run, target["write_scope"], target["repo"], args.item or target["unit"])
+
+
+def _scope_hash(profile, role, run, write_scope, repo, unit):
+    return taskspec.sha256("\x1f".join(["scope-v3", profile, role, run or "", write_scope, repo or "", unit or ""]))
 
 
 # ---------------------------------------------------------------- start classification (installed --full envelope)
@@ -710,7 +789,11 @@ def dispatch(argv):
                     "live": [], "uncertain": [], "legacy_running": 0, "total": 0, "limits": LIMITS,
                     "leases": [dict(l, id=i, holds_seat=i in lease_seats) for i, l in sorted(leases.items())]}
         for lease in view["leases"]:
-            if lease["scope"] == scope:
+            if lease.get("unresolved") and _unresolved_blocks(lease, args, target, spec_sha):
+                raise Refusal("unresolved_hold", "lease %s has an identity this toolkit cannot interpret (%s); it is kept as it was and holds work it could affect. "
+                              "Reconcile it with proof (`bin/admit reconcile %s --resolution not_started --reason ...`); nothing was launched" %
+                              (lease["id"], lease["unresolved"]["why"], lease["id"]), 5, lease=lease["id"])
+            if lease.get("scope") == scope:
                 if lease["state"] in ("ambiguous", "reserved"):
                     raise Refusal("ambiguous_hold", "an earlier start of this unit of work has an unknown outcome (lease %s); reconcile it with proof, do not resend; editing the spec, budget or a new worktree's name does not change that" % lease["id"], 5, lease=lease["id"])
                 raise Refusal("duplicate_scope", "this unit of work is already dispatched and live (lease %s)" % lease["id"], 3, lease=lease["id"])
@@ -857,8 +940,27 @@ def _lease_context_matches(lease, shown):
     target = lease["target"]
     resolved = options.get("resolvedWorktreeId") or worker.get("worktreeId") or ""
     if target["kind"] == "existing":
-        if os.path.realpath(resolved.split("::", 1)[-1]) != target["path"]:
+        if not _same_checkout(resolved.split("::", 1)[-1], target["path"]):
             return "worktree does not match %s" % target["path"]
+    elif target.get("legacy"):
+        # A pre-scope-v3 lease recorded the repository path and `name or item` as its canonical identity, not the selectors that were
+        # sent. What it did record is checked exactly: a creating worktree shape, the same repository, and a name that the canonical
+        # identity allows (the item itself or absent when no name differed from the item, else exactly that name).
+        shape, repo_selector = options.get("worktree"), options.get("repo")
+        if shape not in ("new-child", "new-top-level"):
+            return "worktree shape %r is not a new worktree" % shape
+        try:
+            same_repo = isinstance(repo_selector, str) and _same_checkout(_repo_path(repo_selector), target["repo"])
+        except Refusal:
+            same_repo = False
+        if not same_repo:
+            return "repository selector %r is not repository %s" % (repo_selector, target["repo"])
+        suffix = target["canonical"][len("new:%s:" % target["repo"]):]
+        allowed = {None, suffix} if suffix == lease.get("item") else {suffix}
+        if (options.get("name") or None) not in allowed:
+            return "worktree name %r is not allowed by the recorded identity %s" % (options.get("name"), target["canonical"])
+        if not resolved:
+            return "no resolved workspace on the dispatch"
     else:
         if options.get("worktree") != target["selector"]:
             return "worktree shape %r is not %r" % (options.get("worktree"), target["selector"])
@@ -871,7 +973,7 @@ def _lease_context_matches(lease, shown):
         if not resolved:
             return "no resolved workspace on the dispatch"
     created = _norm_ts(dispatch_record.get("createdAt"))
-    if not created or created < lease["created_utc"]:
+    if not created or not lease.get("created_utc") or created < lease["created_utc"]:
         return "dispatch is older than the lease"
     if lease.get("run_flag") and dispatch_record.get("runId") != lease["run_flag"]:
         return "Run does not match --run"
@@ -901,6 +1003,9 @@ def _reconcile(args, leases, view):
         for other_id, other in leases.items():
             if other_id != args.lease and other.get("dispatch") == args.dispatch:
                 raise Refusal("reconcile_refused", "dispatch %s is already bound to lease %s" % (args.dispatch, other_id))
+        if lease.get("unresolved"):
+            raise Refusal("reconcile_refused", "lease %s has no interpretable identity (%s): a dispatch cannot be matched to it, so `started` is not accepted; "
+                          "only `not_started` with Orca's own proof resolves it. The hold stays" % (args.lease, lease["unresolved"]["why"]), 5)
         shown = _show_full(args.dispatch)
         mismatch = _lease_context_matches(lease, shown)
         if mismatch:

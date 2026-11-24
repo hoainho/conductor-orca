@@ -7,6 +7,10 @@ every descendant of the payload and every process carrying its per-run token, in
 group. A cancellation (INT/TERM/HUP) or the --max-run limit is forwarded only to verified recorded identities (TERM, then KILL
 after KILL_AFTER_S), never to a group, the wrapper's ancestors, or any process that was not recorded. The wrapper does not
 report completion while a recorded process is alive: if it cannot prove they are gone it exits 70 `termination_unverified`.
+If the process table cannot be read for KILL_AFTER_S in a row, the wrapper stops its direct child and, once that child is reaped, stops
+waiting and exits 70 `termination_unverified` with `observation` evidence, even if nothing was ever recorded: it cannot prove anything
+is gone, and says so. A stop that has run KILL_AFTER_S + DRAIN_S without proof ends the wait the same way. Without a table only the
+wrapper's own direct child (a Popen it holds, not yet reaped) is signalled; no other pid is, since ownership of anything else is unproven.
 Not covered: work started without this wrapper, detached/manual jobs, helpers that scrub their environment and detach between
 two polls, Orca setup hooks."""
 import argparse
@@ -58,6 +62,18 @@ def _manage(child, token, max_run, tick=proctree.POLL_S):
     previous = {sig: signal.signal(sig, note) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
     started, stopped_at, killed, code, cause = time.monotonic(), None, False, None, None
     stop_sent = set()                                   # identities (pid, start) that already received the stop signal
+    blind_since, observation = None, "ok"               # monotonic start of the current run of unreadable process tables
+
+    def signal_child(signum, now):
+        """Without a process table the only proven-owned process is the Popen child itself, while it has not been reaped."""
+        if child.poll() is None:
+            try:
+                child.send_signal(signum)
+            except OSError:
+                return
+            events.append({"event": "signal", "signal": signal.Signals(signum).name, "pids": [child.pid], "t": round(now - started, 2),
+                           "table": "unreadable"})
+
     try:
         while True:
             try:
@@ -65,11 +81,17 @@ def _manage(child, token, max_run, tick=proctree.POLL_S):
             except proctree.SnapshotError:
                 table = None
             if table is not None:
+                blind_since = None
                 owned.update(proctree.descendants(child.pid, table))
                 owned.update(proctree.tagged(token, table))
             if code is None:
                 code = child.poll()
             now = time.monotonic()
+            if table is None:
+                blind_since = now if blind_since is None else blind_since
+                if stopped_at is None and code is None and now - blind_since >= KILL_AFTER_S:
+                    pending.append(proctree.STOP)           # nothing can be observed any more: stop what we provably own, then give up
+                    cause = "observation_lost"
             if code is None and stopped_at is None and now - started >= max_run:
                 pending.append(proctree.STOP)
                 cause = "timeout"
@@ -94,6 +116,8 @@ def _manage(child, token, max_run, tick=proctree.POLL_S):
                     events.append({"event": "signal", "signal": signal.Signals(signum).name, "pids": sent, "t": round(now - started, 2)})
                     if signum != proctree.KILL:
                         stop_sent.update((pid, owned[pid]) for pid in sent)
+                else:
+                    signal_child(signum, now)
             if stopped_at is not None and table is not None and not killed:      # a process recorded after the stop began is stopped too
                 late = {pid: st for pid, st in owned.items() if (pid, st) not in stop_sent and pid != child.pid}
                 if late:
@@ -101,19 +125,27 @@ def _manage(child, token, max_run, tick=proctree.POLL_S):
                     stop_sent.update((pid, owned[pid]) for pid in sent)
                     if sent:
                         events.append({"event": "signal", "signal": "SIGTERM", "pids": sent, "t": round(now - started, 2), "late": True})
-            if stopped_at is not None and not killed and now - stopped_at >= KILL_AFTER_S and table is not None:
-                sent = proctree.signal_owned(owned, table, proctree.KILL)
+            if stopped_at is not None and not killed and now - stopped_at >= KILL_AFTER_S:
+                if table is not None:
+                    sent = proctree.signal_owned(owned, table, proctree.KILL)
+                    events.append({"event": "signal", "signal": "SIGKILL", "pids": sent, "t": round(now - started, 2)})
+                else:
+                    signal_child(proctree.KILL, now)
                 killed = True
-                events.append({"event": "signal", "signal": "SIGKILL", "pids": sent, "t": round(now - started, 2)})
             if code is not None and table is not None and not proctree.alive(owned, table):
                 break
-            if killed and now - stopped_at >= KILL_AFTER_S + DRAIN_S:
+            if stopped_at is not None and now - stopped_at >= KILL_AFTER_S + DRAIN_S:
+                observation = "drain_expired"
+                break
+            if blind_since is not None and code is not None and now - blind_since >= KILL_AFTER_S:
+                observation = "process_table_unreadable"
                 break
             time.sleep(tick)
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
-    return code, owned, {"cause": cause, "killed": killed, "events": events}
+    return code, owned, {"cause": cause, "killed": killed, "events": events, "observation": observation,
+                         "waited_s": round(time.monotonic() - started, 3)}
 
 
 def run(argv, prog="preflight heavy", reader=None):
@@ -153,15 +185,18 @@ def run(argv, prog="preflight heavy", reader=None):
         _receipt(verdict="tool_error", error="cannot run %s: %s" % (command[0], exc))
         return 127 if isinstance(exc, FileNotFoundError) else 126
     code, owned, evidence = _manage(child, token, max_run)
+    unobserved = evidence["observation"] != "ok"
     try:
         left = proctree.alive(owned, proctree.snapshot())
     except proctree.SnapshotError:
-        left = dict(owned)
+        left, unobserved = dict(owned), True
     code = 0 if code is None else (128 - code if code < 0 else code)
-    tree = {"recorded": len(owned), "recorded_pids": sorted(owned), "cause": evidence["cause"], "killed": evidence["killed"], "events": evidence["events"]}
-    if left:
+    tree = {"recorded": len(owned), "recorded_pids": sorted(owned), "cause": evidence["cause"], "killed": evidence["killed"], "events": evidence["events"],
+            "observation": evidence["observation"], "waited_s": evidence["waited_s"]}
+    if left or unobserved:                      # an empty recorded set proves nothing when the process table could not be read
         _receipt(verdict="termination_unverified", exit=code, owner=args.owner, task=args.task, alive=sorted(left), tree=tree,
-                 note="recorded processes were not proven gone; nothing else was signalled")
+                 note="termination could not be proven (%s); only the wrapper's own direct child may have been signalled, nothing else was" %
+                      ("recorded processes still present" if left else "process table unreadable or stop window expired"))
         return UNVERIFIED
     _receipt(verdict="payload_exit", exit=code, owner=args.owner, task=args.task, tree=tree)
     return code

@@ -10,11 +10,16 @@ Every signal reports a state, never a bare number, so absence is not mistaken fo
 Gating uses only `observed` evidence. A missing/unreadable/stale meter does not gate and says so.
 
 Actual sources (read-only):
-- host memory/swap: `memory_pressure -Q`, `sysctl vm.swapusage`; paging I/O: `vm_stat` Pageouts+Swapouts delta over the window;
+- host memory/swap: `memory_pressure -Q`, `sysctl vm.swapusage`; paging I/O: `vm_stat` Pageouts+Swapouts delta divided by the
+  OBSERVED time between samples (each sample is stamped with a monotonic clock as it returns; the requested window is only a request);
   disk activity: `iostat -d` (reported only: macOS iostat has no queue depth or latency, so disk saturation is NOT measured);
   resources: `sysctl kern.num_files/kern.maxfiles` and free space of the work directory (`os.statvfs`).
 - provider route: the OMP stats database (`~/.omp/stats.db`, `messages` rows by provider: stop_reason error/429 with
-  `retry-after-ms`, `ttft`), read with mode=ro; plus explicit observed facts recorded with `bin/preflight note`.
+  `retry-after-ms`, `ttft`), read with mode=ro; plus explicit observed facts recorded with `bin/preflight note`. Freshness is the
+  newest record of THIS provider (a fresh row of another provider says nothing about this route); notes count only inside their own
+  window (retry-after until it ends, resource-error 300 s, latency 600 s). Error rows are classified by cause: provider pressure
+  (429/529/overloaded/quota), resource (ENOSPC/ENOMEM/EMFILE, out of memory), transient (5xx, timeouts, connection loss) count toward
+  the error gate; client errors (other 4xx, e.g. a 400 bad argument) and unclassified text never do and are reported separately.
 Thresholds are defaults, not capacities, and are uncalibrated; none of them counts workers."""
 import json
 import math
@@ -29,6 +34,7 @@ from .common import state_dir
 SAMPLES, WINDOW_S = 3, 0.6
 MIN_FREE_PCT, SWAP_GROWTH_MB = 8.0, 256.0
 PAGING_PAGES_PER_S = 2000.0
+MIN_INTERVAL_S = 0.05
 FILES_USED_FRAC, DISK_FREE_FRAC = 0.90, 0.02
 ERR_MIN, ERR_WINDOW_S = 3, 300.0
 LAT_MIN, LAT_WINDOW_S, P95_MS = 20, 600.0, 120000.0
@@ -69,6 +75,13 @@ def _num(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
+def _note_current(item, now):
+    """A note is evidence only inside its own window: retry-after until it ends, resource-error and latency for their windows."""
+    if item["kind"] == "retry-after":
+        return _num(item.get("until")) and item["until"] > now
+    return 0 <= now - item["ts"] <= (ERR_WINDOW_S if item["kind"] == "resource-error" else LAT_WINDOW_S)
+
+
 def _read_notes(route, now):
     """(records, state, why): validated note records. Missing file = unobserved; unreadable or malformed lines are counted."""
     path = _signals_path(route)
@@ -92,8 +105,12 @@ def _read_notes(route, now):
             future += 1
         else:
             out.append(item)
-    state = "observed" if out else ("future" if future else ("unreadable" if bad else "unobserved"))
-    return out, state, {"malformed": bad, "future_ignored": future}
+    current = [i for i in out if _note_current(i, now)]
+    state = "observed" if current else ("stale" if out else ("future" if future else ("unreadable" if bad else "unobserved")))
+    detail = {"malformed": bad, "future_ignored": future, "valid": len(out), "expired": len(out) - len(current)}
+    if out and not current:
+        detail["newest_age_s"] = round(now - max(i["ts"] for i in out), 1)
+    return current, state, detail
 
 
 def _read_stats(route, now):
@@ -106,7 +123,8 @@ def _read_stats(route, now):
     try:
         conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=2)
         try:
-            newest = conn.execute("select max(timestamp) from messages").fetchone()[0]
+            source_newest = conn.execute("select max(timestamp) from messages").fetchone()[0]
+            newest = conn.execute("select max(timestamp) from messages where provider = ?", (route,)).fetchone()[0]
             got = conn.execute("select timestamp, stop_reason, error_message, ttft from messages where provider = ? and timestamp > ? "
                                "order by timestamp desc limit 5000", (route, int((now - horizon) * 1000))).fetchall()
         finally:
@@ -122,10 +140,40 @@ def _read_stats(route, now):
             continue
         rows.append((ts / 1000.0, stop, err or "", ttft if _num(ttft) else None))
     age = None if not _num(newest) else now - newest / 1000.0
-    detail = {"source": "omp-stats", "newest_age_s": None if age is None else round(age, 1), "fresh_bound_s": STATS_FRESH_S, "future_ignored": future}
-    if age is None or age > STATS_FRESH_S:
+    source_age = None if not _num(source_newest) else now - source_newest / 1000.0
+    detail = {"source": "omp-stats", "route_newest_age_s": None if age is None else round(age, 1), "fresh_bound_s": STATS_FRESH_S,
+              "future_ignored": future, "source_newest_age_s": None if source_age is None else round(source_age, 1),
+              "note": "freshness is this route's newest record; the source's newest record (any provider) is context only"}
+    if age is None:
+        return rows, "unobserved", dict(detail, why="no record for this provider")
+    if age > STATS_FRESH_S:
         return rows, "stale", detail
     return rows, ("observed" if rows else "unobserved"), detail
+
+
+_STATUS = re.compile(r"^\s*(?:HTTP\s*)?(\d{3})\b", re.I)
+_PRESSURE = re.compile(r"rate.?limit|too many requests|overloaded|quota|resource.?exhausted|at capacity|insufficient capacity", re.I)
+_RESOURCE = re.compile(r"\bENOSPC\b|\bENOMEM\b|\bEMFILE\b|\bENFILE\b|no space left|out of memory|too many open files", re.I)
+_TRANSIENT = re.compile(r"time.?d? ?out|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|socket hang up|connection (?:reset|refused|closed|lost)|"
+                        r"service unavailable|bad gateway|gateway time", re.I)
+COUNTED_CLASSES = ("provider_pressure", "resource", "transient")
+
+
+def classify_error(text):
+    """Cause class of one provider error message: provider_pressure | resource | transient (these count toward the error gate)
+    or client | unclassified (reported, never counted). An ordinary 4xx other than 429 (e.g. 400 unsupported parameter) is a caller
+    error, not exhaustion, whatever words its message contains."""
+    found = _STATUS.match(text or "")
+    status = int(found.group(1)) if found else None
+    if status is not None and 400 <= status < 500 and status != 429:
+        return "client"
+    if status in (429, 529) or _PRESSURE.search(text or ""):
+        return "provider_pressure"
+    if _RESOURCE.search(text or ""):
+        return "resource"
+    if (status is not None and 500 <= status < 600) or _TRANSIENT.search(text or ""):
+        return "transient"
+    return "unclassified"
 
 
 def p95(values):
@@ -147,14 +195,26 @@ def route_state(route, now=None):
     evidence["retry_after_s"] = round(max(waits) - now, 1) if waits else None
     if waits:
         reasons.append("provider Retry-After on route %s for %.0fs more" % (route, max(waits) - now))
-    errors = [i["ts"] for i in notes if i["kind"] == "resource-error" and 0 <= now - i["ts"] <= ERR_WINDOW_S]
-    errors += [ts for ts, stop, err, _ in rows if stop == "error" and 0 <= now - ts <= ERR_WINDOW_S]
-    evidence["errors"] = {"n": len(errors), "window_s": ERR_WINDOW_S, "gate_at": ERR_MIN}
+    errors = [("note", i["ts"]) for i in notes if i["kind"] == "resource-error" and 0 <= now - i["ts"] <= ERR_WINDOW_S]
+    by_class, raw = {}, 0
+    for ts, stop, err, _ in rows:
+        if stop == "error" and 0 <= now - ts <= ERR_WINDOW_S:
+            raw += 1
+            kind = classify_error(err)
+            by_class[kind] = by_class.get(kind, 0) + 1
+            if kind in COUNTED_CLASSES:
+                errors.append((kind, ts))
+    noted = any(i["kind"] == "resource-error" for i in notes)           # notes are already restricted to their own windows
+    evidence["errors"] = {"n": len(errors), "window_s": ERR_WINDOW_S, "gate_at": ERR_MIN, "raw_error_rows": raw, "by_class": by_class,
+                          "counted_classes": list(COUNTED_CLASSES), "notes": len([e for e in errors if e[0] == "note"]),
+                          "state": "observed" if (noted or stat_state == "observed") else stat_state}
     if len(errors) >= ERR_MIN:
-        reasons.append("%d errors on route %s within %.0fs" % (len(errors), route, ERR_WINDOW_S))
+        causes = sorted({k for k, _ in errors})
+        reasons.append("%d errors (%s) on route %s within %.0fs" % (len(errors), ", ".join(causes), route, ERR_WINDOW_S))
     lat = [i["ms"] for i in notes if i["kind"] == "latency" and _num(i.get("ms")) and 0 <= now - i["ts"] <= LAT_WINDOW_S]
     lat += [ttft for ts, stop, err, ttft in rows if ttft is not None and stop != "error" and 0 <= now - ts <= LAT_WINDOW_S]
-    evidence["latency"] = {"n": len(lat), "window_s": LAT_WINDOW_S, "min_samples": LAT_MIN, "p95_ms": p95(lat) if lat else None, "gate_at_ms": P95_MS}
+    evidence["latency"] = {"n": len(lat), "window_s": LAT_WINDOW_S, "min_samples": LAT_MIN, "p95_ms": p95(lat) if lat else None, "gate_at_ms": P95_MS,
+                           "state": "observed" if lat else ("unobserved" if stat_state == "observed" else stat_state)}
     if len(lat) >= LAT_MIN and p95(lat) >= P95_MS:
         reasons.append("p95 latency %.0f ms over %d samples on route %s" % (p95(lat), len(lat), route))
     return bool(reasons), reasons, evidence
@@ -222,38 +282,49 @@ def host_state(samples=SAMPLES, window_s=WINDOW_S, reader=None, path=None, with_
     """(gated, reasons, evidence) from the OS. `reader` maps a signal name to a callable (injectable). Each meter is its own
     state: an unreadable meter is `unreadable` and does not gate, the others still do."""
     meters = reader or default_reader(path)
-    series, states = {}, {}
+    series, times, states = {}, {}, {}
     for n in range(samples):
         for name, fn in meters.items():
             if states.get(name) == "unreadable":
                 continue
+            began = time.monotonic()
             try:
-                series.setdefault(name, []).append(float(fn()))
+                value = float(fn())
+                series.setdefault(name, []).append(value)
+                times.setdefault(name, []).append((began + time.monotonic()) / 2.0)        # the reading belongs to the middle of its own call
                 states[name] = "observed"
             except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
                 states[name] = "unreadable"
                 series.pop(name, None)
+                times.pop(name, None)
                 states[name + "_why"] = str(exc)
         if n + 1 < samples:
             time.sleep(window_s / max(1, samples - 1))
-    ev = {"window_s": window_s, "samples": samples, "meters": {k: v for k, v in states.items() if not k.endswith("_why")},
+    spans = [t[-1] - t[0] for t in times.values() if len(t) > 1]
+    observed_s = max(spans) if spans else 0.0           # real elapsed time between first and last reading, never the requested sleeps
+    ev = {"window_s": round(observed_s, 3), "requested_window_s": window_s, "samples": samples, "meters": {k: v for k, v in states.items() if not k.endswith("_why")},
           "why": {k[:-4]: v for k, v in states.items() if k.endswith("_why")},
-          "values": series, "measured": any(v == "observed" for v in states.values() if isinstance(v, str)),
+          "values": series, "sample_times_s": {k: [round(x - v[0], 3) for x in v] for k, v in times.items()}, "measured": any(v == "observed" for v in states.values() if isinstance(v, str)),
           "gate_at": {"free_pct_below": MIN_FREE_PCT, "swap_growth_mb": SWAP_GROWTH_MB, "paging_pages_per_s": PAGING_PAGES_PER_S,
                       "files_used_frac": FILES_USED_FRAC, "disk_free_frac_below": DISK_FREE_FRAC},
           "io": "paging I/O measured via vm_stat; disk saturation (queue depth, latency) is not available from macOS tools"}
     reasons = []
     free, swap, paging = series.get("free_pct"), series.get("swap_mb"), series.get("paging")
     if free and all(f < MIN_FREE_PCT for f in free):
-        reasons.append("memory free %.0f%% < %.0f%% in all %d samples over %.1fs" % (max(free), MIN_FREE_PCT, len(free), window_s))
+        reasons.append("memory free %.0f%% < %.0f%% in all %d samples over %.1fs" % (max(free), MIN_FREE_PCT, len(free), observed_s))
     if swap and len(swap) > 1 and swap[-1] - swap[0] >= SWAP_GROWTH_MB:
-        reasons.append("swap used grew %.0f MB over %.1fs" % (swap[-1] - swap[0], window_s))
-    if paging and len(paging) > 1 and window_s > 0:
-        step = window_s / (len(paging) - 1)
-        rates = [(b - a) / step for a, b in zip(paging, paging[1:])]
-        ev["paging_pages_per_s"] = [round(r, 1) for r in rates]
-        if all(r >= PAGING_PAGES_PER_S for r in rates):                    # sustained across every interval, not one burst
-            reasons.append("paging I/O >= %.0f pages/s (pageouts+swapouts) in all %d intervals over %.1fs" % (PAGING_PAGES_PER_S, len(rates), window_s))
+        reasons.append("swap used grew %.0f MB over %.1fs" % (swap[-1] - swap[0], times["swap_mb"][-1] - times["swap_mb"][0]))
+    if paging and len(paging) > 1:
+        stamps = times["paging"]
+        gaps = [b - a for a, b in zip(stamps, stamps[1:])]
+        ev["paging_interval_s"] = [round(g, 4) for g in gaps]
+        if min(gaps) < MIN_INTERVAL_S:                                       # a rate over a near-zero elapsed time is not a measurement
+            ev["paging_pages_per_s"] = "unmeasurable: sample interval below %.2fs" % MIN_INTERVAL_S
+        else:
+            rates = [(b - a) / g for (a, b), g in zip(zip(paging, paging[1:]), gaps)]
+            ev["paging_pages_per_s"] = [round(r, 1) for r in rates]
+            if all(r >= PAGING_PAGES_PER_S for r in rates):                    # sustained across every interval, not one burst
+                reasons.append("paging I/O >= %.0f pages/s (pageouts+swapouts) in all %d intervals over %.1fs" % (PAGING_PAGES_PER_S, len(rates), stamps[-1] - stamps[0]))
     if series.get("files") and series["files"][-1] >= FILES_USED_FRAC:
         reasons.append("open-file table %.0f%% of kern.maxfiles" % (100 * series["files"][-1]))
     if series.get("disk_free") and series["disk_free"][-1] < DISK_FREE_FRAC:

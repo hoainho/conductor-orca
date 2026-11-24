@@ -242,13 +242,13 @@ class SignalValidityTest(unittest.TestCase):
         from conductor_orca import pressure
         now = time.time()
         ms = lambda t: int(t * 1000)
-        self.stats([("openai-codex", ms(now - 5 - i), "error", "boom", None) for i in range(2)])
+        self.stats([("openai-codex", ms(now - 5 - i), "error", "503 service unavailable", None) for i in range(2)])
         self.assertFalse(pressure.gate("launch", "openai-codex", now=now)["gated"])                    # 2 < 3
         os.remove(os.environ["OMP_STATS_DB"])
-        self.stats([("openai-codex", ms(now - 5 - i), "error", "boom", None) for i in range(3)])
+        self.stats([("openai-codex", ms(now - 5 - i), "error", "503 service unavailable", None) for i in range(3)])
         self.assertTrue(pressure.gate("launch", "openai-codex", now=now)["gated"])
         os.remove(os.environ["OMP_STATS_DB"])
-        self.stats([("openai-codex", ms(now - 400 - i), "error", "boom", None) for i in range(5)])
+        self.stats([("openai-codex", ms(now - 400 - i), "error", "503 service unavailable", None) for i in range(5)])
         self.assertFalse(pressure.gate("launch", "openai-codex", now=now)["gated"])                    # outside the 300 s window
         os.remove(os.environ["OMP_STATS_DB"])
         self.stats([("slow", ms(now - 5 - i), "stop", "", 130000.0) for i in range(20)])
