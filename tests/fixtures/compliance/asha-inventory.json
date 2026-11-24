@@ -1,8 +1,13 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "host": "local",
   "run": "run_d59837de5a54",
   "captured_at": "2026-11-24T05:30:00Z",
+  "run_confirmation": {
+    "ok": true,
+    "_meta": {"runtimeId": "066c2f09-f85f-46aa-89cc-e50ba93cedc3"},
+    "result": {"run": {"id": "run_d59837de5a54"}}
+  },
   "pages": [{
     "cursor": null,
     "response": {

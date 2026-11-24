@@ -4,11 +4,12 @@ from conductor_orca import schema
 
 
 class SchemaContractTest(unittest.TestCase):
-    def test_every_contract_requires_schema_version_one(self):
+    def test_contracts_require_their_explicit_supported_schema_version(self):
         for name in schema.SCHEMAS:
             contract = schema.load_schema(name)
+            version = 2 if name in ("compliance-result", "compliance-discovery", "compliance-telemetry") else 1
             self.assertIn("schema_version", contract.get("required", []), name)
-            self.assertEqual(contract["properties"]["schema_version"]["const"], 1, name)
+            self.assertEqual(contract["properties"]["schema_version"]["const"], version, name)
 
     def test_task_and_report_contracts_validate_realistic_records(self):
         spec = {

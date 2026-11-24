@@ -32,7 +32,7 @@ def inputs(agent="omp"):
         "workspace": worker["worktreeId"], "base_sha": SHA,
         "policy_sha": SHA, "playbook_version": "5", "spec_version": 1, "spec_sha": DIGEST,
         "max_cost_usd": 15, "max_duration_s": 7200,
-        "selector": "openai-codex/gpt-6.1-sol:high", "telemetry_deadline_s": 300,
+        "selector": "openai-codex/gpt-6.1-sol:high", "telemetry_deadline_s": 3600,
         "telemetry_channels": ["ledger", "trace"]}
     authority = {"schema_version": 1, "bindings": [binding]}
     receipt = {k: v for k, v in binding.items() if not k.startswith("telemetry_")}
@@ -47,12 +47,12 @@ def inputs(agent="omp"):
                              "attempt": binding["attempt"], "channel": channel,
                              "status": "present", "observed_at": "2026-11-24T05:29:00Z",
                              "reference": "sha256:" + DIGEST})
-    telemetry = {"schema_version": 1, "observations": observations}
+    telemetry = {"schema_version": 2, "observations": observations}
     return inventory, authority, evidence, telemetry
 
 
 def evaluate(data, **kwargs):
-    return check(*data, host="local", run="run_d59837de5a54", now=NOW, **kwargs)
+    return check(*data, host="local", run="run_d59837de5a54", now=NOW, provenance="live", **kwargs)
 
 
 def codes(result):
@@ -221,6 +221,8 @@ class ComplianceTest(unittest.TestCase):
         for status in ("pending", "missing", "quarantined", "unavailable", "degraded", "stale"):
             with self.subTest(status=status):
                 data = inputs()
+                if status == "pending":
+                    data[1]["bindings"][0]["telemetry_deadline_s"] = 300
                 observation = data[3]["observations"][1]
                 observation.update(status=status, endpoint_live=True)
                 observation.pop("reference")
@@ -314,14 +316,16 @@ class InventoryCollectionTest(unittest.TestCase):
         listing = inv["pages"][0]["response"]
         detail = next(iter(inv["details"].values()))
         with patch("conductor_orca.compliance.subprocess.run") as run:
-            run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(listing), ""),
+            run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(inv["run_confirmation"]), ""),
+                               subprocess.CompletedProcess([], 0, json.dumps(listing), ""),
                                subprocess.CompletedProcess([], 0, json.dumps(detail), "")]
             result = collect("/safe/orca", "local", inv["run"], now=NOW)
         self.assertEqual(result["details"], inv["details"])
         commands = [c.args[0] for c in run.call_args_list]
         self.assertTrue(all("--environment" in c and "local" in c and "--full" in c for c in commands))
-        self.assertIn("--run", commands[0])
-        self.assertEqual(len(commands), 2)
+        self.assertIn("--id", commands[0])
+        self.assertIn("--run", commands[1])
+        self.assertEqual(len(commands), 3)
 
     def test_pagination_follows_cursor_and_rejects_loops(self):
         inv = inputs()[0]
@@ -333,10 +337,10 @@ class InventoryCollectionTest(unittest.TestCase):
         details = next(iter(inv["details"].values()))
         with patch("conductor_orca.compliance.subprocess.run") as run:
             run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(x), "")
-                               for x in (first, second, details, details)]
+                               for x in (inv["run_confirmation"], first, second, details, details)]
             result = collect("orca", "local", inv["run"], now=NOW)
         self.assertEqual(result["pages"][1]["cursor"], "opaque")
-        self.assertIn("opaque", run.call_args_list[1].args[0])
+        self.assertIn("opaque", run.call_args_list[2].args[0])
         with patch("conductor_orca.compliance.subprocess.run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, json.dumps(first), "")
             result = collect("orca", "local", inv["run"], now=NOW)
@@ -365,10 +369,10 @@ class ComplianceCliTest(unittest.TestCase):
                                   capture_output=True, text=True, cwd=ROOT)
 
     def test_default_verified_exit_violation_and_unverified_are_distinct(self):
-        for data, expected in ((inputs(), 0), (inputs("codex"), 2)):
+        for data, expected in ((inputs(), 3), (inputs("codex"), 2)):
             proc = self.cli(data)
             self.assertEqual(proc.returncode, expected, proc.stderr + proc.stdout)
-            self.assertEqual(json.loads(proc.stdout)["schema_version"], 1)
+            self.assertEqual(json.loads(proc.stdout)["schema_version"], 2)
         data = list(inputs())
         data[2] = None
         proc = self.cli(data)

@@ -57,10 +57,10 @@ class _Queries:
         except subprocess.TimeoutExpired:
             self.error("command_timeout", operation)
             return {"ok": False}
-        except (OSError, UnicodeError, ValueError):
+        except (OSError, UnicodeError, ValueError, RecursionError):
             self.error("command_unavailable", operation)
             return {"ok": False}
-        if not _receipt_ok(response):
+        if not _receipt_ok(response, operation):
             self.error("query_unverified", operation)
             return {"ok": False}
         runtime = response["_meta"]["runtimeId"]
@@ -172,7 +172,7 @@ def discover(executable, host, authority=None, evidence=None, telemetry=None, *,
     complete = discovery_complete and not queries.errors
     for run, inventory in snapshots:
         result = check(inventory, authority, evidence, telemetry, host=host, run=run,
-                       now=checked_at, max_age=max_age, preflight_ttl=preflight_ttl)
+                       now=checked_at, max_age=max_age, preflight_ttl=preflight_ttl, provenance="live")
         errors = [e for e in queries.errors if e.get("run") == run]
         reports.append({"run": run, "result": result, "collection_errors": errors})
         if result["coverage"]["status"] != "complete":
@@ -196,7 +196,7 @@ def discover(executable, host, authority=None, evidence=None, telemetry=None, *,
         status = "unverified"
     else:
         status = "verified" if summary["verified_dispatches"] else "no_work"
-    return {"schema_version": 1, "checked_at": _iso(checked_at), "status": status,
+    return {"schema_version": 2, "provenance": "live", "checked_at": _iso(checked_at), "status": status,
             "enforcement": "detection_only",
             "scope": {"kind": "visible_local_runs", "host": "local", "remote": False,
                       "unrecorded": False, "acl_hidden": False},

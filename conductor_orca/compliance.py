@@ -43,22 +43,41 @@ def _id(value):
 
 
 def _finite(value):
-    if isinstance(value, float):
-        return math.isfinite(value)
-    if isinstance(value, dict):
-        return all(_finite(v) for v in value.values())
-    if isinstance(value, list):
-        return all(_finite(v) for v in value)
+    """Bound JSON depth/size before schema traversal; never recurse on source data."""
+    stack = [(value, 0)]
+    visited = 0
+    while stack:
+        node, depth = stack.pop()
+        visited += 1
+        if depth > 64 or visited > 100000:
+            return False
+        if isinstance(node, dict):
+            if any(not isinstance(k, str) for k in node) or visited + len(node) > 100000:
+                return False
+            stack.extend((v, depth + 1) for v in node.values())
+        elif isinstance(node, list):
+            if visited + len(node) > 100000:
+                return False
+            stack.extend((v, depth + 1) for v in node)
+        elif isinstance(node, float):
+            if not math.isfinite(node):
+                return False
+        elif node is not None and not isinstance(node, (str, int, bool)):
+            return False
     return True
+
 
 
 def _valid(value, name):
-    if not _finite(value) or validate(value, "compliance-" + name):
+    try:
+        if not _finite(value) or validate(value, "compliance-" + name):
+            return False
+        if name == "authority":
+            return all(b["telemetry_deadline_s"] <= 31536000 for b in value["bindings"])
+        return True
+    except (RecursionError, OverflowError, TypeError, ValueError):
         return False
-    if name == "authority":
-        # A finite bound also prevents arithmetic overflow on hostile artifacts.
-        return all(b["telemetry_deadline_s"] <= 31536000 for b in value["bindings"])
-    return True
+
 
 
 def _finding(findings, code, severity="unverified", dispatch=None, **fields):
@@ -69,16 +88,39 @@ def _finding(findings, code, severity="unverified", dispatch=None, **fields):
     findings.append(finding)
 
 
-def _receipt_ok(response):
-    # Warnings can mean omitted remote rows or permission gaps. Unknown warnings
-    # are not silently ignored, and their possibly private messages are not echoed.
-    return (isinstance(response, dict) and response.get("ok") is True
-            and not response.get("warnings") and not response.get("error")
-            and isinstance(response.get("result"), dict)
-            and not any(response["result"].get(k) for k in
-                        ("warnings", "error", "partial", "permissionGaps", "unavailable"))
-            and isinstance(response.get("_meta"), dict)
-            and _id(response["_meta"].get("runtimeId")))
+def _pagination_warning(result):
+    """Only Orca's exact informational worker-page warning is non-fatal."""
+    page = result.get("page")
+    rows = result.get("workers")
+    scope = result.get("scope")
+    if (not isinstance(page, dict) or type(page.get("limit")) is not int
+            or not 1 <= page["limit"] <= 100 or type(page.get("total")) is not int
+            or page["total"] <= page["limit"] or page.get("hasMore") is not True
+            or not isinstance(rows, list) or len(rows) != page["limit"]
+            or not isinstance(scope, dict) or scope.get("source") != "flag"
+            or not _id(scope.get("run"))):
+        return False
+    cursor = page.get("nextCursor")
+    if (not isinstance(cursor, str) or not 0 < len(cursor) <= 4096
+            or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in cursor)):
+        return False
+    expected = ("Showing %d of %d Dispatches, newest first; more are on later pages. "
+                "Follow page.nextCursor with --cursor.") % (page["limit"], page["total"])
+    return result.get("warnings") == [expected]
+
+
+def _receipt_ok(response, operation=None):
+    if (not isinstance(response, dict) or not _finite(response) or response.get("ok") is not True
+            or response.get("warnings") or response.get("error")
+            or not isinstance(response.get("result"), dict)
+            or not isinstance(response.get("_meta"), dict)
+            or not _id(response["_meta"].get("runtimeId"))):
+        return False
+    result = response["result"]
+    if any(result.get(k) for k in ("error", "partial", "permissionGaps", "unavailable")):
+        return False
+    return not result.get("warnings") or (operation == "worker-list" and _pagination_warning(result))
+
 
 
 def _query(executable, args):
@@ -89,19 +131,20 @@ def _query(executable, args):
         if process.returncode != 0:
             return {"ok": False}
         return json.loads(process.stdout)
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+    except (OSError, subprocess.TimeoutExpired, ValueError, UnicodeError, RecursionError):
         return {"ok": False}
 
 
 def collect(executable, host, run, now=None, query=None):
     """Only local-host, explicitly flagged Run inventory. No bound/all/fleet mode."""
     now = now or datetime.now(timezone.utc)
-    snapshot = {"schema_version": 1, "host": host, "run": run, "captured_at": _iso(now),
+    snapshot = {"schema_version": 2, "host": host, "run": run, "captured_at": _iso(now),
                 "pages": [], "details": {}}
     if host != "local" or not _id(run):
         return snapshot
     if query is None:
         query = lambda args: _query(executable, args)
+    snapshot["run_confirmation"] = query(["run-show", "--id", run])
     cursor = None
     seen = set()
     dispatches = []
@@ -113,7 +156,7 @@ def collect(executable, host, run, now=None, query=None):
             args += ["--cursor", cursor]
         response = query(args)
         snapshot["pages"].append({"cursor": cursor, "response": response})
-        if not _receipt_ok(response):
+        if not _receipt_ok(response, "worker-list"):
             break
         result = response["result"]
         workers = result.get("workers")
@@ -137,13 +180,16 @@ def collect(executable, host, run, now=None, query=None):
 
 def _inventory(snapshot, host, run, now, max_age, findings):
     coverage = {"mode": "per_run", "host": host, "run": run, "status": "incomplete",
-                "pages": 0, "enumerated": 0, "detailed": 0, "fleet": False,
+                "pages": 0, "enumerated": 0, "detailed": 0, "fleet": False, "run_confirmed": False,
                 "boundary": "Orca supervised and context-only dispatch records in one explicit local Run"}
     rows = {}
     details = {}
     start_count = len(findings)
+    if not _finite(snapshot):
+        _finding(findings, "inventory_invalid")
+        return coverage, rows, details
     if (not isinstance(snapshot, dict) or type(snapshot.get("schema_version")) is not int
-            or snapshot["schema_version"] != 1
+            or snapshot["schema_version"] != 2
             or snapshot.get("host") != host or snapshot.get("run") != run):
         _finding(findings, "inventory_scope")
         return coverage, rows, details
@@ -160,7 +206,17 @@ def _inventory(snapshot, host, run, now, max_age, findings):
     if not isinstance(pages, list) or not pages or not isinstance(raw_details, dict):
         _finding(findings, "inventory_missing")
         return coverage, rows, details
+    confirmation = snapshot.get("run_confirmation")
     runtime = None
+    if not _receipt_ok(confirmation, "run-show"):
+        _finding(findings, "run_lookup_failed")
+    else:
+        runtime = confirmation["_meta"]["runtimeId"]
+        confirmed = confirmation["result"].get("run")
+        if not isinstance(confirmed, dict) or confirmed.get("id") != run:
+            _finding(findings, "run_identity_mismatch")
+        else:
+            coverage["run_confirmed"] = True
     cursor = None
     cursors = set()
     total = None
@@ -172,7 +228,7 @@ def _inventory(snapshot, host, run, now, max_age, findings):
             _finding(findings, "inventory_cursor")
             break
         response = item.get("response")
-        if not _receipt_ok(response):
+        if not _receipt_ok(response, "worker-list"):
             _finding(findings, "inventory_query_failed")
             break
         current_runtime = response["_meta"]["runtimeId"]
@@ -308,7 +364,13 @@ def _evidence(binding, source, records, started, ttl, findings):
 
 def _telemetry(binding, source, observations, started, now, max_age, findings):
     dispatch = binding["dispatch"]
-    deadline = started + timedelta(seconds=binding["telemetry_deadline_s"])
+    try:
+        deadline = started + timedelta(seconds=binding["telemetry_deadline_s"])
+    except OverflowError:
+        for channel in binding["telemetry_channels"]:
+            _finding(findings, "telemetry_deadline_invalid", dispatch=dispatch, channel=channel)
+        return {channel: {"status": "quarantined", "deadline": None}
+                for channel in binding["telemetry_channels"]}
     output = {}
     for channel in binding["telemetry_channels"]:
         status = "pending" if now <= deadline else "missing"
@@ -326,8 +388,14 @@ def _telemetry(binding, source, observations, started, now, max_age, findings):
                 observed = _time(observation["observed_at"])
                 if observed < started or observed > now:
                     status = "quarantined"
-                elif (now - observed).total_seconds() > max_age:
-                    status = "stale"
+                else:
+                    if status == "present" and observed > deadline:
+                        status = "late"
+                    if (now - observed).total_seconds() > max_age:
+                        if status == "late":
+                            _finding(findings, "telemetry_stale", dispatch=dispatch, channel=channel)
+                        else:
+                            status = "stale"
             except (ValueError, TypeError, OverflowError):
                 status = "quarantined"
             if status == "present" and not observation.get("reference"):
@@ -343,10 +411,13 @@ def _telemetry(binding, source, observations, started, now, max_age, findings):
 
 
 def check(inventory, authority=None, evidence=None, telemetry=None, *, host, run, now=None,
-          max_age=300, preflight_ttl=3600):
+          max_age=300, preflight_ttl=3600, provenance="offline_replay"):
     """Return only allowlisted identifiers and findings, never source messages/prompts."""
     now = now or datetime.now(timezone.utc)
     findings = []
+    if provenance not in ("live", "offline_replay"):
+        provenance = "offline_replay"
+        _finding(findings, "provenance_invalid")
     coverage, rows, details = _inventory(inventory, host, run, now, max_age, findings)
     bindings = []
     if authority is not None:
@@ -394,18 +465,18 @@ def check(inventory, authority=None, evidence=None, telemetry=None, *, host, run
         attempt.update(profile=binding["profile"], role=binding["role"], attempt=binding["attempt"])
         begin = len(findings)
         launch = options.get("launch")
-        if launch is not None and not isinstance(launch, dict):
-            _finding(findings, "harness_unverified", dispatch=dispatch)
         effective = launch.get("effective") if isinstance(launch, dict) else None
         if not isinstance(effective, dict):
             effective = {}
-        harness = effective.get("agent") or options.get("agent")
+        harness = effective.get("agent")
+        nominal = options.get("agent")
         if not _id(harness):
+            _finding(findings, "harness_unverified", dispatch=dispatch)
+        elif _id(nominal) and nominal != harness:
+            _finding(findings, "harness_conflict", dispatch=dispatch)
             _finding(findings, "harness_unverified", dispatch=dispatch)
         else:
             attempt["harness"] = harness
-            if effective.get("agent") and options.get("agent") != harness:
-                _finding(findings, "harness_conflict", dispatch=dispatch)
             if harness != "omp":
                 _finding(findings, "direct_harness", "violation", dispatch)
         # Selection is not launch-path evidence. Exact runtime effective selector
@@ -423,10 +494,20 @@ def check(inventory, authority=None, evidence=None, telemetry=None, *, host, run
     violation = any(f["severity"] == "violation" for f in findings)
     status = ("violation" if violation else "unverified" if findings
               else "verified" if attempts else "no_work")
-    return {"schema_version": 1, "checked_at": _iso(now), "status": status,
+    if provenance == "offline_replay" and status in ("verified", "no_work"):
+        status = "simulated_" + status
+    return {"schema_version": 2, "provenance": provenance, "checked_at": _iso(now), "status": status,
             "coverage": coverage, "authority": "operator_trusted" if authority is not None else "unavailable",
             "evidence_authority": "operator_trusted" if evidence is not None else "unavailable",
             "enforcement": "detection_only", "attempts": attempts, "findings": findings}
+
+
+def _exit_code(result):
+    if result["status"] == "violation":
+        return 2
+    if result.get("provenance") == "live" and result["status"] in ("verified", "no_work"):
+        return 0
+    return 3
 
 
 def _load(path):
@@ -446,7 +527,7 @@ def main(argv=None):
     scope.add_argument("--run")
     scope.add_argument("--discover", action="store_true",
                        help="enumerate currently visible local Orca Runs, then check each")
-    parser.add_argument("--inventory", help="version-1 read-only replay snapshot; otherwise query Orca")
+    parser.add_argument("--inventory", help="version-2 offline replay; never a production-success exit")
     parser.add_argument("--trusted-authority", help="operator-trusted exact task/dispatch scope mapping")
     parser.add_argument("--trusted-evidence", help="operator-trusted preflight receipts, not worker reports")
     parser.add_argument("--telemetry", help="identity-bound observation artifact; never proves preflight")
@@ -462,7 +543,7 @@ def main(argv=None):
     if args.max_age_seconds <= 0 or args.preflight_ttl_seconds <= 0:
         parser.error("invalid freshness bound")
     if args.discover:
-        if args.inventory or args.now:
+        if args.inventory is not None or args.now is not None:
             parser.error("--discover cannot use --inventory or --now")
         from .discovery import discover
         try:
@@ -476,25 +557,26 @@ def main(argv=None):
         except ValueError:
             parser.error("invalid local discovery bounds")
         print(json.dumps(result, sort_keys=True, allow_nan=False))
-        return 2 if result["status"] == "violation" else 3 if result["status"] == "unverified" else 0
+        return _exit_code(result)
     if not _id(args.run):
         parser.error("invalid Run")
-    if args.now and not args.inventory:
+    if args.now is not None and args.inventory is None:
         parser.error("--now requires --inventory; live queries use the system clock")
     try:
-        now = _time(args.now) if args.now else datetime.now(timezone.utc)
+        now = _time(args.now) if args.now is not None else datetime.now(timezone.utc)
     except (ValueError, TypeError, OverflowError):
         parser.error("invalid evaluation timestamp")
-    inventory = (_load(args.inventory) if args.inventory else
+    inventory = (_load(args.inventory) if args.inventory is not None else
                  collect(os.environ.get("ORCA_CLI_COMMAND") or os.environ.get("ORCA") or "orca",
                          args.host, args.run))
-    if not args.now:
+    if args.now is None:
         now = datetime.now(timezone.utc)
     result = check(inventory, _load(args.trusted_authority), _load(args.trusted_evidence),
                    _load(args.telemetry), host=args.host, run=args.run, now=now,
-                   max_age=args.max_age_seconds, preflight_ttl=args.preflight_ttl_seconds)
+                   max_age=args.max_age_seconds, preflight_ttl=args.preflight_ttl_seconds,
+                   provenance="offline_replay" if args.inventory is not None else "live")
     print(json.dumps(result, sort_keys=True, allow_nan=False))
-    return 2 if result["status"] == "violation" else 3 if result["status"] == "unverified" else 0
+    return _exit_code(result)
 
 
 if __name__ == "__main__":

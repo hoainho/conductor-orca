@@ -16,7 +16,7 @@ RUNTIME = "066c2f09-f85f-46aa-89cc-e50ba93cedc3"
 PRIVATE = "PRIVATE OBJECTIVE AND TASK TEXT"
 EMPTY_SOURCES = ({"schema_version": 1, "bindings": []},
                  {"schema_version": 1, "records": []},
-                 {"schema_version": 1, "observations": []})
+                 {"schema_version": 2, "observations": []})
 
 
 def page(ids, cursor=None, runtime=RUNTIME):
@@ -29,6 +29,7 @@ def sample(run="run_new", dispatch="ctx_new", agent="omp"):
     inv, authority, evidence, telemetry = inputs(agent)
     old_dispatch = next(iter(inv["details"]))
     inv["run"] = run
+    inv["run_confirmation"]["result"]["run"]["id"] = run
     result = inv["pages"][0]["response"]["result"]
     result["scope"]["run"] = run
     result["workers"][0].update(dispatchId=dispatch, runId=run, taskId="task_" + dispatch)
@@ -59,6 +60,9 @@ class Runtime:
         if operation == "run-list":
             cursor = command[command.index("--cursor") + 1] if "--cursor" in command else None
             response = self.pages[cursor]
+        elif operation == "run-show":
+            run = command[command.index("--id") + 1]
+            response = {"ok": True, "_meta": {"runtimeId": RUNTIME}, "result": {"run": {"id": run}}}
         elif operation == "worker-list":
             run = command[command.index("--run") + 1]
             if run not in self.inventories:
@@ -248,13 +252,13 @@ class DiscoveryTest(unittest.TestCase):
     def test_no_sort_filter_or_implicit_bound_run_is_used(self):
         runtime = Runtime({None: page(["run_one"]),})
         scan(runtime)
-        self.assertEqual([c[0][2] for c in runtime.commands], ["run-list", "worker-list"])
+        self.assertEqual([c[0][2] for c in runtime.commands], ["run-list", "run-show", "worker-list"])
         for command, _ in runtime.commands:
             self.assertIn("--environment", command)
             self.assertIn("local", command)
             self.assertNotIn("--sort", command)
             self.assertNotIn("--since", command)
-        self.assertIn("--run", runtime.commands[1][0])
+        self.assertIn("--run", runtime.commands[2][0])
 
 
 class DiscoveryCliTest(unittest.TestCase):

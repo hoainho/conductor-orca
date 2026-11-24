@@ -1,9 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["schema_version", "checked_at", "status", "enforcement", "scope", "coverage", "sources", "summary", "runs", "findings"],
+  "required": ["schema_version", "provenance", "checked_at", "status", "enforcement", "scope", "coverage", "sources", "summary", "runs", "findings"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "const": 2},
+    "provenance": {"const": "live"},
     "checked_at": {"type": "string"},
     "status": {"enum": ["verified", "violation", "unverified", "no_work"]},
     "enforcement": {"const": "detection_only"},
@@ -73,7 +74,7 @@
         "required": ["run", "result", "collection_errors"],
         "properties": {
           "run": {"type": "string", "pattern": "^run_[A-Za-z0-9_-]+$"},
-          "result": {"type": "object", "required": ["schema_version", "checked_at", "status", "coverage", "attempts", "findings"]},
+          "result": {"type": "object", "required": ["schema_version", "provenance", "checked_at", "status", "coverage", "attempts", "findings"]},
           "collection_errors": {"type": "array", "items": {"$ref": "#/definitions/finding"}}
         },
         "additionalProperties": false
@@ -89,7 +90,7 @@
       "properties": {
         "code": {"type": "string", "pattern": "^[a-z_]+$"},
         "run": {"type": "string", "pattern": "^run_[A-Za-z0-9_-]+$"},
-        "operation": {"enum": ["run-list", "worker-list", "worker-show"]}
+        "operation": {"enum": ["run-list", "run-show", "worker-list", "worker-show"]}
       },
       "additionalProperties": false
     }

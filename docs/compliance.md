@@ -1,8 +1,8 @@
-# Independent dispatch compliance (v1)
+# Independent dispatch compliance (v2)
 
 `bin/compliance-check` detects and verifies dispatch compliance independently of the
 worker's report, conductor ledger and Phoenix. It is read-only. It queries only
-`orchestration run-list`, `worker-list` and `worker-show`; it never launches, stops or repairs a
+`orchestration run-list`, `run-show`, `worker-list` and `worker-show`; it never launches, stops or repairs a
 worker, runs preflight commands, modifies policy, or schedules automation.
 
 ## Invocation and decisions
@@ -33,10 +33,11 @@ files and failed runtime queries. Invalid CLI syntax exits 2 with argparse usage
 
 | Result `status` | Default exit | Meaning |
 |---|---:|---|
-| `verified` | 0 | Complete scoped inventory, every enumerated dispatch correlated and compliant, expected telemetry present |
-| `no_work` | 0 | Successful complete empty Run inventory and no expected mapping missing; not an unavailable query |
+| `verified` | 0 | Live complete scoped inventory, every enumerated dispatch correlated and compliant, expected telemetry present on time |
+| `no_work` | 0 | Live canonical Run existence confirmed, complete empty inventory and no expected mapping missing |
 | `violation` | 2 | At least one independently bound non-OMP launch or exactly matched failed preflight gate |
 | `unverified` | 3 | Cannot verify all required scope, launch, evidence or expected telemetry |
+| `simulated_verified`, `simulated_no_work` | 3 | Offline replay only; cannot authorize production success |
 
 There is no permissive exit mode. Missing telemetry cannot produce an overall pass.
 Per-attempt `compliance` excludes telemetry; thus proven compliant preflight plus a
@@ -45,6 +46,20 @@ proven direct launch remains `violation` even when inventory is partial or both
 telemetry sources are unavailable. Findings retain separate stable codes for
 missing, failed, mismatched, late, expired, stale, invalid and replayed evidence.
 
+Version 2 results require `provenance: live|offline_replay`, selected by the CLI
+entry point, never by a field in input JSON. `--inventory` always selects offline
+replay, with or without `--now`; qualified replay is explicitly simulated and never
+exits 0. Asha replay violations remain actionable exit 2. Direct `check()` API calls
+default to offline replay; production code explicitly supplies live provenance only
+after collecting runtime receipts. The aggregate discovery result is always live.
+
+Migration: `compliance-result`, `compliance-discovery`, `compliance-telemetry`, and
+inventory snapshots now use version 2. Authority and preflight-evidence records
+remain version 1. Update consumers to require the new output version and live
+provenance for production success. Old v1 telemetry/snapshots are rejected as
+unverified rather than silently upgraded. The Asha snapshot fixture was migrated
+with its observed canonical Run confirmation; no preflight evidence was invented.
+
 `schemas/compliance-result.schema.json` versions the result. Item 9's health
 reporting can consume it without another automation; item 5's dashboard can display
 aggregate `status`, per-attempt `compliance`, coverage and telemetry states. Neither
@@ -52,43 +67,62 @@ integration nor any live configuration is installed by this change.
 
 ## Coverage: only one explicit local Run
 
-The `--run ID` path retains its original scope and behavior. No no-argument listing,
+The `--run ID` path retains its explicit scope. No no-argument listing,
 bound-Run fallback, fleet or remote claim is made. Its coverage boundary is Orca's
 supervised and context-only dispatch records in the specified local Run, not all
 Codex chats, UI launches, arbitrary terminals or agents that Orca never recorded as
-dispatches. This path always becomes
+dispatches. Collection first requires canonical
+`run-show --environment local --id ID --json --full` with an exact returned
+`result.run.id`, then uses
 `worker-list --environment local --run ID --limit 100 --json --full`.
 It follows opaque `nextCursor` unchanged and calls detailed `worker-show` for every
 listed dispatch, including stopped workers and dispatches without item linkage.
+Orca returns a successful empty worker list for nonexistent Run IDs, so that list
+alone never proves genuine no-work. Missing/failed/malformed/mismatched canonical
+confirmation sets `coverage.run_confirmed: false` and produces a structured
+non-pass, including Runs that disappear between discovery and inspection.
 
 Coverage verifies successful receipts, explicit `scope: {run: ID, source: flag}`,
-same `_meta.runtimeId` across pages/details, row/detail task and dispatch identities,
+same `_meta.runtimeId` across Run confirmation/pages/details, row/detail task and dispatch identities,
 local host scope, valid dispatch time, consistent totals, page limits, cursor chain,
 terminal page and unique dispatch IDs. Empty pages with `hasMore`, missing pages,
-query failures, missing detail, warnings/permission gaps, duplicate rows, orphan
-details, changed runtime, partial results and source-shape errors fail closed.
-Collection is bounded at 1,000 pages; hitting that bound is incomplete, never green.
+query failures, missing detail, non-informational warnings/permission gaps, duplicate
+rows, orphan details, changed runtime, partial results and source-shape errors fail
+closed. Collection is bounded at 1,000 pages; hitting that bound is incomplete.
 There is no atomic inventory snapshot API: changing totals/duplicates are rejected;
 a concurrent replacement that preserves the same count is not detectable here.
 An upstream permission filter that silently conceals rows without a warning cannot
 be detected by a consumer; coverage assumes the runtime truthfully reports its
 scope, authorization gaps and totals. It does not prove host-wide authorization.
 
+One warning is narrowly informational: `result.warnings` must be the one-element
+array `["Showing LIMIT of TOTAL Dispatches, newest first; more are on later pages.
+Follow page.nextCursor with --cursor."]` with those exact words and the page's exact
+integer counts. Only worker-list may use it, and only with a full LIMIT-sized page,
+TOTAL greater than LIMIT, `hasMore: true`, a nonempty opaque cursor, explicit flagged
+scope and valid runtime identity. The normal checker still corroborates scope,
+runtime, cursor progression, unique rows and terminal totals across every page.
+Changed counts/text, additional warnings, permission/partial flags or a missing
+cursor are never exempted. Run-list, run-show and worker-show accept no warnings.
+
 `coverage` reports `mode`, `host`, `run`, `fleet: false`, complete/incomplete status,
-page/row/detail counts, runtime ID and capture timestamp. A complete inventory does
+page/row/detail counts, canonical Run confirmation, runtime ID and capture timestamp. A complete inventory does
 not mean verified compliance. Both `scope_role_unverified` and missing mappings
 keep known dispatch IDs visible in `attempts`; every expected but absent dispatch
 produces `mapped_dispatch_missing`.
 
 Freshness defaults to 300 seconds (`--max-age-seconds`). Live evaluation uses the
 system clock after collection, with capture time at collection start. A replay
-snapshot has `schema_version: 1`, `host`, `run`, `captured_at`, `pages` containing
-`{cursor, response}` and `details` keyed by dispatch ID containing full Orca JSON
-receipts. Its provenance must be independently protected by the operator; this
-format is not a signature. `--now` is permitted only with `--inventory` and records
+snapshot has `schema_version: 2`, `host`, `run`, `captured_at`, `run_confirmation`,
+`pages` containing `{cursor, response}` and `details` keyed by dispatch ID containing
+full Orca JSON receipts. Its source provenance must still be independently protected;
+this format is not a signature. `--now` is permitted only with `--inventory` and records
 the explicit historical evaluation time in `checked_at`. It does not turn an old
 snapshot into evidence of current health. Snapshot timestamps must have offsets;
 only Orca's exact legacy `YYYY-MM-DD HH:MM:SS` dispatch field is interpreted as UTC.
+Input JSON is bounded to depth 64 and 100,000 traversed values before recursive
+schema validation. Deep/malformed/nonfinite inputs and timestamp arithmetic overflow
+produce structured non-pass results rather than tracebacks or local source paths.
 
 ## Explicit discovery of visible local Runs
 
@@ -130,8 +164,8 @@ page's failure. Trusted mapped Runs not visible in the scan remain explicit
 The defaults are `--discovery-max-runs 100`, `--discovery-max-pages 100`,
 `--discovery-max-commands 1000`, `--discovery-max-seconds 60`, and
 `--discovery-command-timeout 10`. Bounds must be positive and finite; command/run/page
-counts are integers. The command budget is shared by Run pages, worker pages and
-details. Each subprocess timeout is the smaller of the remaining scan budget and
+counts are integers. The command budget is shared by Run pages, canonical Run
+confirmation, worker pages and details. Each subprocess timeout is the smaller of the remaining scan budget and
 the per-command timeout; after a bound is exhausted no additional subprocess is
 issued. Reaching a bound while enumeration/checking remains incomplete is recorded,
 never a successful truncation. Scan elapsed time exceeding its deadline also
@@ -182,13 +216,15 @@ hiding a dispatch whose scope and role are independently known. This separation
 allows honest retrospective scope mapping for a known bypass without inventing a
 base SHA, spec, budget or successful preflight. Such a mapping is not a receipt.
 
-The harness comes from stored detailed `worker.startOptions.launch.effective.agent`
-or, on an older detail shape, `worker.startOptions.agent`. An effective/nominal
-conflict is unverified. The selected model is checked separately against
-`launch.effective.model`: OpenAI/Codex models through `omp` are not direct-Codex
-violations. A compact model/vendor label is never launch-path or role evidence.
-No mapping or uncorrelatable Codex produces `scope_role_unverified`, not a blanket
-violation. Unknown/malformed harness metadata cannot verify a launch.
+The harness is proved only by stored detailed
+`worker.startOptions.launch.effective.agent`. A missing, null, blank, non-string or
+malformed effective value is unknown; nominal/requested options and legacy
+`startOptions.agent` are diagnostic hints, never actual-launch proof. Conflicting
+valid nominal/effective agents produce `harness_conflict` plus `harness_unverified`
+and no proved harness. A supported factual effective agent does not require a
+nominal hint. Model selection is checked separately against `launch.effective.model`:
+OpenAI/Codex models through `omp` are not direct-Codex violations. Unknown scope/role
+remains `scope_role_unverified`, never a blanket violation inferred from model names.
 
 ## Strict preflight receipts and provenance limit
 
@@ -235,8 +271,8 @@ not silently supplied by worker testimony or a launch wrapper here.
 
 ## Telemetry is a separate observation
 
-`compliance-telemetry.schema.json` supplies `observations` bound by exact
-host/run/dispatch/attempt/channel. Each has `observed_at` and `status`; `present`
+Version-2 `compliance-telemetry.schema.json` supplies `observations` bound by exact
+host/run/dispatch/attempt/channel. Each has offset-bearing `observed_at` and `status`; `present`
 additionally requires a clean `reference: sha256:<64 hex>` to an explicit retained
 observation artifact containing the independently checked matching record/trace.
 No prompt, trace body, URL query, local path or application content is printed.
@@ -247,10 +283,14 @@ compliance: endpoint liveness cannot substitute for a matching trace.
 The output carries a per-channel deadline derived from independent launch time.
 An available source with no matching observation is `pending` until its deadline,
 then `missing`. Missing/invalid source is `unavailable`, never an empty successful
-query. Explicit missing/quarantined/unavailable/degraded/stale observations stay
-separate; expired pending becomes missing. Old observations become stale; future
-or pre-launch timestamps, duplicate observations and present-without-reference
-become quarantined. Every expected channel must be present for overall exit 0.
+query. Explicit missing/quarantined/unavailable/degraded/stale/late observations stay
+separate; expired pending becomes missing. A present observation whose `observed_at`
+is after the configured deadline is `late`, even if its endpoint is healthy; it
+cannot become a pass by refreshing liveness. If also stale, `telemetry_stale` is
+retained alongside the late status. Future/pre-launch timestamps, duplicates and
+present-without-reference are quarantined. Deadline overflow gives quarantined
+channels with null deadlines and `telemetry_deadline_invalid`, never a fabricated
+deadline or traceback. Every expected channel must be present and on time for exit 0.
 Only channels explicitly expected by the trusted mapping are required; an optional
 trace must not be silently promoted to mandatory or vice versa by endpoint health.
 
