@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+import json
+
+print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "all"},
+                                         "page": {"limit": 100, "total": 744, "hasMore": True, "nextCursor": "x"}}}))

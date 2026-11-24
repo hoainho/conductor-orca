@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "task_id": "item24-pilot-1",
+  "worktree": "/ABSOLUTE/PATH/TO/SYNTHETIC/REPO",
+  "parent_dispatch": "ctx_REPLACE_WITH_THE_ENCLOSING_ORCA_DISPATCH_ID",
+  "host": "local",
+  "heavy": false,
+  "parent": {"role": "implement", "selector": "devin/claude-sonnet-5-5:high"},
+  "parent_tools": ["read", "grep", "glob", "write", "task"],
+  "children": [
+    {"id": "C1", "agent": "pilot-alpha", "role": "verify", "selector": "openai-codex/gpt-6.1-sol:high", "scope": ["fixture/alpha.txt"]},
+    {"id": "C2", "agent": "pilot-beta", "role": "verify", "selector": "openai-codex/gpt-6.1-sol:high", "scope": ["fixture/zone2"]}
+  ],
+  "budget": {"max_cost_usd": 2.0, "overshoot_usd": 1.0, "max_requests_per_child": 20,
+             "max_runtime_ms_per_child": 300000, "max_parent_time_s": 900}
+}

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 
+from . import omp_slots
 from .common import (conductor_path, load_omp_config, load_policy, policy_dir,
                      provider_of, selectors_of, vendor_of)
 
@@ -202,24 +203,24 @@ def _run_json(command, what):
         raise NoChoiceError("%s returned invalid JSON: %s" % (what, exc))
 
 
-def _orca_workers(raw):
-    if isinstance(raw, list):
-        return raw
-    if not isinstance(raw, dict):
-        return []
-    if isinstance(raw.get("workers"), list):
-        return raw["workers"]
-    result = raw.get("result") or {}
-    return result.get("workers") or []
+def live_inputs(omp_config):
+    """Conductor status, every occupying Orca worker (all Runs, all pages) plus open cooperative leases, and quota.
 
-
-def live_inputs():
+    A live worker whose terminal state is retained still occupies a slot, so the old `--terminal-state active`
+    filter undercounted it. Incomplete or unclassifiable Orca data fails closed instead of reading as zero."""
     conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
-    orca = os.environ.get("ORCA", "orca")
     omp = os.environ.get("OMP", "omp")
-    workers = _orca_workers(_run_json(
-        [orca, "orchestration", "worker-list", "--terminal-state", "active", "--limit", "100", "--json"],
-        "orca worker-list"))
+    try:
+        workers, _ = omp_slots.collect_orca(omp_config)
+        if os.path.exists(omp_slots.db_path()):
+            conn = omp_slots.connect()
+            try:
+                seen = {row["dispatch"] for row in workers}
+                workers = workers + [row for row in omp_slots.leased_rows(conn) if row["dispatch"] not in seen]
+            finally:
+                conn.close()
+    except omp_slots.SlotError as exc:
+        raise NoChoiceError("occupancy is unknown: %s" % exc)
     quota = _run_json([omp, "usage", "--json"], "omp usage")
     return conductor, workers, quota
 
@@ -237,9 +238,10 @@ def main(argv=None):
         if args.profile not in policy["profiles"]:
             raise NoChoiceError("unknown profile %r" % args.profile)
         _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
-        conductor, workers, quota = live_inputs()
+        omp_config = load_omp_config()
+        conductor, workers, quota = live_inputs(omp_config)
         result = choose(policy["profiles"][args.profile], args.role, args.against,
-                        providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
+                        providers=policy["providers"], omp_config=omp_config, status=conductor,
                         workers=workers, conductor_running=conductor.get("running") or [], usage=quota)
     except (OSError, ValueError) as exc:
         exc = NoChoiceError(str(exc))

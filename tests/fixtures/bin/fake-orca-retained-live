@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Two live workers whose terminal state is retained (no model recorded for one), on anthropic, plus one released row."""
+import json
+import sys
+
+
+def row(dispatch, terminal, verdict, model):
+    return {"dispatchId": dispatch, "terminalState": terminal, "dispatchStatus": "dispatched",
+            "projection": {"provider": {"id": "omp", "model": model}, "host": {"id": "local"}, "workspace": {"id": "w::/x"},
+                           "stage": {"dispatch": "dispatched", "detail": "input_accepted", "activity": "working"},
+                           "outcome": "in_progress", "liveness": {"verdict": verdict}}}
+
+
+if "--terminal-state" in sys.argv:
+    print("unexpected terminal-state filter", file=sys.stderr)
+    sys.exit(9)
+workers = [row("ctx_a", "retained", "live", "anthropic/claude-sonnet-5-5:high"),
+           row("ctx_b", "retained", "live", "anthropic/claude-sonnet-5-5:high"),
+           row("ctx_c", "released", "exited", None)]
+print(json.dumps({"ok": True, "result": {"workers": workers, "scope": {"source": "all"},
+                                         "page": {"limit": 100, "total": 3, "hasMore": False, "nextCursor": None}}}))
