@@ -89,7 +89,7 @@
   "limits": {
     "max_workers_total": 8,
     "max_workers_per_provider": 2,
-    "_note": "Shared by all company bots on the hub, counted across Orca workers and conductor runs. Owner raised the total from 4 to 8 on 2026-11-23. Heavy jobs (build, e2e, mutation) are limited separately to 2 at a time (playbook)."
+    "_note": "The positive values are active legacy reader limits pending the reviewed no-count cutover in item 24. The owner policy in playbook v8 permits unlimited independent parent tabs and no per-provider count. Each parent has at most six concurrent OMP children. Heavy phases require no manual reservation."
   },
   "jev": {
     "min_confidence": 0.7,
