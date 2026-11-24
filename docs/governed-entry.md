@@ -99,19 +99,37 @@ independently established), so a lost reply with no recorded request id can stay
 `ambiguous`. A started lease holds its seat until the dispatch is visible. A live worker in the same `path:` worktree and role
 blocks a second.
 
-## Heavy phases and measured pressure (no count)
+## Heavy phases, process ownership and measured pressure (no count)
 
-`bin/preflight heavy --owner who [--task id] [--wait s] -- cmd` runs the command **now**. It first takes `pressure.gate("heavy","host")`:
-`memory_pressure -Q` free percentage and `sysctl vm.swapusage` sampled 3 times over 0.6 s. It delays only when every sample is below 8 %
-free, or swap used grew by at least 256 MB across the window; then exit 75 with a `resource_pressure` receipt naming the reasons, sample
-count, window and the thresholds (`--wait s` re-measures until it clears). I/O is **not measured** and the receipt says so; an unreadable
-meter does not gate and the receipt says `measured: false`. Nothing counts, queues or reserves a heavy job. A payload that exits 75 is
-still a payload failure (`payload_exit`). `CONDUCTOR_HEAVY` receipts: `started`, `payload_exit`, `resource_pressure` (75), `tool_error`.
+`bin/preflight heavy --owner who [--task id] [--wait s] [--max-run s] [--route provider] -- cmd` runs the command **now** and owns the
+process tree it started. There is no slot, queue or count.
 
-Launch gating is per **route** (the access provider the role resolves to): `bin/preflight note --route <provider> --kind retry-after
---value <s> | resource-error | latency --value <ms>` records an observed fact (nothing is fabricated or inferred); `bin/dispatch` refuses
-only a launch whose route has an active Retry-After, >= 3 resource errors in 300 s, or p95 latency >= 120000 ms over >= 20 samples in
-600 s (`route_pressure`, exit 3). Other routes and other work proceed. `bin/preflight gate --scope launch --route R` shows the measurements.
+**Process ownership.** The wrapper polls the process table every 0.25 s and records, as (pid, start time), every descendant of the
+payload and every process carrying its per-run `CONDUCTOR_HEAVY_TOKEN`, including ordinary helpers in their own session or process
+group (`run_boxed`-style). A cancellation (INT/TERM/HUP) or `--max-run` (default and ceiling 4 h) is forwarded as TERM to those
+verified identities only, then KILL after 20 s; a helper recorded after the stop began is stopped too. It never signals a process group,
+the wrapper itself, its ancestors (the caller's shell/terminal), init, or any pid whose start time no longer matches. After the payload
+exits normally or with an error, leftover recorded helpers are stopped before completion is reported. The final `payload_exit` receipt
+carries `tree{recorded_pids, cause: cancel|timeout|leftover_helpers|null, killed, events[{signal, pids, t}]}`. If a recorded process is
+not provably gone after the drain window the wrapper exits 70 `termination_unverified` with the pids; it never reports completion over a
+live owned helper. Not covered: work started without the wrapper, detached/manual jobs, a helper that scrubs its environment *and*
+detaches between two polls, Orca setup hooks.
+
+**Pressure signals.** Every signal reports a state: `observed` | `unobserved` (source answered, no sample in window) | `stale` (newest
+record older than 900 s) | `unreadable` (cannot be read/parsed) | `future` (records dated after now + 5 s were ignored and counted). Only
+`observed` evidence gates; a missing, stale, unreadable or future-dated source never gates and never counts as a healthy observation.
+Sources, read-only: host memory/swap (`memory_pressure -Q`, `sysctl vm.swapusage`), paging I/O (`vm_stat` Pageouts+Swapouts, gated only when
+**every** sample interval is >= 2000 pages/s, not one burst), open-file table (`kern.num_files / kern.maxfiles` >= 90 %), work-directory free
+space (`statvfs`, < 2 %), and disk MB/s from `iostat` as a reported number only. **Not measured:** disk queue depth and service latency
+(macOS tools do not expose them), CPU, per-process memory. Provider route: the OMP stats database (`~/.omp/stats.db`, opened `mode=ro`,
+override `OMP_STATS_DB`): a `429 ... retry-after-ms=N` message binds that provider until its own end time; >= 3 `stop_reason=error` rows in
+300 s or p95 TTFT >= 120 s over >= 20 rows in 600 s gate it; plus explicit `bin/preflight note --route R --kind retry-after|resource-error|latency`
+facts. Thresholds are defaults, uncalibrated, and never count workers.
+
+**Where each signal applies.** Launch: `bin/dispatch` gates exactly the access provider of the role's primary target (the route that will be
+attempted). Fallback targets are proven eligible (authorization) but a pressured fallback does not block a clear primary; the receipt lists
+them under `pressure.fallback_routes_not_gated`. OMP exposes no per-attempt hook, so a fallback hop taken inside the session is not gated
+by this toolkit (stated limit). Heavy phases: host resources always; `--route R` adds that provider's signals for a phase that calls it.
 
 ## Counts, unknown records and coverage
 

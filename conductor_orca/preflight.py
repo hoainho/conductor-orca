@@ -34,7 +34,7 @@ def main(argv=None):
     sub.add_parser("heavy", help="run a foreground heavy command now unless measured host pressure delays it: heavy --owner <who> [--task <id>] [--wait <s>] -- <cmd>")
     g = sub.add_parser("gate", help="measured pressure verdict for a scope/route (exit 75 = gated, with the measurements)")
     g.add_argument("--scope", choices=("heavy", "launch"), default="heavy")
-    g.add_argument("--route", default="host")
+    g.add_argument("--route", default=None, help="access provider route; omit for host resources only")
     n = sub.add_parser("note", help="record one observed fact for a route: retry-after <s> | resource-error | latency <ms>")
     n.add_argument("--route", required=True)
     n.add_argument("--kind", required=True, choices=pressure.KINDS)

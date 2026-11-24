@@ -140,7 +140,7 @@ if cmd == "request-show":
     emit({"ok": True, "result": dict(receipt, requestId=flag("--request"))})
 
 if cmd == "worker-start":
-    assert "--full" in rest, "classification must read the installed full envelope"
+    concise = "--full" not in rest          # a caller that does not ask for --full (the live pin's direct start) gets the installed concise view
     if flag("--worktree") not in ("new-child", "new-top-level") and any(f in rest for f in ("--repo", "--name", "--base-branch", "--display-name", "--comment", "--setup")):
         fail("invalid_argument: Creation and setup options apply only to new-child or new-top-level worktrees.", 1)   # installed contract
     with Locked() as state:
@@ -197,6 +197,9 @@ if cmd == "worker-start":
     if mode == "unobserved":
         result["turnStart"] = "unobserved"
         result["stage"] = "turn_start_unobserved"
+    if concise:                             # installed concise view: dispatchId/taskId/runId/state/agent/model/terminal/workspace only
+        result = {k: result[k] for k in ("dispatchId", "taskId", "runId", "state", "agent", "model")}
+        result.update(terminal=handle, workspace=ws)
     emit({"ok": True, "result": result})
 
 fail("unsupported fake command %s" % cmd, 64)

@@ -91,13 +91,15 @@ class HeavyPhaseTest(unittest.TestCase):
 
     def test_swap_growth_over_the_window_gates(self):
         from conductor_orca import pressure
-        readings = iter([(50, 100.0), (50, 200.0), (50, 300.0), (50, 400.0), (50, 500.0)])
-        got = pressure.host_state(5, 0.0, reader=lambda: next(readings))
+        def meters(free, swap):
+            f, w = iter(free), iter(swap)
+            return {"free_pct": lambda: next(f), "swap_mb": lambda: next(w)}
+        got = pressure.host_state(5, 0.0, reader=meters([50] * 5, [100.0, 200.0, 300.0, 400.0, 500.0]))
         self.assertTrue(got[0] and "swap used grew" in got[1][0], got)
-        steady = pressure.host_state(5, 0.0, reader=lambda: (50, 100.0))
+        steady = pressure.host_state(5, 0.0, reader=meters([50] * 5, [100.0] * 5))
         self.assertFalse(steady[0])
-        one_low = iter([(50, 100.0), (4, 100.0), (50, 100.0), (50, 100.0), (50, 100.0)])
-        self.assertFalse(pressure.host_state(5, 0.0, reader=lambda: next(one_low))[0])               # a single dip is not a trend
+        one_low = pressure.host_state(5, 0.0, reader=meters([50, 4, 50, 50, 50], [100.0] * 5))
+        self.assertFalse(one_low[0])                                                                 # a single dip is not a trend
 
     def test_unreadable_meter_does_not_gate_and_says_so(self):
         path = os.path.join(self.bin, "memory_pressure")
@@ -105,7 +107,9 @@ class HeavyPhaseTest(unittest.TestCase):
             f.write("#!/bin/sh\nexit 3\n")
         got = self.run_heavy("true")
         self.assertEqual(got.returncode, 0, got.stderr)
-        self.assertFalse(receipts(got.stderr)[0]["measured"])
+        meters = receipts(got.stderr)[0]["meters"]
+        self.assertEqual(meters["free_pct"], "unreadable")                                           # named, not silently healthy
+        self.assertEqual(meters["swap_mb"], "observed")                                              # the other meters still measure
 
     def test_wait_re_measures_and_proceeds_when_pressure_clears(self):
         self.measure(free=3, swap="used = 100.00M")

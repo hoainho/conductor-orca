@@ -1,18 +1,26 @@
-"""Measured pressure gate. There is no count of heavy jobs, no slot, no queue: a phase starts immediately unless a *measured*
-condition on the resource or route it would use says otherwise, and only that resource/route waits.
+"""Measured pressure gate. No count of heavy jobs, no slot, no queue: a phase or launch starts immediately unless a *measured*
+condition on the resource or route it would actually use says otherwise; nothing else waits.
 
-Evidence, always reported with its sample size and window (nothing is inferred or invented):
-- host memory/swap (scope `heavy`), read from the OS: `memory_pressure -Q` free percentage and `sysctl vm.swapusage` used MB,
-  sampled SAMPLES times over WINDOW_S. Gated when every sample is below MIN_FREE_PCT, or swap used grew by at least
-  SWAP_GROWTH_MB across the window and ended above where it started. I/O is not measured here and is reported as such.
-- route signals recorded by callers as observed facts (`bin/preflight note`): `retry-after` (a provider 429; binds only that route
-  until it expires), `resource-error` (ENOSPC/ENOMEM/EMFILE-class errors seen on a route), `latency` (milliseconds of a real call).
-  Gated on resource errors >= ERR_MIN within ERR_WINDOW_S, or latency p95 >= P95_MS with at least LAT_MIN samples within LAT_WINDOW_S.
-Thresholds are defaults, not capacities: they never count workers and a missing or unreadable measurement does not gate."""
+Every signal reports a state, never a bare number, so absence is not mistaken for health:
+  observed    samples exist inside the window and are valid (they may or may not gate)
+  unobserved  the source answered but has no sample inside the window
+  stale       the source answered but its newest record is older than its freshness bound (reported, never used as "healthy")
+  unreadable  the source exists or was expected but cannot be read/parsed
+  future      records dated after now + SKEW_S were seen and ignored (clock-invalid); they never count as current
+Gating uses only `observed` evidence. A missing/unreadable/stale meter does not gate and says so.
+
+Actual sources (read-only):
+- host memory/swap: `memory_pressure -Q`, `sysctl vm.swapusage`; paging I/O: `vm_stat` Pageouts+Swapouts delta over the window;
+  disk activity: `iostat -d` (reported only: macOS iostat has no queue depth or latency, so disk saturation is NOT measured);
+  resources: `sysctl kern.num_files/kern.maxfiles` and free space of the work directory (`os.statvfs`).
+- provider route: the OMP stats database (`~/.omp/stats.db`, `messages` rows by provider: stop_reason error/429 with
+  `retry-after-ms`, `ttft`), read with mode=ro; plus explicit observed facts recorded with `bin/preflight note`.
+Thresholds are defaults, not capacities, and are uncalibrated; none of them counts workers."""
 import json
 import math
 import os
 import re
+import sqlite3
 import subprocess
 import time
 
@@ -20,14 +28,23 @@ from .common import state_dir
 
 SAMPLES, WINDOW_S = 3, 0.6
 MIN_FREE_PCT, SWAP_GROWTH_MB = 8.0, 256.0
+PAGING_PAGES_PER_S = 2000.0
+FILES_USED_FRAC, DISK_FREE_FRAC = 0.90, 0.02
 ERR_MIN, ERR_WINDOW_S = 3, 300.0
 LAT_MIN, LAT_WINDOW_S, P95_MS = 20, 600.0, 120000.0
+SKEW_S = 5.0
+STATS_FRESH_S = 900.0
 KINDS = ("retry-after", "resource-error", "latency")
 ROUTE = re.compile(r"^[A-Za-z0-9._:-]{1,48}$")
+_RETRY_MS = re.compile(r"retry-after-ms=(\d+)")
 
 
 def _signals_path(route):
     return os.path.join(state_dir(), "signals", route + ".jsonl")
+
+
+def stats_db_path():
+    return os.environ.get("OMP_STATS_DB") or os.path.join(os.path.expanduser("~"), ".omp", "stats.db")
 
 
 def note(route, kind, value=None, now=None):
@@ -38,7 +55,7 @@ def note(route, kind, value=None, now=None):
         raise ValueError("%s needs a positive finite number" % kind)
     now = time.time() if now is None else now
     os.makedirs(os.path.join(state_dir(), "signals"), mode=0o700, exist_ok=True)
-    entry = {"ts": now, "kind": kind}
+    entry = {"ts": now, "kind": kind, "source": "note"}
     if kind == "retry-after":
         entry["until"] = now + float(value)
     elif kind == "latency":
@@ -48,21 +65,67 @@ def note(route, kind, value=None, now=None):
     return entry
 
 
-def _signals(route):
+def _num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _read_notes(route, now):
+    """(records, state, why): validated note records. Missing file = unobserved; unreadable or malformed lines are counted."""
+    path = _signals_path(route)
+    if not os.path.exists(path):
+        return [], "unobserved", None
     try:
-        with open(_signals_path(route)) as f:
+        with open(path) as f:
             lines = f.read().splitlines()[-2000:]
-    except OSError:
-        return []
-    out = []
+    except OSError as exc:
+        return [], "unreadable", str(exc)
+    out, bad, future = [], 0, 0
     for line in lines:
         try:
             item = json.loads(line)
         except ValueError:
+            bad += 1
             continue
-        if isinstance(item, dict) and isinstance(item.get("ts"), (int, float)) and item.get("kind") in KINDS:
+        if not (isinstance(item, dict) and _num(item.get("ts")) and item.get("kind") in KINDS):
+            bad += 1
+        elif item["ts"] > now + SKEW_S or (_num(item.get("until")) and item["until"] < item["ts"]):
+            future += 1
+        else:
             out.append(item)
-    return out
+    state = "observed" if out else ("future" if future else ("unreadable" if bad else "unobserved"))
+    return out, state, {"malformed": bad, "future_ignored": future}
+
+
+def _read_stats(route, now):
+    """Provider messages of the OMP stats database for this access provider inside the widest window.
+    Returns (rows, state, detail); rows are (timestamp_s, stop_reason, error_message, ttft_ms)."""
+    path = stats_db_path()
+    if not os.path.exists(path):
+        return [], "unobserved", {"source": "omp-stats", "why": "no stats database"}
+    horizon = max(ERR_WINDOW_S, LAT_WINDOW_S, 24 * 3600.0)
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=2)
+        try:
+            newest = conn.execute("select max(timestamp) from messages").fetchone()[0]
+            got = conn.execute("select timestamp, stop_reason, error_message, ttft from messages where provider = ? and timestamp > ? "
+                               "order by timestamp desc limit 5000", (route, int((now - horizon) * 1000))).fetchall()
+        finally:
+            conn.close()
+    except (sqlite3.Error, OSError) as exc:
+        return [], "unreadable", {"source": "omp-stats", "why": str(exc)}
+    rows, future = [], 0
+    for ts, stop, err, ttft in got:
+        if not _num(ts):
+            continue
+        if ts / 1000.0 > now + SKEW_S:
+            future += 1
+            continue
+        rows.append((ts / 1000.0, stop, err or "", ttft if _num(ttft) else None))
+    age = None if not _num(newest) else now - newest / 1000.0
+    detail = {"source": "omp-stats", "newest_age_s": None if age is None else round(age, 1), "fresh_bound_s": STATS_FRESH_S, "future_ignored": future}
+    if age is None or age > STATS_FRESH_S:
+        return rows, "stale", detail
+    return rows, ("observed" if rows else "unobserved"), detail
 
 
 def p95(values):
@@ -71,70 +134,147 @@ def p95(values):
 
 
 def route_state(route, now=None):
-    """(gated, reasons, evidence) from recorded signals of this route only."""
+    """(gated, reasons, evidence) for exactly this access-provider route, from notes and the OMP stats database."""
     now = time.time() if now is None else now
-    items, reasons = _signals(route), []
-    evidence = {"route": route, "signals": len(items)}
-    waits = [i["until"] for i in items if i["kind"] == "retry-after" and isinstance(i.get("until"), (int, float)) and i["until"] > now]
+    notes, note_state, note_detail = _read_notes(route, now)
+    rows, stat_state, stat_detail = _read_stats(route, now)
+    reasons, evidence = [], {"route": route, "notes": {"state": note_state, "n": len(notes), "detail": note_detail}, "stats": dict(stat_detail or {}, state=stat_state, n=len(rows))}
+    waits = [i["until"] for i in notes if i["kind"] == "retry-after" and _num(i.get("until")) and i["until"] > now]
+    for ts, stop, err, _ttft in rows:                                      # a recorded provider 429 with its own retry-after-ms
+        found = _RETRY_MS.search(err) if err.startswith("429") else None
+        if found and ts + int(found.group(1)) / 1000.0 > now:
+            waits.append(ts + int(found.group(1)) / 1000.0)
+    evidence["retry_after_s"] = round(max(waits) - now, 1) if waits else None
     if waits:
         reasons.append("provider Retry-After on route %s for %.0fs more" % (route, max(waits) - now))
-        evidence["retry_after_s"] = round(max(waits) - now, 1)
-    errors = [i for i in items if i["kind"] == "resource-error" and now - i["ts"] <= ERR_WINDOW_S]
-    evidence["resource_errors"] = {"n": len(errors), "window_s": ERR_WINDOW_S, "gate_at": ERR_MIN}
+    errors = [i["ts"] for i in notes if i["kind"] == "resource-error" and 0 <= now - i["ts"] <= ERR_WINDOW_S]
+    errors += [ts for ts, stop, err, _ in rows if stop == "error" and 0 <= now - ts <= ERR_WINDOW_S]
+    evidence["errors"] = {"n": len(errors), "window_s": ERR_WINDOW_S, "gate_at": ERR_MIN}
     if len(errors) >= ERR_MIN:
-        reasons.append("%d resource errors on route %s within %.0fs" % (len(errors), route, ERR_WINDOW_S))
-    lat = [i["ms"] for i in items if i["kind"] == "latency" and now - i["ts"] <= LAT_WINDOW_S and isinstance(i.get("ms"), (int, float))]
+        reasons.append("%d errors on route %s within %.0fs" % (len(errors), route, ERR_WINDOW_S))
+    lat = [i["ms"] for i in notes if i["kind"] == "latency" and _num(i.get("ms")) and 0 <= now - i["ts"] <= LAT_WINDOW_S]
+    lat += [ttft for ts, stop, err, ttft in rows if ttft is not None and stop != "error" and 0 <= now - ts <= LAT_WINDOW_S]
     evidence["latency"] = {"n": len(lat), "window_s": LAT_WINDOW_S, "min_samples": LAT_MIN, "p95_ms": p95(lat) if lat else None, "gate_at_ms": P95_MS}
     if len(lat) >= LAT_MIN and p95(lat) >= P95_MS:
         reasons.append("p95 latency %.0f ms over %d samples on route %s" % (p95(lat), len(lat), route))
     return bool(reasons), reasons, evidence
 
 
+def _run(cmd):
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    if done.returncode:
+        raise OSError("%s exited %d" % (cmd[0], done.returncode))
+    return done.stdout
+
+
 def _free_pct():
-    done = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True, timeout=10)
-    found = re.search(r"free percentage:\s*(\d+)%", done.stdout)
-    if done.returncode or not found:
+    found = re.search(r"free percentage:\s*(\d+)%", _run(["memory_pressure", "-Q"]))
+    if not found:
         raise OSError("memory_pressure -Q gave no free percentage")
     return float(found.group(1))
 
 
 def _swap_mb():
-    done = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=10)
-    found = re.search(r"used = ([0-9.]+)([MG])", done.stdout)
-    if done.returncode or not found:
+    found = re.search(r"used = ([0-9.]+)([MG])", _run(["sysctl", "-n", "vm.swapusage"]))
+    if not found:
         raise OSError("sysctl vm.swapusage gave no used value")
     return float(found.group(1)) * (1024.0 if found.group(2) == "G" else 1.0)
 
 
-def host_state(samples=SAMPLES, window_s=WINDOW_S, reader=None):
-    """(gated, reasons, evidence) from the OS. `reader()` -> (free_pct, swap_mb) is injectable for tests; unreadable = not gated."""
-    reader = reader or (lambda: (_free_pct(), _swap_mb()))
-    taken = []
+def _paging_pages():
+    """Cumulative pageouts + swapouts (pages) from vm_stat."""
+    text = _run(["vm_stat"])
+    total = 0
+    for key in ("Pageouts", "Swapouts"):
+        found = re.search(r"%s:\s+(\d+)" % key, text)
+        if not found:
+            raise OSError("vm_stat gave no %s" % key)
+        total += int(found.group(1))
+    return float(total)
+
+
+def _files_frac():
+    used, limit = float(_run(["sysctl", "-n", "kern.num_files"])), float(_run(["sysctl", "-n", "kern.maxfiles"]))
+    if limit <= 0:
+        raise OSError("kern.maxfiles is not positive")
+    return used / limit
+
+
+def _disk_free_frac(path):
+    stat = os.statvfs(path)
+    return stat.f_bavail / float(stat.f_blocks) if stat.f_blocks else 1.0
+
+
+def _disk_mb_s():
+    """Reported only: the busiest disk's MB/s over one second. macOS iostat has no queue depth or service time."""
+    rows = [line.split() for line in _run(["iostat", "-d", "-c", "2", "-w", "1"]).splitlines()]
+    last = rows[-1]
+    vals = [float(x) for x in last if re.fullmatch(r"[0-9.]+", x)]
+    return max(vals[2::3]) if len(vals) >= 3 else None
+
+
+def default_reader(path=None):
+    return {"free_pct": _free_pct, "swap_mb": _swap_mb, "paging": _paging_pages, "files": _files_frac,
+            "disk_free": lambda: _disk_free_frac(path or os.getcwd())}
+
+
+def host_state(samples=SAMPLES, window_s=WINDOW_S, reader=None, path=None, with_disk_rate=True):
+    """(gated, reasons, evidence) from the OS. `reader` maps a signal name to a callable (injectable). Each meter is its own
+    state: an unreadable meter is `unreadable` and does not gate, the others still do."""
+    meters = reader or default_reader(path)
+    series, states = {}, {}
     for n in range(samples):
-        try:
-            taken.append(reader())
-        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            return False, [], {"measured": False, "why": str(exc), "io": "not measured"}
+        for name, fn in meters.items():
+            if states.get(name) == "unreadable":
+                continue
+            try:
+                series.setdefault(name, []).append(float(fn()))
+                states[name] = "observed"
+            except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+                states[name] = "unreadable"
+                series.pop(name, None)
+                states[name + "_why"] = str(exc)
         if n + 1 < samples:
             time.sleep(window_s / max(1, samples - 1))
-    free = [f for f, _ in taken]
-    swap = [s for _, s in taken]
-    evidence = {"measured": True, "samples": len(taken), "window_s": window_s, "free_pct": free, "swap_used_mb": swap,
-                "gate_at": {"free_pct_below": MIN_FREE_PCT, "swap_growth_mb": SWAP_GROWTH_MB}, "io": "not measured"}
+    ev = {"window_s": window_s, "samples": samples, "meters": {k: v for k, v in states.items() if not k.endswith("_why")},
+          "why": {k[:-4]: v for k, v in states.items() if k.endswith("_why")},
+          "values": series, "measured": any(v == "observed" for v in states.values() if isinstance(v, str)),
+          "gate_at": {"free_pct_below": MIN_FREE_PCT, "swap_growth_mb": SWAP_GROWTH_MB, "paging_pages_per_s": PAGING_PAGES_PER_S,
+                      "files_used_frac": FILES_USED_FRAC, "disk_free_frac_below": DISK_FREE_FRAC},
+          "io": "paging I/O measured via vm_stat; disk saturation (queue depth, latency) is not available from macOS tools"}
     reasons = []
-    if all(f < MIN_FREE_PCT for f in free):
+    free, swap, paging = series.get("free_pct"), series.get("swap_mb"), series.get("paging")
+    if free and all(f < MIN_FREE_PCT for f in free):
         reasons.append("memory free %.0f%% < %.0f%% in all %d samples over %.1fs" % (max(free), MIN_FREE_PCT, len(free), window_s))
-    if swap[-1] - swap[0] >= SWAP_GROWTH_MB and swap[-1] > swap[0]:
+    if swap and len(swap) > 1 and swap[-1] - swap[0] >= SWAP_GROWTH_MB:
         reasons.append("swap used grew %.0f MB over %.1fs" % (swap[-1] - swap[0], window_s))
-    return bool(reasons), reasons, evidence
+    if paging and len(paging) > 1 and window_s > 0:
+        step = window_s / (len(paging) - 1)
+        rates = [(b - a) / step for a, b in zip(paging, paging[1:])]
+        ev["paging_pages_per_s"] = [round(r, 1) for r in rates]
+        if all(r >= PAGING_PAGES_PER_S for r in rates):                    # sustained across every interval, not one burst
+            reasons.append("paging I/O >= %.0f pages/s (pageouts+swapouts) in all %d intervals over %.1fs" % (PAGING_PAGES_PER_S, len(rates), window_s))
+    if series.get("files") and series["files"][-1] >= FILES_USED_FRAC:
+        reasons.append("open-file table %.0f%% of kern.maxfiles" % (100 * series["files"][-1]))
+    if series.get("disk_free") and series["disk_free"][-1] < DISK_FREE_FRAC:
+        reasons.append("work-directory free space %.1f%% < %.0f%%" % (100 * series["disk_free"][-1], 100 * DISK_FREE_FRAC))
+    if with_disk_rate and reader is None:
+        try:
+            ev["disk_mb_s"] = _disk_mb_s()
+        except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+            ev["disk_mb_s"] = None
+    return bool(reasons), reasons, ev
 
 
-def gate(scope="heavy", route="host", samples=SAMPLES, window_s=WINDOW_S, reader=None, now=None):
-    """Verdict for one phase: {'gated','reasons','evidence'}. scope `heavy` adds host memory/swap to the route's own signals."""
-    gated, reasons, evidence = route_state(route, now)
-    evidence = {"route_signals": evidence}
+def gate(scope="heavy", route=None, samples=SAMPLES, window_s=WINDOW_S, reader=None, now=None, path=None):
+    """Verdict: {'gated','reasons','evidence'}. scope `heavy` = host resources only, plus `route` when the phase itself calls a
+    provider; scope `launch` = exactly the route being attempted and nothing else."""
+    gated, reasons, evidence = False, [], {}
+    if route:
+        g, r, e = route_state(route, now)
+        gated, reasons, evidence["route_signals"] = g, r, e
     if scope == "heavy":
-        host_gated, host_reasons, host_evidence = host_state(samples, window_s, reader)
-        gated, reasons, evidence["host"] = gated or host_gated, reasons + host_reasons, host_evidence
+        g, r, e = host_state(samples, window_s, reader, path)
+        gated, reasons, evidence["host"] = gated or g, reasons + r, e
     return {"gated": gated, "reasons": reasons, "evidence": evidence, "scope": scope, "route": route,
             "limit": "measured conditions only; no worker or heavy-job count exists"}

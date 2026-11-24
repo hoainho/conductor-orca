@@ -13,6 +13,7 @@ class R1NativeContractTest(Fleet):
         got = self.dispatch("implement", "--worktree", "path:" + wt, "--repo", "path:" + wt, "--item", "5")
         self.assertEqual(got.returncode, 0, got.stdout)
         argv = self.starts()[0]["argv"]
+        self.assertIn("--full", argv)                                  # classification reads the installed full envelope, never the concise view
         for flag in ("--repo", "--name", "--base-branch", "--display-name", "--comment", "--setup"):
             self.assertNotIn(flag, argv)
         self.assertEqual(argv[argv.index("--worktree") + 1], "path:" + os.path.realpath(wt))

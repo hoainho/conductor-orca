@@ -738,11 +738,16 @@ def dispatch(argv):
                               (args.role, tgt, (item or {}).get("reason") or "not evaluated"))
         if not targets:
             raise Refusal("role_target_ineligible", "OMP role @%s has no selector in the effective config" % args.role)
-        routes = sorted({item["provider"] for item in (considered[t] for t in targets)})
-        for route in routes:                                   # only the route this launch would use; other routes proceed
-            gated = pressure.gate("launch", route)
-            if gated["gated"]:
-                raise Refusal("route_pressure", "measured condition on route %s: %s" % (route, "; ".join(gated["reasons"])), 3, pressure=gated)
+        # Pressure is a temporary condition of the route about to be attempted: the role's primary target. Every enabled fallback
+        # target was already proven *eligible* above (authorization); a fallback that is pressured is not a reason to stop a
+        # healthy primary, and the receipt reports its state so a walk into it is visible. OMP offers no per-attempt hook, so a
+        # mid-session fallback hop cannot be gated by this toolkit: that is a stated limit, not a claim.
+        primary = considered[targets[0]]["provider"]
+        fallback_routes = sorted({considered[t]["provider"] for t in targets[1:]} - {primary})
+        gated = pressure.gate("launch", primary)
+        if gated["gated"]:
+            raise Refusal("route_pressure", "measured condition on route %s: %s" % (primary, "; ".join(gated["reasons"])), 3, pressure=gated)
+        routes = [primary]
         lease_id = "L-" + uuid.uuid4().hex[:12]
         launch = ["worker-start", "--spec-file", "-", "--agent", "omp", "--model", "@" + args.role, "--full"]
         launch += ["--worktree", target["selector"]]
@@ -786,7 +791,9 @@ def dispatch(argv):
                 "eligibility": {"selector": chosen["selector"], "provider": chosen["provider"], "vendor": chosen["vendor"],
                                 "role_targets": targets, "reasons": chosen["reasons"]},
                 "omp_runtime": runtime["evidence"], "identity": identity,
-                "pressure": {r: pressure.gate("launch", r)["evidence"] for r in routes},
+                "pressure": {"attempted_route": primary, "attempted": pressure.gate("launch", primary)["evidence"],
+                             "fallback_routes_not_gated": {r: pressure.gate("launch", r) ["gated"] for r in fallback_routes},
+                             "limit": "OMP gives no per-attempt hook: a fallback hop taken inside the session is not gated by this toolkit"},
                 "count_comparisons": {"total": total_cap or "off", "per_provider": provider_cap or "off"},
                 "unknown_records": {"uncertain_seats": len(view["uncertain"]), "holds_launch_by_count": bool(total_cap or provider_cap)},
                 "scope": scope, "coverage": view["coverage"], "spec_sha256": spec_sha, "original_sha256": budget["original_sha256"],
