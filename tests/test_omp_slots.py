@@ -44,6 +44,11 @@ def ext(provider="anthropic", dispatch=None, worktree=None, n=1):
              "selector": provider + "/m", "host": "local", "worktree": worktree} for i in range(n)]
 
 
+def outer_row(dispatch="d-parent", provider="devin", worktree="/wt/a"):
+    return {"identity": "orca:" + dispatch, "source": "orca", "dispatch": dispatch, "run": "run_1", "provider": provider,
+            "selector": provider + "/m", "host": "local", "worktree": worktree}
+
+
 def observer(rows=()):
     return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "idle_live_excluded": []}}
 
@@ -215,16 +220,33 @@ class CapacityTest(StoreCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM members").fetchone()[0], 0)
 
-    def test_same_dispatch_observed_and_leased_is_counted_once(self):
+    def test_enclosing_orca_actor_and_native_producer_are_both_counted(self):
+        # R2: the Orca actor enclosing a native omp process is a distinct participant; no trusted identity merges them.
         plan = make_plan(0, dispatch="d-parent")
-        observed_parent = [{"identity": "orca:d-parent", "source": "orca", "dispatch": "d-parent", "provider": "devin",
-                            "selector": PARENT["selector"], "host": "local", "worktree": None}]
-        # the parent is already visible as a live worker; it must not be double counted against devin's cap of 2
-        self.reserve(plan, rows=observed_parent + ext("devin", n=1))
-        rows = self.conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
-        self.assertEqual(rows, 1)
-        with self.assertRaisesRegex(S.CapacityDenied, "provider devin"):
-            self.reserve(make_plan(0, dispatch="d-other", worktree="/wt/z", task="tz"), rows=observed_parent + ext("devin", n=2))
+        res = self.reserve(plan, rows=[outer_row()])                         # outer(devin) + producer(devin) = 2 <= 2
+        self.assertEqual(res["topology"]["enclosing_actor"]["dispatch"], "d-parent")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM members").fetchone()[0], 1)
+        with self.assertRaisesRegex(S.CapacityDenied, "provider devin capacity: 3 \\+ 1"):
+            self.reserve(make_plan(0, dispatch="d-b", worktree="/wt/b", task="tb"), rows=[outer_row("d-b", worktree="/wt/b")] + ext("devin", n=1))
+
+    def test_same_topology_for_solo_and_hybrid_and_absent_outer_actor_is_recorded(self):
+        solo = self.reserve(make_plan(0, dispatch="s1", worktree="/wt/s", task="ts"), rows=[outer_row("s1", worktree="/wt/s")], limits=NO_COUNT_CAPS)
+        hybrid = self.reserve(make_plan(2, dispatch="h1", worktree="/wt/h", task="th"), rows=[outer_row("h1", worktree="/wt/h")], limits=NO_COUNT_CAPS)
+        bare = self.reserve(make_plan(0, dispatch="b1", worktree="/wt/x", task="tx"), limits=NO_COUNT_CAPS)
+        for res in (solo, hybrid):
+            self.assertEqual(res["topology"]["enclosing_actor"]["provider"], "devin")
+            self.assertIn("outside --max-cost", res["topology"]["boundary"])
+        self.assertIsNone(bare["topology"]["enclosing_actor"])
+
+    def test_enclosing_actor_must_be_verified_in_the_reserved_workspace(self):
+        for row in (outer_row(worktree="/wt/elsewhere"), outer_row(worktree=None)):
+            with self.subTest(worktree=row["worktree"]), self.assertRaisesRegex(S.OccupancyUnknown, "enclosing actor"):
+                self.reserve(make_plan(0, dispatch="d-parent"), rows=[row], limits=NO_COUNT_CAPS)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
+
+    def test_duplicate_observed_identity_fails_closed_even_with_counts_disabled(self):
+        with self.assertRaisesRegex(S.OccupancyUnknown, "appears twice"):
+            self.reserve(make_plan(0), rows=ext("anthropic", n=1) * 2, limits=NO_COUNT_CAPS)
 
     def test_observed_provider_that_contradicts_the_reservation_fails_closed(self):
         wrong = [{"identity": "orca:d-parent", "source": "orca", "dispatch": "d-parent", "provider": "anthropic",
@@ -436,6 +458,190 @@ class ZeroCapRaceTest(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM members").fetchone()[0], 3)
 
 
+class ObservationRigorTest(unittest.TestCase):
+    """R3/R7: authoritative all-Run enumeration and refusal of stale, duplicate, conflicting or unverifiable data."""
+
+    def test_every_run_is_listed_and_enumerated_explicitly_never_by_implicit_scope(self):
+        run = pager([[orca_row("a", run="run_1")]], total=1,
+                    runs={"run_2": ([[orca_row("b", run="run_2", workspace="ws::/wt/b")]], 1)})
+        rows, meta = collect(run)
+        self.assertEqual((meta["runs"], meta["enumerated"]), (2, 2))
+        self.assertEqual(sorted(r["run"] for r in rows), ["run_1", "run_2"])
+        worker_calls = [c for c in run.calls if "worker-list" in c]
+        self.assertEqual([c[c.index("--run") + 1] for c in worker_calls], ["run_1", "run_2"])
+
+    def test_a_bound_caller_would_see_one_run_but_explicit_enumeration_sees_all(self):
+        """The Orca CLI scopes `worker-list` to the caller's bound Run when --run is absent; that view must never be used."""
+        served = pager([[orca_row("mine", run="run_1")]], total=1, runs={"run_2": ([[orca_row("theirs", run="run_2")]], 1)})
+
+        def bound_caller(argv):
+            if "worker-list" in argv and "--run" not in argv:
+                return {"ok": True, "result": {"workers": [orca_row("mine")], "scope": {"source": "bound"},
+                                               "page": {"limit": 100, "total": 1, "hasMore": False, "nextCursor": None}}}
+            return served(argv)
+        rows, meta = collect(bound_caller)
+        self.assertEqual(sorted(r["dispatch"] for r in rows), ["mine", "theirs"])
+        self.assertTrue(all("--run" in c for c in served.calls if "worker-list" in c))
+
+    def test_run_list_truncation_duplicates_and_unknown_runs_fail_closed(self):
+        base = pager([[]], total=0)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "exceeded 3 pages"):
+            S.collect_orca(CFG, run_json=lambda argv: {"ok": True, "result": {"runs": [], "nextCursor": "again"}}
+                           if "run-list" in argv else base(argv), orca="orca", now=NOW, max_pages=3)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "duplicate run id"):
+            collect(lambda argv: {"ok": True, "result": {"runs": [{"id": "r"}, {"id": "r"}], "nextCursor": None}} if "run-list" in argv else base(argv))
+        with self.assertRaisesRegex(S.OccupancyUnknown, "unrecognised shape"):
+            collect(lambda argv: {"ok": False} if "run-list" in argv else base(argv))
+
+    def test_unreachable_orca_is_occupancy_unknown_for_zero_children_and_disabled_caps(self):
+        def down(argv):
+            raise S.OccupancyUnknown("orca unreachable")
+        conn = S.connect(os.path.join(tempfile.mkdtemp(), "s.sqlite"))
+        with self.assertRaises(S.OccupancyUnknown):
+            S.reserve(conn, check(make_plan(0)), limits=NO_COUNT_CAPS, observe=S.make_observer(CFG, run_json=down, orca="o", conductor="c", now=NOW),
+                      pool_usd=100)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
+
+    def test_stale_future_or_untimestamped_live_rows_are_not_evidence(self):
+        for label, at in (("stale", NOW * 1000 - 10 * 60 * 1000), ("future", NOW * 1000 + 10 * 60 * 1000), ("none", None), ("bool", True)):
+            with self.subTest(label), self.assertRaisesRegex(S.OccupancyUnknown, "stale|timestamp"):
+                collect(pager([[orca_row("a", observed_at=at)]], total=1))
+        row = orca_row("a")
+        row["projection"]["evidence"]["liveStatus"] = "stale"
+        with self.assertRaisesRegex(S.OccupancyUnknown, "not fresh"):
+            collect(pager([[row]], total=1))
+
+    def test_row_run_must_match_and_a_dispatch_cannot_appear_twice(self):
+        with self.assertRaisesRegex(S.OccupancyUnknown, "reports run"):
+            collect(pager([[orca_row("a", run="run_other")]], total=1))
+        two = pager([[orca_row("a")]], total=1, runs={"run_2": ([[orca_row("a", run="run_2")]], 1)})
+        with self.assertRaisesRegex(S.OccupancyUnknown, "enumerated twice"):
+            collect(two)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "enumerated twice"):
+            collect(pager([[orca_row("a"), orca_row("a")]], total=2))
+
+    def test_role_alias_or_absent_model_is_not_proof_of_a_provider(self):
+        alias = pager([[orca_row("a", model="@implement")]], total=1)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "not proof of its provider"):
+            collect(alias)
+        rows, _ = collect(alias, corroborated={"a": "anthropic/claude-sonnet-5-5:high"})
+        self.assertEqual(rows[0]["provider"], "anthropic")
+        rows, _ = collect(alias, allow_alias=True)               # advisory pick only
+        self.assertEqual(rows[0]["provider"], "devin")
+
+    def test_live_model_and_corroboration_must_agree(self):
+        run = pager([[orca_row("a", model="devin/claude-sonnet-5-5:high")]], total=1)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "corroboration says"):
+            collect(run, corroborated={"a": "anthropic/claude-sonnet-5-5:high"})
+
+    def test_a_positive_release_alone_never_settles_an_unverifiable_live_claim(self):
+        row = orca_row("a", verdict="unverifiable", outcome="in_progress", terminal="released")
+        with self.assertRaisesRegex(S.OccupancyUnknown, "unverifiable liveness"):
+            collect(pager([[row]], total=1))
+
+    def test_conductor_duplicate_task_rows_fail_closed(self):
+        body = {"running": [{"id": "T", "provider": "devin"}, {"id": "T", "provider": "devin"}], "queued": []}
+        with self.assertRaisesRegex(S.OccupancyUnknown, "twice"):
+            S.collect_conductor(run_json=lambda argv: body, conductor="c")
+
+
+class CanonicalIdentityAndPersistenceTest(StoreCase):
+    """R4: one canonical identity per worktree and a store that refuses malformed persisted rows."""
+
+    def test_symlinked_and_real_worktree_are_one_identity(self):
+        real = os.path.realpath(tempfile.mkdtemp())
+        link = os.path.join(tempfile.mkdtemp(), "link")
+        os.symlink(real, link)
+        plan = check(make_plan(0, worktree=link))
+        self.assertEqual(plan["worktree"], real)
+        self.reserve(make_plan(0, worktree=link, dispatch="d1", task="t1"))
+        with self.assertRaisesRegex(S.ReservationConflict, "already has open reservation"):
+            self.reserve(make_plan(0, worktree=real + "/../" + os.path.basename(real), dispatch="d2", task="t2"))
+        with self.assertRaisesRegex(S.PlanError, "canonical"):
+            S.reserve(self.conn, make_plan(0, worktree=link), limits=LIMITS, observe=observer(), pool_usd=100)
+
+    def test_observed_workload_in_the_same_worktree_through_a_symlink_conflicts(self):
+        real = os.path.realpath(tempfile.mkdtemp())
+        link = os.path.join(tempfile.mkdtemp(), "link")
+        os.symlink(real, link)
+        rows = ext("anthropic", dispatch="orca-x", worktree=link)
+        with self.assertRaisesRegex(S.ReservationConflict, "another live workload"):
+            self.reserve(make_plan(0, worktree=real), rows=rows)
+
+    def test_malformed_persisted_rows_fail_closed(self):
+        other = make_plan(0, dispatch="d2", worktree="/wt/2", task="t2")
+        for label, sql in (("inf spend", "UPDATE reservations SET worst_case_usd=9e999"),
+                           ("negative spend", "UPDATE reservations SET worst_case_usd=-1"),
+                           ("bad heavy", "UPDATE reservations SET heavy=7"),
+                           ("foreign host", "UPDATE reservations SET host='remote'"),
+                           ("non-canonical worktree", "UPDATE reservations SET worktree='/wt/../wt/a'"),
+                           ("tampered plan", "UPDATE reservations SET plan_json=replace(plan_json,'t1','tX')"),
+                           ("dropped member", "DELETE FROM members WHERE member_id='C0'")):
+            with self.subTest(label):
+                conn = S.connect(os.path.join(tempfile.mkdtemp(), "s.sqlite"))
+                self.addCleanup(conn.close)
+                self.reserve(make_plan(1), conn=conn)
+                conn.execute(sql)
+                with self.assertRaisesRegex(S.OccupancyUnknown, "malformed"):
+                    self.reserve(other, conn=conn)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM reservations WHERE task_id='t2'").fetchone()[0], 0)
+
+    def test_non_finite_or_negative_reported_spend_keeps_the_reservation(self):
+        plan = make_plan(1)
+        res = self.bound(plan)
+        for bad in (float("inf"), float("nan"), -0.5, True, "1.0"):
+            with self.subTest(bad=bad):
+                out = self.settle(res["reservation_id"], evidence(plan, actual_usd=bad))
+                self.assertFalse(out["settled"])
+                self.assertTrue(any("actual_usd" in p for p in out["problems"]), out)
+        self.assertEqual(len(S.open_members(self.conn)), 2)
+
+
+class ReleaseOnlyOnTrustedTerminalEvidenceTest(StoreCase):
+    """R6: live or unprovable processes keep the reservation; success, cancel, failure and duplicates are idempotent."""
+
+    def test_live_or_inconclusive_process_group_keeps_every_member_counted(self):
+        plan = make_plan(2)
+        res = self.bound(plan)
+        for group in (False, None):
+            with self.subTest(group_empty=group):
+                out = self.settle(res["reservation_id"], evidence(plan, group_empty=group))
+                self.assertFalse(out["settled"])
+                self.assertTrue(any("process group is not provably empty" in p for p in out["problems"]), out)
+        self.assertEqual(len(S.open_members(self.conn)), 3)
+
+    def test_real_synthetic_process_blocks_release_until_it_exits(self):
+        import signal
+        import subprocess
+        import sys
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        self.addCleanup(lambda: (proc.poll() is None and (proc.kill(), proc.wait())))
+        plan = make_plan(1)
+        res = self.reserve(plan)
+        S.record_producer(self.conn, res["reservation_id"], proc.pid, S.process_start(proc.pid))
+        ev = evidence(plan, pid=proc.pid)
+        out = S.settle(self.conn, res["reservation_id"], ev)                   # real probe: still running
+        self.assertFalse(out["settled"])
+        self.assertTrue(any("still running" in p for p in out["problems"]), out)
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        ev = evidence(plan, pid=proc.pid, code=-9)                             # cancelled: children without rows, group empty
+        ev["children"] = {}
+        first = S.settle(self.conn, res["reservation_id"], ev)
+        again = S.settle(self.conn, res["reservation_id"], ev)                 # duplicate settlement
+        self.assertTrue(first["settled"], first)
+        self.assertTrue(again["already"])
+        self.assertEqual(S.open_members(self.conn), [])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM events WHERE kind='settled'").fetchone()[0], 1)
+
+    def test_failure_with_terminal_child_rows_settles_once_and_never_for_another_pid(self):
+        plan = make_plan(1)
+        res = self.bound(plan, pid=4242)
+        wrong = evidence(plan, pid=1111, code=1)
+        self.assertFalse(self.settle(res["reservation_id"], wrong)["settled"])
+        self.assertTrue(self.settle(res["reservation_id"], evidence(plan, pid=4242, code=1))["settled"])
+
+
 class BudgetTest(StoreCase):
     def test_worst_case_is_reserved_up_front_and_aggregated_across_cohorts(self):
         plan_a = make_plan(1, dispatch="d1", worktree="/wt/1", task="t1")      # worst case 1.0 + 0.5
@@ -587,29 +793,47 @@ class SettlementTest(StoreCase):
             S.record_producer(self.conn, res["reservation_id"], 11, "B")
 
 
+NOW = 1795516061.0      # fixed clock (seconds); observedAt values are milliseconds
+
+
 def orca_row(dispatch, *, verdict="live", outcome="in_progress", terminal="active", model="devin/claude-sonnet-5-5:high",
-             activity="working", detail="input_accepted", dispatch_status="dispatched", workspace="ws::/wt/a"):
-    return {"dispatchId": dispatch, "terminalState": terminal, "dispatchStatus": dispatch_status,
+             activity="working", detail="input_accepted", dispatch_status="dispatched", workspace="ws::/wt/a",
+             run="run_1", observed_at=NOW * 1000 - 1000):
+    return {"dispatchId": dispatch, "runId": run, "terminalState": terminal, "dispatchStatus": dispatch_status,
             "resource": {"worktreeId": workspace},
             "projection": {"provider": {"id": "omp", "model": model} if model is not None else {"id": "omp", "model": None},
                            "host": {"kind": "local", "id": "local"}, "workspace": {"id": workspace},
                            "stage": {"worker": "ready", "dispatch": dispatch_status, "detail": detail, "activity": activity},
-                           "outcome": outcome, "liveness": {"verdict": verdict}}}
+                           "outcome": outcome, "liveness": {"verdict": verdict, "observedAt": observed_at},
+                           "evidence": {"liveStatus": "fresh"}}}
 
 
-def pager(pages, total):
+def pager(pages, total, run="run_1", runs=None):
+    """Fake `orca`: run-list plus per-Run cursor-paged worker-list. `pages` serves `run`; `runs` adds more Runs."""
     calls = []
+    served = {run: (pages, total)}
+    served.update(runs or {})
 
-    def run(argv):
+    def call(argv):
         calls.append(argv)
-        index = argv.index("--cursor") + 1 if "--cursor" in argv else None
-        page = pages[0 if index is None else int(argv[index])]
-        more = page is not pages[-1]
-        return {"ok": True, "result": {"workers": page, "scope": {"source": "all"},
-                                       "page": {"limit": 100, "total": total, "hasMore": more,
-                                                "nextCursor": str(pages.index(page) + 1) if more else None}}}
-    run.calls = calls
-    return run
+        cursor = argv[argv.index("--cursor") + 1] if "--cursor" in argv else None
+        if "run-list" in argv:
+            return {"ok": True, "result": {"runs": [{"id": r} for r in served], "nextCursor": None}}
+        target = argv[argv.index("--run") + 1] if "--run" in argv else None
+        if target not in served:
+            raise S.OccupancyUnknown("no such run %s" % target)
+        run_pages, run_total = served[target]
+        page = run_pages[0 if cursor is None else int(cursor)]
+        more = page is not run_pages[-1]
+        return {"ok": True, "result": {"workers": page, "scope": {"source": "flag"},
+                                       "page": {"limit": 100, "total": run_total, "hasMore": more,
+                                                "nextCursor": str(run_pages.index(page) + 1) if more else None}}}
+    call.calls = calls
+    return call
+
+
+def collect(run, **kw):
+    return S.collect_orca(CFG, run_json=run, orca="orca", now=NOW, **kw)
 
 
 class ObservationTest(unittest.TestCase):
@@ -647,20 +871,22 @@ class ObservationTest(unittest.TestCase):
         pages = [[orca_row("a%d" % i, verdict="exited", outcome="succeeded", terminal="released") for i in range(2)],
                  [orca_row("b0")], ]
         run = pager(pages, total=3)
-        rows, meta = S.collect_orca(CFG, run_json=run, orca="orca")
-        self.assertEqual(len(run.calls), 2)
+        rows, meta = collect(run)
+        self.assertEqual(len(run.calls), 3)          # run-list + two worker-list pages
+        self.assertTrue(all("--run" in c for c in run.calls if "worker-list" in c))
+        self.assertEqual(meta["runs"], 1)
         self.assertEqual([r["dispatch"] for r in rows], ["b0"])
         self.assertEqual(meta["enumerated"], 3)
         with self.assertRaisesRegex(S.OccupancyUnknown, "enumerated 3 of 5"):
-            S.collect_orca(CFG, run_json=pager(pages, total=5), orca="orca")
+            collect(pager(pages, total=5))
 
     def test_unscoped_or_unpaged_orca_answers_fail_closed(self):
         run = pager([[]], total=0)
-        bad = lambda argv: dict(run(argv), result=dict(run(argv)["result"], scope={"source": "bound"}))
-        with self.assertRaisesRegex(S.OccupancyUnknown, "every Run"):
-            S.collect_orca(CFG, run_json=bad, orca="orca")
+        bad = lambda argv: dict(run(argv), result=dict(run(argv)["result"], scope={"source": "bound"})) if "worker-list" in argv else run(argv)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "not scoped to that explicit Run"):
+            collect(bad)
         with self.assertRaisesRegex(S.OccupancyUnknown, "unpaged shape"):
-            S.collect_orca(CFG, run_json=lambda argv: {"ok": True, "result": {"workers": []}}, orca="orca")
+            collect(lambda argv: run(argv) if "run-list" in argv else {"ok": True, "result": {"workers": [], "scope": {"source": "flag"}}})
 
     def test_conductor_queue_or_malformed_running_rows_fail_closed(self):
         ok = S.collect_conductor(run_json=lambda argv: {"running": [{"id": "T1", "provider": "devin", "model": "devin/x"}], "queued": []}, conductor="c")
@@ -673,7 +899,7 @@ class ObservationTest(unittest.TestCase):
         def failing(argv):
             raise S.OccupancyUnknown("orca down")
         with self.assertRaises(S.OccupancyUnknown):
-            S.make_observer(CFG, run_json=failing, orca="o", conductor="c")()
+            S.make_observer(CFG, run_json=failing, orca="o", conductor="c", now=NOW)()
 
 
 class LeaseVisibilityTest(StoreCase):

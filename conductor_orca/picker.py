@@ -211,7 +211,7 @@ def live_inputs(omp_config):
     conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
     omp = os.environ.get("OMP", "omp")
     try:
-        workers, _ = omp_slots.collect_orca(omp_config)
+        workers, _ = omp_slots.collect_orca(omp_config, allow_alias=True)   # advisory selection only; `reserve` is the strict gate
         if os.path.exists(omp_slots.db_path()):
             conn = omp_slots.connect()
             try:

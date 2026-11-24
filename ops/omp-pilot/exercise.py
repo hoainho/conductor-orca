@@ -139,7 +139,8 @@ def run_scenario(name, workdir, observe=None, plan=None, script_override=None, l
         omp_slots.validate_plan(plan, providers=PROVIDERS, profile=PROFILE, omp_config=omp_config)
         conn = omp_slots.connect(os.path.join(workdir, "slots.sqlite"))
         report = omp_pilot.run_pilot(plan, conn=conn, run_dir=os.path.join(workdir, "run"), prompt="Delegate the fixture reads.",
-                                     limits=limits or PROVIDERS["limits"], pool_usd=10, observe=observe or static_observer())
+                                     limits=limits or PROVIDERS["limits"], pool_usd=10, observe=observe or static_observer(),
+                                     fixture_agent_dir=agent_dir)
     finally:
         server.shutdown()
         os.environ.pop("PI_CODING_AGENT_DIR", None)

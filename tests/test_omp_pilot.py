@@ -62,6 +62,52 @@ class RuntimeConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(S.PlanError, "exceed the cap of 6"):
             T.check(T.make_plan(7))
 
+    def test_writer_children_get_a_write_tool_and_disjoint_scopes_or_the_plan_is_refused(self):
+        kids = [{"id": "C0", "agent": "pilot-w0", "role": "implement", "selector": "devin/claude-sonnet-5-5:high",
+                 "scope": ["fixture/a"], "write": ["work/a"]},
+                {"id": "C1", "agent": "pilot-w1", "role": "implement", "selector": "devin/claude-sonnet-5-5:high",
+                 "scope": ["fixture/a"], "write": ["work/b"]}]
+        plan = T.check(T.make_plan(children=kids))
+        self.assertIn("tools: [read, grep, glob, write]", P.agent_markdown("pilot-w0", kids[0]["selector"], "implement", True))
+        self.assertEqual(P.guard_policy(plan, "/e")["children"]["C0"]["write"], ["work/a"])
+        overlapping = [dict(kids[0]), dict(kids[1], write=["work/a/sub"])]
+        with self.assertRaisesRegex(S.PlanError, "overlap"):
+            T.check(T.make_plan(children=overlapping))
+        for bad in (["../x"], ["work/.git/x"], ["."], [], "work/a"):
+            with self.subTest(write=bad), self.assertRaisesRegex(S.PlanError, "write must be"):
+                T.check(T.make_plan(children=[dict(kids[0], write=bad)]))
+        with self.assertRaisesRegex(S.PlanError, "role"):                       # writers are implementers, readers verify/research
+            T.check(T.make_plan(children=[dict(kids[0], role="verify")]))
+
+    def test_incomplete_measurement_stays_partial_and_never_reports_a_bill(self):
+        plan = T.check(T.make_plan(2))
+        parsed = {"parent": [{"usage": {"cost": {"total": 0.1}}}], "agent_ended": True, "bad_lines": 0,
+                  "results": {"C0": {"exitCode": 1, "agent": "pilot-c0", "aborted": True, "usage": {"cost": {"total": 0.2}}}}}
+        spawned = [{"ev": "spawn_allowed", "spawnKey": "C0"}, {"ev": "spawn_allowed", "spawnKey": "C1"}]
+        ev = P.build_evidence(plan, parsed, spawned, {"pid": 1, "code": 1}, True, 1.0)
+        self.assertIsNone(ev["actual_usd"])
+        self.assertFalse(ev["accounting"]["complete"])
+        reasons = " ".join(ev["accounting"]["partial_reasons"])
+        self.assertIn("aborted children ['C0']", reasons)
+        self.assertIn("without a result row: ['C1']", reasons)
+        self.assertAlmostEqual(ev["accounting"]["usd_lower_bound_observed"], 0.3)
+        clean = {"parent": parsed["parent"], "agent_ended": True, "bad_lines": 0,
+                 "results": {"C0": {"exitCode": 0, "agent": "pilot-c0", "usage": {"cost": {"total": 0.2}}}}}
+        done = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)
+        self.assertTrue(done["accounting"]["complete"])
+        self.assertAlmostEqual(done["actual_usd"], 0.3)
+        torn = dict(clean, bad_lines=2)
+        self.assertIsNone(P.build_evidence(plan, torn, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)["actual_usd"])
+
+    def test_write_scope_symlinks_are_refused_before_launch(self):
+        root = os.path.realpath(tempfile.mkdtemp())
+        os.makedirs(os.path.join(root, "work", "a"))
+        os.symlink(tempfile.mkdtemp(), os.path.join(root, "work", "a", "link"))
+        kid = {"id": "C0", "agent": "pilot-w0", "role": "implement", "selector": "devin/claude-sonnet-5-5:high",
+               "scope": ["fixture/a"], "write": ["work/a"]}
+        with self.assertRaisesRegex(S.PlanError, "contains a symlink"):
+            P.audit_write_scopes(T.check(T.make_plan(children=[kid], worktree=root)))
+
     def test_zero_children_default_has_depth_zero_and_no_task_tool(self):
         plan = T.check(T.make_plan(0))
         self.assertEqual(P.overlay_settings(plan)["task"]["maxRecursionDepth"], 0)
@@ -98,6 +144,10 @@ class RunnerLifecycleTest(unittest.TestCase):
         os.makedirs(self.worktree)
         self.conn = S.connect(os.path.join(self.dir, "slots.sqlite"))
         self.addCleanup(self.conn.close)
+        self.fixture_dir = os.path.join(self.dir, "agent")               # loopback-only providers: the sole unblocked mode
+        os.makedirs(self.fixture_dir)
+        with open(os.path.join(self.fixture_dir, "models.yml"), "w") as f:
+            f.write("providers:\n" + "".join("  %s:\n    baseUrl: http://127.0.0.1:9/v1\n" % p for p in ("devin", "openai-codex")))
         self.plan = T.check(T.make_plan(2, worktree=self.worktree))
         self.argv_file = os.path.join(self.dir, "argv.json")
         env = {"OMP": FAKE_OMP, "FAKE_OMP_ARGV": self.argv_file, "FAKE_OMP_CHILDREN": "C0,C1", "FAKE_OMP_MODE": "ok"}
@@ -107,7 +157,8 @@ class RunnerLifecycleTest(unittest.TestCase):
 
     def run_it(self, **kw):
         return P.run_pilot(self.plan, conn=self.conn, run_dir=os.path.join(self.dir, "run"), prompt="go", limits=T.LIMITS,
-                           pool_usd=100, observe=T.observer(), preflight=False, **kw)
+                           pool_usd=100, observe=T.observer(), preflight=False,
+                           fixture_agent_dir=self.fixture_dir, **kw)
 
     def test_success_settles_releases_and_preserves_hashed_evidence(self):
         report = self.run_it()
@@ -174,7 +225,8 @@ class RunnerLifecycleTest(unittest.TestCase):
     def test_capacity_denial_never_launches_omp(self):
         with self.assertRaises(S.CapacityDenied):
             P.run_pilot(self.plan, conn=self.conn, run_dir=os.path.join(self.dir, "run"), prompt="go", limits=T.LIMITS,
-                        pool_usd=100, observe=T.observer(T.ext("openai-codex", n=1)), preflight=False)
+                        pool_usd=100, observe=T.observer(T.ext("openai-codex", n=1)), preflight=False,
+                        fixture_agent_dir=self.fixture_dir)
         self.assertFalse(os.path.exists(self.argv_file))
 
     def test_unpriced_or_unknown_model_fails_preflight(self):
@@ -281,6 +333,87 @@ class NativeOmpEnforcementTest(unittest.TestCase):
                                             script_override={"parent": {"task": {"context": "x", "tasks": items}}, "children": {}})
         self.assertEqual(report["evidence"]["spawned"], [])
         self.assertTrue(any("1..max_children" in d["reason"] for d in report["evidence"]["accounting"]["denied"]))
+
+    ZERO = {"max_workers_total": 0, "max_workers_per_provider": 0, "max_heavy_jobs": 2}
+
+    def run_native(self, plan_children, scripts, parent_write=True):
+        """Run real omp 19.1.0 on the synthetic repo with caller-supplied children and per-child scripted tool calls."""
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
+        root = os.path.join(work, "repo")
+        plan = self.ex.make_plan(root, plan_children)
+        with mock.patch.dict(self.ex.SCENARIOS, {"custom": scripts}):
+            result = self.ex.run_scenario("custom", work, plan=plan, limits=self.ZERO)
+        return result, work
+
+    def test_two_children_share_one_worktree_disjoint_writes_land_and_everything_else_is_refused(self):
+        children = [{"id": "C1", "agent": "pilot-w1", "role": "implement", "selector": "mockp/mock-a:high",
+                     "scope": ["fixture/alpha.txt"], "write": ["work/c1"]},
+                    {"id": "C2", "agent": "pilot-w2", "role": "implement", "selector": "mockp/mock-a:high",
+                     "scope": ["fixture/alpha.txt"], "write": ["work/c2"]}]
+        other = {"name": "write", "args": {"path": "../other-task-wt/pwn.txt", "content": "x"}}
+        scripts = {
+            "C1": [{"name": "write", "args": {"path": "work/c1/out.txt", "content": "one\n"}},
+                   {"name": "write", "args": {"path": "work/c2/steal.txt", "content": "x"}},        # another child's scope
+                   other,                                                                           # another task's worktree
+                   {"name": "write", "args": {"path": "work/c1/out.txt", "content": "one again\n"}},  # same owner: allowed
+                   {"name": "read", "args": {"path": "fixture/alpha.txt"}}],
+            "C2": [{"name": "write", "args": {"path": "work/c2/out.txt", "content": "two\n"}},
+                   {"name": "write", "args": {"path": "work/c1/out.txt", "content": "overlap"}},   # overlapping write
+                   {"name": "write", "args": {"path": "work/c2/.git/hook", "content": "x"}},
+                   {"name": "bash", "args": {"command": "echo pwn > work/c2/pwn.txt"}}]}
+        (report, plan, conn, log_path, root, _mcp), work = self.run_native(children, scripts)
+        ev = report["evidence"]
+        self.assertTrue(report["settlement"]["settled"], report["settlement"])
+        self.assertEqual(ev["spawned"], ["C1", "C2"])
+        self.assertEqual(plan["worktree"], os.path.realpath(root))
+        with open(os.path.join(root, "work/c1/out.txt")) as f:
+            self.assertEqual(f.read(), "one again\n")
+        with open(os.path.join(root, "work/c2/out.txt")) as f:
+            self.assertEqual(f.read(), "two\n")
+        # parent-side verification of the combined result: exactly the two assigned files changed, nothing else
+        status = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=root, capture_output=True, text=True).stdout
+        self.assertEqual(sorted(line[3:] for line in status.splitlines()), ["work/c1/out.txt", "work/c2/out.txt"])
+        self.assertFalse(os.path.exists(os.path.join(root, "work/c2/steal.txt")))
+        self.assertFalse(os.path.exists(os.path.join(work, "other-task-wt")))
+        self.assertFalse(os.path.exists(os.path.join(root, "work/c2/pwn.txt")))
+        denied = [d for d in ev["accounting"]["denied"]]
+        self.assertEqual(len([d for d in denied if d["tool"] == "write"]), 4)
+        self.assertEqual([d for d in denied if d["tool"] == "bash"], [])      # never advertised to the child: refused natively
+        guard = [json.loads(line) for line in open(os.path.join(work, "run", "guard-events.jsonl"))]
+        landed = sorted(e["path"] for e in guard if e["ev"] == "write_allowed")
+        self.assertEqual(landed, ["work/c1/out.txt", "work/c1/out.txt", "work/c2/out.txt"])
+        with open(log_path) as f:
+            child_tools = {tuple(sorted(r["tools"])) for r in map(json.loads, f) if r["child"] in ("C1", "C2")}
+        self.assertTrue(all("write" in tools and "bash" not in tools for tools in child_tools), child_tools)
+
+    def test_native_tool_entrypoints_reject_unknown_fields_shapes_and_alternate_forms_with_zero_io(self):
+        children = [{"id": "C1", "agent": "pilot-alpha", "role": "verify", "selector": "mockq/mock-b:high", "scope": ["fixture/alpha.txt"]}]
+        scripts = {"C1": [{"name": "read", "args": {"path": "fixture/alpha.txt", "bogus": 1}},
+                          {"name": "grep", "args": {"pattern": "alpha"}},
+                          {"name": "read", "args": {"path": "fixture/alpha.txt:member"}},
+                          {"name": "write", "args": {"path": "fixture/alpha.txt", "content": "x"}},
+                          {"name": "read", "args": {"path": "fixture/alpha.txt"}}]}
+        (report, plan, conn, log_path, root, mcp_log), work = self.run_native(children, scripts)
+        reasons = " | ".join(d["reason"] for d in report["evidence"]["accounting"]["denied"])
+        for needle in ('field "bogus" is not permitted', "grep requires path", "is not an in-scope relative path"):
+            self.assertIn(needle, reasons)
+        with open(os.path.join(root, "fixture/alpha.txt")) as f:
+            self.assertEqual(f.read(), "alpha fixture\n")                                        # nothing was written
+        guard = [json.loads(line) for line in open(os.path.join(work, "run", "guard-events.jsonl"))]
+        self.assertEqual([e["tool"] for e in guard if e["ev"] == "tool_allowed" and e.get("tool") != "yield"], ["read"])
+        self.assertTrue(report["settlement"]["settled"])
+
+    def test_paid_mode_is_blocked_before_anything_is_reserved_or_launched(self):
+        plan = T.check(T.make_plan(1))
+        conn = S.connect(os.path.join(tempfile.mkdtemp(), "slots.sqlite"))
+        self.addCleanup(conn.close)
+        with self.assertRaisesRegex(P.PaidBlocked, "no defensible whole-tree financial bound") as ctx:
+            P.run_pilot(plan, conn=conn, run_dir=tempfile.mkdtemp(), prompt="x", limits=T.LIMITS, pool_usd=100,
+                        observe=T.observer(), preflight=False)
+        for needle in ("eligibility and quota", "outer actor", "usage completeness"):
+            self.assertIn(needle, str(ctx.exception))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
 
     def test_fails_closed_without_a_valid_guard_policy(self):
         with mock.patch.object(P, "guard_policy", lambda plan, events: {"root": "relative"}):

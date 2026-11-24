@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
+"""Explicit-Run Orca fake: one Run, no workers."""
 import json
+import sys
+import time
 
-print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "all"},
+if "run-list" in sys.argv:
+    print(json.dumps({"ok": True, "result": {"runs": [{"id": "run_fx"}], "nextCursor": None}}))
+    sys.exit(0)
+if "--run" not in sys.argv or sys.argv[sys.argv.index("--run") + 1] != "run_fx":
+    print("worker-list must be called with the explicit Run", file=sys.stderr)
+    sys.exit(9)
+print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "flag"},
                                          "page": {"limit": 100, "total": 0, "hasMore": False, "nextCursor": None}}}))

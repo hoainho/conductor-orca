@@ -1,5 +1,18 @@
 #!/usr/bin/env python3
+"""Explicit-Run Orca fake whose first page promises 744 workers and whose next page is empty."""
 import json
+import sys
+import time
 
-print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "all"},
-                                         "page": {"limit": 100, "total": 744, "hasMore": True, "nextCursor": "x"}}}))
+if "run-list" in sys.argv:
+    print(json.dumps({"ok": True, "result": {"runs": [{"id": "run_fx"}], "nextCursor": None}}))
+    sys.exit(0)
+if "--run" not in sys.argv or sys.argv[sys.argv.index("--run") + 1] != "run_fx":
+    print("worker-list must be called with the explicit Run", file=sys.stderr)
+    sys.exit(9)
+if "--cursor" in sys.argv:
+    print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "flag"},
+                                             "page": {"limit": 100, "total": 744, "hasMore": False, "nextCursor": None}}}))
+else:
+    print(json.dumps({"ok": True, "result": {"workers": [], "scope": {"source": "flag"},
+                                             "page": {"limit": 100, "total": 744, "hasMore": True, "nextCursor": "x"}}}))

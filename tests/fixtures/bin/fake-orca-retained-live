@@ -2,20 +2,28 @@
 """Two live workers whose terminal state is retained (no model recorded for one), on anthropic, plus one released row."""
 import json
 import sys
+import time
 
 
 def row(dispatch, terminal, verdict, model):
-    return {"dispatchId": dispatch, "terminalState": terminal, "dispatchStatus": "dispatched",
+    return {"dispatchId": dispatch, "runId": "run_fx", "terminalState": terminal, "dispatchStatus": "dispatched",
             "projection": {"provider": {"id": "omp", "model": model}, "host": {"id": "local"}, "workspace": {"id": "w::/x"},
                            "stage": {"dispatch": "dispatched", "detail": "input_accepted", "activity": "working"},
-                           "outcome": "in_progress", "liveness": {"verdict": verdict}}}
+                           "outcome": "in_progress",
+                           "liveness": {"verdict": verdict, "observedAt": int(time.time() * 1000)}, "evidence": {"liveStatus": "fresh"}}}
 
 
+if "run-list" in sys.argv:
+    print(json.dumps({"ok": True, "result": {"runs": [{"id": "run_fx"}], "nextCursor": None}}))
+    sys.exit(0)
+if "--run" not in sys.argv or sys.argv[sys.argv.index("--run") + 1] != "run_fx":
+    print("worker-list must be called with the explicit Run", file=sys.stderr)
+    sys.exit(9)
 if "--terminal-state" in sys.argv:
     print("unexpected terminal-state filter", file=sys.stderr)
     sys.exit(9)
 workers = [row("ctx_a", "retained", "live", "anthropic/claude-sonnet-5-5:high"),
            row("ctx_b", "retained", "live", "anthropic/claude-sonnet-5-5:high"),
            row("ctx_c", "released", "exited", None)]
-print(json.dumps({"ok": True, "result": {"workers": workers, "scope": {"source": "all"},
+print(json.dumps({"ok": True, "result": {"workers": workers, "scope": {"source": "flag"},
                                          "page": {"limit": 100, "total": 3, "hasMore": False, "nextCursor": None}}}))

@@ -14,9 +14,10 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 
 from . import omp_slots
-from .common import load_omp_config, load_policy, policy_dir, provider_of
+from .common import load_omp_config, load_policy, load_yaml, policy_dir, provider_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 GUARD_SOURCE = os.path.join(ROOT, "ops", "omp-pilot", "pilot-guard.ts")
@@ -68,7 +69,13 @@ def overlay_settings(plan):
     }
 
 
-def agent_markdown(agent, selector, role):
+def agent_markdown(agent, selector, role, writes=False):
+    if writes:
+        return ("---\nname: %s\ndescription: Scoped writer for role %s (pilot, pinned %s).\nmodel: %s\n"
+                "tools: [read, grep, glob, write]\nspawns: false\nprewalk: false\nadvisor: false\n---\n"
+                "Read and write only the files named in your assignment, inside the one shared worktree; report briefly, "
+                "then finish. You cannot run commands or tests, use the network, touch Git, or spawn agents.\n") % (
+                    agent, role, selector, selector)
     return ("---\nname: %s\ndescription: Read-only fixture reader for role %s (pilot, pinned %s).\nmodel: %s\n"
             "tools: [read, grep, glob]\nspawns: false\nprewalk: false\nadvisor: false\n---\n"
             "Read only the files named in your assignment, report findings briefly, then finish. You cannot write, run "
@@ -78,8 +85,8 @@ def agent_markdown(agent, selector, role):
 def guard_policy(plan, events_path):
     return {"root": plan["worktree"], "events_path": events_path, "max_children": len(plan["children"]),
             "parent_tools": plan["parent_tools"],
-            "children": {c["id"]: {"agent": c["agent"], "selector": c["selector"], "scope": c["scope"]}
-                         for c in plan["children"]}}
+            "children": {c["id"]: {"agent": c["agent"], "selector": c["selector"], "scope": c["scope"],
+                                   "write": c.get("write", [])} for c in plan["children"]}}
 
 
 def write_runtime(plan, run_dir):
@@ -89,10 +96,10 @@ def write_runtime(plan, run_dir):
     shutil.copyfile(GUARD_SOURCE, os.path.join(ext, "index.ts"))
     seen = {}
     for child in plan["children"]:
-        seen[child["agent"]] = (child["selector"], child["role"])
-    for agent, (selector, role) in seen.items():
+        seen[child["agent"]] = (child["selector"], child["role"], bool(child.get("write")))
+    for agent, (selector, role, writes) in seen.items():
         with open(os.path.join(ext, "agents", agent + ".md"), "w") as f:
-            f.write(agent_markdown(agent, selector, role))
+            f.write(agent_markdown(agent, selector, role, writes))
     paths = {"ext": ext, "overlay": os.path.join(run_dir, "overlay.json"),
              "policy": os.path.join(run_dir, "guard-policy.json"), "guard_events": os.path.join(run_dir, "guard-events.jsonl"),
              "stream": os.path.join(run_dir, "stream.jsonl"), "stderr": os.path.join(run_dir, "stderr.txt"),
@@ -122,6 +129,54 @@ def omp_argv(plan, paths, prompt):
 
 
 # ---------------------------------------------------------------- preflight
+
+class PaidBlocked(omp_slots.SlotError):
+    exit_code = 4
+
+
+def loopback_url(url):
+    host = urllib.parse.urlparse(url).hostname if isinstance(url, str) else None
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
+def paid_blockers(plan, fixture_agent_dir=None):
+    """Reasons a plan may not use a billable provider. An empty list is only possible for synthetic loopback fixtures:
+    installed OMP 19.1.0 offers no upper financial bound, so no paid path can be proven and none is invented."""
+    blockers = []
+    providers = {omp_slots.provider_of(plan["parent"]["selector"])} | {omp_slots.provider_of(c["selector"]) for c in plan["children"]}
+    models = {}
+    if fixture_agent_dir:
+        try:
+            models = (load_yaml(os.path.join(fixture_agent_dir, "models.yml")) or {}).get("providers") or {}
+        except (OSError, ValueError, AttributeError):
+            models = {}
+    paid = sorted(p for p in providers if not loopback_url((models.get(p) or {}).get("baseUrl")))
+    if paid:
+        blockers += [
+            "providers %s are not proven loopback fixtures; provider eligibility and quota are not verified by this runner" % paid,
+            "no defensible whole-tree financial bound: omp --max-cost is a per-process catalog-price estimate that lets in-flight "
+            "requests overshoot, and the enclosing outer actor is outside it; soft request/wall-time caps are not a dollar bound",
+            "usage completeness cannot be verified: tool-less auxiliary and aborted requests are not attributable to a member"]
+    return blockers
+
+
+def audit_write_scopes(plan):
+    """Fail closed before launch: a write scope must be free of symlinks (in its existing ancestors and below)."""
+    root = plan["worktree"]
+    for child in plan["children"]:
+        for rel in child.get("write", []):
+            target = os.path.normpath(os.path.join(root, rel))
+            existing = target
+            while not os.path.lexists(existing):
+                existing = os.path.dirname(existing)
+            if os.path.realpath(existing) != existing:
+                raise omp_slots.PlanError("write scope %s of %s passes through a symlink" % (rel, child["id"]))
+            if os.path.isdir(target):
+                for base, dirs, files in os.walk(target):
+                    for name in dirs + files:
+                        if os.path.islink(os.path.join(base, name)):
+                            raise omp_slots.PlanError("write scope %s of %s contains a symlink (%s)" % (rel, child["id"], name))
+
 
 def preflight_models(plan, run=None):
     """Every pinned selector must exist and carry a non-zero catalog price, or --max-cost cannot bind it."""
@@ -239,10 +294,25 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
     spawned = [e.get("spawnKey") for e in guard_events if e.get("ev") == "spawn_allowed"]
     denied = [{k: e.get(k) for k in ("ev", "tool", "child", "spawnKey", "reason")}
               for e in guard_events if str(e.get("ev", "")).endswith("denied")]
-    actual = round(parent_cost + child_cost, 6) if complete and parsed["parent"] and parsed["agent_ended"] else None
+    partial = []
+    if not complete:
+        partial.append("a message or child result carries no cost total")
+    if not parsed["parent"] or not parsed["agent_ended"]:
+        partial.append("the parent stream is missing or did not end cleanly")
+    if parsed["bad_lines"]:
+        partial.append("%d unparseable stream lines" % parsed["bad_lines"])
+    aborted = sorted(k for k, v in parsed["results"].items() if v.get("aborted"))
+    if aborted:
+        partial.append("aborted children %s: in-flight requests are not fully measured" % aborted)
+    missing = sorted(set(e.get("spawnKey") for e in guard_events if e.get("ev") == "spawn_allowed") - set(parsed["results"]))
+    if missing:
+        partial.append("spawned children without a result row: %s" % missing)
+    actual = round(parent_cost + child_cost, 6) if not partial else None
     return {"producer_exit": exit_info, "group_empty": group_empty, "spawned": spawned, "children": children,
             "parent_models": parent_models, "actual_usd": actual,
-            "accounting": {"elapsed_s": round(elapsed_s, 3), "parent_requests": len(parsed["parent"]),
+            "accounting": {"complete": not partial, "partial_reasons": partial,
+                           "usd_lower_bound_observed": round(parent_cost + child_cost, 6),
+                           "elapsed_s": round(elapsed_s, 3), "parent_requests": len(parsed["parent"]),
                            "child_requests": child_requests, "parent_tokens": parent_tokens,
                            "child_tokens": child_tokens, "usd_api_equivalent": actual,
                            "usd_basis": "omp catalog price x observed tokens; not a bill and not a shared hard cap",
@@ -278,8 +348,14 @@ WAIT_SLACK_S = 30
 
 
 def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, external_heavy=None, preflight=True,
-              clock=time.time, wait_s=None):
-    """Reserve -> run the one producer -> settle on evidence. Returns the report dict; raises before spawning."""
+              clock=time.time, wait_s=None, fixture_agent_dir=None):
+    """Reserve -> run the one producer -> settle on evidence. Returns the report dict; raises before spawning.
+    Paid mode stays blocked: only plans whose every provider is a loopback fixture (models.yml in `fixture_agent_dir`)
+    may run."""
+    blockers = paid_blockers(plan, fixture_agent_dir)
+    if blockers:
+        raise PaidBlocked("paid mode is blocked: " + "; ".join(blockers))
+    audit_write_scopes(plan)
     if preflight:
         preflight_models(plan)
     os.makedirs(run_dir, exist_ok=True)
