@@ -17,7 +17,8 @@ import time
 
 from .common import provider_of, selectors_of
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 1   # plan schema
+STORE_VERSION = 2    # SQLite user_version: 2 adds writer_leases (task-level writer ownership); a version 1 store migrates in place
 MAX_CHILDREN = 6   # owner-approved per-parent concurrency; one nesting level
 CHILD_ROLES = ("verify", "research")   # roles of read-only children; chore/review are never children (no final review role)
 WRITER_ROLE = "implement"      # a child with an assigned write scope is an implementer; it is never the final reviewer
@@ -223,11 +224,43 @@ CREATE TABLE IF NOT EXISTS members(
 CREATE TABLE IF NOT EXISTS events(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, reservation_id TEXT NOT NULL, ts REAL NOT NULL, kind TEXT NOT NULL,
   detail_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS writer_leases(
+  id TEXT PRIMARY KEY, host TEXT NOT NULL, worktree TEXT NOT NULL, task_id TEXT NOT NULL, parent_dispatch TEXT NOT NULL,
+  owner TEXT NOT NULL CHECK(owner IN ('task','reservation')), reservation_id TEXT, token_hash TEXT NOT NULL,
+  created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS one_writer_lease ON writer_leases(host, worktree);
 """
 
 
 def db_path():
     return os.environ.get("OMP_SLOTS_DB") or os.path.join(os.path.expanduser("~"), ".conductor", "omp-slots.sqlite")
+
+
+def _migrate(conn):
+    """Create the store (version 0) or upgrade a version 1 store in place, atomically. Every statement is idempotent, so a
+    concurrent connection that migrated first changes nothing. A version 1 store's open reservations each already own
+    their worktree through `one_open_writer`; the upgrade records that ownership as a reservation-owned writer lease, so a
+    migrated store holds exactly the invariant a fresh one does."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1, STORE_VERSION):
+            raise SlotError("slot store has unsupported user_version %s" % version)
+        if version != STORE_VERSION:
+            for statement in [s for s in _DDL.split(";") if s.strip()]:
+                conn.execute(statement)
+            if version == 1:
+                now = time.time()
+                for row in conn.execute("SELECT id, host, worktree, task_id, parent_dispatch, token_hash FROM reservations "
+                                        "WHERE state != 'settled'").fetchall():
+                    conn.execute("INSERT INTO writer_leases VALUES(?,?,?,?,?,'reservation',?,?,?,?)",
+                                 ("wl_" + secrets.token_hex(8), row["host"], row["worktree"], row["task_id"],
+                                  row["parent_dispatch"], row["id"], row["token_hash"], now, now))
+            conn.execute("PRAGMA user_version=%d" % STORE_VERSION)
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
 
 
 def connect(path=None, busy_ms=30000):
@@ -242,14 +275,10 @@ def connect(path=None, busy_ms=30000):
         conn.execute("PRAGMA busy_timeout=%d" % int(busy_ms))
         conn.execute("PRAGMA foreign_keys=ON")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, SCHEMA_VERSION):
+        if version not in (0, 1, STORE_VERSION):
             raise SlotError("slot store has unsupported user_version %s" % version)
-        if version == 0:
-            conn.execute("BEGIN IMMEDIATE")
-            for statement in [s for s in _DDL.split(";") if s.strip()]:
-                conn.execute(statement)
-            conn.execute("PRAGMA user_version=%d" % SCHEMA_VERSION)
-            conn.execute("COMMIT")
+        if version != STORE_VERSION:
+            _migrate(conn)
     except sqlite3.OperationalError as exc:
         conn.close()
         raise LockUnavailable("slot store unavailable: %s" % exc)
@@ -365,15 +394,132 @@ def validate_reservation(conn, row):
         bad("member rows (kind/role/selector/provider/agent/state) do not match the plan")
 
 
+def validate_leases(conn):
+    """Writer ownership must still be exactly what this code wrote. Every lease names a canonical worktree, an owner kind
+    and a sha256 token digest; a reservation-owned lease belongs to one open reservation of the same host/worktree/task
+    (it is released in the transaction that settles it, so a settled owner means ownership leaked), a task-owned lease
+    names no reservation, and every open reservation has the lease that protects its worktree. Raises OccupancyUnknown."""
+    def bad(lease_id, why):
+        raise OccupancyUnknown("persisted writer lease %s is malformed: %s" % (lease_id, why))
+    open_rows = {r["id"]: r for r in conn.execute("SELECT * FROM reservations WHERE state != 'settled'")}
+    covered = set()
+    for lease in conn.execute("SELECT * FROM writer_leases").fetchall():
+        lid = lease["id"]
+        if lease["host"] != HOST:
+            bad(lid, "host %r" % lease["host"])
+        if not isinstance(lease["worktree"], str) or not os.path.isabs(lease["worktree"]) or lease["worktree"] != canonical_path(lease["worktree"]):
+            bad(lid, "worktree %r is not a canonical absolute path" % lease["worktree"])
+        for column in ("task_id", "parent_dispatch"):
+            if not isinstance(lease[column], str) or not _ID.match(lease[column]):
+                bad(lid, "%s %r" % (column, lease[column]))
+        if not isinstance(lease["token_hash"], str) or not _TOKEN_HASH.match(lease["token_hash"]):
+            bad(lid, "token_hash is not a sha256 digest")
+        for column in ("created_at", "updated_at"):
+            if isinstance(lease[column], bool) or not isinstance(lease[column], (int, float)) or not math.isfinite(lease[column]):
+                bad(lid, "%s is not a finite number" % column)
+        if lease["owner"] == "reservation":
+            owner = open_rows.get(lease["reservation_id"])
+            if owner is None:
+                bad(lid, "reservation %r is absent or settled" % (lease["reservation_id"],))
+            if (owner["host"], owner["worktree"], owner["task_id"]) != (lease["host"], lease["worktree"], lease["task_id"]):
+                bad(lid, "disagrees with its reservation's host/worktree/task")
+        elif lease["owner"] == "task":
+            if lease["reservation_id"] is not None:
+                bad(lid, "a task-owned lease must name no reservation")
+        else:
+            bad(lid, "owner %r" % (lease["owner"],))
+        covered.add((lease["host"], lease["worktree"], lease["task_id"], lease["owner"], lease["reservation_id"]))
+    for rid, row in open_rows.items():
+        if ((row["host"], row["worktree"], row["task_id"], "reservation", rid) not in covered
+                and (row["host"], row["worktree"], row["task_id"], "task", None) not in covered):
+            raise OccupancyUnknown("open reservation %s has no writer lease protecting its worktree" % rid)
+
+
 def check_persisted(conn):
     """Every unsettled row must still have the shape this code wrote: otherwise capacity cannot be trusted."""
     for row in conn.execute("SELECT * FROM reservations WHERE state != 'settled'").fetchall():
         validate_reservation(conn, row)
+    validate_leases(conn)
 
 
-def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=None):
+def writer_leases(conn):
+    """Every held writer lease (never the token digest). Refuses a malformed store."""
+    check_persisted(conn)
+    return [{k: lease[k] for k in ("id", "host", "worktree", "task_id", "parent_dispatch", "owner", "reservation_id", "created_at")}
+            for lease in conn.execute("SELECT * FROM writer_leases ORDER BY created_at, id")]
+
+
+def _insert_lease(conn, plan_like, owner, reservation_id, token_hash, now):
+    lease_id = "wl_" + secrets.token_hex(8)
+    conn.execute("INSERT INTO writer_leases VALUES(?,?,?,?,?,?,?,?,?,?)",
+                 (lease_id, plan_like["host"], plan_like["worktree"], plan_like["task_id"], plan_like["parent_dispatch"],
+                  owner, reservation_id, token_hash, now, now))
+    return lease_id
+
+
+def _worktree_holder(conn, host, worktree):
+    """Who already owns this worktree: an open reservation or a writer lease, else None."""
+    row = conn.execute("SELECT id, task_id FROM reservations WHERE state != 'settled' AND host=? AND worktree=?",
+                       (host, worktree)).fetchone()
+    if row:
+        return "open reservation %s of task %s" % (row["id"], row["task_id"])
+    row = conn.execute("SELECT id, task_id FROM writer_leases WHERE host=? AND worktree=?", (host, worktree)).fetchone()
+    return "writer lease %s of task %s" % (row["id"], row["task_id"]) if row else None
+
+
+def claim_writer(conn, task_id, worktree, parent_dispatch, *, host=HOST, now=None):
+    """Claim a worktree for a whole task: every producer phase AND the parent's integration/Git/test hook between phases.
+    Writer ownership is separate from provider/budget/member settlement: a phase settling releases its members and
+    spend but not this lease. Atomic with every other claim and reservation (one write transaction). Returns
+    {"lease_id", "token"}; the token is held only by the claiming task runner and is required to reserve under the lease."""
+    now = time.time() if now is None else now
+    if not isinstance(worktree, str) or worktree != canonical_path(worktree):
+        raise PlanError("worktree must be the canonical (realpath) identity")
+    for name, value in (("task_id", task_id), ("parent_dispatch", parent_dispatch)):
+        if not isinstance(value, str) or not _ID.match(value):
+            raise PlanError("%s %r is not a valid identifier" % (name, value))
+    with _Tx(conn):
+        check_persisted(conn)
+        holder = _worktree_holder(conn, host, worktree)
+        if holder:
+            raise ReservationConflict("worktree %s is already owned by %s" % (worktree, holder))
+        token = secrets.token_hex(16)
+        lease_id = _insert_lease(conn, {"host": host, "worktree": worktree, "task_id": task_id,
+                                        "parent_dispatch": parent_dispatch}, "task", None,
+                                 hashlib.sha256(token.encode()).hexdigest(), now)
+        _event(conn, "lease:" + lease_id, "writer_claimed", {"task_id": task_id, "worktree": worktree}, now)
+        return {"lease_id": lease_id, "token": token}
+
+
+def release_writer(conn, lease_id, token=None, *, now=None):
+    """Release a task-owned lease -> {"released": bool, "reason"}. It is kept (never an error) while any reservation of
+    that worktree is still open, because a producer or helper may then still be writing. With `token` the holder
+    proves it claimed the lease; without one this is the operator recovery path for a lease orphaned by a crashed runner."""
+    now = time.time() if now is None else now
+    with _Tx(conn):
+        check_persisted(conn)
+        lease = conn.execute("SELECT * FROM writer_leases WHERE id=?", (lease_id,)).fetchone()
+        if lease is None:
+            return {"released": False, "reason": "no such lease"}
+        if lease["owner"] != "task":
+            return {"released": False, "reason": "a reservation-owned lease is released by settling its reservation"}
+        if token is not None and (not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != lease["token_hash"]):
+            raise ReservationConflict("release token does not match writer lease %s" % lease_id)
+        holder = conn.execute("SELECT id FROM reservations WHERE state != 'settled' AND host=? AND worktree=?",
+                              (lease["host"], lease["worktree"])).fetchone()
+        if holder:
+            return {"released": False, "reason": "reservation %s is still open: a producer may still be writing" % holder["id"]}
+        conn.execute("DELETE FROM writer_leases WHERE id=?", (lease_id,))
+        _event(conn, "lease:" + lease_id, "writer_released", {"task_id": lease["task_id"], "by": "token" if token else "operator"}, now)
+        return {"released": True, "reason": None}
+
+
+def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=None, writer_token=None):
     """Atomically admit the whole cohort or raise. `observe()` -> {"rows": occupying external workloads, "meta": {...}}
-    or raises OccupancyUnknown; it runs inside the write lock so cooperative claimants cannot interleave."""
+    or raises OccupancyUnknown; it runs inside the write lock so cooperative claimants cannot interleave. Writer ownership
+    of the worktree is checked in the same transaction: with `writer_token` (from `claim_writer`, held by a phased task
+    runner) the task's own lease is reused and never conflicts with itself; without one this reservation takes a
+    reservation-owned lease that is released together with it, and any other lease or reservation is a conflict."""
     now = time.time() if now is None else now
     members = plan_members(plan)
     digest = plan_hash(plan)
@@ -399,6 +545,16 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
                              (plan["parent_dispatch"], plan["host"], plan["worktree"])).fetchone()
         if clash:
             raise ReservationConflict("dispatch or writer worktree already has open reservation %s" % clash["id"])
+        lease = conn.execute("SELECT * FROM writer_leases WHERE host=? AND worktree=?", (plan["host"], plan["worktree"])).fetchone()
+        if writer_token is not None:
+            if (lease is None or lease["owner"] != "task" or not isinstance(writer_token, str)
+                    or hashlib.sha256(writer_token.encode()).hexdigest() != lease["token_hash"]):
+                raise ReservationConflict("writer token does not own worktree %s" % plan["worktree"])
+            if lease["task_id"] != plan["task_id"] or lease["parent_dispatch"] != plan["parent_dispatch"]:
+                raise ReservationConflict("writer lease %s belongs to task %s, not %s" % (lease["id"], lease["task_id"], plan["task_id"]))
+        elif lease is not None:
+            raise ReservationConflict("worktree %s is already owned by writer lease %s of task %s" % (
+                plan["worktree"], lease["id"], lease["task_id"]))
 
         leases = leased_rows(conn)
         # Native producers and the Orca actors that enclose them are distinct participants: both are counted, each against
@@ -423,6 +579,11 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
                     row.get("identity"), plan["worktree"]))
             external.append(dict(row, worktree=row_tree))
         occupied = [r for r in leases + external if r.get("host", plan["host"]) == plan["host"]]
+        occupancy = {"occupied": len(occupied),
+                     "by_provider": {p: sum(1 for r in occupied if r["provider"] == p) for p in sorted({r["provider"] for r in occupied})},
+                     "live_terminals": sum(1 for r in occupied if (r.get("seat") or {}).get("terminal_live")),
+                     "reserved_seats": sum(1 for r in occupied if (r.get("seat") or {}).get("reserved")),
+                     "counted_against": {"max_workers_total": total_cap or "off", "max_workers_per_provider": provider_cap or "off"}}
         total = len(occupied) + len(members)
         if total_cap and total > total_cap:
             raise CapacityDenied("host %s capacity: %d + %d requested > %d" % (
@@ -456,13 +617,16 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
         for member_id, kind, role, selector, provider, agent in members:
             conn.execute("INSERT INTO members VALUES(?,?,?,?,?,?,?,'reserved')",
                          (rid, member_id, kind, role, selector, provider, agent))
+        if writer_token is None:
+            _insert_lease(conn, plan, "reservation", rid, hashlib.sha256(token.encode()).hexdigest(), now)
         topology = {"native_producer": "counted as member 'parent'",
                     "enclosing_actor": None if outer is None else {k: outer.get(k) for k in ("identity", "dispatch", "run", "provider", "worktree")},
                     "boundary": "outer Orca actor spend is outside --max-cost and outside the pool"}
         _event(conn, rid, "reserved", {"members": [m[0] for m in members], "external": len(external),
                                        "observed": observed.get("meta"), "worst_case_usd": want_usd,
-                                       "topology": topology}, now)
-        return {"reservation_id": rid, "reused": False, "state": "reserved", "token": token, "topology": topology}
+                                       "occupancy": occupancy, "topology": topology}, now)
+        return {"reservation_id": rid, "reused": False, "state": "reserved", "token": token, "topology": topology,
+                "occupancy": occupancy}
 
 
 def record_producer(conn, rid, pid, start, now=None):
@@ -594,6 +758,7 @@ def settle(conn, rid, evidence, *, probe=process_start, now=None):
         charged = actual if actual is not None else row["worst_case_usd"]
         conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
         conn.execute("UPDATE reservations SET state='settled', actual_usd=?, updated_at=? WHERE id=?", (charged, now, rid))
+        conn.execute("DELETE FROM writer_leases WHERE reservation_id=? AND owner='reservation'", (rid,))
         _event(conn, rid, "settled", {"actual_usd": actual, "charged_usd": charged,
                                       "overshoot": charged > row["worst_case_usd"] + 1e-9,
                                       "producer_exit": evidence.get("producer_exit"),
@@ -618,6 +783,7 @@ def release_unstarted(conn, rid, token, now=None):
             raise ReservationConflict("reservation %s already has a producer; settle it with evidence" % rid)
         conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
         conn.execute("UPDATE reservations SET state='settled', actual_usd=0, updated_at=? WHERE id=?", (now, rid))
+        conn.execute("DELETE FROM writer_leases WHERE reservation_id=? AND owner='reservation'", (rid,))
         _event(conn, rid, "released_unstarted", {}, now)
         return True
 
@@ -692,10 +858,14 @@ def _binding_problem(claim, dispatch, incarnation, now_ms):
 
 
 def classify_orca_worker(row, corroborated, now_ms=None):
-    """-> ('occupying'|'idle'|'settled', observed-row dict). Raises OccupancyUnknown rather than guessing.
-    A settled dispatch is not process exit: only an exited verdict or a released terminal clears occupancy. A mutable
-    role alias (or an absent model) is never identity; a provider comes from the worker's exact live model or from a
-    corroboration bound to this dispatch, its execution incarnation, a source and a fresh observation."""
+    """-> ('occupying'|'settled', observed-row dict | None). Raises OccupancyUnknown rather than guessing.
+    Three facts are tracked independently and none is inferred from another: the live terminal (liveness verdict), the
+    reserved seat (terminal state, retained reason) and observed provider-request activity (Orca reports none; the UI
+    activity string is carried as reported and never read as provider telemetry). A live terminal keeps its seat whether
+    or not its dispatch settled and whatever its UI activity says: only an `exited` verdict, or a settled dispatch with
+    Orca's own `released` terminal, clears occupancy. A mutable role alias (or an absent model) is never identity; a
+    provider comes from the worker's exact live model or from a corroboration bound to this dispatch, its execution
+    incarnation, a source and a fresh observation, for every live seat."""
     if not isinstance(row, dict) or not isinstance(row.get("dispatchId"), str):
         raise OccupancyUnknown("worker row has no dispatchId")
     now_ms = time.time() * 1000 if now_ms is None else now_ms
@@ -711,16 +881,14 @@ def classify_orca_worker(row, corroborated, now_ms=None):
     if verdict == "exited":
         return "settled", None
     if verdict == "live":
-        state = "idle" if dispatch_done and activity in ("done", "idle") else "occupying"
+        pass
     elif verdict == "unverifiable" and dispatch_done and terminal == "released":
         return "settled", None             # the dispatch settled AND Orca independently released its terminal
     elif terminal == "active":
-        state = "occupying"
+        pass
     else:
         raise OccupancyUnknown("worker %s has unverifiable liveness (%s), terminal %s and outcome %s" % (
             dispatch, verdict, terminal, outcome))
-    if state == "idle":
-        return "idle", None
     live_model = (proj.get("provider") or {}).get("model")
     live_exact = isinstance(live_model, str) and bool(_SELECTOR.match(live_model)) and not live_model.startswith("@")
     incarnation = (row.get("resource") or {}).get("endpointIncarnation")
@@ -741,10 +909,16 @@ def classify_orca_worker(row, corroborated, now_ms=None):
     else:
         raise OccupancyUnknown("live worker %s has no resolvable model/provider; corroborate it with a bound record" % dispatch)
     workspace = (proj.get("workspace") or {}).get("id") or row.get("resource", {}).get("worktreeId") or ""
+    reason = row.get("retainedReason")
     observed = {"identity": "orca:" + dispatch, "source": "orca", "dispatch": dispatch, "run": row.get("runId"),
                 "provider": provider_of(selector), "selector": selector,
                 "host": (proj.get("host") or {}).get("id") or "local",
-                "worktree": workspace.split("::", 1)[1] if "::" in workspace else None}
+                "worktree": workspace.split("::", 1)[1] if "::" in workspace else None,
+                "seat": {"terminal_live": verdict == "live", "terminal_state": terminal,
+                         "reserved": terminal in ("retained", "active"),
+                         "retained_reason": reason if isinstance(reason, str) else None,
+                         "dispatch_settled": bool(dispatch_done)},
+                "provider_requests": {"observed": None, "ui_activity": activity if isinstance(activity, str) else None}}
     if claim is not None and not live_exact:
         observed["corroboration"] = {k: claim[k] for k in sorted(CORROBORATION_KEYS)}
     return "occupying", observed
@@ -813,7 +987,7 @@ def collect_orca(omp_config, *, run_json=_run_json, orca=None, corroborated=None
             run_ids.append(run_id)
         if len(run_ids) > max_runs:
             raise OccupancyUnknown("run-list exceeded %d runs" % max_runs)
-    rows, idle, seen = [], [], set()
+    rows, seen = [], set()
     enumerated = 0
     for run_id in run_ids:
         argv = [orca, "orchestration", "worker-list", "--run", run_id, "--limit", "100", "--json", "--full"]
@@ -833,12 +1007,11 @@ def collect_orca(omp_config, *, run_json=_run_json, orca=None, corroborated=None
                 count += 1
                 if state == "occupying":
                     rows.append(observed)
-                elif state == "idle":
-                    idle.append(worker["dispatchId"])
         if count != expected:
             raise OccupancyUnknown("orca worker-list for %s enumerated %d of %d dispatches" % (run_id, count, expected))
         enumerated += count
-    return rows, {"enumerated": enumerated, "runs": len(run_ids), "idle_live_excluded": idle}
+    held = [r["dispatch"] for r in rows if r["seat"]["dispatch_settled"]]
+    return rows, {"enumerated": enumerated, "runs": len(run_ids), "settled_live_seats_counted": held}
 
 
 def collect_conductor(*, run_json=_run_json, conductor=None):
@@ -899,7 +1072,7 @@ def inventory_diagnostic(omp_config, *, run_json=_run_json, orca=None, corrobora
     try:
         rows, meta = collect_orca(omp_config, run_json=run_json, orca=orca, corroborated=corroborated, now=now)
         inventory = {"complete": True, "runs": meta["runs"], "enumerated": meta["enumerated"], "occupying": len(rows),
-                     "idle_live_excluded": len(meta["idle_live_excluded"])}
+                     "settled_live_seats_counted": len(meta["settled_live_seats_counted"])}
     except OccupancyUnknown as exc:
         inventory = {"complete": False, "reason": str(exc)}
     return {"visibility": visibility, "inventory": inventory,

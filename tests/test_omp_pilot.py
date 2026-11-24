@@ -100,7 +100,8 @@ class RuntimeConfigTest(unittest.TestCase):
         self.assertIsNone(stream_only["actual_usd"])
         done = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0, endpoint=endpoint)
         self.assertTrue(done["accounting"]["complete"])
-        self.assertAlmostEqual(done["actual_usd"], 0.3)
+        self.assertIsNone(done["actual_usd"])                                                          # complete is still not billed
+        self.assertAlmostEqual(done["accounting"]["catalog_estimate_usd"], 0.3)
         torn = dict(clean, bad_lines=2)
         self.assertIsNone(P.build_evidence(plan, torn, spawned[:1], {"pid": 1, "code": 0}, True, 1.0, endpoint=endpoint)["actual_usd"])
 

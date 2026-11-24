@@ -414,12 +414,14 @@ class UsageAccountingTest(unittest.TestCase):
         self.assertIn("aborted", " ".join(acct["partial_reasons"]))
         self.assertIn("outer", " ".join(acct["excluded_scope"]))
 
-    def test_matching_endpoint_evidence_makes_the_whole_tree_complete_and_actual_equal_to_the_priced_stream(self):
-        ev = self.build(endpoint=self.endpoint())
+    def test_matching_endpoint_evidence_makes_the_whole_tree_complete_but_never_an_actual(self):
+        ev = self.build(endpoint=self.endpoint(input_tokens=300, output_tokens=30))
         acct = ev["accounting"]
         self.assertEqual(acct["whole_tree"]["status"], "complete")
         self.assertTrue(acct["complete"], acct["partial_reasons"])
-        self.assertAlmostEqual(ev["actual_usd"], 0.75)
+        self.assertEqual(acct["token_reconciliation"]["status"], "matched")
+        self.assertIsNone(ev["actual_usd"])                                  # catalog estimate is not a bill
+        self.assertAlmostEqual(acct["catalog_estimate_usd"], 0.75)
         self.assertEqual((acct["whole_tree"]["requests"], acct["whole_tree"]["unattributed_requests"]), (5, 0))
         self.assertIn("outer", " ".join(acct["excluded_scope"]))        # whole tree is never whole deliverable
 
@@ -627,16 +629,20 @@ class SequentialPhaseRunnerTest(unittest.TestCase):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 1)
         self.assertEqual(len(S.open_members(self.conn)), 2)
 
-    def test_a_foreign_open_reservation_on_the_worktree_stops_the_sequence_before_any_write(self):
+    def test_a_foreign_claim_on_the_worktree_is_refused_during_the_hook_and_the_sequence_still_completes(self):
+        refused = []
+
         def after(index, report):
             os.environ["FAKE_OMP_CHILDREN"] = "C1"
-            self.reserve_other()
+            try:
+                S.reserve(self.conn, T.check(T.make_plan(0, worktree=self.worktree, dispatch="foreign", task="other")),
+                          limits=T.LIMITS, observe=T.observer(), pool_usd=100)
+            except S.ReservationConflict as exc:
+                refused.append(str(exc))
             return True
-        self.reserve_other = lambda: S.reserve(self.conn, T.check(T.make_plan(0, worktree=self.worktree, dispatch="foreign", task="other")),
-                                               limits=T.LIMITS, observe=T.observer(), pool_usd=100)
-        with self.assertRaises(S.ReservationConflict):
-            self.run_it(after)
-        self.assertFalse(os.path.exists(os.path.join(self.dir, "run", "phase-1", "report.json")))
+        out = self.run_it(after)
+        self.assertEqual(len(refused), 2)                  # the hook runs after each of the two phases, owned both times
+        self.assertTrue(out["completed"], out)
 
 
 class EightIndependentTasksRoutingTest(T.StoreCase):

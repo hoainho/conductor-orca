@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stand-in for `omp` in runner lifecycle tests. FAKE_OMP_MODE: ok | sleep | fail | leak."""
+"""Stand-in for `omp` in runner lifecycle tests. FAKE_OMP_MODE: ok | sleep | fail | leak | truncated (no agent_end).
+FAKE_OMP_CHILD_EXIT: the exit code every spawned child row reports (default 0)."""
 import json
 import os
 import subprocess
@@ -26,10 +27,11 @@ if mode == "sleep":
 usage = {"input": 100, "output": 10, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0.25}}
 print(json.dumps({"type": "message_end", "message": {"role": "assistant", "provider": "devin", "model": "claude-sonnet-5-5", "usage": usage}}))
 child_model = os.environ.get("FAKE_OMP_CHILD_MODEL", "openai-codex/gpt-6.1-sol")
-rows = [{"id": cid, "agent": "pilot-c%d" % i, "exitCode": 0, "resolvedModelIdentity": child_model, "requests": 2,
+rows = [{"id": cid, "agent": "pilot-c%d" % i, "exitCode": int(os.environ.get("FAKE_OMP_CHILD_EXIT", "0")), "resolvedModelIdentity": child_model, "requests": 2,
          "usage": dict(usage)} for i, cid in enumerate(os.environ.get("FAKE_OMP_CHILDREN", "").split(",")) if cid]
 print(json.dumps({"type": "tool_execution_end", "toolName": "task", "result": {"details": {"results": rows}}}))
-print(json.dumps({"type": "agent_end"}))
+if mode != "truncated":
+    print(json.dumps({"type": "agent_end"}))
 policy = json.load(open(os.environ["OMP_PILOT_POLICY"]))
 with open(policy["events_path"], "a") as f:
     for row in rows:

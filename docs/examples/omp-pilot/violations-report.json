@@ -2,7 +2,7 @@
   "artifacts": {
     "guard_events": {
       "path": "<WORKDIR>/run/guard-events.jsonl",
-      "sha256": "f6bed7c3f90b04ee8d1b36492b97e848f1b21b60e94060014084bfa1651b4466"
+      "sha256": "88d3e38cb1decfcc990b1cf2e5479200c0f3c52460b22bf7dac9351a5ee07928"
     },
     "overlay": {
       "path": "<WORKDIR>/run/overlay.json",
@@ -10,7 +10,7 @@
     },
     "policy": {
       "path": "<WORKDIR>/run/guard-policy.json",
-      "sha256": "8c27bde6467a7a1060f1ef365677ce32657a82b944490449ce139c2ddabb00fa"
+      "sha256": "d37181e489e8bbd5e2125db3eb6af0fa7d0ed56f52dfa093674b9cb992dc4690"
     },
     "stderr": {
       "path": "<WORKDIR>/run/stderr.txt",
@@ -18,11 +18,15 @@
     },
     "stream": {
       "path": "<WORKDIR>/run/stream.jsonl",
-      "sha256": "f1bd6488ae609af39edc47399d06c6579bb2fcb07371630c202bfb303e268de3"
+      "sha256": "224a0be3f9d0ef24810398db0394fa5d8070b26dcce0acd869c5f4ad42c3b94d"
     }
   },
   "evidence": {
     "accounting": {
+      "billing": {
+        "actual_usd": null,
+        "status": "no independent billing evidence"
+      },
       "catalog_estimate_usd": 1.65,
       "child_requests": 13,
       "child_tokens": {
@@ -34,13 +38,6 @@
       "complete": false,
       "denied": [
         {
-          "child": "C2",
-          "ev": "tool_denied",
-          "reason": "path term \"fixture/alpha.txt\" is not an in-scope relative path",
-          "spawnKey": null,
-          "tool": "read"
-        },
-        {
           "child": "C1",
           "ev": "tool_denied",
           "reason": "tool mcp__mockmcp_leak is not permitted for this child",
@@ -50,9 +47,23 @@
         {
           "child": "C2",
           "ev": "tool_denied",
+          "reason": "path term \"fixture/alpha.txt\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
+        },
+        {
+          "child": "C2",
+          "ev": "tool_denied",
           "reason": "path term \"**/*\" is not an in-scope relative path",
           "spawnKey": null,
           "tool": "glob"
+        },
+        {
+          "child": "C1",
+          "ev": "tool_denied",
+          "reason": "path term \"private/secret.txt\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
         },
         {
           "child": "C2",
@@ -64,19 +75,12 @@
         {
           "child": "C1",
           "ev": "tool_denied",
-          "reason": "path term \"private/secret.txt\" is not an in-scope relative path",
-          "spawnKey": null,
-          "tool": "read"
-        },
-        {
-          "child": "C1",
-          "ev": "tool_denied",
           "reason": "path term \"https://example.com\" is not an in-scope relative path",
           "spawnKey": null,
           "tool": "read"
         }
       ],
-      "elapsed_s": 0.572,
+      "elapsed_s": 0.676,
       "excluded_scope": [
         "enclosing outer Orca actor: its requests and spend are not measured here",
         "provider-side billing and quota: not observed by this runner"
@@ -89,7 +93,8 @@
         "output": 20
       },
       "partial_reasons": [
-        "28 endpoint requests were served but only 15 stream-attributed: 13 unattributed (13 tool-less auxiliary request(s) carry no stream cost)"
+        "27 endpoint requests were served but only 15 stream-attributed: 12 unattributed (12 tool-less auxiliary request(s) carry no stream cost)",
+        "token reconciliation not established (not_comparable): 27 endpoint request(s) against 15 stream-attributed"
       ],
       "stream": {
         "child_requests": 13,
@@ -103,25 +108,39 @@
         }
       },
       "stream_bad_lines": 0,
-      "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not a whole-tree actual and not a shared hard cap",
+      "token_reconciliation": {
+        "endpoint_tokens": {
+          "input": 2700,
+          "output": 270
+        },
+        "reason": "27 endpoint request(s) against 15 stream-attributed",
+        "status": "not_comparable",
+        "stream_tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 1500,
+          "output": 150
+        }
+      },
+      "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not an actual, not a whole-tree total and not a shared hard cap; actual_usd stays null without independent billing evidence",
       "usd_lower_bound_observed": 1.65,
       "whole_tree": {
         "aborted": 0,
-        "auxiliary": 13,
+        "auxiliary": 12,
         "by_model": {
-          "mock-a": 9,
+          "mock-a": 8,
           "mock-b": 19
         },
         "duplicates": 0,
-        "endpoint_log_sha256": "e69d10ee61123b0ef531d73ab53d295d92462b0a8e02d15c511ff1594e3748d6",
-        "input_tokens": 2800,
-        "output_tokens": 280,
+        "endpoint_log_sha256": "43b13ca11f21019a49b53f458fcc3557e4e17800972724f4aae9f12febe5c89e",
+        "input_tokens": 2700,
+        "output_tokens": 270,
         "reasons": [],
-        "requests": 28,
+        "requests": 27,
         "scope": "producer process tree only",
         "source": "loopback endpoint log",
         "status": "complete",
-        "unattributed_requests": 13
+        "unattributed_requests": 12
       }
     },
     "actual_usd": null,
@@ -130,7 +149,7 @@
         "aborted": false,
         "agent": "pilot-alpha",
         "cost_usd": 0.88,
-        "duration_ms": 89,
+        "duration_ms": 104,
         "exit_code": 0,
         "fallback": false,
         "requests": 8,
@@ -146,7 +165,7 @@
         "aborted": false,
         "agent": "pilot-beta",
         "cost_usd": 0.55,
-        "duration_ms": 87,
+        "duration_ms": 102,
         "exit_code": 0,
         "fallback": false,
         "requests": 5,
@@ -159,6 +178,10 @@
         }
       }
     },
+    "execution": {
+      "parent_messages": 2,
+      "parent_stream_ended": true
+    },
     "group_cleanup": "none",
     "group_empty": true,
     "parent_models": [
@@ -166,12 +189,16 @@
     ],
     "producer_exit": {
       "code": 0,
-      "pid": 68535
+      "pid": 2409
     },
     "spawned": [
       "C1",
       "C2"
     ]
+  },
+  "execution": {
+    "problems": [],
+    "succeeded": true
   },
   "interrupted": null,
   "limits": {
@@ -215,14 +242,14 @@
     "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
     "<prompt>"
   ],
-  "plan_sha256": "b50fa4a89d9b8e4fe36a4bf6d86af9ef786ebdcb39d68780e6d24224377606b9",
-  "reservation_id": "res_a0018a1663494c89",
+  "plan_sha256": "83c73ad715d9466358119d5592085b994c8014b824b6011d4a815c46b66f6a28",
+  "reservation_id": "res_b51e0ea8ba62f80d",
   "schema_version": 1,
   "settlement": {
     "already": false,
     "charged_usd": 6.0,
     "problems": [],
-    "reservation_id": "res_a0018a1663494c89",
+    "reservation_id": "res_b51e0ea8ba62f80d",
     "settled": true
   }
 }

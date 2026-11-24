@@ -2,7 +2,7 @@
   "artifacts": {
     "guard_events": {
       "path": "<WORKDIR>/run/guard-events.jsonl",
-      "sha256": "c63d4434802cf5e121f1731a9c3bec2bdf70daac157c6ae6f869d4724164fe70"
+      "sha256": "5ef6cd24558ca5e6ba310f51ef7103e3864b0eb893c3af69846e16eaaabdd186"
     },
     "overlay": {
       "path": "<WORKDIR>/run/overlay.json",
@@ -10,7 +10,7 @@
     },
     "policy": {
       "path": "<WORKDIR>/run/guard-policy.json",
-      "sha256": "c07133fbf78aff53a1bc94a4b0c12d9bc8818833fb2aab311979f35ed9a2dab3"
+      "sha256": "846e2b05dd3579f273b63a84bc78e79e05b496245f9f2400a70eee54adfaee97"
     },
     "stderr": {
       "path": "<WORKDIR>/run/stderr.txt",
@@ -18,11 +18,15 @@
     },
     "stream": {
       "path": "<WORKDIR>/run/stream.jsonl",
-      "sha256": "d176f62aa98109a2f9caf12faef3fa6ae76501582d91539b5ffd833e0114d164"
+      "sha256": "d6f81055e8cb114d0142ba76411cd3e8fccecb25f0f9a44dc8a8cb804c9c766b"
     }
   },
   "evidence": {
     "accounting": {
+      "billing": {
+        "actual_usd": null,
+        "status": "no independent billing evidence"
+      },
       "catalog_estimate_usd": 0.66,
       "child_requests": 4,
       "child_tokens": {
@@ -33,7 +37,7 @@
       },
       "complete": false,
       "denied": [],
-      "elapsed_s": 0.562,
+      "elapsed_s": 0.569,
       "excluded_scope": [
         "enclosing outer Orca actor: its requests and spend are not measured here",
         "provider-side billing and quota: not observed by this runner"
@@ -46,7 +50,8 @@
         "output": 20
       },
       "partial_reasons": [
-        "18 endpoint requests were served but only 6 stream-attributed: 12 unattributed (12 tool-less auxiliary request(s) carry no stream cost)"
+        "18 endpoint requests were served but only 6 stream-attributed: 12 unattributed (12 tool-less auxiliary request(s) carry no stream cost)",
+        "token reconciliation not established (not_comparable): 18 endpoint request(s) against 6 stream-attributed"
       ],
       "stream": {
         "child_requests": 4,
@@ -60,7 +65,21 @@
         }
       },
       "stream_bad_lines": 0,
-      "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not a whole-tree actual and not a shared hard cap",
+      "token_reconciliation": {
+        "endpoint_tokens": {
+          "input": 1800,
+          "output": 180
+        },
+        "reason": "18 endpoint request(s) against 6 stream-attributed",
+        "status": "not_comparable",
+        "stream_tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 600,
+          "output": 60
+        }
+      },
+      "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not an actual, not a whole-tree total and not a shared hard cap; actual_usd stays null without independent billing evidence",
       "usd_lower_bound_observed": 0.66,
       "whole_tree": {
         "aborted": 0,
@@ -87,7 +106,7 @@
         "aborted": false,
         "agent": "pilot-alpha",
         "cost_usd": 0.22,
-        "duration_ms": 69,
+        "duration_ms": 73,
         "exit_code": 0,
         "fallback": false,
         "requests": 2,
@@ -103,7 +122,7 @@
         "aborted": false,
         "agent": "pilot-beta",
         "cost_usd": 0.22,
-        "duration_ms": 71,
+        "duration_ms": 67,
         "exit_code": 0,
         "fallback": false,
         "requests": 2,
@@ -116,6 +135,10 @@
         }
       }
     },
+    "execution": {
+      "parent_messages": 2,
+      "parent_stream_ended": true
+    },
     "group_cleanup": "none",
     "group_empty": true,
     "parent_models": [
@@ -123,12 +146,16 @@
     ],
     "producer_exit": {
       "code": 0,
-      "pid": 68522
+      "pid": 2356
     },
     "spawned": [
       "C1",
       "C2"
     ]
+  },
+  "execution": {
+    "problems": [],
+    "succeeded": true
   },
   "interrupted": null,
   "limits": {
@@ -172,14 +199,14 @@
     "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
     "<prompt>"
   ],
-  "plan_sha256": "edc5a9af94b4eecd33f4cb320c62e61358def5a5acc394b47a3c7bb7556a36e4",
-  "reservation_id": "res_697891e5d2d4565a",
+  "plan_sha256": "c743a6277f330fa24568d05d55f3857043d87ae44e1c36c04ced82abae618cbc",
+  "reservation_id": "res_4c3da238f6d56896",
   "schema_version": 1,
   "settlement": {
     "already": false,
     "charged_usd": 6.0,
     "problems": [],
-    "reservation_id": "res_697891e5d2d4565a",
+    "reservation_id": "res_4c3da238f6d56896",
     "settled": true
   }
 }

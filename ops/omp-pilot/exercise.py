@@ -108,7 +108,7 @@ SCENARIOS = {
 
 
 def static_observer(rows=()):
-    return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "idle_live_excluded": []}}
+    return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "settled_live_seats_counted": []}}
 
 
 def _fixture_environment(workdir):

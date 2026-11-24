@@ -1,4 +1,4 @@
-{"ts":1795518374579,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
-{"ts":1795518374579,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
-{"ts":1795518374641,"ev":"tool_allowed","child":"C1","tool":"read"}
-{"ts":1795518374644,"ev":"tool_allowed","child":"C2","tool":"grep"}
+{"ts":1795519782718,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
+{"ts":1795519782718,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
+{"ts":1795519782781,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795519782783,"ev":"tool_allowed","child":"C2","tool":"grep"}

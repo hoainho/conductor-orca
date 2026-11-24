@@ -50,7 +50,7 @@ def outer_row(dispatch="d-parent", provider="devin", worktree="/wt/a"):
 
 
 def observer(rows=()):
-    return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "idle_live_excluded": []}}
+    return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "settled_live_seats_counted": []}}
 
 
 def exited(pid):
@@ -865,7 +865,7 @@ class ObservationTest(unittest.TestCase):
         with self.assertRaisesRegex(S.OccupancyUnknown, "unverifiable liveness"):
             S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="in_progress", terminal="retained"), {})
 
-    def test_exited_and_released_rows_do_not_occupy_and_idle_live_rows_are_reported(self):
+    def test_exited_and_released_rows_do_not_occupy_and_a_live_retained_seat_does_whatever_its_activity(self):
         self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="exited", outcome="failed", terminal="released"), {})[0], "settled")
         # Intentionally reversed: a settled dispatch with unverifiable liveness and no release evidence is no longer "settled".
         with self.assertRaisesRegex(S.OccupancyUnknown, "unverifiable liveness"):
@@ -873,9 +873,11 @@ class ObservationTest(unittest.TestCase):
                                             detail="settled", dispatch_status="completed"), {})
         self.assertEqual(S.classify_orca_worker(orca_row("d1", verdict="unverifiable", outcome="succeeded", terminal="released",
                                                          detail="settled", dispatch_status="completed"), {})[0], "settled")
-        state, _ = S.classify_orca_worker(orca_row("d1", outcome="succeeded", terminal="retained", activity="done",
-                                                   detail="settled", dispatch_status="completed"), {})
-        self.assertEqual(state, "idle")
+        # Intentionally reversed (item 24 third send-back F1): a live terminal keeps its seat when the dispatch settled and the
+        # UI says done/idle; see test_omp_item24_third.py for the full owner-kept seat coverage.
+        state, observed = S.classify_orca_worker(orca_row("d1", outcome="succeeded", terminal="retained", activity="done",
+                                                          detail="settled", dispatch_status="completed"), {})
+        self.assertEqual((state, observed["provider"]), ("occupying", "devin"))
 
     def test_every_page_is_read_and_totals_must_match(self):
         pages = [[orca_row("a%d" % i, verdict="exited", outcome="succeeded", terminal="released") for i in range(2)],

@@ -328,6 +328,33 @@ def read_guard_events(path):
     return rows
 
 
+def _token_reconciliation(stream_tokens, endpoint, stream_requests):
+    """Compare stream token totals with the endpoint's delivered totals only where both measure the same thing: every
+    endpoint request attributed to a stream row (same count), all of them delivered exactly once with no torn records, and a
+    stream without a cache split (the endpoint's prompt_tokens carries none, so cached tokens cannot be lined up with it).
+    Anything else is `not_comparable`, never `matched`; equal request counts alone prove nothing about tokens."""
+    if endpoint is None:
+        return {"status": "unavailable", "reason": "no independent endpoint evidence", "stream_tokens": stream_tokens,
+                "endpoint_tokens": None}
+    endpoint_tokens = {"input": endpoint["input_tokens"], "output": endpoint["output_tokens"]}
+    result = {"stream_tokens": stream_tokens, "endpoint_tokens": endpoint_tokens}
+    blockers = []
+    if endpoint["requests"] != stream_requests:
+        blockers.append("%d endpoint request(s) against %d stream-attributed" % (endpoint["requests"], stream_requests))
+    for field, label in (("aborted", "aborted"), ("undelivered", "undelivered"), ("duplicates", "duplicate"), ("bad_lines", "unparseable")):
+        if endpoint[field]:
+            blockers.append("%d %s endpoint record(s)" % (endpoint[field], label))
+    if stream_tokens["cache_read"] or stream_tokens["cache_write"]:
+        blockers.append("the stream splits cache read/write tokens (%d/%d) that the endpoint's prompt_tokens does not, so the "
+                        "units differ" % (stream_tokens["cache_read"], stream_tokens["cache_write"]))
+    if blockers:
+        return dict(result, status="not_comparable", reason="; ".join(blockers))
+    if (stream_tokens["input"], stream_tokens["output"]) != (endpoint_tokens["input"], endpoint_tokens["output"]):
+        return dict(result, status="mismatch", reason="stream input/output %d/%d against endpoint-delivered %d/%d over %d matching requests" % (
+            stream_tokens["input"], stream_tokens["output"], endpoint_tokens["input"], endpoint_tokens["output"], stream_requests))
+    return dict(result, status="matched", reason=None)
+
+
 def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s, endpoint=None, group_cleanup="none"):
     """Settlement evidence plus accounting. Three different things are kept apart: `stream` (what the producer's own stream
     attributes to a message/child row), `catalog_estimate_usd` (omp catalog price x those stream tokens: an estimate, not
@@ -406,12 +433,20 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
             partial.append("%d endpoint requests were served but only %d stream-attributed: %d unattributed "
                            "(%d tool-less auxiliary request(s) carry no stream cost)" % (
                                endpoint["requests"], stream_requests, unattributed, endpoint["auxiliary"]))
+    reconciliation = _token_reconciliation(_add(parent_tokens, child_tokens), endpoint, stream_requests)
+    if reconciliation["status"] in ("mismatch", "not_comparable"):
+        partial.append("token reconciliation not established (%s): %s" % (reconciliation["status"], reconciliation["reason"]))
     observed = round(parent_cost + child_cost, 6)
-    actual = observed if not partial else None
+    # An actual is a billed amount. Nothing here observes billing: the stream prices tokens at catalog rates and the endpoint
+    # log counts requests and delivered tokens, so no path in this runner may report `actual_usd` and the store charges the
+    # reserved worst case instead. Matching request counts or tokens make the estimate better supported, never billed.
     return {"producer_exit": exit_info, "group_empty": group_empty, "group_cleanup": group_cleanup, "spawned": spawned,
-            "children": children, "parent_models": parent_models, "actual_usd": actual,
+            "children": children, "parent_models": parent_models, "actual_usd": None,
+            "execution": {"parent_messages": len(parsed["parent"]), "parent_stream_ended": bool(parsed["agent_ended"])},
             "accounting": {"complete": not partial, "partial_reasons": partial,
                            "whole_tree": whole,
+                           "token_reconciliation": reconciliation,
+                           "billing": {"status": "no independent billing evidence", "actual_usd": None},
                            "excluded_scope": ["enclosing outer Orca actor: its requests and spend are not measured here",
                                               "provider-side billing and quota: not observed by this runner"],
                            "stream": {"requests": stream_requests, "parent_requests": len(parsed["parent"]),
@@ -422,8 +457,8 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
                            "elapsed_s": round(elapsed_s, 3), "parent_requests": len(parsed["parent"]),
                            "child_requests": child_requests, "parent_tokens": parent_tokens,
                            "child_tokens": child_tokens,
-                           "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not a whole-tree actual "
-                                        "and not a shared hard cap",
+                           "usd_basis": "omp catalog price x stream tokens: an estimate, not a bill, not an actual, not a whole-tree "
+                                        "total and not a shared hard cap; actual_usd stays null without independent billing evidence",
                            "denied": denied, "stream_bad_lines": parsed["bad_lines"]}}
 
 
@@ -468,11 +503,48 @@ def _kill_group(pgid, proc):
     return _group_empty(pgid)
 
 
+def execution_outcome(plan, evidence, interrupted=None):
+    """Did the producer actually do the work? -> {"succeeded": bool, "problems": [...]}. Settlement only proves the
+    processes are gone and capacity is free; this reads the verified results: producer exit 0, a parent stream that
+    recorded a model turn and ended, and every planned child spawned with a terminal result that exited 0 and was not
+    aborted or on a fallback model. A plan with no children legitimately has none to check. Anything missing is a failure,
+    never assumed fine."""
+    problems = []
+    if interrupted:
+        problems.append("interrupted: %s" % interrupted)
+    code = (evidence.get("producer_exit") or {}).get("code")
+    if isinstance(code, bool) or not isinstance(code, int):
+        problems.append("producer exit status is missing")
+    elif code != 0:
+        problems.append("producer exited %d" % code)
+    execution = evidence.get("execution") or {}
+    if not execution.get("parent_messages"):
+        problems.append("the parent stream recorded no model turn")
+    if not execution.get("parent_stream_ended"):
+        problems.append("the parent stream did not end cleanly")
+    spawned = evidence.get("spawned") or []
+    results = evidence.get("children") or {}
+    for child in plan["children"]:
+        row = results.get(child["id"])
+        if child["id"] not in spawned:
+            problems.append("planned child %s was never spawned" % child["id"])
+        elif not isinstance(row, dict):
+            problems.append("planned child %s has no result" % child["id"])
+        elif row.get("exit_code") != 0 or isinstance(row.get("exit_code"), bool):
+            problems.append("child %s exited %r" % (child["id"], row.get("exit_code")))
+        elif row.get("aborted"):
+            problems.append("child %s was aborted" % child["id"])
+        elif row.get("fallback"):
+            problems.append("child %s ran a fallback model" % child["id"])
+    return {"succeeded": not problems, "problems": problems}
+
+
 WAIT_SLACK_S = 30
+EXECUTION_FAILED = 5            # CLI exit: the reservation settled but the producer's work did not succeed
 
 
 def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, external_heavy=None, preflight=True,
-              clock=time.time, wait_s=None, fixture_agent_dir=None, endpoint_log=None, endpoint_offset=0):
+              clock=time.time, wait_s=None, fixture_agent_dir=None, endpoint_log=None, endpoint_offset=0, writer_token=None):
     """Reserve -> run the one producer -> settle on evidence. Returns the report dict; raises before spawning.
     Paid mode stays blocked: only plans whose every provider is a loopback fixture (models.yml in `fixture_agent_dir`)
     may run, and that same directory is exported to the producer as PI_CODING_AGENT_DIR so the checked configuration is the
@@ -491,7 +563,7 @@ def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, externa
     paths = write_runtime(plan, run_dir)
     env["OMP_PILOT_POLICY"] = paths["policy"]
     reservation = omp_slots.reserve(conn, plan, limits=limits, observe=observe, pool_usd=pool_usd,
-                                    external_heavy=external_heavy)
+                                    external_heavy=external_heavy, writer_token=writer_token)
     if reservation["reused"]:
         raise omp_slots.ReservationConflict("cohort already reserved as %s; settle or reconcile it first" % reservation["reservation_id"])
     rid, token = reservation["reservation_id"], reservation["token"]
@@ -544,9 +616,10 @@ def run_pilot(plan, *, conn, run_dir, prompt, limits, pool_usd, observe, externa
         settlement = {"reservation_id": rid, "settled": False, "already": False, "problems": ["producer wall-clock timeout"]}
     else:
         settlement = omp_slots.settle(conn, rid, evidence)
+    execution = execution_outcome(plan, evidence, interrupted)
     report = {"schema_version": 1, "reservation_id": rid, "plan_sha256": omp_slots.plan_hash(plan),
               "omp_argv": [a for a in omp_argv(plan, paths, "<prompt>")], "interrupted": interrupted,
-              "settlement": settlement, "evidence": evidence,
+              "settlement": settlement, "evidence": evidence, "execution": execution,
               "artifacts": {name: {"path": paths[name], "sha256": sha256_file(paths[name])}
                             for name in ("stream", "stderr", "guard_events", "overlay", "policy")},
               "limits": {"enforced": ["native --max-cost (in-flight requests may overshoot)", "native --max-time",
@@ -592,34 +665,77 @@ def validate_phases(plans):
             total, CUMULATIVE_USD_CEILING))
 
 
+def _phase_hook(after_phase, index, report):
+    """-> (stop reason or None, hook record). A hook that returns false or raises stops the sequence; a raise is recorded
+    instead of escaping, so the caller still gets every phase that did run and an honest incomplete outcome."""
+    try:
+        keep_going = after_phase(index, report)
+    except Exception as exc:                  # KeyboardInterrupt/SystemExit still propagate (the runner releases on the way out)
+        return ("the parent hook raised after phase %d: %s: %s" % (index, type(exc).__name__, exc),
+                {"result": "raised", "error": "%s: %s" % (type(exc).__name__, exc)})
+    if not keep_going:
+        return "stopped by the parent after phase %d" % index, {"result": "stopped"}
+    return None, {"result": "continue"}
+
+
 def run_phases(plans, *, conn, run_dir, prompt, limits, pool_usd, observe, after_phase=None, external_heavy=None, **run_kw):
     """Parent-scheduled sequential phases of one task on one shared worktree (the overlap queue/handoff OMP 19.1.0 has no
-    native hook for). Phase N+1 is reserved and launched only after phase N's reservation settled (producer exited,
-    process group verified empty), so the store's one-writer-per-worktree row and the guard's per-process ownership never
-    overlap in time. `after_phase(index, report)` runs in the parent after each settled phase (integration, Git, the
-    acceptance tests: never a child) and must return true for the next phase to start. Returns
-    {"phases": [{"index", "status": settled|unsettled|not_run, ...}], "completed": bool}."""
+    native hook for). The task claims one writer lease on the canonical worktree before the first phase and holds it
+    through every producer phase AND the parent's integration/Git/test hook between phases (the hook is the one place the
+    parent itself writes); it is released only when no reservation of that worktree remains open, so a failed, timed-out
+    or unobservable phase keeps ownership while a producer or helper may still be live. Provider, budget and member
+    settlement stay separate: phase N+1 is reserved only after phase N settled (producer exited, group verified empty).
+
+    Lifecycle settlement is not success. A phase advances, and `after_phase(index, report)` (integration, Git, acceptance
+    tests: never a child) runs, only when the phase settled AND `report["execution"]["succeeded"]` (producer exit 0, every
+    planned child spawned and exited 0, a parent stream that ended). The hook must return true to continue; false or a
+    raise stops the sequence. Returns {"phases": [{"index", "status": settled|failed|unsettled|not_run, ...}],
+    "completed": bool, "writer_lease": {...}}: `completed` is true only when every phase ran, executed successfully and
+    the hook (if any) approved each one."""
     validate_phases(plans)
     prompts = list(prompt) if isinstance(prompt, (list, tuple)) else [prompt] * len(plans)
     if len(prompts) != len(plans):
         raise omp_slots.PlanError("%d prompts for %d phases" % (len(prompts), len(plans)))
+    first = plans[0]
+    lease = omp_slots.claim_writer(conn, first["task_id"], first["worktree"], first["parent_dispatch"], host=first["host"])
     phases, halt = [], None
-    for index, plan in enumerate(plans):
-        if halt:
-            phases.append({"index": index, "status": "not_run", "reason": halt})
-            continue
-        phase_kw = dict(run_kw)
-        if phase_kw.get("endpoint_log") and os.path.exists(phase_kw["endpoint_log"]):
-            phase_kw["endpoint_offset"] = os.path.getsize(phase_kw["endpoint_log"])     # only this phase's requests
-        report = run_pilot(plan, conn=conn, run_dir=os.path.join(run_dir, "phase-%d" % index), prompt=prompts[index],
-                           limits=limits, pool_usd=pool_usd, observe=observe, external_heavy=external_heavy, **phase_kw)
-        settled = bool(report["settlement"]["settled"])
-        phases.append({"index": index, "status": "settled" if settled else "unsettled", "report": report})
-        if not settled:
-            halt = "previous phase is not settled (phase %d); no later phase may write" % index
-        elif after_phase is not None and not after_phase(index, report):
-            halt = "stopped by the parent after phase %d" % index
-    return {"phases": phases, "completed": all(p["status"] == "settled" for p in phases) and halt is None}
+    try:
+        for index, plan in enumerate(plans):
+            if halt:
+                phases.append({"index": index, "status": "not_run", "reason": halt})
+                continue
+            phase_kw = dict(run_kw)
+            if phase_kw.get("endpoint_log") and os.path.exists(phase_kw["endpoint_log"]):
+                phase_kw["endpoint_offset"] = os.path.getsize(phase_kw["endpoint_log"])     # only this phase's requests
+            report = run_pilot(plan, conn=conn, run_dir=os.path.join(run_dir, "phase-%d" % index), prompt=prompts[index],
+                               limits=limits, pool_usd=pool_usd, observe=observe, external_heavy=external_heavy,
+                               writer_token=lease["token"], **phase_kw)
+            entry = {"index": index, "report": report}
+            phases.append(entry)
+            if not report["settlement"]["settled"]:
+                entry["status"] = "unsettled"
+                halt = "previous phase is not settled (phase %d); no later phase may write" % index
+            elif not report["execution"]["succeeded"]:
+                entry["status"] = "failed"
+                halt = "phase %d settled but did not execute successfully: %s" % (index, "; ".join(report["execution"]["problems"]))
+            else:
+                entry["status"] = "settled"
+                if after_phase is not None:
+                    halt, entry["hook"] = _phase_hook(after_phase, index, report)
+    finally:
+        released = _release_task_writer(conn, lease)
+    return {"phases": phases, "completed": all(p["status"] == "settled" for p in phases) and halt is None,
+            "writer_lease": released}
+
+
+def _release_task_writer(conn, lease):
+    """Release the task's writer lease unless a reservation of its worktree is still open or the store cannot be read: in
+    both cases ownership is kept and the reason reported (never raised over the original outcome)."""
+    try:
+        outcome = omp_slots.release_writer(conn, lease["lease_id"], lease["token"])
+    except omp_slots.SlotError as exc:
+        outcome = {"released": False, "reason": "%s: %s" % (type(exc).__name__, exc)}
+    return dict(outcome, lease_id=lease["lease_id"])
 
 
 # ---------------------------------------------------------------- CLI
@@ -683,6 +799,9 @@ def main(argv=None):
     settle.add_argument("evidence")
     status = sub.add_parser("status")
     status.add_argument("--json", action="store_true")
+    release = sub.add_parser("release-writer", help="operator recovery: release a task writer lease orphaned by a crashed "
+                             "runner; refused while any reservation of its worktree is open")
+    release.add_argument("lease_id")
     inventory = sub.add_parser("inventory", help="read-only: caller's CLI visibility versus the strict all-Run inventory")
     inventory.add_argument("--corroborate", action="append", help=CORROBORATE_HELP)
     args = parser.parse_args(argv)
@@ -698,10 +817,15 @@ def main(argv=None):
             body = {"reservations": rows}
             try:
                 body["open_members"] = omp_slots.open_members(conn)
+                body["writer_leases"] = omp_slots.writer_leases(conn)
             except omp_slots.OccupancyUnknown as exc:        # a malformed store is reported, never read as empty
-                body.update(open_members=None, persistence_error=str(exc))
+                body.update(open_members=None, writer_leases=None, persistence_error=str(exc))
             print(json.dumps(body, indent=2, default=str))
             return 0 if "persistence_error" not in body else 3
+        if args.cmd == "release-writer":
+            result = omp_slots.release_writer(omp_slots.connect(args.db), args.lease_id)
+            print(json.dumps(result, indent=2))
+            return 0 if result["released"] else 3
         if args.cmd == "settle":
             conn = omp_slots.connect(args.db)
             with open(args.evidence) as f:
@@ -725,8 +849,10 @@ def main(argv=None):
             prompt = f.read()
         report = run_pilot(plan, conn=conn, run_dir=args.run_dir, prompt=prompt, limits=limits, pool_usd=args.pool_usd,
                            observe=observe, external_heavy=args.external_heavy, preflight=not args.skip_preflight)
-        print(json.dumps({k: report[k] for k in ("reservation_id", "settlement", "report_path")}, indent=2))
-        return 0 if report["settlement"]["settled"] else 3
+        print(json.dumps({k: report[k] for k in ("reservation_id", "settlement", "execution", "report_path")}, indent=2))
+        if not report["settlement"]["settled"]:
+            return 3
+        return 0 if report["execution"]["succeeded"] else EXECUTION_FAILED   # settled is not successful
     except (omp_slots.SlotError, OSError, ValueError, KeyError) as exc:
         code = getattr(exc, "exit_code", 2)
         print(json.dumps({"verdict": "error", "error": "%s: %s" % (type(exc).__name__, exc), "exit": code}), file=sys.stderr)
