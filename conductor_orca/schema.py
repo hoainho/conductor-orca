@@ -19,6 +19,10 @@ SCHEMAS = {
     "worker-report": "worker-report.schema.json",
     "ledger-line": "ledger-line.schema.json",
     "judge-log-line": "judge-log-line.schema.json",
+    "compliance-authority": "compliance-authority.schema.json",
+    "compliance-evidence": "compliance-evidence.schema.json",
+    "compliance-telemetry": "compliance-telemetry.schema.json",
+    "compliance-result": "compliance-result.schema.json",
 }
 
 

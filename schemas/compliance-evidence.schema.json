@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "records"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "run",
+          "dispatch",
+          "task",
+          "attempt",
+          "profile",
+          "role",
+          "repo",
+          "workspace",
+          "base_sha",
+          "policy_sha",
+          "playbook_version",
+          "spec_version",
+          "spec_sha",
+          "max_cost_usd",
+          "max_duration_s",
+          "selector",
+          "receipt_id",
+          "issued_at",
+          "expires_at",
+          "gates"
+        ],
+        "properties": {
+          "host": {
+            "const": "local"
+          },
+          "run": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "dispatch": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "task": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "attempt": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "role": {
+            "enum": [
+              "implement",
+              "plan",
+              "review",
+              "verify",
+              "security",
+              "chore"
+            ]
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "policy_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "playbook_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "spec_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "spec_sha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "max_cost_usd": {
+            "type": "number",
+            "minimum": 0.01
+          },
+          "max_duration_s": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "selector": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.:-]+$"
+          },
+          "receipt_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "issued_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gates": {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "policy-check": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "exit",
+                  "checked_at",
+                  "artifact_sha"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail"
+                    ]
+                  },
+                  "exit": {
+                    "type": "integer"
+                  },
+                  "checked_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "alias-guard": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "exit",
+                  "checked_at",
+                  "artifact_sha"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail"
+                    ]
+                  },
+                  "exit": {
+                    "type": "integer"
+                  },
+                  "checked_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "pick": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "exit",
+                  "checked_at",
+                  "artifact_sha"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail"
+                    ]
+                  },
+                  "exit": {
+                    "type": "integer"
+                  },
+                  "checked_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "baseline": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "exit",
+                  "checked_at",
+                  "artifact_sha"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail"
+                    ]
+                  },
+                  "exit": {
+                    "type": "integer"
+                  },
+                  "checked_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "budget": {
+                "type": "object",
+                "required": [
+                  "status",
+                  "exit",
+                  "checked_at",
+                  "artifact_sha"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pass",
+                      "fail"
+                    ]
+                  },
+                  "exit": {
+                    "type": "integer"
+                  },
+                  "checked_at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_sha": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

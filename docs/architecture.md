@@ -10,13 +10,14 @@ This repository turns the conductor playbook into small deterministic gates arou
 | Selection | omp `modelRoles` and `fallbackChains`, provider capabilities, live quota/capacity | `pick` | Exit 2 when no selector is permitted; exit 3 at capacity |
 | Work contract | Task YAML and worker-report JSON | schemas plus `report-check` | Reject missing evidence, scope drift and weakened tests |
 | Provenance | Policy commit, playbook version, model-role hash | `ledger-append` | Refuse an invalid or unstamped ledger line |
+| Independent compliance | Explicit local Run inventory, operator-trusted exact scope/receipts, separate telemetry observations | `compliance-check` | Default nonzero on violation or unverified evidence; detection only, not runtime admission |
 | Advisory intelligence | NanoBrain context, Jev questions, omp TTSR rules | existing context/Jev wrappers and `rules/ttsr` | Degrade explicitly; never override a deterministic gate |
 
 Dependencies point inward: CLI wrappers parse input and collect observations, domain modules make deterministic decisions, and schemas define the boundary objects. Domain functions accept data as arguments so unit tests use fixtures rather than live services.
 
 ## Contracts
 
-Contract version 1 consists of seven JSON Schemas in `schemas/`:
+The original core contract version 1 consists of seven JSON Schemas in `schemas/`:
 
 - `profile`: one company/bot boundary, its root, repositories, provider allowlist and required roles.
 - `providers`: role definitions, provider capabilities, vendor-level independence and capacity limits.
@@ -27,6 +28,8 @@ Contract version 1 consists of seven JSON Schemas in `schemas/`:
 - `judge-log-line`: one Jev observation, including failures.
 
 Every record carries `schema_version`. Contract readers reject versions they do not implement. `report-check` adds semantic checks that JSON Schema cannot express: every specified criterion appears once and is met; unit criteria show a non-zero red run and a zero green run; reported and actual Git changes stay within scope; no test is removed; and an optional read-only worktree inspection covers committed, staged, unstaged and untracked files for removed assertions, deleted tests or new skip/only markers.
+
+Independent dispatch verification adds four version-1 contracts: `compliance-authority`, `compliance-evidence`, `compliance-telemetry`, and `compliance-result`. Exact trusted scope mapping is distinct from preflight proof; stored Orca detailed metadata establishes harness independently of the model/vendor. Per-Run coverage, receipt provenance limitations, telemetry states, consumer exit codes and the separate runtime admission security decision are specified in [`compliance.md`](compliance.md). No launch wrapper, automation, protected receipt producer or hard-enforcement control is installed.
 
 ## Model selection
 

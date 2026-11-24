@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "bindings": [{
+    "host": "local",
+    "run": "run_d59837de5a54",
+    "dispatch": "ctx_4694c17f07da",
+    "task": "task_ac8337cc53e4",
+    "attempt": "ctx_4694c17f07da",
+    "profile": "personal",
+    "role": "implement",
+    "repo": "id:b7852dab-3326-423d-8427-b05e79ffd510",
+    "workspace": "b7852dab-3326-423d-8427-b05e79ffd510::/Users/hoainho/orca/workspaces/wild-crown/asha-skill-artifact",
+    "telemetry_deadline_s": 300,
+    "telemetry_channels": ["ledger", "trace"]
+  }]
+}

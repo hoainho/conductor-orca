@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "observations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "host",
+          "run",
+          "dispatch",
+          "attempt",
+          "channel",
+          "status",
+          "observed_at"
+        ],
+        "properties": {
+          "host": {
+            "const": "local"
+          },
+          "run": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "dispatch": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "attempt": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,200}$"
+          },
+          "channel": {
+            "enum": [
+              "ledger",
+              "trace"
+            ]
+          },
+          "status": {
+            "enum": [
+              "present",
+              "pending",
+              "missing",
+              "quarantined",
+              "unavailable",
+              "degraded",
+              "stale"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          },
+          "endpoint_live": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "checked_at",
+    "status",
+    "coverage",
+    "authority",
+    "evidence_authority",
+    "enforcement",
+    "attempts",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "checked_at": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "verified",
+        "violation",
+        "unverified",
+        "no_work"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "mode",
+        "host",
+        "run",
+        "status",
+        "pages",
+        "enumerated",
+        "detailed",
+        "fleet",
+        "boundary"
+      ],
+      "properties": {
+        "mode": {
+          "const": "per_run"
+        },
+        "host": {
+          "const": "local"
+        },
+        "run": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "incomplete"
+          ]
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "enumerated": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "detailed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fleet": {
+          "const": false
+        },
+        "boundary": {
+          "type": "string"
+        },
+        "captured_at": {
+          "type": "string"
+        },
+        "runtime_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "authority": {
+      "enum": [
+        "operator_trusted",
+        "unavailable"
+      ]
+    },
+    "evidence_authority": {
+      "enum": [
+        "operator_trusted",
+        "unavailable"
+      ]
+    },
+    "enforcement": {
+      "const": "detection_only"
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "dispatch",
+          "task",
+          "compliance",
+          "harness",
+          "telemetry"
+        ],
+        "properties": {
+          "dispatch": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "compliance": {
+            "enum": [
+              "verified",
+              "violation",
+              "unverified"
+            ]
+          },
+          "harness": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telemetry": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "status",
+                "deadline"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "present",
+                    "pending",
+                    "missing",
+                    "quarantined",
+                    "unavailable",
+                    "degraded",
+                    "stale"
+                  ]
+                },
+                "deadline": {
+                  "type": "string"
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^sha256:[a-f0-9]{64}$"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "profile": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "severity"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z_]+$"
+          },
+          "severity": {
+            "enum": [
+              "violation",
+              "unverified"
+            ]
+          },
+          "dispatch": {
+            "type": "string"
+          },
+          "gate": {
+            "enum": [
+              "policy-check",
+              "alias-guard",
+              "pick",
+              "baseline",
+              "budget"
+            ]
+          },
+          "field": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "ledger",
+              "trace"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

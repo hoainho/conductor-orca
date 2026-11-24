@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "host": "local",
+  "run": "run_d59837de5a54",
+  "captured_at": "2026-11-24T05:30:00Z",
+  "pages": [{
+    "cursor": null,
+    "response": {
+      "ok": true,
+      "_meta": {"runtimeId": "066c2f09-f85f-46aa-89cc-e50ba93cedc3"},
+      "result": {
+        "workers": [{
+          "dispatchId": "ctx_4694c17f07da", "taskId": "task_ac8337cc53e4",
+          "runId": "run_d59837de5a54", "workerState": "stopped",
+          "agent": "codex", "model": "gpt-5.6-sol"
+        }],
+        "page": {"limit": 100, "total": 1, "hasMore": false, "nextCursor": null},
+        "scope": {"run": "run_d59837de5a54", "source": "flag"}
+      }
+    }
+  }],
+  "details": {
+    "ctx_4694c17f07da": {
+      "ok": true,
+      "_meta": {"runtimeId": "066c2f09-f85f-46aa-89cc-e50ba93cedc3"},
+      "result": {
+        "dispatch": {
+          "id": "ctx_4694c17f07da", "runId": "run_d59837de5a54",
+          "taskId": "task_ac8337cc53e4", "dispatchedAt": "2026-11-24 04:56:36",
+          "hostScope": {"kind": "local", "hostId": "local"}
+        },
+        "worker": {
+          "dispatchId": "ctx_4694c17f07da",
+          "worktreeId": "b7852dab-3326-423d-8427-b05e79ffd510::/Users/hoainho/orca/workspaces/wild-crown/asha-skill-artifact",
+          "startOptions": {
+            "repo": "id:b7852dab-3326-423d-8427-b05e79ffd510", "agent": "codex",
+            "launch": {"requested": {"agent": "codex", "model": null, "effort": null},
+                       "effective": {"agent": "codex", "model": null, "effort": null}}
+          }
+        },
+        "projection": {"role": "worker"},
+        "observation": {"status": "exited", "exactWorker": true, "addressable": false}
+      }
+    }
+  }
+}
