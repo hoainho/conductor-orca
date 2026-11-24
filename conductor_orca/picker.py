@@ -101,11 +101,15 @@ def _is_running(worker):
 
 
 def _worker_provider(worker):
+    """Access provider only when the row attests one: an explicit `provider`, or a real provider/model selector.
+    OMP role labels (`omp/@implement`, `@plan`) are routing aliases; they never name the provider that actually serves."""
     direct = worker.get("provider")
     if direct:
         return direct
-    selector = worker.get("model") or worker.get("model_actual") or worker.get("agent") or ""
+    selector = worker.get("model_actual") or worker.get("model") or worker.get("agent") or ""
     provider = provider_of(selector)
+    if provider == "omp" or "@" in selector:
+        return None
     return {"codex": "openai-codex", "claude": "anthropic"}.get(provider, provider)
 
 

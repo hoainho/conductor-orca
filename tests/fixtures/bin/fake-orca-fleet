@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Disposable stand-in for `orca orchestration ...` driven by the JSON state file named in FAKE_ORCA_STATE.
+Only run-list, worker-list, worker-show, request-show and worker-start exist; every call is appended to calls.jsonl
+next to the state file so tests can assert the exact argv and stdin that reached 'Orca'."""
+import fcntl
+import json
+import os
+import sys
+import time
+import uuid
+
+STATE = os.environ["FAKE_ORCA_STATE"]
+CALLS = os.path.join(os.path.dirname(STATE), "calls.jsonl")
+argv = sys.argv[1:]
+assert argv[:1] == ["orchestration"], argv
+cmd, rest = argv[1], argv[2:]
+
+
+def flag(name, default=None):
+    return rest[rest.index(name) + 1] if name in rest else default
+
+
+class Locked:
+    def __enter__(self):
+        self.fd = os.open(STATE + ".lock", os.O_RDWR | os.O_CREAT)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        with open(STATE) as f:
+            self.state = json.load(f)
+        return self.state
+
+    def __exit__(self, *exc):
+        tmp = STATE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.state, f)
+        os.replace(tmp, STATE)
+        os.close(self.fd)
+
+
+def emit(value, code=0):
+    print(json.dumps(value))
+    sys.exit(code)
+
+
+def fail(text, code=1):
+    print(text, file=sys.stderr)
+    sys.exit(code)
+
+
+def public(row):
+    return {k: v for k, v in row.items() if not k.startswith("_")}
+
+
+def paged(items, state, key):
+    size = min(int(flag("--limit", 100)), state.get("page_size", 100))
+    start = int(flag("--cursor", "0") or 0)
+    broken = (state.get("fail") or {}).get(key)
+    if broken and start > 0:
+        if broken == "garbage":
+            print("{ not json")
+            sys.exit(0)
+        fail("runtime_unavailable: page %d" % start)
+    chunk = items[start:start + size]
+    out = {"nextCursor": str(start + size)} if start + size < len(items) else {}
+    return chunk, out
+
+
+stdin_text = None
+if cmd == "worker-start" and flag("--spec-file") == "-":
+    stdin_text = sys.stdin.read()
+with Locked() as _s:
+    with open(CALLS, "a") as f:
+        f.write(json.dumps({"cmd": cmd, "argv": rest, "stdin": stdin_text}) + "\n")
+
+if cmd == "run-list":
+    with Locked() as state:
+        runs, extra = paged(state["runs"], state, "run-list")
+    emit({"ok": True, "result": dict({"runs": runs}, **extra)})
+
+if cmd == "worker-list":
+    with Locked() as state:
+        run = flag("--run")
+        if run:
+            scope, rows = {"source": "flag", "run": run}, [r for r in state["rows"] if r.get("_run") == run]
+        elif state.get("scope") == "bound":
+            scope = {"source": "bound", "run": state["bound_run"]}
+            rows = [r for r in state["rows"] if r.get("_run") == state["bound_run"]]
+        else:
+            scope, rows = {"source": "all"}, list(state["rows"])
+        chunk, extra = paged(rows, state, "worker-list")
+    emit({"ok": True, "result": dict({"workers": [public(r) for r in chunk], "scope": scope}, **extra)})
+
+if cmd == "worker-show":
+    with Locked() as state:
+        for row in state["rows"]:
+            if row["dispatchId"] == flag("--dispatch"):
+                emit({"ok": True, "result": {"dispatch": {
+                    "id": row["dispatchId"], "runId": row.get("_run"), "processIncarnation": row.get("_incarnation"),
+                    "followUpOf": row.get("_followUpOf")}, "worker": {"state": row["state"]}}})
+    fail("not found", 1)
+
+if cmd == "request-show":
+    emit({"ok": True, "result": {"disposition": "absent"}})
+
+if cmd == "worker-start":
+    with Locked() as state:
+        mode = (state.get("start") or {}).get("mode", "ok")
+        delay = (state.get("start") or {}).get("delay", 0)
+    time.sleep(delay)
+    if mode == "unsent":
+        fail("Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.")
+    if mode == "failed_clean":
+        emit({"ok": False, "result": {"state": "failed", "failedStage": "launch", "lastError": "no", "residualResources": []}}, 1)
+    with Locked() as state:
+        n = state["counter"] = state.get("counter", 0) + 1
+        spec = stdin_text or ""
+        row = {"dispatchId": "ctx_new%02d" % n, "taskId": "task_new%02d" % n, "state": "ready", "outcome": "in_progress",
+               "liveness": "live", "agent": "omp/" + flag("--model", ""), "terminal": "structworker_new%02d" % n,
+               "terminalState": "active", "workspace": "ws-new%02d::/tmp/new%02d" % (n, n), "host": "local",
+               "_run": state.get("start_run", "run_a"), "_incarnation": "structured:new%02d" % n}
+        if (state.get("start") or {}).get("hide"):
+            state.setdefault("pending_rows", []).append(row)
+        else:
+            state["rows"].insert(0, row)
+    if mode == "ambiguous":
+        fail("runtime_timeout: the mutation may already have taken effect. Re-run with --retry-request %s" % uuid.uuid4())
+    emit({"ok": True, "result": {"dispatchId": row["dispatchId"], "taskId": row["taskId"], "runId": row["_run"],
+                                 "state": "outcome_unknown" if mode == "unobserved" else "ready", "agent": "omp",
+                                 "model": flag("--model"), "terminal": row["terminal"], "workspace": row["workspace"]}})
+
+fail("unsupported fake command %s" % cmd, 64)

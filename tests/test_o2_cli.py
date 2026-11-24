@@ -91,7 +91,7 @@ class O2CliTest(unittest.TestCase):
         self.assertEqual(got.returncode, 0, got.stderr + got.stdout)
         result = json.loads(got.stdout)
         self.assertEqual(result["selector"], "devin/claude-sonnet-5-5:high")
-        self.assertEqual(result["capacity"], {"total": 5, "per_provider": {"omp": 3, "devin": 2}})
+        self.assertEqual(result["capacity"], {"total": 5, "per_provider": {"devin": 2}})
         self.assertIn("provider=2/unlimited", result["reasons"][-1])
 
     def test_pick_cli_positive_control_total_cap_and_block_still_deny(self):
