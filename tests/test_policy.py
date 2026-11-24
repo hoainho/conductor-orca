@@ -50,6 +50,31 @@ class PolicyCheckTest(unittest.TestCase):
         omp["retry"]["fallbackChains"]["devin/*"].append("minimax-code/MiniMax-M3.1-Flash:high")
         self.assertTrue(any(e["code"] == "minimax_fallback" for e in self.errors(omp)))
 
+    def limits_errors(self, **limits):
+        providers = clone(PROVIDERS)
+        providers["limits"] = dict({"max_workers_total": 8, "max_workers_per_provider": 2}, **limits)
+        self.write("providers.json", providers)
+        return [e for e in self.errors() if e["code"] == "schema"]
+
+    def test_explicit_zero_count_cap_is_valid_for_either_field_or_both(self):
+        for limits in ({"max_workers_total": 0}, {"max_workers_per_provider": 0},
+                       {"max_workers_total": 0, "max_workers_per_provider": 0}, {}):
+            with self.subTest(limits=limits):
+                self.assertEqual(self.limits_errors(**limits), [])
+
+    def test_negative_or_malformed_count_cap_is_rejected(self):
+        for field in ("max_workers_total", "max_workers_per_provider"):
+            for bad in (-1, 1.5, "0", True, None):
+                with self.subTest(field=field, bad=bad):
+                    errors = self.limits_errors(**{field: bad})
+                    self.assertTrue(any(field in e["message"] for e in errors), errors)
+
+    def test_missing_count_cap_is_still_rejected(self):
+        providers = clone(PROVIDERS)
+        del providers["limits"]["max_workers_total"]
+        self.write("providers.json", providers)
+        self.assertTrue(any(e["code"] == "schema" for e in self.errors()))
+
     def test_schema_error_is_reported(self):
         profile = clone(PROFILE)
         profile.pop("schema_version")

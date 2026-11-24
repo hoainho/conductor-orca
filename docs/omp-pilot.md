@@ -1,9 +1,10 @@
 # Scoped OMP parent + read-only children pilot (item 24)
 
 Default stays **0 sub-sessions**. The only positive path is `bin/omp-pilot run`: one writing OMP parent per worktree and
-task, up to 4 explicitly assigned read-only children, one nesting level, every member pinned to a role's approved model,
+task, up to 6 explicitly assigned read-only children (the owner-approved per-parent concurrency maximum), one nesting level, every member pinned to a role's approved model,
 all admitted atomically through a shared SQLite store. Anything the installed OMP 19.1.0 cannot bound is listed under
-[Missing authority](#missing-authority); those paths are off, not approximated.
+[Missing authority](#missing-authority); those paths are off, not approximated. Six children and optional count caps widen
+what may be admitted; nothing here measures or claims a throughput gain.
 
 ## Components
 
@@ -25,7 +26,7 @@ Validated against the policy, the profile and `omp` `modelRoles` (`bin/omp-pilot
 - parent role is `implement`; child roles are `verify` or `research` only (never `implement`, `chore`, `review`: no final
   review role); each selector must equal **the first selector of that role's `modelRoles` entry** (so an alias pinned to
   one approved model, no comma chains, no `@role`, no fallbacks); provider must be allowed by the profile and role;
-- 0..4 children, unique ids, one agent name per pinned selector, 1-8 relative scope paths each, no `..`;
+- 0..6 children (7 is refused before anything is reserved or launched), unique ids, one agent name per pinned selector, 1-8 relative scope paths each, no `..`;
 - `parent_tools` is a subset of `read grep glob write task` (no `bash`, `eval`, `edit`, `launch`, `web_search`, `fetch`);
   `task` appears if and only if there are children, so the zero-child default has no spawn tool and `maxRecursionDepth: 0`;
 - budget: finite `max_cost_usd <= 10`, `overshoot_usd`, `max_requests_per_child <= 100`, `max_runtime_ms_per_child`,
@@ -37,7 +38,7 @@ Validated against the policy, the profile and `omp` `modelRoles` (`bin/omp-pilot
 |---|---|---|
 | Model per child | Agent frontmatter `model: <exact pin>`; `task.perCallModel: off`; `agentModelOverrides: {}`; `retry.modelFallback/usageAwareFallback/rateLimitWalksChain: false`; `contextPromotion: false`; guard compares `before_subagent_spawn.patterns` to the pin | `resolvedModelIdentity`, `resolvedModelIsFallback` per child in the stream; wrong pin -> spawn blocked |
 | Tooling | Child agent `tools: [read, grep, glob]`; guard `tool_call` allow-list + path scope (realpath, no URLs/`..`/`.git`/`.omp`/globs outside scope) | bash, write, nested `task`, `report_issue`, ambient MCP tool, `https://` read, out-of-scope read, symlink escape all denied; a canary file and a MCP call log stay empty |
-| Nesting / count | `maxRecursionDepth: 1` (0 with no children), `maxConcurrency = children`, guard cap, unique assigned `name` per child | unassigned or repeated spawn name denied |
+| Nesting / count | `maxRecursionDepth: 1` (0 with no children), `maxConcurrency = children` (so at most 6), guard `max_children = children`, unique assigned `name` per child | unassigned or repeated spawn name denied |
 | No speculative launch | `task.speculativeLaunch: false` (speculative runs skip extension `tool_call`; this is why it stays off), `autoParallel: off`, `crossInstance: false`, `async.enabled: false`, `eval.py/js: false`, `prewalk/advisor` off | overlay in each preserved report |
 | Request budget (per child) | `task.agentSoftRequestBudget[<agent>]` | forced stop observed at roughly 2.4x budget in the mock (15 requests for a budget of 6), i.e. a **soft** limit |
 | Wall clock (per child) | `task.maxRuntimeMs` | native |
@@ -51,8 +52,13 @@ Real worker evidence is preserved with SHA-256 manifests in `docs/examples/omp-p
 `omp_slots.reserve` runs `BEGIN IMMEDIATE` on one SQLite file (`OMP_SLOTS_DB`, default `~/.conductor/omp-slots.sqlite`) and,
 inside that transaction, re-observes the world and admits **all** members (parent + children) or none:
 
-- host total 8, 2 per **actual access provider** (`devin`, `openai-codex`, ...; never `omp`), 2 heavy, from `providers.json`
-  `limits`; one open reservation per cohort `(host, task, worktree)`, per parent dispatch and per writer worktree;
+- host total and per **actual access provider** (`devin`, `openai-codex`, ...; never `omp`) count caps plus 2 heavy, from
+  `providers.json` `limits`. `max_workers_total` / `max_workers_per_provider` are each optional in effect: an explicit `0`
+  disables only that count comparison (positive values compare exactly as before; negative, boolean or non-integer values are
+  refused). A zero count cap does not relax budget, attribution, the one-writer-per-worktree rule, conflict checks, the heavy
+  cap (`max_heavy_jobs`, default 2), model/provider eligibility, or the fail-closed handling of unverifiable occupancy. Live
+  policy stays on its existing positive values until a compatible build is installed and a live exercise is reviewed;
+  one open reservation per cohort `(host, task, worktree)`, per parent dispatch and per writer worktree;
 - external occupancy = every Orca worker over **all Runs and all pages** (`worker-list` without `--run`, cursor-paged, total
   cross-checked) + `conductor.py status` running rows; a live worker with a *retained* terminal still occupies; a live idle
   worker is reported, not counted; a null/alias model is resolved through `modelRoles` or must be given explicitly with

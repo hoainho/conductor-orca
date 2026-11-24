@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -46,6 +47,41 @@ class O2CliTest(unittest.TestCase):
         self.assertIn("provider capacity reached: 2/2", rejected["anthropic"])
         self.assertEqual(chosen["capacity"]["per_provider"], {"anthropic": 2})
         self.assertNotEqual(chosen["provider"], "anthropic")
+
+    def zero_cap_env(self, orca, **limits):
+        policy = os.path.join(tempfile.mkdtemp(), "policy")
+        shutil.copytree(os.path.join(FIXTURES, "policy"), policy)
+        path = os.path.join(policy, "providers.json")
+        with open(path) as handle:
+            providers = json.load(handle)
+        providers["limits"].update(limits)
+        with open(path, "w") as handle:
+            json.dump(providers, handle)
+        return dict(self.pick_env(orca), POLICY_DIR=policy)
+
+    def test_policy_check_accepts_zero_count_caps_and_rejects_negative(self):
+        for limits, verdict in (({"max_workers_total": 0, "max_workers_per_provider": 0}, "pass"),
+                                ({"max_workers_total": 0}, "pass"), ({"max_workers_per_provider": 0}, "pass"),
+                                ({"max_workers_total": -1}, "fail"), ({"max_workers_per_provider": 1.5}, "fail")):
+            with self.subTest(limits=limits):
+                result = self.run_tool("policy-check", "--json", env=self.zero_cap_env("fake-orca", **limits))
+                self.assertEqual(json.loads(result.stdout)["verdict"], verdict, result.stdout)
+                self.assertEqual(result.returncode, 0 if verdict == "pass" else 2)
+
+    def test_pick_zero_provider_cap_distinguishes_positive_and_keeps_unverifiable_fail_closed(self):
+        positive = self.run_tool("pick", "personal", "implement", "--json", env=self.zero_cap_env("fake-orca-retained-live"))
+        rejected = {x["provider"]: x["reason"] for x in json.loads(positive.stdout)["considered"] if not x["allowed"]}
+        self.assertIn("provider capacity reached: 2/2", rejected["anthropic"])
+        disabled = self.run_tool("pick", "personal", "implement", "--json",
+                                 env=self.zero_cap_env("fake-orca-retained-live", max_workers_per_provider=0))
+        self.assertEqual(disabled.returncode, 0, disabled.stderr + disabled.stdout)
+        chosen = json.loads(disabled.stdout)
+        self.assertTrue(all(x["allowed"] for x in chosen["considered"]), chosen["considered"])
+        self.assertEqual(chosen["capacity"]["per_provider"], {"anthropic": 2})      # occupancy is still observed
+        both = self.run_tool("pick", "personal", "implement", "--json",
+                             env=self.zero_cap_env("fake-orca-truncated", max_workers_total=0, max_workers_per_provider=0))
+        self.assertEqual(both.returncode, 2, both.stderr + both.stdout)
+        self.assertIn("occupancy is unknown", json.loads(both.stderr)["error"])
 
     def test_pick_fails_closed_when_worker_enumeration_is_incomplete(self):
         result = self.run_tool("pick", "personal", "implement", "--json", env=self.pick_env("fake-orca-truncated"))

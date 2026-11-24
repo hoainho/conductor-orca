@@ -57,6 +57,43 @@ class PickTest(unittest.TestCase):
                         workers=[{"status": "running", "provider": "devin"}],
                         conductor_running=[{"provider": "devin"}])
 
+    def limited(self, **limits):
+        providers = clone(PROVIDERS)
+        providers["limits"] = dict(providers["limits"], **limits)
+        return providers
+
+    def test_zero_total_cap_disables_host_count_but_positive_still_refuses(self):
+        crowd = [{"status": "running", "provider": "devin"}] * 4
+        with self.assertRaises(picker.CapacityError):
+            self.choose(workers=crowd, providers=self.limited(max_workers_total=4, max_workers_per_provider=0))
+        got = self.choose(workers=crowd, providers=self.limited(max_workers_total=0, max_workers_per_provider=0))
+        self.assertIn("running=4/unlimited", got["reasons"][-1])
+        self.assertEqual(got["capacity"]["total"], 4)
+
+    def test_zero_provider_cap_is_independent_of_the_total_cap(self):
+        only_devin = dict(PROFILE, providers_allowed=["devin"])
+        running = [{"status": "running", "provider": "devin"}] * 2
+        with self.assertRaises(picker.CapacityError):
+            self.choose(profile=only_devin, workers=running, providers=self.limited(max_workers_per_provider=2))
+        got = self.choose(profile=only_devin, workers=running,
+                          providers=self.limited(max_workers_total=3, max_workers_per_provider=0))
+        self.assertEqual(got["provider"], "devin")
+        with self.assertRaises(picker.CapacityError):                  # total cap is still positive and reached
+            self.choose(profile=only_devin, workers=running,
+                        providers=self.limited(max_workers_total=2, max_workers_per_provider=0))
+
+    def test_zero_caps_keep_provider_blocking_quota_and_independence_rules(self):
+        zero = self.limited(max_workers_total=0, max_workers_per_provider=0)
+        busy = [{"status": "running", "provider": "anthropic"}] * 9
+        got = self.choose(providers=zero, workers=busy, status={"blocked": [{"provider": "openai-codex", "expired": False}]},
+                          quota=usage(("devin", 0, 1000), ("openai-codex", 1, 1000), ("anthropic", .2, 1000)))
+        self.assertEqual(got["provider"], "anthropic")                 # busy but allowed; blocked/exhausted still skipped
+        with self.assertRaises(picker.NoChoiceError):
+            self.choose(providers=zero, role="review")                 # actual implementer model still required
+        with self.assertRaises(picker.NoChoiceError):
+            self.choose(providers=zero, status={"blocked": [{"provider": p, "expired": False}
+                                                           for p in ("devin", "openai-codex", "anthropic")]})
+
     def test_minimax_is_only_eligible_for_chore(self):
         omp = clone(OMP_CONFIG)
         omp["modelRoles"]["implement"] = "minimax-code/MiniMax-M3.1-Flash:high"

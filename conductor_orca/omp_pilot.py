@@ -1,4 +1,4 @@
-"""Scoped item-24 pilot runner: one writing OMP parent plus up to four read-only children, run by native `omp task`.
+"""Scoped item-24 pilot runner: one writing OMP parent plus up to six read-only children, run by native `omp task`.
 
 Authority boundary: this runs a single `omp -p` producer in its own process group, behind a reservation in
 `omp_slots`. Native OMP does the spawning, model resolution, request budgets and cost cap; `ops/omp-pilot/pilot-guard.ts`

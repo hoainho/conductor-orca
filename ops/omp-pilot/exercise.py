@@ -111,7 +111,7 @@ def static_observer(rows=()):
     return lambda: {"rows": list(rows), "meta": {"enumerated": len(rows), "idle_live_excluded": []}}
 
 
-def run_scenario(name, workdir, observe=None, plan=None, script_override=None):
+def run_scenario(name, workdir, observe=None, plan=None, script_override=None, limits=None):
     port = free_port()
     agent_dir = os.path.join(workdir, "agentdir")
     os.makedirs(agent_dir, exist_ok=True)
@@ -139,7 +139,7 @@ def run_scenario(name, workdir, observe=None, plan=None, script_override=None):
         omp_slots.validate_plan(plan, providers=PROVIDERS, profile=PROFILE, omp_config=omp_config)
         conn = omp_slots.connect(os.path.join(workdir, "slots.sqlite"))
         report = omp_pilot.run_pilot(plan, conn=conn, run_dir=os.path.join(workdir, "run"), prompt="Delegate the fixture reads.",
-                                     limits=PROVIDERS["limits"], pool_usd=10, observe=observe or static_observer())
+                                     limits=limits or PROVIDERS["limits"], pool_usd=10, observe=observe or static_observer())
     finally:
         server.shutdown()
         os.environ.pop("PI_CODING_AGENT_DIR", None)

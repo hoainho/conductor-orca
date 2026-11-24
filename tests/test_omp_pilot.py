@@ -53,6 +53,15 @@ class RuntimeConfigTest(unittest.TestCase):
         self.assertFalse(o["eval"]["py"] or o["eval"]["js"])
         self.assertFalse(o["async"]["enabled"])
 
+    def test_six_children_align_overlay_concurrency_and_guard_cap_and_seven_never_reach_runtime(self):
+        plan = T.check(T.make_plan(6))
+        task = P.overlay_settings(plan)["task"]
+        self.assertEqual((task["maxRecursionDepth"], task["maxConcurrency"]), (1, 6))
+        policy = P.guard_policy(plan, "/e.jsonl")
+        self.assertEqual((policy["max_children"], len(policy["children"])), (6, 6))
+        with self.assertRaisesRegex(S.PlanError, "exceed the cap of 6"):
+            T.check(T.make_plan(7))
+
     def test_zero_children_default_has_depth_zero_and_no_task_tool(self):
         plan = T.check(T.make_plan(0))
         self.assertEqual(P.overlay_settings(plan)["task"]["maxRecursionDepth"], 0)
@@ -232,6 +241,46 @@ class NativeOmpEnforcementTest(unittest.TestCase):
         self.assertLessEqual(c1["requests"], int(budget * 1.5) + 6)        # observed 19.1 force-stop: 1.5x + 6 in-flight
         self.assertLess(c1["requests"], 40)
         self.assertEqual(report["evidence"]["children"]["C2"]["exit_code"], 0)
+
+    def six_children(self, count=6):
+        return [{"id": "C%d" % i, "agent": "pilot-c%d" % i, "role": "verify", "selector": "mockq/mock-b:high",
+                 "scope": ["fixture/alpha.txt"]} for i in range(1, count + 1)]
+
+    def test_six_children_are_admitted_and_spawned_natively_only_with_count_caps_disabled(self):
+        read = [{"name": "read", "args": {"path": "fixture/alpha.txt"}}]
+        zero = dict(self.ex.PROVIDERS["limits"], max_workers_total=0, max_workers_per_provider=0)
+
+        def plan_for(root):
+            return self.ex.make_plan(root, self.six_children())
+        with mock.patch.dict(self.ex.SCENARIOS, {"six": {"C%d" % i: read for i in range(1, 7)}}):
+            work = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, work, True)
+            with self.assertRaisesRegex(S.CapacityDenied, "provider mockq capacity: 0 \\+ 6 requested > 2"):
+                self.ex.run_scenario("six", work, plan=plan_for(os.path.join(work, "repo")))   # positive 8/2: no launch
+            work = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, work, True)
+            report, plan, conn, *_ = self.ex.run_scenario("six", work, plan=plan_for(os.path.join(work, "repo")), limits=zero)
+        ev = report["evidence"]
+        self.assertTrue(report["settlement"]["settled"], report["settlement"])
+        self.assertEqual(ev["spawned"], ["C%d" % i for i in range(1, 7)])
+        self.assertEqual({c["resolved_model"] for c in ev["children"].values()}, {"mockq/mock-b"})
+        with open(os.path.join(work, "run", "overlay.json")) as f:
+            self.assertEqual(json.load(f)["task"]["maxConcurrency"], 6)
+        with open(os.path.join(work, "run", "guard-policy.json")) as f:
+            self.assertEqual(json.load(f)["max_children"], 6)
+        self.assertEqual(S.open_members(conn), [])
+
+    def test_a_seventh_task_item_is_denied_by_the_native_guard_before_any_spawn(self):
+        children = self.six_children()
+        items = [{"name": c["id"], "agent": c["agent"], "task": "read [[%s]]" % c["id"], "solutionSpace": "x"} for c in children]
+        items.append({"name": "C7", "agent": "pilot-c7", "task": "read [[C7]]", "solutionSpace": "x"})
+        zero = dict(self.ex.PROVIDERS["limits"], max_workers_total=0, max_workers_per_provider=0)
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work, True)
+        (report, *_) = self.ex.run_scenario("ok", work, limits=zero, plan=self.ex.make_plan(os.path.join(work, "repo"), children),
+                                            script_override={"parent": {"task": {"context": "x", "tasks": items}}, "children": {}})
+        self.assertEqual(report["evidence"]["spawned"], [])
+        self.assertTrue(any("1..max_children" in d["reason"] for d in report["evidence"]["accounting"]["denied"]))
 
     def test_fails_closed_without_a_valid_guard_policy(self):
         with mock.patch.object(P, "guard_policy", lambda plan, events: {"root": "relative"}):

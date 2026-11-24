@@ -18,7 +18,7 @@ import time
 from .common import provider_of, selectors_of
 
 SCHEMA_VERSION = 1
-MAX_CHILDREN = 4
+MAX_CHILDREN = 6   # owner-approved per-parent concurrency; one nesting level
 CHILD_ROLES = ("verify", "research")   # read-only evidence roles; never implement/chore/review (no final review role)
 PARENT_TOOLS = ("read", "grep", "glob", "write", "task")   # no bash/eval/launch/edit: every tool has a path-checked argument
 HOST = "local"
@@ -269,6 +269,14 @@ def leased_rows(conn):
             for m in open_members(conn)]
 
 
+def _count_cap(limits, key):
+    """Explicit non-negative integer count cap; 0 means no software count cap. Anything else fails closed."""
+    value = limits.get(key) if isinstance(limits, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise PlanError("limits.%s must be an integer >= 0 (0 = no software count cap)" % key)
+    return value
+
+
 def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=None):
     """Atomically admit the whole cohort or raise. `observe()` -> {"rows": occupying external workloads, "meta": {...}}
     or raises OccupancyUnknown; it runs inside the write lock so cooperative claimants cannot interleave."""
@@ -276,8 +284,8 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
     members = plan_members(plan)
     digest = plan_hash(plan)
     key = cohort_key(plan)
-    total_cap = int(limits["max_workers_total"])
-    provider_cap = int(limits["max_workers_per_provider"])
+    total_cap = _count_cap(limits, "max_workers_total")
+    provider_cap = _count_cap(limits, "max_workers_per_provider")
     heavy_cap = int(limits.get("max_heavy_jobs", DEFAULT_MAX_HEAVY))
     if not isinstance(pool_usd, (int, float)) or isinstance(pool_usd, bool) or not math.isfinite(pool_usd) or pool_usd <= 0:
         raise OccupancyUnknown("no shared budget pool is configured; positive fan-out stays off")
@@ -313,13 +321,13 @@ def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=N
             external.append(row)
         occupied = [r for r in leases + external if r.get("host", plan["host"]) == plan["host"]]
         total = len(occupied) + len(members)
-        if total > total_cap:
+        if total_cap and total > total_cap:
             raise CapacityDenied("host %s capacity: %d + %d requested > %d" % (
                 plan["host"], len(occupied), len(members), total_cap))
         for provider in sorted({m[4] for m in members}):
             have = sum(1 for r in occupied if r["provider"] == provider)
             want = sum(1 for m in members if m[4] == provider)
-            if have + want > provider_cap:
+            if provider_cap and have + want > provider_cap:
                 raise CapacityDenied("provider %s capacity: %d + %d requested > %d" % (provider, have, want, provider_cap))
         if plan["heavy"]:
             if external_heavy is None or isinstance(external_heavy, bool) or not isinstance(external_heavy, int) or external_heavy < 0:

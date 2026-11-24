@@ -13,6 +13,7 @@ CFG = clone(OMP_CONFIG)
 CFG["modelRoles"].update({"research": "anthropic/claude-sonnet-5-5:high"})
 PROV = clone(PROVIDERS)
 PROV["providers"]["devin"]["allowed_roles"] = ["implement", "verify", "review", "chore", "research"]
+NO_COUNT_CAPS = {"max_workers_total": 0, "max_workers_per_provider": 0, "max_heavy_jobs": 2}
 PARENT = {"role": "implement", "selector": "devin/claude-sonnet-5-5:high"}
 CHILD_SEL = "openai-codex/gpt-6.1-sol:high"
 
@@ -73,8 +74,8 @@ class StoreCase(unittest.TestCase):
         self.conn = S.connect(self.path)
         self.addCleanup(self.conn.close)
 
-    def reserve(self, plan, rows=(), pool=100.0, heavy=None, conn=None):
-        return S.reserve(conn or self.conn, check(plan), limits=LIMITS, observe=observer(rows), pool_usd=pool, external_heavy=heavy)
+    def reserve(self, plan, rows=(), pool=100.0, heavy=None, conn=None, limits=None):
+        return S.reserve(conn or self.conn, check(plan), limits=limits or LIMITS, observe=observer(rows), pool_usd=pool, external_heavy=heavy)
 
     def bound(self, plan, pid=4242, **kw):
         res = self.reserve(plan, **kw)
@@ -86,11 +87,17 @@ class StoreCase(unittest.TestCase):
 
 
 class PlanBoundaryTest(unittest.TestCase):
-    def test_zero_four_and_five_children(self):
+    def test_zero_six_and_seven_children(self):
         check(make_plan(0))
-        check(make_plan(4))
-        with self.assertRaisesRegex(S.PlanError, "exceed the cap of 4"):
-            check(make_plan(5))
+        check(make_plan(6))
+        with self.assertRaisesRegex(S.PlanError, "exceed the cap of 6"):
+            check(make_plan(7))
+
+    def test_reserve_refuses_seven_children_even_if_validation_was_skipped(self):
+        plan = make_plan(7)
+        with self.assertRaisesRegex(S.PlanError, "exceed the cap of 6"):
+            S.reserve(S.connect(os.path.join(tempfile.mkdtemp(), "s.sqlite")), plan, limits=NO_COUNT_CAPS,
+                      observe=observer(), pool_usd=100)
 
     def test_zero_children_must_not_expose_task_tool(self):
         with self.assertRaisesRegex(S.PlanError, "must not expose the task tool"):
@@ -284,6 +291,149 @@ class ConcurrentClaimTest(unittest.TestCase):
         finally:
             holder.execute("ROLLBACK")
         self.assertEqual(waiter.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
+
+
+class ZeroCountCapTest(StoreCase):
+    """An explicit 0 disables exactly one count comparison; every other admission rule keeps working."""
+    TOTAL_ZERO = dict(LIMITS, max_workers_total=0)              # per-provider 2 stays
+    PROVIDER_ZERO = dict(LIMITS, max_workers_per_provider=0)    # host total 8 stays
+
+    def test_zero_total_disables_only_the_host_comparison(self):
+        crowd = ext("anthropic", n=20)
+        with self.assertRaisesRegex(S.CapacityDenied, "host local capacity"):
+            self.reserve(make_plan(0), rows=crowd)                                    # positive 8: refused
+        self.reserve(make_plan(0), rows=crowd, limits=self.TOTAL_ZERO)                # zero: admitted
+        with self.assertRaisesRegex(S.CapacityDenied, "provider openai-codex capacity: 1 \\+ 2"):
+            self.reserve(make_plan(2, dispatch="d2", worktree="/wt/2", task="t2"),
+                         rows=ext("openai-codex", n=1), limits=self.TOTAL_ZERO)       # provider cap still applies
+
+    def test_zero_per_provider_disables_only_the_provider_comparison(self):
+        with self.assertRaisesRegex(S.CapacityDenied, "provider openai-codex capacity: 0 \\+ 3"):
+            self.reserve(make_plan(3))                                                # positive 2: refused
+        busy = ext("devin", n=3)                                                      # 3 busy + 4 members = 7 <= 8
+        self.reserve(make_plan(3), rows=busy, limits=self.PROVIDER_ZERO)
+        with self.assertRaisesRegex(S.CapacityDenied, "host local capacity: 7 \\+ 3 requested > 8"):
+            self.reserve(make_plan(2, dispatch="d2", worktree="/wt/2", task="t2"), rows=busy, limits=self.PROVIDER_ZERO)
+
+    def test_both_zero_admit_six_children_on_one_provider_and_a_crowded_host(self):
+        crowd = ext("anthropic", n=30) + ext("devin", n=10) + ext("openai-codex", n=10)
+        res = self.reserve(make_plan(6), rows=crowd, limits=NO_COUNT_CAPS)
+        self.assertFalse(res["reused"])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM members WHERE provider='openai-codex'").fetchone()[0], 6)
+        with self.assertRaisesRegex(S.PlanError, "exceed the cap of 6"):
+            self.reserve(make_plan(7, dispatch="d2", worktree="/wt/2", task="t2"), limits=NO_COUNT_CAPS)
+
+    def test_both_zero_keep_budget_writer_conflict_and_idempotency(self):
+        self.reserve(make_plan(1), limits=NO_COUNT_CAPS, pool=3.0)
+        self.assertTrue(self.reserve(make_plan(1), limits=NO_COUNT_CAPS, pool=3.0)["reused"])
+        with self.assertRaisesRegex(S.ReservationConflict, "different plan"):
+            self.reserve(make_plan(2), limits=NO_COUNT_CAPS, pool=3.0)
+        with self.assertRaisesRegex(S.ReservationConflict, "already has open reservation"):
+            self.reserve(make_plan(0, dispatch="d2", task="t2"), limits=NO_COUNT_CAPS, pool=3.0)   # same writer worktree
+        with self.assertRaisesRegex(S.CapacityDenied, "shared budget: 1.5000 committed \\+ 1.5000 requested > pool 2.9000"):
+            self.reserve(make_plan(0, dispatch="d3", worktree="/wt/3", task="t3"), limits=NO_COUNT_CAPS, pool=2.9)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "no shared budget pool"):
+            self.reserve(make_plan(0, dispatch="d3", worktree="/wt/3", task="t3"), limits=NO_COUNT_CAPS, pool=None)
+        with self.assertRaisesRegex(S.ReservationConflict, "another live workload"):
+            self.reserve(make_plan(0, dispatch="d4", worktree="/wt/4", task="t4"), limits=NO_COUNT_CAPS,
+                         rows=ext("anthropic", dispatch="orca-x", worktree="/wt/4"))
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 1)
+
+    def test_both_zero_keep_heavy_cap_and_unverifiable_occupancy_fail_closed(self):
+        self.reserve(make_plan(0, dispatch="h1", worktree="/wt/1", task="t1", heavy=True), limits=NO_COUNT_CAPS, heavy=1)
+        with self.assertRaisesRegex(S.CapacityDenied, "heavy slots: 2 in use, cap 2"):
+            self.reserve(make_plan(0, dispatch="h2", worktree="/wt/2", task="t2", heavy=True), limits=NO_COUNT_CAPS, heavy=1)
+        with self.assertRaisesRegex(S.OccupancyUnknown, "heavy-job occupancy is unknown"):
+            self.reserve(make_plan(0, dispatch="h3", worktree="/wt/3", task="t3", heavy=True), limits=NO_COUNT_CAPS, heavy=None)
+        wrong = [{"identity": "orca:d9", "source": "orca", "dispatch": "d9", "provider": "anthropic",
+                  "selector": "anthropic/x", "host": "local", "worktree": None}]
+        with self.assertRaisesRegex(S.OccupancyUnknown, "runs on anthropic"):
+            self.reserve(make_plan(0, dispatch="d9", worktree="/wt/9", task="t9"), limits=NO_COUNT_CAPS, rows=wrong)
+
+        def boom():
+            raise S.OccupancyUnknown("orca unreachable")
+        with self.assertRaises(S.OccupancyUnknown):
+            S.reserve(self.conn, check(make_plan(0, dispatch="d8", worktree="/wt/8", task="t8")), limits=NO_COUNT_CAPS,
+                      observe=boom, pool_usd=100)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 1)
+
+    def test_settlement_still_frees_the_lease_under_zero_caps(self):
+        plan = make_plan(1)
+        res = self.bound(plan, limits=NO_COUNT_CAPS)
+        self.assertTrue(self.settle(res["reservation_id"], evidence(plan))["settled"])
+        self.assertEqual(S.open_members(self.conn), [])
+
+    def test_malformed_count_caps_are_refused_not_treated_as_disabled(self):
+        for field in ("max_workers_total", "max_workers_per_provider"):
+            for bad in (-1, True, False, "8", "0", 1.5, None):
+                with self.subTest(field=field, bad=bad), self.assertRaisesRegex(S.PlanError, "must be an integer >= 0"):
+                    self.reserve(make_plan(0), limits=dict(LIMITS, **{field: bad}))
+            missing = dict(LIMITS)
+            del missing[field]
+            with self.subTest(field=field, bad="missing"), self.assertRaisesRegex(S.PlanError, "must be an integer >= 0"):
+                self.reserve(make_plan(0), limits=missing)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 0)
+
+
+class ZeroCapRaceTest(unittest.TestCase):
+    """Parallel claims with both count caps disabled: only budget, heavy, and writer rules bound admission."""
+
+    def race(self, make, *, pool=1000, heavy=None, limits=NO_COUNT_CAPS, n=8):
+        directory = tempfile.mkdtemp()
+        path = os.path.join(directory, "slots.sqlite")
+        S.connect(path).close()
+        results, barrier = [], threading.Barrier(n)
+
+        def claim(i):
+            conn = S.connect(path)
+            plan = check(make(i))
+            barrier.wait()
+            try:
+                S.reserve(conn, plan, limits=limits, observe=observer(), pool_usd=pool, external_heavy=heavy)
+                results.append("ok")
+            except S.CapacityDenied:
+                results.append("denied")
+            except S.ReservationConflict:
+                results.append("conflict")
+            finally:
+                conn.close()
+
+        threads = [threading.Thread(target=claim, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        return results, S.connect(path)
+
+    def test_zero_caps_admit_every_independent_cohort_while_positive_caps_do_not(self):
+        def plan(i):
+            return make_plan(1, dispatch="d%d" % i, worktree="/wt/%d" % i, task="t%d" % i)
+        results, conn = self.race(plan)
+        self.assertEqual(results.count("ok"), 8, results)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM members WHERE provider='devin'").fetchone()[0], 8)
+        results, _ = self.race(plan, limits=LIMITS)
+        self.assertEqual(results.count("ok"), 2, results)
+
+    def test_heavy_cap_is_still_two_under_zero_caps(self):
+        def plan(i):
+            return make_plan(0, dispatch="h%d" % i, worktree="/wt/%d" % i, task="t%d" % i, heavy=True)
+        results, conn = self.race(plan, heavy=0)
+        self.assertEqual((results.count("ok"), results.count("denied")), (2, 6), results)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM reservations WHERE heavy=1").fetchone()[0], 2)
+
+    def test_budget_pool_is_still_exact_under_zero_caps(self):
+        def plan(i):
+            return make_plan(1, dispatch="d%d" % i, worktree="/wt/%d" % i, task="t%d" % i)
+        results, conn = self.race(plan, pool=4.6)                    # 1.5 per cohort -> exactly three fit
+        self.assertEqual((results.count("ok"), results.count("denied")), (3, 5), results)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0], 3)
+
+    def test_one_writer_per_worktree_is_still_enforced_under_zero_caps(self):
+        def plan(i):
+            return make_plan(2, dispatch="d%d" % i, worktree="/wt/same", task="t%d" % i)
+        results, conn = self.race(plan)
+        self.assertEqual((results.count("ok"), results.count("conflict")), (1, 7), results)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM members").fetchone()[0], 3)
 
 
 class BudgetTest(StoreCase):
