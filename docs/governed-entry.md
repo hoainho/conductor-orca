@@ -1,7 +1,9 @@
 # Governed entry: `bin/dispatch`, `bin/admit`, `bin/preflight heavy`
 
-Scope: the parent-only lane where Nho and Nick start OMP workers through Orca. Per-provider count cap is retired by
-`max_workers_per_provider: 0` (exact integer zero; `false`, `0.0`, `null`, `"0"` are refused). The host total of 8 stays.
+Scope: the parent-only lane where Nho and Nick start OMP workers through Orca. Both count comparisons are off when the policy
+limits are the exact integer `0`: `max_workers_total: 0` and `max_workers_per_provider: 0` (`false`, `0.0`, `null`, `"0"`, negatives
+are refused, never read as unlimited). A positive value keeps its old meaning (control). Heavy phases have **no slot, queue or count**.
+Quota, budget, profile, role, vendor independence, scoped writer exclusion and same-work receipt dedup stay.
 
 ## What is one path
 
@@ -15,8 +17,8 @@ Scope: the parent-only lane where Nho and Nick start OMP workers through Orca. P
 2. Build the exact spec text (file + typed `conductor-budget:` line when flags are given + the trusted heavy directive), validate
    it, and pass **those bytes** to `worker-start --spec-file - --full`. The receipt carries `spec_sha256` (sent) and
    `original_sha256` (the file as authored).
-3. Require `transition.json`, policy-check pass, **the effective OMP settings at the launch target**, the identity preflight on the
-   selected checkout, then take the host admission lock.
+3. Require policy-check pass, **the effective OMP settings at the launch target**, the identity preflight on the
+   selected checkout, then take the host admission lock (a lock around the roster read and the lease write, not a count).
 4. Inventory, business-scope check, eligibility, durable intent, launch, classify, record, release.
 
 ### Which OMP config is the source (item 1)
@@ -97,35 +99,38 @@ independently established), so a lost reply with no recorded request id can stay
 `ambiguous`. A started lease holds its seat until the dispatch is visible. A live worker in the same `path:` worktree and role
 blocks a second.
 
-## Heavy slots (item 4)
+## Heavy phases and measured pressure (no count)
 
-`bin/preflight heavy --owner who [--task id] [--wait s] [--max-run s] -- cmd` holds one of 2 flock slots in the canonical `$STATE/heavy`.
-The wrapper polls the process table, records every payload descendant and every process carrying its per-run token as
-(pid, start time), and does not exit until all are gone: after the payload exits it stops leftovers (TERM, then KILL after 20 s),
-on TERM/INT/HUP it forwards to the recorded tree, and `--max-run` (default and ceiling 4 h) stops a runaway. This covers helpers
-that start their own session/group (e.g. `run_boxed`). If gone-ness cannot be proven (ps unreadable, a process survives KILL), the
-wrapper exits 70 `termination_unverified` and writes a hold file: the slot stays held until those identities are gone. Signals go
-only to recorded identities that verify; no host-wide signal, no name-based kill. Out of scope: detached/manual/unwrapped jobs, a
-helper that scrubs its environment and detaches between two polls, setup hooks, other users.
+`bin/preflight heavy --owner who [--task id] [--wait s] -- cmd` runs the command **now**. It first takes `pressure.gate("heavy","host")`:
+`memory_pressure -Q` free percentage and `sysctl vm.swapusage` sampled 3 times over 0.6 s. It delays only when every sample is below 8 %
+free, or swap used grew by at least 256 MB across the window; then exit 75 with a `resource_pressure` receipt naming the reasons, sample
+count, window and the thresholds (`--wait s` re-measures until it clears). I/O is **not measured** and the receipt says so; an unreadable
+meter does not gate and the receipt says `measured: false`. Nothing counts, queues or reserves a heavy job. A payload that exits 75 is
+still a payload failure (`payload_exit`). `CONDUCTOR_HEAVY` receipts: `started`, `payload_exit`, `resource_pressure` (75), `tool_error`.
 
-Receipts end with `CONDUCTOR_HEAVY {json}`: `admitted`, then `payload_exit` (command status; payload 75 is a payload failure),
-`termination_unverified` (70), `at_heavy_capacity` (75), `tool_error` (126/127), `transition_unacknowledged` (2).
+Launch gating is per **route** (the access provider the role resolves to): `bin/preflight note --route <provider> --kind retry-after
+--value <s> | resource-error | latency --value <ms>` records an observed fact (nothing is fabricated or inferred); `bin/dispatch` refuses
+only a launch whose route has an active Retry-After, >= 3 resource errors in 300 s, or p95 latency >= 120000 ms over >= 20 samples in
+600 s (`route_pressure`, exit 3). Other routes and other work proceed. `bin/preflight gate --scope launch --route R` shows the measurements.
 
-## Transition
+## Counts, unknown records and coverage
 
-`bin/admit transition-ack --owner O --reason R --unwrapped-heavy drained` is the only form: it requires no held heavy slot, no
-unacknowledged uncertain seat and no open lease. `reserved:<label>` (a PID-watcher "reservation") is refused: it cannot prove a job's
-lifetime. An existing unwrapped job such as #28 must finish; this toolkit never touches it.
+With both caps `0` the roster is not needed for counting. A **new** worktree launch proceeds even if the roster read is unproven
+(receipt `coverage.scope: unavailable`); launching into an **existing** worktree still needs the roster for scoped writer exclusion
+and fails with `coverage_unproven`. Historical unknown records (`release_unknown`, retained, unverifiable) never hold a launch by
+count (`unknown_records.holds_launch_by_count: false`); they stay in `bin/admit inventory` as unknown, are never acknowledged or closed
+here, and an unknown-receipt start of the same business scope still holds (`ambiguous_hold`). With a positive cap they count as before.
+`bin/admit transition-ack` and every manual reservation are removed; nothing reads `transition.json`.
 
 ## Existing tasks, setup and status
 
 `--task`, `--terminal`, `--retry-of`, setup `run|inherit` are refused as `shape_unsupported` (exit 2): they bypass the lock or
-re-run hooks. A new spec is a new task, not a restart; where continuity is required, dispatch refuses and the owner decides.
-Status distinction: exit 2 refused (policy/shape), 3 capacity/duplicate scope, 4 coverage or runtime source unproven, 5 ambiguous,
+re-run hooks outside the measured gate. A new spec is a new task, not a restart; where continuity is required, dispatch refuses and the owner decides.
+Status distinction: exit 2 refused (policy/shape), 3 positive-cap capacity / duplicate scope / route pressure, 4 coverage or runtime source unproven, 5 ambiguous,
 75 lock busy. `--item` links the worker to the *calling bot chat's own open item* per Orca's launch contract; this toolkit cannot
 prove the chat owns it.
 
 ## Not covered
 
 Manual tabs, legacy/manual launches and out-of-band work are visible only if Orca lists them. Orca `worker-start` cannot be wrapped
-for callers who invoke `orca` directly. Exit codes: 0 launched, 2 refused, 3 capacity/duplicate, 4 coverage unproven, 5 ambiguous, 75 busy.
+for callers who invoke `orca` directly; heavy phases run outside the wrapper are neither counted nor gated. Exit codes: 0 launched, 2 refused, 3 positive-cap capacity/duplicate/route pressure, 4 coverage unproven, 5 ambiguous, 75 admission lock busy.

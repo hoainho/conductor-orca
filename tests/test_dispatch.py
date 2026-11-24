@@ -454,7 +454,7 @@ class ShapeAndBudgetTest(Fleet):
         got = self.dispatch("implement", spec=marked)
         self.assertEqual(got.returncode, 0, got.stdout)
         sent = self.starts()[-1]["stdin"]
-        self.assertIn("Run every foreground install", sent)
+        self.assertIn("Start every foreground install", sent)
         self.assertTrue(sent.endswith("\n".join(__import__("conductor_orca.taskspec", fromlist=["x"]).heavy_lines(
             os.path.join(ROOT, "bin", "preflight"))) + "\n"))
         self.assertEqual(self.receipt(got)["budget"]["directive"], "attached")
@@ -465,33 +465,119 @@ class ShapeAndBudgetTest(Fleet):
         self.assertEqual(self.starts()[0]["argv"][self.starts()[0]["argv"].index("--setup") + 1], "skip")
         self.refused(self.dispatch("implement", "--worktree", "new-child", "--repo", "path:" + self.repo, "--setup", "run"), "shape_unsupported")
 
-    def test_transition_must_be_acknowledged_first(self):
-        self.acked = False
-        os.remove(os.path.join(self.state_dir, "transition.json"))
-        before = len(self.calls())
-        got = self.dispatch()
-        self.assertEqual((got.returncode, self.receipt(got)["code"]), (2, "transition_unacknowledged"))
-        self.assertEqual(len(self.calls()), before)
-
-
-class TransitionTest(Fleet):
-    acked = False
-
-    def test_transition_ack_requires_owner_drain_statement_and_clean_inventory(self):
-        self.assertEqual(self.admit("transition-ack", "--owner", "n", "--reason", "r").returncode, 2)
-        self.assertEqual(self.admit("transition-ack", "--owner", "n", "--reason", "r",
-                                    "--unwrapped-heavy", "whatever").returncode, 2)
-        self.rows(row(1, liveness="unverifiable", terminal_state="retained", state="succeeded"))
-        got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "drained")
-        self.assertEqual(got.returncode, 2, got.stdout)               # unacknowledged uncertain seat
-        self.rows(row(1))
-        got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "reserved:28")
-        self.assertEqual(got.returncode, 2, got.stdout)               # a reservation by watcher is no ownership proof
-        got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "drained")
-        self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
-        record = jload(os.path.join(self.state_dir, "transition.json"))
-        self.assertEqual((record["owner"], record["unwrapped_heavy"], record["inventory"]["total"]), ("n", "drained", 1))
-
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnrestrictedCountsTest(Fleet):
+    """Both count comparisons off (0/0): parents start with no host-wide, per-provider or transition prerequisite."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_limits(0, 0)
+        self.fresh = lambda n: self.dispatch("implement", "--item", str(100 + n), "--worktree", "path:" + self.mk("wt%d" % n),
+                                             "--repo", "path:" + self.mk("wt%d" % n))
+
+    def mk(self, name):
+        path = os.path.join(self.root, name)
+        if not os.path.isdir(path):
+            self.git_clone(path)
+        return path
+
+    def test_more_than_eight_parents_and_more_than_two_same_provider_incl_retained_start_with_no_acknowledgement(self):
+        self.assertFalse(os.path.exists(os.path.join(self.state_dir, "transition.json")))
+        self.rows(*[row(i, provider="devin") for i in range(1, 10)], *[retained(i, provider="devin", liveness="live") for i in range(10, 14)])
+        for n in range(3):
+            got = self.fresh(n)
+            receipt = self.receipt(got)
+            self.assertEqual((got.returncode, receipt["verdict"]), (0, "launched"), got.stdout)
+        self.assertEqual(len(self.starts()), 3)
+        self.assertEqual(receipt["count_comparisons"], {"total": "off", "per_provider": "off"})
+        self.assertGreater(receipt["capacity"]["total"], 8)
+
+    def test_positive_total_and_provider_caps_keep_their_old_meaning_as_controls(self):
+        self.rows(*[row(i, provider="devin") for i in range(1, 9)])
+        self.set_limits(8, 0)
+        got = self.dispatch()
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "at_total_capacity"), got.stdout)
+        self.set_limits(0, 2)
+        got = self.dispatch()
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "per_provider_capacity"), got.stdout)
+        self.assertEqual(self.starts(), [])
+
+    def test_malformed_total_is_refused_not_read_as_unlimited(self):
+        for bad in (False, "0", 0.0, None, -1):
+            with self.subTest(total=bad):
+                self.set_limits(bad, 0)
+                got = self.dispatch()
+                self.assertEqual((got.returncode, self.receipt(got)["code"]), (2, "policy_invalid"), got.stdout)
+        self.assertEqual(self.starts(), [])
+
+    def test_unknown_historical_records_do_not_block_by_count_but_stay_unknown(self):
+        unknown = [row(i, liveness="unverifiable", terminal_state="release_unknown", state="succeeded", release="unknown") for i in range(1, 26)]
+        self.rows(*unknown)
+        got = self.fresh(1)
+        receipt = self.receipt(got)
+        self.assertEqual(got.returncode, 0, got.stdout)
+        self.assertEqual(receipt["unknown_records"], {"uncertain_seats": 25, "holds_launch_by_count": False})
+        inv = json.loads(self.admit("inventory").stdout)
+        self.assertEqual(len(inv["uncertain"]), 25)                      # still unknown, nothing acknowledged or closed
+
+    def test_unreadable_roster_does_not_block_a_new_worktree_but_still_guards_existing_and_leases(self):
+        self.state["fail"] = {"worker-list": "error"}
+        self.state["page_size"] = 1
+        self.rows(row(1), row(2))
+        self.write()
+        got = self.dispatch("implement", "--item", "6", "--worktree", "new-child", "--repo", "path:" + self.repo)
+        self.assertEqual((got.returncode, self.receipt(got)["verdict"]), (0, "launched"), got.stdout)
+        self.assertEqual(self.receipt(got)["coverage"]["scope"], "unavailable")
+        new = self.dispatch("implement", "--item", "7", "--worktree", "new-child", "--repo", "path:" + self.repo)
+        self.assertEqual(new.returncode, 0, new.stdout)
+        existing = self.dispatch("implement", "--item", "8")             # existing worktree: writer exclusion needs the roster
+        self.assertEqual((existing.returncode, self.receipt(existing)["code"]), (4, "coverage_unproven"))
+        self.state["start"] = {"mode": "ambiguous"}
+        self.write()
+        first = self.dispatch("implement", "--item", "9", "--worktree", "new-child", "--repo", "path:" + self.repo)
+        self.assertEqual(first.returncode, 5)
+        self.state["start"] = {"mode": "ok"}
+        self.write()
+        again = self.dispatch("implement", "--item", "9", "--worktree", "new-child", "--repo", "path:" + self.repo)
+        self.assertEqual((again.returncode, self.receipt(again)["code"]), (5, "ambiguous_hold"))   # same work, unknown receipt: no duplicate
+
+    def test_scoped_writer_exclusion_and_same_work_dedup_remain_with_counts_off(self):
+        wt = self.mk("writer")
+        self.rows(row(1, workspace="id::" + os.path.realpath(wt)))
+        got = self.dispatch("implement", "--item", "40", "--worktree", "path:" + wt, "--repo", "path:" + wt)
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "duplicate_scope"), got.stdout)
+        other = self.mk("writer2")
+        self.assertEqual(self.dispatch("implement", "--item", "41", "--worktree", "path:" + other, "--repo", "path:" + other).returncode, 0)
+        again = self.dispatch("implement", "--item", "41", "--worktree", "path:" + other, "--repo", "path:" + other)
+        self.assertEqual((again.returncode, self.receipt(again)["code"]), (3, "duplicate_scope"))
+
+    def test_quota_and_budget_controls_still_refuse_and_launch_is_not_gated_by_unrelated_route_pressure(self):
+        self.usage["reports"][0]["limits"][0]["amount"]["remainingFraction"] = 0
+        self.write()
+        got = self.fresh(1)
+        self.assertIn("provider quota is exhausted", self.receipt(got)["error"])
+        self.usage["reports"][0]["limits"][0]["amount"]["remainingFraction"] = 0.5
+        self.write()
+        bad = self.dispatch("implement", budget=("--budget-usd", "99", "--budget-time", "35m"))
+        self.assertEqual(self.receipt(bad)["code"], "budget_over_ceiling")
+        self.assertEqual(self.starts(), [])
+        env = {"CONDUCTOR_ORCA_STATE_DIR": self.state_dir}
+        self.tool("preflight", "note", "--route", "anthropic", "--kind", "retry-after", "--value", "300", env=env)
+        self.assertEqual(self.fresh(2).returncode, 0)                    # devin route unaffected by an anthropic Retry-After
+        self.tool("preflight", "note", "--route", "devin", "--kind", "retry-after", "--value", "300", env=env)
+        gated = self.fresh(3)
+        self.assertEqual((gated.returncode, self.receipt(gated)["code"]), (3, "route_pressure"), gated.stdout)
+        self.assertIn("Retry-After", self.receipt(gated)["error"])
+        self.assertEqual(len(self.starts()), 1)
+
+
+class NoTransitionTest(Fleet):
+    def test_transition_ack_is_gone_and_nothing_reads_a_transition_file(self):
+        got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "drained")
+        self.assertEqual(got.returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.state_dir, "transition.json")))
+        self.assertEqual(self.dispatch().returncode, 0)

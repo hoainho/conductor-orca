@@ -67,9 +67,8 @@ def released(i, **extra):
 
 
 class Fleet(unittest.TestCase):
-    """setUp builds an isolated host: policy limits 8/0, devin-only profile, fake tools, acknowledged transition."""
+    """setUp builds an isolated host: policy limits 8/0 (positive total kept as the legacy control), devin-only profile, fake tools, no transition state."""
     per_provider = 0
-    acked = True
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="fleet-")
@@ -125,9 +124,6 @@ class Fleet(unittest.TestCase):
         os.chmod(tool, os.stat(tool).st_mode | stat.S_IXUSR)
         self.spec = os.path.join(self.root, "spec.md")
         shutil.copy(REAL_SPEC, self.spec)
-        if self.acked:
-            result = self.admit("transition-ack", "--owner", "test", "--reason", "fixture host", "--unwrapped-heavy", "drained")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     # --- fixture plumbing
     def set_limits(self, total, per_provider):

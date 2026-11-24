@@ -1,6 +1,6 @@
 import json
 import os
-import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,234 +15,169 @@ def receipts(text):
     return [json.loads(line.split(" ", 1)[1]) for line in text.splitlines() if line.startswith("CONDUCTOR_HEAVY ")]
 
 
-class HeavyTest(unittest.TestCase):
+class HeavyPhaseTest(unittest.TestCase):
+    """Heavy phases have no slot and no count; only a measured condition delays them, and only the affected scope."""
+
     def setUp(self):
         self.state = tempfile.mkdtemp()
-        self.env = dict(os.environ, CONDUCTOR_ORCA_STATE_DIR=self.state)
-        with open(os.path.join(self.state, "transition.json"), "w") as f:
-            json.dump({"owner": "test", "unwrapped_heavy": "drained"}, f)
-        self.holders = []
-
-    def kill_group(self, h):
-        os.killpg(h.pid, signal.SIGKILL)         # wrapper and its payload together: nothing is left holding the slot
-        h.wait()
+        self.bin = tempfile.mkdtemp()
+        self.procs = []
+        self.env = dict(os.environ, CONDUCTOR_ORCA_STATE_DIR=self.state, PATH=self.bin + os.pathsep + os.environ["PATH"])
+        self.measure(free=60, swap="used = 100.00M")
 
     def tearDown(self):
-        for h in self.holders:
-            if h.poll() is None:
-                self.kill_group(h)
-            else:
-                try:
-                    os.killpg(h.pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            h.wait()
-            h.stdout.close()
-            h.stderr.close()
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+            p.stdout.close()
+            p.stderr.close()
 
-    def heavy(self, *args, wait=None, owner="nick:item-1", task="task_1"):
-        cmd = [os.path.join(ROOT, "bin", "preflight"), "heavy", "--owner", owner, "--task", task]
+    def measure(self, free, swap):
+        """Install stand-in OS meters for the real CLI path: memory_pressure -Q and sysctl vm.swapusage."""
+        for name, body in (("memory_pressure", "echo 'System-wide memory free percentage: %d%%'" % free),
+                           ("sysctl", "echo 'total = 4096.00M  %s  free = 1.00M  (encrypted)'" % swap)):
+            path = os.path.join(self.bin, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n%s\n" % body)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+    def cmd(self, *args, wait=None, owner="nick:item-1"):
+        out = [os.path.join(ROOT, "bin", "preflight"), "heavy", "--owner", owner, "--task", "t"]
         if wait is not None:
-            cmd += ["--wait", str(wait)]
-        return cmd + ["--"] + list(args)
+            out += ["--wait", str(wait)]
+        return out + ["--"] + list(args)
 
     def run_heavy(self, *args, **kw):
-        return subprocess.run(self.heavy(*args, **kw), cwd=ROOT, capture_output=True, text=True, env=self.env)
+        return subprocess.run(self.cmd(*args, **kw), cwd=ROOT, capture_output=True, text=True, env=self.env)
 
     def hold(self, seconds=30, owner="holder"):
-        h = subprocess.Popen(self.heavy(sys.executable, "-c", HOLD, str(seconds), owner=owner), cwd=ROOT,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env,
-                             start_new_session=True)
-        self.holders.append(h)
-        self.assertEqual(h.stdout.readline().strip(), "busy")
-        return h
+        p = subprocess.Popen(self.cmd(sys.executable, "-c", HOLD, str(seconds), owner=owner), cwd=ROOT, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, env=self.env)
+        self.procs.append(p)
+        self.assertEqual(p.stdout.readline().strip(), "busy")
+        return p
 
-    def test_third_heavy_job_is_denied_while_two_short_holders_run_and_names_them(self):
-        self.hold(owner="nho:x")
-        self.hold(owner="nick:y")
-        third = self.run_heavy(sys.executable, "-c", "print('ran')")
-        self.assertEqual(third.returncode, 75, third.stdout + third.stderr)
-        self.assertNotIn("ran", third.stdout)
-        verdict = receipts(third.stderr)[-1]
-        self.assertEqual(verdict["verdict"], "at_heavy_capacity")
-        self.assertEqual(sorted(h["owner"] for h in verdict["holders"]), ["nho:x", "nick:y"])
-        status = json.loads(subprocess.run([os.path.join(ROOT, "bin", "preflight"), "heavy-status"], cwd=ROOT,
-                                           capture_output=True, text=True, env=self.env).stdout)
-        self.assertEqual(sorted(s["owner"] for s in status["slots"] if s["held"]), ["nho:x", "nick:y"])
-        self.assertEqual({s["task"] for s in status["slots"] if s["held"]}, {"task_1"})
+    def test_more_than_two_heavy_phases_overlap_at_once_under_light_load(self):
+        for n in range(5):
+            self.hold(owner="p%d" % n)
+        extra = self.run_heavy(sys.executable, "-c", "print('ran')", owner="sixth")
+        self.assertEqual((extra.returncode, extra.stdout.strip()), (0, "ran"), extra.stderr)       # sixth while five are running
+        self.assertTrue(all(p.poll() is None for p in self.procs))                                  # truly overlapping
+        verdicts = [r["verdict"] for r in receipts(extra.stderr)]
+        self.assertEqual(verdicts, ["started", "payload_exit"])
+        self.assertTrue(all("slot" not in r and "holders" not in r for r in receipts(extra.stderr)))
 
-    def test_slot_returns_on_exit_failure_and_kill_and_third_runs_afterwards(self):
-        first = self.hold(owner="a")
-        self.hold(owner="b")
-        self.kill_group(first)
-        ok = self.run_heavy(sys.executable, "-c", "print('ran')")
-        self.assertEqual((ok.returncode, ok.stdout.strip()), (0, "ran"), ok.stderr)
-        failed = self.run_heavy(sys.executable, "-c", "raise SystemExit(7)")
-        self.assertEqual(failed.returncode, 7)
-        self.assertEqual(self.run_heavy("true").returncode, 0)
-
-    def test_payload_exit_75_is_distinguishable_from_no_slot(self):
+    def test_payload_exit_codes_are_the_payloads_own_including_75(self):
+        self.assertEqual(self.run_heavy(sys.executable, "-c", "raise SystemExit(7)").returncode, 7)
         got = self.run_heavy(sys.executable, "-c", "raise SystemExit(75)")
         self.assertEqual(got.returncode, 75)
-        verdicts = [r["verdict"] for r in receipts(got.stderr)]
-        self.assertEqual(verdicts, ["admitted", "payload_exit"])
-        self.assertEqual(receipts(got.stderr)[-1]["exit"], 75)
+        self.assertEqual(receipts(got.stderr)[-1]["verdict"], "payload_exit")                       # a payload 75 is not pressure
+        self.assertEqual(self.run_heavy("/nonexistent/definitely-not-here").returncode, 127)
 
-    def test_tool_failure_is_not_a_payload_failure(self):
-        got = self.run_heavy("/nonexistent/definitely-not-here")
-        self.assertEqual(got.returncode, 127)
-        self.assertEqual(receipts(got.stderr)[-1]["verdict"], "tool_error")
+    def test_measured_memory_pressure_delays_only_the_phase_and_names_its_measurements(self):
+        self.measure(free=3, swap="used = 100.00M")
+        got = self.run_heavy(sys.executable, "-c", "print('ran')")
+        self.assertEqual((got.returncode, got.stdout), (75, ""), got.stderr)
+        last = receipts(got.stderr)[-1]
+        self.assertEqual(last["verdict"], "resource_pressure")
+        host = last["evidence"]["host"]
+        self.assertEqual((host["samples"], host["measured"]), (3, True))
+        self.assertIn("window_s", host)
+        self.assertIn("io", host)                                                                   # unmeasured I/O is declared, not invented
+        self.assertTrue(any("memory free" in r for r in last["reasons"]))
+        self.measure(free=60, swap="used = 100.00M")                                                 # pressure gone: runs immediately
+        self.assertEqual(self.run_heavy("true").returncode, 0)
 
-    def test_wait_is_finite_and_validated_and_queues_until_release(self):
+    def test_swap_growth_over_the_window_gates(self):
+        from conductor_orca import pressure
+        readings = iter([(50, 100.0), (50, 200.0), (50, 300.0), (50, 400.0), (50, 500.0)])
+        got = pressure.host_state(5, 0.0, reader=lambda: next(readings))
+        self.assertTrue(got[0] and "swap used grew" in got[1][0], got)
+        steady = pressure.host_state(5, 0.0, reader=lambda: (50, 100.0))
+        self.assertFalse(steady[0])
+        one_low = iter([(50, 100.0), (4, 100.0), (50, 100.0), (50, 100.0), (50, 100.0)])
+        self.assertFalse(pressure.host_state(5, 0.0, reader=lambda: next(one_low))[0])               # a single dip is not a trend
+
+    def test_unreadable_meter_does_not_gate_and_says_so(self):
+        path = os.path.join(self.bin, "memory_pressure")
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\nexit 3\n")
+        got = self.run_heavy("true")
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertFalse(receipts(got.stderr)[0]["measured"])
+
+    def test_wait_re_measures_and_proceeds_when_pressure_clears(self):
+        self.measure(free=3, swap="used = 100.00M")
+        waiter = subprocess.Popen(self.cmd(sys.executable, "-c", "print('ran')", wait=30), cwd=ROOT, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True, env=self.env)
+        self.procs.append(waiter)
+        time.sleep(3)
+        self.assertIsNone(waiter.poll())
+        self.measure(free=60, swap="used = 100.00M")
+        out, err = waiter.communicate(timeout=30)
+        self.assertEqual((waiter.returncode, out.strip()), (0, "ran"), err)
+
+    def test_wait_is_finite_and_validated_and_no_slot_options_exist(self):
         for bad in ("nan", "inf", "-1", "3601", "x"):
             with self.subTest(wait=bad):
                 self.assertEqual(self.run_heavy("true", wait=bad).returncode, 2)
-        a = self.hold(owner="a")
-        self.hold(owner="b")
-        started = time.time()
-        waiter = subprocess.Popen(self.heavy(sys.executable, "-c", "print('ran')", wait=20), cwd=ROOT,
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
-        time.sleep(0.6)
-        self.assertIsNone(waiter.poll())
-        self.kill_group(a)
-        out, err = waiter.communicate(timeout=20)
-        self.assertEqual((waiter.returncode, out.strip()), (0, "ran"), err)
-        self.assertGreaterEqual(time.time() - started, 0.5)
-        self.hold(owner="c")                                       # b and c hold both slots again
-        timed = self.run_heavy("true", wait=0.4)
-        self.assertEqual(timed.returncode, 75)
-
-    def test_slot_count_and_namespace_are_not_caller_tunable(self):
-        for extra in (["--max", "3"], ["--dir", self.state]):
+        for extra in (["--max", "3"], ["--dir", self.state], ["--slots", "2"]):
             got = subprocess.run([os.path.join(ROOT, "bin", "preflight"), "heavy", "--owner", "o"] + extra + ["--", "true"],
                                  cwd=ROOT, capture_output=True, text=True, env=self.env)
             self.assertEqual(got.returncode, 2, extra)
-        self.hold()
-        self.hold()
-        self.assertEqual(self.run_heavy("true", owner="x", wait=0).returncode, 75)
-
-    def test_no_slot_is_granted_before_the_transition_is_acknowledged(self):
-        os.remove(os.path.join(self.state, "transition.json"))
-        got = self.run_heavy(sys.executable, "-c", "print('ran')")
-        self.assertEqual((got.returncode, got.stdout), (2, ""))
-        self.assertEqual(receipts(got.stderr)[-1]["verdict"], "transition_unacknowledged")
-
-    def test_owner_is_required_and_charset_limited(self):
-        got = subprocess.run([os.path.join(ROOT, "bin", "preflight"), "heavy", "--", "true"], cwd=ROOT,
-                             capture_output=True, text=True, env=self.env)
-        self.assertEqual(got.returncode, 2)
         self.assertEqual(self.run_heavy("true", owner="bad owner;rm").returncode, 2)
 
-    def test_signal_is_forwarded_and_slot_is_held_until_the_child_is_gone(self):
-        child = self.hold(60, owner="sig")
-        child.send_signal(signal.SIGTERM)
-        child.wait(timeout=10)
-        self.assertNotEqual(child.returncode, 0)
-        self.assertEqual(receipts(child.stderr.read())[-1]["verdict"], "payload_exit")
+    def test_no_transition_acknowledgement_or_reservation_is_needed(self):
+        self.assertFalse(os.path.exists(os.path.join(self.state, "transition.json")))
+        self.assertEqual(self.run_heavy("true").returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "heavy")))                          # no slot files exist
 
-    def test_killing_only_the_wrapper_keeps_the_slot_while_the_payload_lives(self):
-        h = self.hold(owner="orphan")
-        self.hold(owner="other")
-        os.kill(h.pid, signal.SIGKILL)
-        h.wait()
-        got = self.run_heavy("true", wait=0)
-        self.assertEqual(got.returncode, 75, got.stderr)         # the payload still holds the inherited descriptor
-        self.assertFalse([x for x in receipts(got.stderr)[-1]["holders"] if x["owner"] == "orphan"][0]["wrapper_alive"])
 
-    # --- nested foreground helpers that form their own session/group (the reviewed run_boxed shape)
-    NESTED = ("import os, subprocess, sys, time\n"
-              "mode = sys.argv[2]\n"
-              "inner = subprocess.Popen([sys.executable, '-c', 'import time; print(1, flush=True); time.sleep(60)'], start_new_session=True,\n"
-              "                         close_fds=True, stdout=subprocess.PIPE)\n"
-              "inner.stdout.readline(); print('inner', inner.pid, flush=True)\n"
-              "open(sys.argv[1], 'w').write(str(inner.pid))\n"
-              "if mode == 'wait':\n    inner.wait()\n"
-              "elif mode == 'error':\n    raise SystemExit(9)\n"
-              "elif mode == 'ok':\n    pass\n")
-
-    def nested(self, mode, extra=(), owner="nested"):
-        marker = os.path.join(self.state, "inner-%s.pid" % mode)
-        h = subprocess.Popen(self.heavy_cmd(list(extra), [sys.executable, "-c", self.NESTED, marker, mode], owner), cwd=ROOT,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env, start_new_session=True)
-        self.holders.append(h)
-        inner = int(h.stdout.readline().split()[1])
-        return h, inner
-
-    def heavy_cmd(self, flags, command, owner):
-        return [os.path.join(ROOT, "bin", "preflight"), "heavy", "--owner", owner, "--task", "t"] + flags + ["--"] + command
-
-    def gone(self, pid, within=15):
-        end = time.time() + within
-        while time.time() < end:
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                return True
-            time.sleep(0.1)
-        return False
-
-    def test_nested_helper_group_keeps_the_slot_and_cancel_terminates_it_before_release(self):
-        h, inner = self.nested("wait")
-        self.hold(owner="other")
-        busy = self.run_heavy("true", wait=0)
-        self.assertEqual(busy.returncode, 75, busy.stderr)                       # held by the wrapper while the inner group lives
-        self.assertNotEqual(os.getpgid(inner), os.getpgid(h.pid))                # really a separate group/session
-        h.send_signal(signal.SIGTERM)                                            # late cancellation of the foreground wrapper
-        out, err = h.communicate(timeout=30)
-        last = receipts(err)[-1]
-        self.assertEqual(last["verdict"], "payload_exit", err)
-        self.assertTrue(self.gone(inner, 1), "slot was released before the nested group was gone")
-        self.assertEqual(self.run_heavy("true", wait=0).returncode, 0)           # only now is a slot free again
-
-    def test_payload_error_and_normal_exit_still_stop_orphaned_nested_helpers_before_release(self):
-        for mode, want in (("error", 9), ("ok", 0)):
-            with self.subTest(mode=mode):
-                h, inner = self.nested(mode, owner="n-" + mode)
-                out, err = h.communicate(timeout=60)
-                self.assertEqual(h.returncode, want, err)
-                self.assertTrue(self.gone(inner, 1), "helper outlived the released slot (%s)" % mode)
-                last = receipts(err)[-1]
-                self.assertEqual((last["verdict"], last["exit"]), ("payload_exit", want))
-                self.assertGreaterEqual(last["tree"]["leftover_stopped"], 1)
-
-    def test_timeout_stops_the_whole_tree_and_reports_the_payload_status(self):
-        h, inner = self.nested("wait", extra=["--max-run", "1"], owner="timeout")
-        out, err = h.communicate(timeout=60)
-        self.assertTrue(self.gone(inner, 1))
-        self.assertEqual(receipts(err)[-1]["verdict"], "payload_exit")
-        self.assertNotEqual(h.returncode, 0)
-
-    def test_unverifiable_termination_keeps_the_slot_held_and_a_third_job_cannot_enter(self):
-        from conductor_orca import heavy, proctree
-        helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
-        self.addCleanup(lambda: (helper.kill(), helper.wait()))
-        started = proctree.snapshot()[helper.pid][3]
+class RouteSignalTest(unittest.TestCase):
+    def setUp(self):
+        self.state = tempfile.mkdtemp()
         os.environ["CONDUCTOR_ORCA_STATE_DIR"] = self.state
         self.addCleanup(os.environ.pop, "CONDUCTOR_ORCA_STATE_DIR", None)
-        os.makedirs(heavy.heavy_dir(), exist_ok=True)
-        with open(heavy._hold_path(0), "w") as f:
-            json.dump({"owner": "left", "task": "t", "identities": {str(helper.pid): started}}, f)
-        self.hold(owner="b")
-        got = self.run_heavy("true", wait=0)
-        self.assertEqual(got.returncode, 75, got.stderr)                          # slot 0 is held by the recorded identity, not free
-        self.assertIn("unverified_termination", json.dumps(receipts(got.stderr)[-1]))
-        helper.kill()
-        helper.wait()
-        self.assertEqual(self.run_heavy("true", wait=0).returncode, 0)            # verified gone: the slot is free
 
-    def test_recycled_pid_is_not_mistaken_for_the_owned_process(self):
-        from conductor_orca import proctree
-        me = proctree.snapshot()
-        pid = os.getpid()
-        self.assertEqual(proctree.alive({pid: me[pid][3]}, me), {pid: me[pid][3]})
-        self.assertEqual(proctree.alive({pid: "Mon Jan  1 00:00:00 1990"}, me), {})
+    def test_retry_after_binds_only_its_own_route_until_it_expires(self):
+        from conductor_orca import pressure
+        pressure.note("devin", "retry-after", 120, now=1000.0)
+        gated = pressure.gate("launch", "devin", now=1010.0)
+        self.assertTrue(gated["gated"] and "Retry-After" in gated["reasons"][0], gated)
+        self.assertFalse(pressure.gate("launch", "openai-codex", now=1010.0)["gated"])                # another route proceeds
+        self.assertFalse(pressure.gate("launch", "devin", now=1200.0)["gated"])                       # expired
 
-    def test_status_reports_free_slots_without_holding_them(self):
-        out = json.loads(subprocess.run([os.path.join(ROOT, "bin", "preflight"), "heavy-status"], cwd=ROOT,
-                                        capture_output=True, text=True, env=self.env).stdout)
-        self.assertEqual([s["held"] for s in out["slots"]], [False, False])
-        self.assertEqual(out["slots_total"], 2)
-        self.assertEqual(self.run_heavy("true").returncode, 0)
+    def test_resource_errors_and_p95_need_their_sample_size_inside_their_window(self):
+        from conductor_orca import pressure
+        for n in range(2):
+            pressure.note("anthropic", "resource-error", now=1000.0 + n)
+        self.assertFalse(pressure.gate("launch", "anthropic", now=1010.0)["gated"])                   # 2 < 3 samples
+        pressure.note("anthropic", "resource-error", now=1003.0)
+        self.assertTrue(pressure.gate("launch", "anthropic", now=1010.0)["gated"])
+        self.assertFalse(pressure.gate("launch", "anthropic", now=1000.0 + 400)["gated"])             # outside the 300 s window
+        for n in range(19):
+            pressure.note("slow", "latency", 130000, now=2000.0 + n)
+        got = pressure.gate("launch", "slow", now=2030.0)
+        self.assertFalse(got["gated"], got)                                                           # 19 < 20 samples: not evidence
+        self.assertEqual(got["evidence"]["route_signals"]["latency"]["n"], 19)
+        pressure.note("slow", "latency", 130000, now=2020.0)
+        self.assertTrue(pressure.gate("launch", "slow", now=2030.0)["gated"])
+        for n in range(20):
+            pressure.note("fast", "latency", 900, now=2000.0 + n)
+        self.assertFalse(pressure.gate("launch", "fast", now=2030.0)["gated"])
+
+    def test_notes_are_validated_and_cli_roundtrips(self):
+        from conductor_orca import pressure
+        for route, kind, value in (("bad route", "latency", 5), ("r", "unknown", 1), ("r", "latency", -1), ("r", "retry-after", float("nan")), ("r", "retry-after", True)):
+            with self.subTest(route=route, kind=kind, value=value), self.assertRaises(ValueError):
+                pressure.note(route, kind, value)
+        env = dict(os.environ, CONDUCTOR_ORCA_STATE_DIR=self.state)
+        run = lambda *a: subprocess.run([os.path.join(ROOT, "bin", "preflight")] + list(a), cwd=ROOT, capture_output=True, text=True, env=env)
+        self.assertEqual(run("note", "--route", "devin", "--kind", "retry-after", "--value", "300").returncode, 0)
+        got = run("gate", "--scope", "launch", "--route", "devin")
+        self.assertEqual((got.returncode, json.loads(got.stdout)["verdict"]), (75, "gated"))
+        self.assertEqual(run("gate", "--scope", "launch", "--route", "other").returncode, 0)
 
 
 if __name__ == "__main__":

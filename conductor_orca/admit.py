@@ -20,8 +20,8 @@ import sys
 import time
 import uuid
 
-from . import alias, heavy, omp_runtime, picker, policy, taskspec
-from .common import conductor_path, load_policy, policy_dir, selectors_of
+from . import alias, omp_runtime, picker, policy, pressure, taskspec
+from .common import conductor_path, load_policy, policy_dir, selectors_of, state_dir
 
 SETTLED = {"succeeded", "failed", "stopped", "abandoned", "cancelled", "canceled", "completed"}
 MAX_PAGES = 200
@@ -43,7 +43,7 @@ def now():
 
 # ---------------------------------------------------------------- shared host state
 def _path(name):
-    return os.path.join(heavy.state_dir(), name)
+    return os.path.join(state_dir(), name)
 
 
 def _load(name, default):
@@ -57,7 +57,7 @@ def _load(name, default):
 
 
 def _save(name, data):
-    os.makedirs(heavy.state_dir(), mode=0o700, exist_ok=True)
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
     tmp = _path(name) + ".tmp.%d" % os.getpid()
     with open(tmp, "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
@@ -67,7 +67,7 @@ def _save(name, data):
 
 
 def _receipt_log(entry):
-    os.makedirs(heavy.state_dir(), mode=0o700, exist_ok=True)
+    os.makedirs(state_dir(), mode=0o700, exist_ok=True)
     with open(_path("receipts.jsonl"), "a") as f:
         f.write(json.dumps(dict(entry, ts=now(), pid=os.getpid())) + "\n")
 
@@ -76,7 +76,7 @@ class AdmissionLock:
     """Host-local flock shared by all governed launches, counts and reconciliations of this user."""
 
     def __init__(self, directory=None):
-        self.directory, self.fd = directory or heavy.state_dir(), None
+        self.directory, self.fd = directory or state_dir(), None
 
     def acquire(self, wait_s):
         os.makedirs(self.directory, mode=0o700, exist_ok=True)
@@ -404,7 +404,7 @@ def _parse(argv):
     if extra:
         raise Refusal("shape_unsupported", "not coverable by the governed path, refused: %s" % " ".join(extra))
     if args.setup not in (None, "skip"):
-        raise Refusal("shape_unsupported", "--setup %s would run repository hooks (installs/builds) outside the heavy slots; only --setup skip" % args.setup)
+        raise Refusal("shape_unsupported", "--setup %s would run repository hooks (installs/builds) outside the measured heavy-phase gate; only --setup skip" % args.setup)
     if args.environment not in (None, "local"):
         raise Refusal("shape_unsupported", "only --environment local is covered by the host admission lock")
     if args.timeout_ms is not None and not (args.timeout_ms.isdigit() and int(args.timeout_ms) > 0):
@@ -444,14 +444,6 @@ def _read_spec(args):
     verdict["original_sha256"] = hashlib.sha256(raw).hexdigest()
     verdict["directive"] = "attached"
     return final, verdict
-
-
-def _transition():
-    record = _load("transition.json", None)
-    if not isinstance(record, dict) or not record.get("owner") or record.get("unwrapped_heavy") != "drained":
-        raise Refusal("transition_unacknowledged",
-                      "no transition acknowledgement: run `bin/admit transition-ack` after inventory and heavy drain are verified")
-    return record
 
 
 def _conductor():
@@ -599,7 +591,6 @@ def _classify(done, timed_out):
 def dispatch(argv):
     args = _parse(argv)
     final, budget = _read_spec(args)
-    transition = _transition()
     target = _target(args)
     scope = _scope_key(args, target)
     try:
@@ -621,8 +612,23 @@ def dispatch(argv):
     lock = AdmissionLock()
     lock.acquire(args.lock_wait_s)
     try:
+        limits = loaded["providers"].get("limits") or {}
+        try:
+            total_cap, provider_cap = picker._limit(limits, "max_workers_total"), picker._limit(limits, "max_workers_per_provider")
+        except picker.NoChoiceError as exc:
+            raise Refusal("policy_invalid", str(exc))
         conductor, quota = _external_inputs()
-        view, inv, _ = inventory_view(True, conductor.get("running") or [])
+        try:
+            view, inv, _ = inventory_view(True, conductor.get("running") or [])
+        except Refusal as exc:
+            # With both count comparisons off nothing here needs the roster for counting. Only the scoped writer exclusion on an
+            # existing worktree does; a brand-new worktree has no earlier writer, and the durable lease check below still runs.
+            if exc.code != "coverage_unproven" or total_cap or provider_cap or target["kind"] == "existing":
+                raise
+            leases, lease_seats = settle_leases({"dispatch_ids": set(), "seats": []}, True)
+            view = {"coverage": {"scope": "unavailable", "why": exc.message, "gap": "roster unreadable; no count applies, writer exclusion is not needed for a new worktree"},
+                    "live": [], "uncertain": [], "legacy_running": 0, "total": 0, "limits": LIMITS,
+                    "leases": [dict(l, id=i, holds_seat=i in lease_seats) for i, l in sorted(leases.items())]}
         for lease in view["leases"]:
             if lease["scope"] == scope:
                 if lease["state"] in ("ambiguous", "reserved"):
@@ -632,7 +638,6 @@ def dispatch(argv):
             for seat in view["live"] + view["uncertain"]:
                 if seat.get("agent") == "omp" and seat.get("model") == "@" + args.role and (seat.get("workspace") or "").endswith("::" + target["path"]):
                     raise Refusal("duplicate_scope", "worktree %s already has a live %s worker (%s)" % (target["path"], args.role, seat["key"]), 3)
-        limits = loaded["providers"].get("limits") or {}
         rows = _worker_rows(view)
         try:
             per_provider = picker._limit(limits, "max_workers_per_provider")
@@ -656,6 +661,11 @@ def dispatch(argv):
                               (args.role, tgt, (item or {}).get("reason") or "not evaluated"))
         if not targets:
             raise Refusal("role_target_ineligible", "OMP role @%s has no selector in the effective config" % args.role)
+        routes = sorted({item["provider"] for item in (considered[t] for t in targets)})
+        for route in routes:                                   # only the route this launch would use; other routes proceed
+            gated = pressure.gate("launch", route)
+            if gated["gated"]:
+                raise Refusal("route_pressure", "measured condition on route %s: %s" % (route, "; ".join(gated["reasons"])), 3, pressure=gated)
         lease_id = "L-" + uuid.uuid4().hex[:12]
         launch = ["worker-start", "--spec-file", "-", "--agent", "omp", "--model", "@" + args.role, "--full"]
         for name in ("worktree", "repo", "base-branch", "name", "display-name", "comment", "item", "for", "task-title", "run"):
@@ -668,8 +678,8 @@ def dispatch(argv):
             launch += ["--setup", "skip"]
         timeout_ms = int(args.timeout_ms or 60000)
         launch += ["--timeout-ms", str(timeout_ms)]
-        os.makedirs(os.path.join(heavy.state_dir(), "intents"), mode=0o700, exist_ok=True)
-        intent_path = os.path.join(heavy.state_dir(), "intents", lease_id + ".spec")
+        os.makedirs(os.path.join(state_dir(), "intents"), mode=0o700, exist_ok=True)
+        intent_path = os.path.join(state_dir(), "intents", lease_id + ".spec")
         with open(intent_path, "w", encoding="utf-8") as f:
             f.write(final)
         leases = _load("leases.json", {})
@@ -693,9 +703,11 @@ def dispatch(argv):
                 "eligibility": {"selector": chosen["selector"], "provider": chosen["provider"], "vendor": chosen["vendor"],
                                 "role_targets": targets, "reasons": chosen["reasons"]},
                 "omp_runtime": runtime["evidence"], "identity": identity,
+                "pressure": {r: pressure.gate("launch", r)["evidence"] for r in routes},
+                "count_comparisons": {"total": total_cap or "off", "per_provider": provider_cap or "off"},
+                "unknown_records": {"uncertain_seats": len(view["uncertain"]), "holds_launch_by_count": bool(total_cap or provider_cap)},
                 "scope": scope, "coverage": view["coverage"], "spec_sha256": spec_sha, "original_sha256": budget["original_sha256"],
                 "budget": budget, "lease": lease_id,
-                "transition": {"owner": transition.get("owner"), "unwrapped_heavy": transition.get("unwrapped_heavy")},
                 "limits": LIMITS}
         if outcome == "started":
             leases[lease_id].update(state="started", dispatch=detail["dispatch"], task=detail.get("task"), terminal=detail.get("terminal"),
@@ -833,10 +845,6 @@ def admit_main(argv=None):
     a = sub.add_parser("ack-uncertain", help="record that an owner verified uncertain seats are gone")
     a.add_argument("--reason", required=True)
     a.add_argument("--key", nargs="+", required=True)
-    t = sub.add_parser("transition-ack", help="record inventory and verified heavy drain before governed launches are allowed")
-    t.add_argument("--owner", required=True)
-    t.add_argument("--reason", required=True)
-    t.add_argument("--unwrapped-heavy", required=True, help="drained: every existing heavy job has ended and no heavy slot is held")
     r = sub.add_parser("reconcile", help="resolve an ambiguous or stuck lease against Orca's own records")
     r.add_argument("lease")
     r.add_argument("--resolution", choices=("started", "not_started"), required=True)
@@ -876,7 +884,7 @@ def _admit(args):
     if args.cmd == "inventory":
         conductor = _conductor()
         view, _, _ = inventory_view(False, conductor.get("running") or [])
-        return dict(view, verdict="inventory", exit=0, heavy=heavy.status())
+        return dict(view, verdict="inventory", exit=0)
     lock = _locked(30)
     try:
         conductor = _conductor()
@@ -892,22 +900,6 @@ def _admit(args):
             _save("acks.json", acks)
             _receipt_log({"event": "ack-uncertain", "keys": args.key, "reason": args.reason})
             return {"verdict": "acknowledged", "exit": 0, "keys": args.key}
-        if args.cmd == "transition-ack":
-            if args.unwrapped_heavy != "drained" or not _LABEL.match(args.owner) or not args.reason.strip():
-                raise Refusal("transition_refused", "needs --owner label, --reason, and --unwrapped-heavy drained (a reservation by process-id watcher is not accepted)")
-            held = [h for h in heavy.status()["slots"] if h["held"]]
-            if held:
-                raise Refusal("transition_refused", "heavy drain is not verified: %d slot(s) are held (%s)" % (len(held), ", ".join(str(h.get("owner")) for h in held)))
-            open_leases = [l["id"] for l in view["leases"] if l["state"] != "started"]
-            if view["uncertain"] or open_leases:
-                raise Refusal("transition_refused", "inventory is not settled: acknowledge %d uncertain seat(s) and reconcile leases %s first" %
-                              (len(view["uncertain"]), open_leases or "none"))
-            record = {"owner": args.owner, "reason": args.reason, "unwrapped_heavy": "drained", "ts": now(),
-                      "inventory": {"total": view["total"], "live": [s["key"] for s in view["live"]], "coverage": view["coverage"]},
-                      "heavy": heavy.status()["slots"]}
-            _save("transition.json", record)
-            _receipt_log({"event": "transition-ack", "owner": args.owner, "unwrapped_heavy": "drained"})
-            return {"verdict": "acknowledged", "exit": 0, "transition": record}
         leases = _load("leases.json", {})
         resolution = _reconcile(args, leases, view)
         _save("leases.json", leases)

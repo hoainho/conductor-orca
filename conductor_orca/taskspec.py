@@ -133,9 +133,9 @@ def check(text, shape, max_cost=None, max_time=None):
 def heavy_lines(toolkit_bin=None):
     """The trusted heavy-job directive, one instruction per line. `toolkit_bin` is the running toolkit's own bin/preflight."""
     return [HEAVY_RULE_MARK,
-            "Run every foreground install, build, e2e/browser or mutation run as `%s heavy --owner <your-task> --wait 900 -- <command>`" % (toolkit_bin or "bin/preflight"),
-            "and read its last CONDUCTOR_HEAVY stderr line: at_heavy_capacity means no slot was free (wait, never retry the payload), payload_exit carries the command's own status.",
-            "Never start these detached or in the background; the slot lasts only while the wrapped command and its descendants (including their own process groups) are alive."]
+            "Start every foreground install, build, e2e/browser or mutation run immediately as `%s heavy --owner <your-task> -- <command>`;" % (toolkit_bin or "bin/preflight"),
+            "there is no slot or count. Read its last CONDUCTOR_HEAVY stderr line: resource_pressure (exit 75) means a measured host condition delays this phase (see its reasons; re-run with --wait or retry later), payload_exit carries the command's own status.",
+            "Never start these detached or in the background, and never wait for another worker's heavy job."]
 
 
 def construct(text, shape, flag_cost=None, flag_time=None, toolkit_bin=None):

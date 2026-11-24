@@ -33,7 +33,7 @@
       "type": "object",
       "required": ["max_workers_total", "max_workers_per_provider"],
       "properties": {
-        "max_workers_total": {"type": "integer", "minimum": 1},
+        "max_workers_total": {"type": "integer", "minimum": 0, "description": "0 = no host-wide count comparison; a positive value keeps its meaning (host total). Quota, block, role, vendor, profile and writer-ownership gates still apply"},
         "max_workers_per_provider": {"type": "integer", "minimum": 0, "description": "0 = no per-provider count cap; the host total, quota, block, role and vendor gates still apply"}
       }
     },

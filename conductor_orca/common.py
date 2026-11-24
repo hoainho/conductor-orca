@@ -6,6 +6,13 @@ import re
 HOME = os.path.expanduser("~")
 
 
+def state_dir():
+    """One host-local namespace per user for Nho and Nick: <home from the account database>/.conductor/orca-governed
+    (leases, intents, acknowledgements, receipts, route signals). CONDUCTOR_ORCA_STATE_DIR exists for disposable tests."""
+    import pwd
+    return os.environ.get("CONDUCTOR_ORCA_STATE_DIR") or os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".conductor", "orca-governed")
+
+
 def policy_dir():
     return os.environ.get("POLICY_DIR") or os.path.join(HOME, ".orca/bots/nho/policy")
 

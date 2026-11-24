@@ -46,8 +46,13 @@ class ProviderLimitsContractTest(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertTrue(self.limits(max_workers_per_provider=value), repr(value))
 
-    def test_host_total_stays_a_positive_cap_and_both_keys_stay_required(self):
-        for value in (0, -1, True, "8", 8.0):
+    def test_host_total_zero_is_unrestricted_and_positive_keeps_its_meaning(self):
+        for value in (0, 1, 8, 50):
+            with self.subTest(total=value):
+                self.assertEqual(self.limits(max_workers_total=value, max_workers_per_provider=0), [])
+
+    def test_host_total_rejects_bool_negative_and_malformed_and_both_keys_stay_required(self):
+        for value in (-1, True, False, "8", "0", 8.0, 0.0, None):
             with self.subTest(total=value):
                 self.assertTrue(self.limits(max_workers_total=value), repr(value))
         from tests.o2_fixtures import PROVIDERS, clone
