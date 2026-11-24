@@ -1,0 +1,647 @@
+"""Shared transactional slot/budget reservations for scoped OMP parent+child cohorts (item 24 pilot).
+
+Authority: every cooperating coordinator that calls `reserve`/`settle` against the same SQLite file (default
+~/.conductor/omp-slots.sqlite, `OMP_SLOTS_DB` overrides) serialises on BEGIN IMMEDIATE. The store does not and cannot
+stop a direct `omp`/`orca`/`conductor.py` launch that never asks it; those are only *observed* (Orca worker-list,
+conductor status) and fail the reservation closed when their identity or occupancy is not provable.
+"""
+import hashlib
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import subprocess
+import time
+
+from .common import provider_of, selectors_of
+
+SCHEMA_VERSION = 1
+MAX_CHILDREN = 4
+CHILD_ROLES = ("verify", "research")   # read-only evidence roles; never implement/chore/review (no final review role)
+PARENT_TOOLS = ("read", "grep", "glob", "write", "task")   # no bash/eval/launch/edit: every tool has a path-checked argument
+HOST = "local"
+PARENT_ROLE = "implement"
+DEFAULT_MAX_HEAVY = 2
+SETTLED_OUTCOMES = frozenset(("succeeded", "failed", "cancelled", "canceled", "stopped", "abandoned"))
+_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_AGENT = re.compile(r"^pilot-[a-z0-9-]{1,24}$")
+_SELECTOR = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.@-]+(:[a-z]+)?$")
+_SCOPE = re.compile(r"^[A-Za-z0-9_./-]{1,200}$")
+PLAN_KEYS = frozenset(("schema_version", "task_id", "worktree", "parent_dispatch", "host", "heavy", "parent",
+                       "parent_tools", "children", "budget"))
+BUDGET_KEYS = frozenset(("max_cost_usd", "overshoot_usd", "max_requests_per_child", "max_runtime_ms_per_child",
+                         "max_parent_time_s"))
+
+
+class SlotError(Exception):
+    exit_code = 2
+
+
+class PlanError(SlotError):
+    pass
+
+
+class CapacityDenied(SlotError):
+    exit_code = 3
+
+
+class OccupancyUnknown(SlotError):
+    """Active identity, provider, occupancy or heavy status cannot be established: fail closed."""
+
+
+class ReservationConflict(SlotError):
+    pass
+
+
+class LockUnavailable(SlotError):
+    """Could not take the write lock. Nothing was changed; callers must keep any existing reservation."""
+
+
+# ---------------------------------------------------------------- plan
+
+def _number(value, name, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise PlanError("budget.%s must be a finite number" % name)
+    if not low <= value <= high:
+        raise PlanError("budget.%s must be within %s..%s" % (name, low, high))
+    return value
+
+
+def validate_plan(plan, *, providers, profile, omp_config):
+    """Return the normalised plan or raise PlanError. Every selector must be exactly the approved role pin."""
+    if not isinstance(plan, dict) or set(plan) != PLAN_KEYS:
+        raise PlanError("plan keys must be exactly %s" % sorted(PLAN_KEYS))
+    if plan["schema_version"] != SCHEMA_VERSION:
+        raise PlanError("unsupported plan schema_version")
+    for key in ("task_id", "parent_dispatch"):
+        if not isinstance(plan[key], str) or not _ID.match(plan[key]):
+            raise PlanError("%s must match %s" % (key, _ID.pattern))
+    if plan["host"] != HOST:
+        raise PlanError("host must be %r: remote Orca servers are not enumerated by this pilot" % HOST)
+    tools = plan["parent_tools"]
+    if (not isinstance(tools, list) or not tools or len(set(tools)) != len(tools)
+            or any(t not in PARENT_TOOLS for t in tools)):
+        raise PlanError("parent_tools must be a non-empty unique subset of %s" % list(PARENT_TOOLS))
+    if plan["children"] and "task" not in tools:
+        raise PlanError("a plan with children needs the task tool in parent_tools")
+    if not plan["children"] and "task" in tools:
+        raise PlanError("default-zero plans must not expose the task tool")
+    if not isinstance(plan["worktree"], str) or not os.path.isabs(plan["worktree"]):
+        raise PlanError("worktree must be an absolute path")
+    if not isinstance(plan["heavy"], bool):
+        raise PlanError("heavy must be a boolean")
+    children = plan["children"]
+    if not isinstance(children, list):
+        raise PlanError("children must be a list")
+    if len(children) > MAX_CHILDREN:
+        raise PlanError("%d children exceed the cap of %d" % (len(children), MAX_CHILDREN))
+
+    roles = omp_config.get("modelRoles") or {}
+    allowed = set(profile.get("providers_allowed") or [])
+    capabilities = providers.get("providers") or {}
+
+    def pinned(member, expected_role, where):
+        """Exact approved pin for the member's role: one selector, allowed provider, known vendor."""
+        if not isinstance(member, dict):
+            raise PlanError("%s must be an object" % where)
+        role, selector = member.get("role"), member.get("selector")
+        permitted = (PARENT_ROLE,) if expected_role == PARENT_ROLE else CHILD_ROLES
+        if role not in permitted:
+            raise PlanError("%s role %r is not permitted (allowed: %s)" % (where, role, "/".join(permitted)))
+        if not isinstance(selector, str) or not _SELECTOR.match(selector):
+            raise PlanError("%s selector must be one provider/model[:level]" % where)
+        route = selectors_of(roles.get(role))
+        if not route or selector != route[0]:
+            raise PlanError("%s selector %s is not the approved pin for role %s" % (where, selector, role))
+        provider = provider_of(selector)
+        if provider not in allowed or provider not in capabilities:
+            raise PlanError("%s provider %s is not allowed by profile/policy" % (where, provider))
+        if role not in (capabilities[provider].get("allowed_roles") or []):
+            raise PlanError("%s provider %s does not allow role %s" % (where, provider, role))
+        return provider
+
+    parent = plan["parent"]
+    if not isinstance(parent, dict) or set(parent) != {"role", "selector"}:
+        raise PlanError("parent must be exactly {role, selector}")
+    pinned(parent, PARENT_ROLE, "parent")
+
+    seen_ids, agent_pin = set(), {}
+    for index, child in enumerate(children):
+        where = "children[%d]" % index
+        if not isinstance(child, dict) or set(child) != {"id", "agent", "role", "selector", "scope"}:
+            raise PlanError("%s must be exactly {id, agent, role, selector, scope}" % where)
+        if not isinstance(child["id"], str) or not _ID.match(child["id"]) or child["id"] in seen_ids:
+            raise PlanError("%s id is invalid or duplicated" % where)
+        seen_ids.add(child["id"])
+        if not isinstance(child["agent"], str) or not _AGENT.match(child["agent"]):
+            raise PlanError("%s agent must match %s" % (where, _AGENT.pattern))
+        if agent_pin.setdefault(child["agent"], child["selector"]) != child["selector"]:
+            raise PlanError("agent %s is pinned to two different selectors" % child["agent"])
+        pinned(child, "child", where)
+        scope = child["scope"]
+        if (not isinstance(scope, list) or not 1 <= len(scope) <= 8 or not all(
+                isinstance(s, str) and _SCOPE.match(s) and not s.startswith("/") and ".." not in s.split("/")
+                for s in scope)):
+            raise PlanError("%s scope must be 1-8 relative fixture paths without '..'" % where)
+
+    budget = plan["budget"]
+    if not isinstance(budget, dict) or set(budget) != BUDGET_KEYS:
+        raise PlanError("budget keys must be exactly %s" % sorted(BUDGET_KEYS))
+    _number(budget["max_cost_usd"], "max_cost_usd", 0.01, 10)
+    _number(budget["overshoot_usd"], "overshoot_usd", 0, 10)
+    _number(budget["max_requests_per_child"], "max_requests_per_child", 1, 100)
+    _number(budget["max_runtime_ms_per_child"], "max_runtime_ms_per_child", 1000, 900000)
+    _number(budget["max_parent_time_s"], "max_parent_time_s", 10, 3600)
+    return plan
+
+
+def plan_hash(plan):
+    return hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def plan_members(plan):
+    """[(member_id, kind, role, selector, provider, agent)] with the parent first."""
+    rows = [("parent", "parent", plan["parent"]["role"], plan["parent"]["selector"],
+             provider_of(plan["parent"]["selector"]), None)]
+    for child in plan["children"]:
+        rows.append((child["id"], "child", child["role"], child["selector"], provider_of(child["selector"]),
+                     child["agent"]))
+    return rows
+
+
+def worst_case_usd(plan):
+    return float(plan["budget"]["max_cost_usd"]) + float(plan["budget"]["overshoot_usd"])
+
+
+# ---------------------------------------------------------------- store
+
+_DDL = """
+CREATE TABLE IF NOT EXISTS reservations(
+  id TEXT PRIMARY KEY, cohort_key TEXT NOT NULL, task_id TEXT NOT NULL, worktree TEXT NOT NULL,
+  parent_dispatch TEXT NOT NULL, host TEXT NOT NULL, plan_hash TEXT NOT NULL, plan_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('reserved','settled','reconcile')),
+  heavy INTEGER NOT NULL, worst_case_usd REAL NOT NULL, actual_usd REAL,
+  producer_json TEXT, token_hash TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_cohort ON reservations(cohort_key) WHERE state != 'settled';
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_dispatch ON reservations(parent_dispatch) WHERE state != 'settled';
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_writer ON reservations(host, worktree) WHERE state != 'settled';
+CREATE TABLE IF NOT EXISTS members(
+  reservation_id TEXT NOT NULL REFERENCES reservations(id), member_id TEXT NOT NULL, kind TEXT NOT NULL,
+  role TEXT NOT NULL, selector TEXT NOT NULL, provider TEXT NOT NULL, agent TEXT,
+  state TEXT NOT NULL CHECK(state IN ('reserved','settled')), PRIMARY KEY(reservation_id, member_id));
+CREATE TABLE IF NOT EXISTS events(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, reservation_id TEXT NOT NULL, ts REAL NOT NULL, kind TEXT NOT NULL,
+  detail_json TEXT NOT NULL);
+"""
+
+
+def db_path():
+    return os.environ.get("OMP_SLOTS_DB") or os.path.join(os.path.expanduser("~"), ".conductor", "omp-slots.sqlite")
+
+
+def connect(path=None, busy_ms=30000):
+    path = path or db_path()
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    fresh = not os.path.exists(path)
+    conn = sqlite3.connect(path, timeout=busy_ms / 1000.0, isolation_level=None)
+    if fresh:
+        os.chmod(path, 0o600)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA busy_timeout=%d" % int(busy_ms))
+        conn.execute("PRAGMA foreign_keys=ON")
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, SCHEMA_VERSION):
+            raise SlotError("slot store has unsupported user_version %s" % version)
+        if version == 0:
+            conn.execute("BEGIN IMMEDIATE")
+            for statement in [s for s in _DDL.split(";") if s.strip()]:
+                conn.execute(statement)
+            conn.execute("PRAGMA user_version=%d" % SCHEMA_VERSION)
+            conn.execute("COMMIT")
+    except sqlite3.OperationalError as exc:
+        conn.close()
+        raise LockUnavailable("slot store unavailable: %s" % exc)
+    return conn
+
+
+class _Tx:
+    """BEGIN IMMEDIATE ... COMMIT/ROLLBACK. A lock timeout leaves the store untouched and raises LockUnavailable."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            raise LockUnavailable("cannot take the slot-store write lock: %s" % exc)
+        return self.conn
+
+    def __exit__(self, kind, exc, tb):
+        self.conn.execute("ROLLBACK" if kind else "COMMIT")
+        return False
+
+
+def _event(conn, rid, kind, detail, now):
+    conn.execute("INSERT INTO events(reservation_id, ts, kind, detail_json) VALUES(?,?,?,?)",
+                 (rid, now, kind, json.dumps(detail, sort_keys=True)))
+
+
+def cohort_key(plan):
+    return "%s|%s|%s" % (plan["host"], plan["task_id"], plan["worktree"])
+
+
+def open_members(conn):
+    """Members of unsettled reservations (reserved or awaiting reconcile) with their cohort."""
+    return [dict(r) for r in conn.execute(
+        "SELECT m.*, r.parent_dispatch, r.worktree, r.host, r.heavy, r.state AS reservation_state "
+        "FROM members m JOIN reservations r ON r.id=m.reservation_id WHERE r.state != 'settled' AND m.state != 'settled'")]
+
+
+def leased_rows(conn):
+    """Open lease members in the same row shape the observers produce (identity = reservation/member)."""
+    return [{"identity": "lease:%s/%s" % (m["reservation_id"], m["member_id"]), "source": "lease",
+             "provider": m["provider"], "selector": m["selector"], "host": m["host"],
+             "dispatch": m["parent_dispatch"] if m["kind"] == "parent" else None, "worktree": m["worktree"]}
+            for m in open_members(conn)]
+
+
+def reserve(conn, plan, *, limits, observe, pool_usd, external_heavy=None, now=None):
+    """Atomically admit the whole cohort or raise. `observe()` -> {"rows": occupying external workloads, "meta": {...}}
+    or raises OccupancyUnknown; it runs inside the write lock so cooperative claimants cannot interleave."""
+    now = time.time() if now is None else now
+    members = plan_members(plan)
+    digest = plan_hash(plan)
+    key = cohort_key(plan)
+    total_cap = int(limits["max_workers_total"])
+    provider_cap = int(limits["max_workers_per_provider"])
+    heavy_cap = int(limits.get("max_heavy_jobs", DEFAULT_MAX_HEAVY))
+    if not isinstance(pool_usd, (int, float)) or isinstance(pool_usd, bool) or not math.isfinite(pool_usd) or pool_usd <= 0:
+        raise OccupancyUnknown("no shared budget pool is configured; positive fan-out stays off")
+    if len(plan["children"]) > MAX_CHILDREN:
+        raise PlanError("%d children exceed the cap of %d" % (len(plan["children"]), MAX_CHILDREN))
+    with _Tx(conn):
+        existing = conn.execute("SELECT * FROM reservations WHERE cohort_key=? AND state != 'settled'", (key,)).fetchone()
+        if existing:
+            if existing["plan_hash"] != digest or existing["parent_dispatch"] != plan["parent_dispatch"]:
+                raise ReservationConflict("cohort %s is already reserved with a different plan" % key)
+            return {"reservation_id": existing["id"], "reused": True, "state": existing["state"]}
+        clash = conn.execute("SELECT id FROM reservations WHERE state != 'settled' AND "
+                             "(parent_dispatch=? OR (host=? AND worktree=?))",
+                             (plan["parent_dispatch"], plan["host"], plan["worktree"])).fetchone()
+        if clash:
+            raise ReservationConflict("dispatch or writer worktree already has open reservation %s" % clash["id"])
+
+        leases = leased_rows(conn)
+        known = {row["dispatch"]: row["provider"] for row in leases if row["dispatch"]}
+        known[plan["parent_dispatch"]] = provider_of(plan["parent"]["selector"])
+        external = []
+        observed = observe()
+        for row in observed["rows"]:
+            dispatch = row.get("dispatch")
+            if dispatch in known:
+                if known[dispatch] != row.get("provider"):
+                    raise OccupancyUnknown("observed %s runs on %s but the reservation says %s" % (
+                        dispatch, row.get("provider"), known[dispatch]))
+                continue                      # same identity: counted once, via the lease / incoming parent
+            if row.get("worktree") == plan["worktree"] and row.get("host", plan["host"]) == plan["host"]:
+                raise ReservationConflict("another live workload %s already uses worktree %s" % (
+                    row.get("identity"), plan["worktree"]))
+            external.append(row)
+        occupied = [r for r in leases + external if r.get("host", plan["host"]) == plan["host"]]
+        total = len(occupied) + len(members)
+        if total > total_cap:
+            raise CapacityDenied("host %s capacity: %d + %d requested > %d" % (
+                plan["host"], len(occupied), len(members), total_cap))
+        for provider in sorted({m[4] for m in members}):
+            have = sum(1 for r in occupied if r["provider"] == provider)
+            want = sum(1 for m in members if m[4] == provider)
+            if have + want > provider_cap:
+                raise CapacityDenied("provider %s capacity: %d + %d requested > %d" % (provider, have, want, provider_cap))
+        if plan["heavy"]:
+            if external_heavy is None or isinstance(external_heavy, bool) or not isinstance(external_heavy, int) or external_heavy < 0:
+                raise OccupancyUnknown("external heavy-job occupancy is unknown; supply an authoritative count")
+            used = external_heavy + sum(1 for r in conn.execute(
+                "SELECT 1 FROM reservations WHERE state != 'settled' AND heavy=1"))
+            if used + 1 > heavy_cap:
+                raise CapacityDenied("heavy slots: %d in use, cap %d" % (used, heavy_cap))
+        # The pool bounds concurrently committed worst-case spend (reserved + awaiting reconciliation). Settled
+        # spend is recorded per reservation for the policy owner's period budget; it is not re-deducted here.
+        committed = sum(r[0] for r in conn.execute("SELECT worst_case_usd FROM reservations WHERE state != 'settled'"))
+        want_usd = worst_case_usd(plan)
+        if committed + want_usd > float(pool_usd) + 1e-9:
+            raise CapacityDenied("shared budget: %.4f committed + %.4f requested > pool %.4f USD" % (
+                committed, want_usd, pool_usd))
+        rid = "res_" + secrets.token_hex(8)
+        token = secrets.token_hex(16)
+        conn.execute("INSERT INTO reservations(id,cohort_key,task_id,worktree,parent_dispatch,host,plan_hash,plan_json,"
+                     "state,heavy,worst_case_usd,token_hash,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'reserved',?,?,?,?,?)",
+                     (rid, key, plan["task_id"], plan["worktree"], plan["parent_dispatch"], plan["host"], digest,
+                      json.dumps(plan, sort_keys=True), int(plan["heavy"]), want_usd,
+                      hashlib.sha256(token.encode()).hexdigest(), now, now))
+        for member_id, kind, role, selector, provider, agent in members:
+            conn.execute("INSERT INTO members VALUES(?,?,?,?,?,?,?,'reserved')",
+                         (rid, member_id, kind, role, selector, provider, agent))
+        _event(conn, rid, "reserved", {"members": [m[0] for m in members], "external": len(external),
+                                       "observed": observed.get("meta"), "worst_case_usd": want_usd}, now)
+        return {"reservation_id": rid, "reused": False, "state": "reserved", "token": token}
+
+
+def record_producer(conn, rid, pid, start, now=None):
+    """Bind the exact producer process (pid + start time) to the reservation; set once."""
+    now = time.time() if now is None else now
+    with _Tx(conn):
+        row = conn.execute("SELECT state, producer_json FROM reservations WHERE id=?", (rid,)).fetchone()
+        if not row or row["state"] == "settled":
+            raise ReservationConflict("reservation %s is not open" % rid)
+        producer = {"pid": int(pid), "start": str(start)}
+        if row["producer_json"] and json.loads(row["producer_json"]) != producer:
+            raise ReservationConflict("reservation %s already bound to another producer" % rid)
+        conn.execute("UPDATE reservations SET producer_json=?, updated_at=? WHERE id=?",
+                     (json.dumps(producer), now, rid))
+        _event(conn, rid, "producer_bound", producer, now)
+
+
+def process_start(pid):
+    """Process start time string, or None when the pid does not exist. Raises SlotError if `ps` itself fails."""
+    try:
+        result = subprocess.run(["ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SlotError("cannot inspect process %s: %s" % (pid, exc))
+    text = result.stdout.strip()
+    if result.returncode == 1 and not text:
+        return None
+    if result.returncode:
+        raise SlotError("cannot inspect process %s: %s" % (pid, result.stderr.strip()[:200]))
+    return text or None
+
+
+def producer_exited(producer, probe=process_start):
+    """True only when the exact producer is provably gone; None when that cannot be decided."""
+    try:
+        start = probe(producer["pid"])
+    except SlotError:
+        return None
+    return start is None or start != producer["start"]
+
+
+def _base(selector):
+    return selector.split(":", 1)[0]
+
+
+def verify_settlement(plan, producer, evidence, probe=process_start):
+    """-> list of problems (empty = every covered member is provably done). Never trusts a bare claim."""
+    problems = []
+    if not isinstance(evidence, dict):
+        return ["no settlement evidence"]
+    if not producer:
+        problems.append("no producer was bound to the reservation")
+    else:
+        gone = producer_exited(producer, probe)
+        if gone is None:
+            problems.append("producer exit cannot be determined")
+        elif not gone:
+            problems.append("producer pid %s is still running" % producer["pid"])
+    exit_info = evidence.get("producer_exit")
+    if not isinstance(exit_info, dict) or isinstance(exit_info.get("code"), bool) or not isinstance(exit_info.get("code"), int):
+        problems.append("producer exit status is missing")
+    elif producer and exit_info.get("pid") != producer["pid"]:
+        problems.append("producer exit evidence is for pid %s, not %s" % (exit_info.get("pid"), producer["pid"]))
+    planned = {c["id"]: c for c in plan["children"]}
+    spawned = evidence.get("spawned")
+    results = evidence.get("children")
+    if not isinstance(spawned, list) or not isinstance(results, dict):
+        problems.append("spawn/result evidence is missing")
+        return problems
+    # A child without a result row is accepted only when the exact producer died abnormally (error/cancel/kill) and its
+    # whole process group is provably empty: children run inside the producer, so nothing can outlive it.
+    killed = (isinstance(exit_info, dict) and isinstance(exit_info.get("code"), int) and exit_info["code"] != 0
+              and evidence.get("group_empty") is True)
+    for child_id in results:
+        if child_id not in spawned:
+            problems.append("child %r produced a result without a guard spawn record" % child_id)
+    parent_models = evidence.get("parent_models")
+    pinned_parent = _base(plan["parent"]["selector"])
+    never_ran = (parent_models == [] and not spawned and killed)   # died before any model turn; nothing to attribute
+    if not never_ran and (not isinstance(parent_models, list) or not parent_models or set(parent_models) != {pinned_parent}):
+        problems.append("parent ran %r, reserved %r" % (parent_models, pinned_parent))
+    for child_id in spawned:
+        if child_id not in planned:
+            problems.append("unplanned child %r was spawned" % child_id)
+            continue
+        row = results.get(child_id)
+        if not isinstance(row, dict) or isinstance(row.get("exit_code"), bool) or not isinstance(row.get("exit_code"), int):
+            if not killed:
+                problems.append("child %s has no terminal result row" % child_id)
+            continue
+        if row.get("agent") != planned[child_id]["agent"]:
+            problems.append("child %s ran agent %r, reserved %r" % (child_id, row.get("agent"), planned[child_id]["agent"]))
+        if row.get("resolved_model") != _base(planned[child_id]["selector"]):
+            problems.append("child %s ran %r, reserved %r" % (child_id, row.get("resolved_model"),
+                                                              _base(planned[child_id]["selector"])))
+        if row.get("fallback"):
+            problems.append("child %s used a fallback model" % child_id)
+    if len(spawned) != len(set(spawned)):
+        problems.append("a child id was spawned more than once")
+    return problems
+
+
+def settle(conn, rid, evidence, *, probe=process_start, now=None):
+    """Idempotent. Releases every member only on corroborated settlement; otherwise keeps the lease as 'reconcile'."""
+    now = time.time() if now is None else now
+    with _Tx(conn):
+        row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
+        if not row:
+            raise ReservationConflict("unknown reservation %s" % rid)
+        if row["state"] == "settled":
+            return {"reservation_id": rid, "settled": True, "already": True, "problems": []}
+        plan = json.loads(row["plan_json"])
+        producer = json.loads(row["producer_json"]) if row["producer_json"] else None
+        problems = verify_settlement(plan, producer, evidence, probe)
+        if problems:
+            conn.execute("UPDATE reservations SET state='reconcile', updated_at=? WHERE id=?", (now, rid))
+            _event(conn, rid, "reconcile_required", {"problems": problems}, now)
+            return {"reservation_id": rid, "settled": False, "already": False, "problems": problems}
+        actual = evidence.get("actual_usd")
+        actual = float(actual) if isinstance(actual, (int, float)) and not isinstance(actual, bool) and math.isfinite(actual) else None
+        # Unknown spend is charged at the reserved worst case so the shared pool never under-counts.
+        charged = actual if actual is not None else row["worst_case_usd"]
+        conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
+        conn.execute("UPDATE reservations SET state='settled', actual_usd=?, updated_at=? WHERE id=?", (charged, now, rid))
+        _event(conn, rid, "settled", {"actual_usd": actual, "charged_usd": charged,
+                                      "overshoot": charged > row["worst_case_usd"] + 1e-9,
+                                      "producer_exit": evidence.get("producer_exit"),
+                                      "spawned": evidence.get("spawned")}, now)
+        return {"reservation_id": rid, "settled": True, "already": False, "problems": [], "charged_usd": charged}
+
+
+def release_unstarted(conn, rid, token, now=None):
+    """Release a reservation whose producer was never launched (Popen itself failed). Only the reserving caller
+    holds the token, and only a reservation with no bound producer qualifies."""
+    now = time.time() if now is None else now
+    with _Tx(conn):
+        row = conn.execute("SELECT state, producer_json, token_hash FROM reservations WHERE id=?", (rid,)).fetchone()
+        if not row:
+            raise ReservationConflict("unknown reservation %s" % rid)
+        if row["state"] == "settled":
+            return False
+        if not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != row["token_hash"]:
+            raise ReservationConflict("release token does not match reservation %s" % rid)
+        if row["producer_json"]:
+            raise ReservationConflict("reservation %s already has a producer; settle it with evidence" % rid)
+        conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
+        conn.execute("UPDATE reservations SET state='settled', actual_usd=0, updated_at=? WHERE id=?", (now, rid))
+        _event(conn, rid, "released_unstarted", {}, now)
+        return True
+
+
+def mark_unsettled(conn, rid, reason, now=None):
+    """Timeout / cancellation without proof: the lease stays and is flagged for reconciliation."""
+    now = time.time() if now is None else now
+    with _Tx(conn):
+        row = conn.execute("SELECT state FROM reservations WHERE id=?", (rid,)).fetchone()
+        if not row or row["state"] == "settled":
+            return False
+        conn.execute("UPDATE reservations SET state='reconcile', updated_at=? WHERE id=?", (now, rid))
+        _event(conn, rid, "reconcile_required", {"problems": [reason]}, now)
+        return True
+
+
+def events(conn, rid):
+    return [dict(r) for r in conn.execute("SELECT seq, ts, kind, detail_json FROM events WHERE reservation_id=? ORDER BY seq", (rid,))]
+
+
+# ---------------------------------------------------------------- observation (read-only, source specific)
+
+def _run_json(argv):
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OccupancyUnknown("%s failed: %s" % (argv[0], exc))
+    if result.returncode:
+        raise OccupancyUnknown("%s failed: %s" % (" ".join(argv[:3]), (result.stderr or result.stdout).strip()[:200]))
+    try:
+        return json.loads(result.stdout)
+    except ValueError as exc:
+        raise OccupancyUnknown("%s returned invalid JSON: %s" % (argv[0], exc))
+
+
+def _resolve_selector(raw, omp_config):
+    if not isinstance(raw, str) or not raw:
+        return None
+    if raw.startswith("@"):
+        route = selectors_of((omp_config.get("modelRoles") or {}).get(raw[1:]))
+        raw = route[0] if route else None
+    return raw if raw and _SELECTOR.match(raw) else None
+
+
+def classify_orca_worker(row, omp_config, corroborated):
+    """-> ('occupying'|'idle'|'settled', observed-row dict). Raises OccupancyUnknown rather than guessing."""
+    if not isinstance(row, dict) or not isinstance(row.get("dispatchId"), str):
+        raise OccupancyUnknown("worker row has no dispatchId")
+    dispatch = row["dispatchId"]
+    proj = row.get("projection") if isinstance(row.get("projection"), dict) else {}
+    verdict = (proj.get("liveness") or {}).get("verdict")
+    outcome = proj.get("outcome")
+    activity = (proj.get("stage") or {}).get("activity")
+    terminal = row.get("terminalState")
+    stage = proj.get("stage") if isinstance(proj.get("stage"), dict) else {}
+    dispatch_done = (stage.get("detail") == "settled" or stage.get("dispatch") in ("completed", "failed")
+                     or row.get("dispatchStatus") in ("completed", "failed")) and outcome in SETTLED_OUTCOMES
+    if verdict == "exited":
+        return "settled", None
+    if verdict == "live":
+        state = "idle" if dispatch_done and activity in ("done", "idle") else "occupying"
+    elif verdict == "unverifiable" and dispatch_done:
+        return "settled", None             # Orca itself recorded the dispatch settled; no process claim is made either way
+    elif terminal == "active":
+        state = "occupying"
+    else:
+        raise OccupancyUnknown("worker %s has unverifiable liveness (%s), terminal %s and outcome %s" % (
+            dispatch, verdict, terminal, outcome))
+    if state == "idle":
+        return "idle", None
+    selector = _resolve_selector(corroborated.get(dispatch) or (proj.get("provider") or {}).get("model"), omp_config)
+    if not selector:
+        raise OccupancyUnknown("live worker %s has no resolvable model/provider; corroborate it explicitly" % dispatch)
+    workspace = (proj.get("workspace") or {}).get("id") or row.get("resource", {}).get("worktreeId") or ""
+    return "occupying", {"identity": "orca:" + dispatch, "source": "orca", "dispatch": dispatch,
+                         "provider": provider_of(selector), "selector": selector,
+                         "host": (proj.get("host") or {}).get("id") or "local",
+                         "worktree": workspace.split("::", 1)[1] if "::" in workspace else None}
+
+
+def collect_orca(omp_config, *, run_json=_run_json, orca=None, corroborated=None, max_pages=200):
+    """Page through every local Run's workers (no --run => scope 'all'). Incomplete data raises OccupancyUnknown."""
+    orca = orca or os.environ.get("ORCA", "orca")
+    corroborated = corroborated or {}
+    rows, idle, cursor, seen, expected = [], [], None, 0, None
+    for _ in range(max_pages):
+        argv = [orca, "orchestration", "worker-list", "--limit", "100", "--json", "--full"]
+        if cursor:
+            argv += ["--cursor", cursor]
+        body = run_json(argv)
+        result = body.get("result") if isinstance(body, dict) else None
+        page = result.get("page") if isinstance(result, dict) else None
+        workers = result.get("workers") if isinstance(result, dict) else None
+        if not isinstance(workers, list) or not isinstance(page, dict) or not isinstance(page.get("total"), int):
+            raise OccupancyUnknown("orca worker-list returned an unrecognised or unpaged shape")
+        if (result.get("scope") or {}).get("source") != "all":
+            raise OccupancyUnknown("orca worker-list was not scoped to every Run")
+        expected = page["total"] if expected is None else expected
+        if page["total"] != expected:
+            raise OccupancyUnknown("orca worker inventory changed between pages")
+        for worker in workers:
+            state, observed = classify_orca_worker(worker, omp_config, corroborated)
+            seen += 1
+            if state == "occupying":
+                rows.append(observed)
+            elif state == "idle":
+                idle.append(worker["dispatchId"])
+        cursor = page.get("nextCursor") if page.get("hasMore") else None
+        if not cursor:
+            break
+    else:
+        raise OccupancyUnknown("orca worker-list exceeded %d pages" % max_pages)
+    if seen != expected:
+        raise OccupancyUnknown("orca worker-list enumerated %d of %d dispatches" % (seen, expected))
+    return rows, {"enumerated": seen, "idle_live_excluded": idle}
+
+
+def collect_conductor(*, run_json=_run_json, conductor=None):
+    conductor = conductor or os.environ.get("CONDUCTOR") or os.path.join(
+        os.path.expanduser("~"), "Document/Personal/conductor/scripts/conductor.py")
+    body = run_json(["python3", conductor, "status", "--json"])
+    running = body.get("running") if isinstance(body, dict) else None
+    queued = body.get("queued") if isinstance(body, dict) else None
+    if not isinstance(running, list) or not isinstance(queued, list):
+        raise OccupancyUnknown("conductor status has no running/queued lists")
+    if queued:
+        raise OccupancyUnknown("conductor has queued/setup tasks whose provider slot is not yet decided")
+    rows = []
+    for item in running:
+        provider = item.get("provider") if isinstance(item, dict) else None
+        if not isinstance(provider, str) or not provider or not isinstance(item.get("id"), str):
+            raise OccupancyUnknown("conductor running task lacks id/provider")
+        rows.append({"identity": "conductor:" + item["id"], "source": "conductor", "dispatch": None,
+                     "provider": provider, "selector": item.get("model"), "host": "local", "worktree": None})
+    return rows
+
+
+def make_observer(omp_config, *, corroborated=None, run_json=_run_json, orca=None, conductor=None):
+    """Observer for `reserve`: Orca + conductor external workload. Either source failing => OccupancyUnknown."""
+    def observe():
+        orca_rows, meta = collect_orca(omp_config, run_json=run_json, orca=orca, corroborated=corroborated)
+        return {"rows": orca_rows + collect_conductor(run_json=run_json, conductor=conductor), "meta": meta}
+    return observe
+
+
+def occupancy_rows(omp_config, conn=None, **kwargs):
+    """Read-only combined view used by `pick`: external rows plus open leases, one row per identity."""
+    observe = make_observer(omp_config, **kwargs)
+    leases = leased_rows(conn) if conn is not None else []
+    lease_dispatches = {r["dispatch"] for r in leases if r["dispatch"]}
+    return leases + [r for r in observe()["rows"] if r.get("dispatch") not in lease_dispatches]

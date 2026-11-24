@@ -1,0 +1,16 @@
+{"ts":1795513600184,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
+{"ts":1795513600184,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
+{"ts":1795513600252,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600254,"ev":"tool_allowed","child":"C2","tool":"read"}
+{"ts":1795513600261,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600264,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600266,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600269,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600272,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600275,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600278,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600281,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600285,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600288,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600290,"ev":"tool_allowed","child":"C1","tool":"read"}
+{"ts":1795513600293,"ev":"tool_allowed","child":"C1","tool":"read"}

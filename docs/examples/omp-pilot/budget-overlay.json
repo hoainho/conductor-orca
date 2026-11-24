@@ -1,0 +1,55 @@
+{
+  "retry": {
+    "modelFallback": false,
+    "usageAwareFallback": false,
+    "rateLimitWalksChain": false
+  },
+  "contextPromotion": {
+    "enabled": false
+  },
+  "async": {
+    "enabled": false
+  },
+  "eval": {
+    "py": false,
+    "js": false
+  },
+  "prewalk": {
+    "enabled": false
+  },
+  "advisor": {
+    "enabled": false
+  },
+  "memory": {
+    "backend": "off"
+  },
+  "task": {
+    "batch": true,
+    "speculativeLaunch": false,
+    "autoParallel": "off",
+    "crossInstance": false,
+    "perCallModel": "off",
+    "enableEffort": false,
+    "steps": false,
+    "structured": false,
+    "prewalk": false,
+    "isolation": {
+      "enabled": false
+    },
+    "workerThreads": 0,
+    "maxRecursionDepth": 1,
+    "maxConcurrency": 2,
+    "maxRuntimeMs": 60000,
+    "softRequestBudget": 6,
+    "softRequestBudgetNotice": true,
+    "agentSoftRequestBudget": {
+      "pilot-alpha": 6,
+      "pilot-beta": 6
+    },
+    "agentModelOverrides": {},
+    "agentPrewalk": {},
+    "agentPrewalkAuto": {},
+    "agentAdvisor": {},
+    "agentAccountPools": {}
+  }
+}

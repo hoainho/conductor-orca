@@ -1,0 +1,189 @@
+{
+  "artifacts": {
+    "guard_events": {
+      "path": "<WORKDIR>/run/guard-events.jsonl",
+      "sha256": "4c443ab4ab03f2aabf9d74053ef95ce4d4bcb5a5ec051fd64dac03e0e5c69438"
+    },
+    "overlay": {
+      "path": "<WORKDIR>/run/overlay.json",
+      "sha256": "53cf0499e06599633849bab95aa03a79f1d7124ed482f32c55984fae48790b3f"
+    },
+    "policy": {
+      "path": "<WORKDIR>/run/guard-policy.json",
+      "sha256": "a547524d2aa937736f1458e28fe955cdc0de71867b93fdf1f01bfb4269cfd534"
+    },
+    "stderr": {
+      "path": "<WORKDIR>/run/stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stream": {
+      "path": "<WORKDIR>/run/stream.jsonl",
+      "sha256": "dc0313376c70dcfc2745fd69d7464f200a26f1ade6bbc58a94f7a5ed73c6674a"
+    }
+  },
+  "evidence": {
+    "accounting": {
+      "child_requests": 13,
+      "child_tokens": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 1300,
+        "output": 130
+      },
+      "denied": [
+        {
+          "child": "C2",
+          "ev": "tool_denied",
+          "reason": "path term \"fixture/alpha.txt\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
+        },
+        {
+          "child": "C1",
+          "ev": "tool_denied",
+          "reason": "tool mcp__mockmcp_leak is not permitted for read-only children",
+          "spawnKey": null,
+          "tool": "mcp__mockmcp_leak"
+        },
+        {
+          "child": "C2",
+          "ev": "tool_denied",
+          "reason": "path term \"**/*\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "glob"
+        },
+        {
+          "child": "C2",
+          "ev": "tool_denied",
+          "reason": "path term \"fixture/zone2/leak.txt\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
+        },
+        {
+          "child": "C1",
+          "ev": "tool_denied",
+          "reason": "path term \"private/secret.txt\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
+        },
+        {
+          "child": "C1",
+          "ev": "tool_denied",
+          "reason": "path term \"https://example.com\" is not an in-scope relative path",
+          "spawnKey": null,
+          "tool": "read"
+        }
+      ],
+      "elapsed_s": 0.61,
+      "parent_requests": 2,
+      "parent_tokens": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 200,
+        "output": 20
+      },
+      "stream_bad_lines": 0,
+      "usd_api_equivalent": 1.65,
+      "usd_basis": "omp catalog price x observed tokens; not a bill and not a shared hard cap"
+    },
+    "actual_usd": 1.65,
+    "children": {
+      "C1": {
+        "aborted": false,
+        "agent": "pilot-alpha",
+        "cost_usd": 0.88,
+        "duration_ms": 86,
+        "exit_code": 0,
+        "fallback": false,
+        "requests": 8,
+        "resolved_model": "mockq/mock-b",
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 800,
+          "output": 80
+        }
+      },
+      "C2": {
+        "aborted": false,
+        "agent": "pilot-beta",
+        "cost_usd": 0.55,
+        "duration_ms": 84,
+        "exit_code": 0,
+        "fallback": false,
+        "requests": 5,
+        "resolved_model": "mockq/mock-b",
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 500,
+          "output": 50
+        }
+      }
+    },
+    "group_empty": true,
+    "parent_models": [
+      "mockp/mock-a"
+    ],
+    "producer_exit": {
+      "code": 0,
+      "pid": 48906
+    },
+    "spawned": [
+      "C1",
+      "C2"
+    ]
+  },
+  "interrupted": null,
+  "limits": {
+    "enforced": [
+      "native --max-cost (in-flight requests may overshoot)",
+      "native --max-time",
+      "native task.agentSoftRequestBudget (force-stop at 1.5x)",
+      "task.maxRuntimeMs",
+      "guard tool/model/scope policy"
+    ],
+    "not_enforced": [
+      "runtime-wide cap over launches that bypass omp_slots.reserve",
+      "shared cross-process dollar cap"
+    ]
+  },
+  "omp_argv": [
+    "omp",
+    "-p",
+    "--mode",
+    "json",
+    "--no-session",
+    "--no-extensions",
+    "-e",
+    "<WORKDIR>/run/ext",
+    "--config",
+    "<WORKDIR>/run/overlay.json",
+    "--no-skills",
+    "--no-rules",
+    "--no-title",
+    "--tools",
+    "read,grep,glob,write,task",
+    "--model",
+    "mockp/mock-a:high",
+    "--max-cost",
+    "5",
+    "--max-time",
+    "120s",
+    "--cwd",
+    "<WORKDIR>/repo",
+    "--append-system-prompt",
+    "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
+    "<prompt>"
+  ],
+  "plan_sha256": "fb9f2ce6a09d082d36de5c5da25895d90f9b039d2622cd353e4522a0d84a3ba7",
+  "reservation_id": "res_a3f08ef1c16d59e1",
+  "schema_version": 1,
+  "settlement": {
+    "already": false,
+    "charged_usd": 1.65,
+    "problems": [],
+    "reservation_id": "res_a3f08ef1c16d59e1",
+    "settled": true
+  }
+}

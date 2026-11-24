@@ -1,0 +1,4 @@
+{"ts":1795513594361,"ev":"spawn_allowed","agent":"pilot-alpha","spawnKey":"C1","selector":"mockq/mock-b:high"}
+{"ts":1795513594361,"ev":"spawn_allowed","agent":"pilot-beta","spawnKey":"C2","selector":"mockq/mock-b:high"}
+{"ts":1795513594421,"ev":"tool_allowed","child":"C2","tool":"grep"}
+{"ts":1795513594423,"ev":"tool_allowed","child":"C1","tool":"read"}

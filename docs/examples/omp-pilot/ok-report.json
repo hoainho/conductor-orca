@@ -1,0 +1,146 @@
+{
+  "artifacts": {
+    "guard_events": {
+      "path": "<WORKDIR>/run/guard-events.jsonl",
+      "sha256": "31d7ae9315909277533b610ad5642307933f06104339a9ceca3288674c15f271"
+    },
+    "overlay": {
+      "path": "<WORKDIR>/run/overlay.json",
+      "sha256": "53cf0499e06599633849bab95aa03a79f1d7124ed482f32c55984fae48790b3f"
+    },
+    "policy": {
+      "path": "<WORKDIR>/run/guard-policy.json",
+      "sha256": "8f33efa68e20d1430c6e264ad6234bade867525ffa35e508a21045212f92aaaf"
+    },
+    "stderr": {
+      "path": "<WORKDIR>/run/stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stream": {
+      "path": "<WORKDIR>/run/stream.jsonl",
+      "sha256": "9776a789428b309dee452723d80e4a9573d4289146376f5a3e978a5190dfb4a1"
+    }
+  },
+  "evidence": {
+    "accounting": {
+      "child_requests": 4,
+      "child_tokens": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 400,
+        "output": 40
+      },
+      "denied": [],
+      "elapsed_s": 0.552,
+      "parent_requests": 2,
+      "parent_tokens": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 200,
+        "output": 20
+      },
+      "stream_bad_lines": 0,
+      "usd_api_equivalent": 0.66,
+      "usd_basis": "omp catalog price x observed tokens; not a bill and not a shared hard cap"
+    },
+    "actual_usd": 0.66,
+    "children": {
+      "C1": {
+        "aborted": false,
+        "agent": "pilot-alpha",
+        "cost_usd": 0.22,
+        "duration_ms": 68,
+        "exit_code": 0,
+        "fallback": false,
+        "requests": 2,
+        "resolved_model": "mockq/mock-b",
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 200,
+          "output": 20
+        }
+      },
+      "C2": {
+        "aborted": false,
+        "agent": "pilot-beta",
+        "cost_usd": 0.22,
+        "duration_ms": 69,
+        "exit_code": 0,
+        "fallback": false,
+        "requests": 2,
+        "resolved_model": "mockq/mock-b",
+        "tokens": {
+          "cache_read": 0,
+          "cache_write": 0,
+          "input": 200,
+          "output": 20
+        }
+      }
+    },
+    "group_empty": true,
+    "parent_models": [
+      "mockp/mock-a"
+    ],
+    "producer_exit": {
+      "code": 0,
+      "pid": 48783
+    },
+    "spawned": [
+      "C1",
+      "C2"
+    ]
+  },
+  "interrupted": null,
+  "limits": {
+    "enforced": [
+      "native --max-cost (in-flight requests may overshoot)",
+      "native --max-time",
+      "native task.agentSoftRequestBudget (force-stop at 1.5x)",
+      "task.maxRuntimeMs",
+      "guard tool/model/scope policy"
+    ],
+    "not_enforced": [
+      "runtime-wide cap over launches that bypass omp_slots.reserve",
+      "shared cross-process dollar cap"
+    ]
+  },
+  "omp_argv": [
+    "omp",
+    "-p",
+    "--mode",
+    "json",
+    "--no-session",
+    "--no-extensions",
+    "-e",
+    "<WORKDIR>/run/ext",
+    "--config",
+    "<WORKDIR>/run/overlay.json",
+    "--no-skills",
+    "--no-rules",
+    "--no-title",
+    "--tools",
+    "read,grep,glob,write,task",
+    "--model",
+    "mockp/mock-a:high",
+    "--max-cost",
+    "5",
+    "--max-time",
+    "120s",
+    "--cwd",
+    "<WORKDIR>/repo",
+    "--append-system-prompt",
+    "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
+    "<prompt>"
+  ],
+  "plan_sha256": "ffcb888bb1c713419373d7f0b31442d977d3ab01e039c3472b6f0878f6879768",
+  "reservation_id": "res_0d90aa9fd1bd126c",
+  "schema_version": 1,
+  "settlement": {
+    "already": false,
+    "charged_usd": 0.66,
+    "problems": [],
+    "reservation_id": "res_0d90aa9fd1bd126c",
+    "settled": true
+  }
+}

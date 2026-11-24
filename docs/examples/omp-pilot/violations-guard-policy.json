@@ -1,0 +1,28 @@
+{
+  "root": "<WORKDIR>/repo",
+  "events_path": "<WORKDIR>/run/guard-events.jsonl",
+  "max_children": 2,
+  "parent_tools": [
+    "read",
+    "grep",
+    "glob",
+    "write",
+    "task"
+  ],
+  "children": {
+    "C1": {
+      "agent": "pilot-alpha",
+      "selector": "mockq/mock-b:high",
+      "scope": [
+        "fixture/alpha.txt"
+      ]
+    },
+    "C2": {
+      "agent": "pilot-beta",
+      "selector": "mockq/mock-b:high",
+      "scope": [
+        "fixture/zone2"
+      ]
+    }
+  }
+}
