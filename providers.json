@@ -87,9 +87,9 @@
     "_note": "Take the first selector from a different model vendor than the model the implementer actually ran, including any fallback, and permitted by the company profile."
   },
   "limits": {
-    "max_workers_total": 8,
-    "max_workers_per_provider": 2,
-    "_note": "The positive values are active legacy reader limits pending the reviewed no-count cutover in item 24. The owner policy in playbook v8 permits unlimited independent parent tabs and no per-provider count. Each parent has at most six concurrent OMP children. Heavy phases require no manual reservation."
+    "max_workers_total": 0,
+    "max_workers_per_provider": 0,
+    "_note": "Zero disables the corresponding count comparison for independent parent tabs. Each parent may have up to six concurrent OMP children. Apply actual quota, budget, profile, role and writer ownership."
   },
   "jev": {
     "min_confidence": 0.7,
