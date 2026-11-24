@@ -156,7 +156,7 @@ def run_scenario(name, workdir, observe=None, plan=None, script_override=None, l
     return report, plan, conn, log_path, root, mcp_log
 
 
-def run_phased_scenario(workdir, phase_children, scripts, after_phase=None, limits=None):
+def run_phased_scenario(workdir, phase_children, scripts, after_phase=None, limits=None, parent=None):
     """Parent-scheduled sequential phases of one task on one worktree (overlapping write ownership across phases).
     `phase_children`: one children list per phase; `scripts`: child id -> scripted tool calls; `after_phase(index, report, root)`
     is the parent's integration/test hook. -> {"result", "plans", "conn", "log_path", "root"}"""
@@ -166,7 +166,7 @@ def run_phased_scenario(workdir, phase_children, scripts, after_phase=None, limi
     plans = [make_plan(root, children) for children in phase_children]
     for plan in plans:                # sequential phases share one cumulative worst-case ceiling (omp_pilot.CUMULATIVE_USD_CEILING)
         plan["budget"].update(max_cost_usd=4.5, overshoot_usd=0.5)
-    script = {"parent": {"task": _task_args(plans[0])}, "children": scripts}
+    script = {"parent": dict(parent or {}, task=_task_args(plans[0])), "children": scripts}
     log_path = os.path.join(workdir, "mock-requests.jsonl")
     server = mock_provider.serve(port, script, log_path)
     try:

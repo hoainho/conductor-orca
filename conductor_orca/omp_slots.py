@@ -18,7 +18,7 @@ import time
 from .common import provider_of, selectors_of
 
 SCHEMA_VERSION = 1   # plan schema
-STORE_VERSION = 2    # SQLite user_version: 2 adds writer_leases (task-level writer ownership); a version 1 store migrates in place
+STORE_VERSION = 3    # SQLite user_version: 2 added writer_leases; 3 adds runner/helper identity to them and splits charged_usd from actual_usd; older stores migrate in place
 MAX_CHILDREN = 6   # owner-approved per-parent concurrency; one nesting level
 CHILD_ROLES = ("verify", "research")   # roles of read-only children; chore/review are never children (no final review role)
 WRITER_ROLE = "implement"      # a child with an assigned write scope is an implementer; it is never the final reviewer
@@ -212,7 +212,7 @@ CREATE TABLE IF NOT EXISTS reservations(
   id TEXT PRIMARY KEY, cohort_key TEXT NOT NULL, task_id TEXT NOT NULL, worktree TEXT NOT NULL,
   parent_dispatch TEXT NOT NULL, host TEXT NOT NULL, plan_hash TEXT NOT NULL, plan_json TEXT NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('reserved','settled','reconcile')),
-  heavy INTEGER NOT NULL, worst_case_usd REAL NOT NULL, actual_usd REAL,
+  heavy INTEGER NOT NULL, worst_case_usd REAL NOT NULL, actual_usd REAL, charged_usd REAL,
   producer_json TEXT, token_hash TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_cohort ON reservations(cohort_key) WHERE state != 'settled';
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_dispatch ON reservations(parent_dispatch) WHERE state != 'settled';
@@ -227,7 +227,7 @@ CREATE TABLE IF NOT EXISTS events(
 CREATE TABLE IF NOT EXISTS writer_leases(
   id TEXT PRIMARY KEY, host TEXT NOT NULL, worktree TEXT NOT NULL, task_id TEXT NOT NULL, parent_dispatch TEXT NOT NULL,
   owner TEXT NOT NULL CHECK(owner IN ('task','reservation')), reservation_id TEXT, token_hash TEXT NOT NULL,
-  created_at REAL NOT NULL, updated_at REAL NOT NULL);
+  created_at REAL NOT NULL, updated_at REAL NOT NULL, runner_json TEXT, helpers_json TEXT NOT NULL DEFAULT '[]');
 CREATE UNIQUE INDEX IF NOT EXISTS one_writer_lease ON writer_leases(host, worktree);
 """
 
@@ -236,24 +236,59 @@ def db_path():
     return os.environ.get("OMP_SLOTS_DB") or os.path.join(os.path.expanduser("~"), ".conductor", "omp-slots.sqlite")
 
 
+def _columns(conn, table):
+    return {row[1] for row in conn.execute("PRAGMA table_info(%s)" % table)}
+
+
+def _is_amount(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
+def _split_legacy_charge(conn):
+    """Stores before version 3 had one spend column: `actual_usd` held the conservative CHARGE (the reserved worst case unless
+    a caller named a number), because no authoritative billing evidence was ever recorded. The vetted mapping is therefore:
+    a settled row's `charged_usd` is its old `actual_usd` (its debit is preserved exactly; a missing legacy value is charged
+    at the row's worst case, never zero) and `actual_usd` becomes NULL; an unsettled row has neither. A value that is not a
+    finite non-negative number cannot be mapped, so the whole migration is refused and rolled back."""
+    conn.execute("ALTER TABLE reservations ADD COLUMN charged_usd REAL")
+    for row in conn.execute("SELECT id, state, worst_case_usd, actual_usd FROM reservations").fetchall():
+        charged = None
+        if row["state"] == "settled":
+            legacy = row["worst_case_usd"] if row["actual_usd"] is None else row["actual_usd"]
+            if not _is_amount(legacy):
+                raise SlotError("legacy reservation %s has an unusable recorded charge %r: refusing to migrate the store" % (
+                    row["id"], legacy))
+            charged = float(legacy)
+        conn.execute("UPDATE reservations SET charged_usd=?, actual_usd=NULL WHERE id=?", (charged, row["id"]))
+
+
 def _migrate(conn):
-    """Create the store (version 0) or upgrade a version 1 store in place, atomically. Every statement is idempotent, so a
-    concurrent connection that migrated first changes nothing. A version 1 store's open reservations each already own
-    their worktree through `one_open_writer`; the upgrade records that ownership as a reservation-owned writer lease, so a
-    migrated store holds exactly the invariant a fresh one does."""
+    """Create the store (version 0) or upgrade a version 1 or 2 store in place, atomically. Every statement is idempotent, so
+    a concurrent connection that migrated first changes nothing, and a store already at the current version is never
+    touched (the legacy charge mapping can only run once). A version 1 store's open reservations each already own their
+    worktree through `one_open_writer`; the upgrade records that ownership as a reservation-owned writer lease, so a
+    migrated store holds exactly the invariant a fresh one does. A version 2 task lease carries no runner identity, so it
+    migrates with none and is never recoverable on a guess."""
     conn.execute("BEGIN IMMEDIATE")
     try:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, STORE_VERSION):
+        if version not in (0, 1, 2, STORE_VERSION):
             raise SlotError("slot store has unsupported user_version %s" % version)
         if version != STORE_VERSION:
             for statement in [s for s in _DDL.split(";") if s.strip()]:
                 conn.execute(statement)
+            if version in (1, 2):
+                if "charged_usd" not in _columns(conn, "reservations"):
+                    _split_legacy_charge(conn)
+                for column, ddl in (("runner_json", "TEXT"), ("helpers_json", "TEXT NOT NULL DEFAULT '[]'")):
+                    if column not in _columns(conn, "writer_leases"):
+                        conn.execute("ALTER TABLE writer_leases ADD COLUMN %s %s" % (column, ddl))
             if version == 1:
                 now = time.time()
                 for row in conn.execute("SELECT id, host, worktree, task_id, parent_dispatch, token_hash FROM reservations "
                                         "WHERE state != 'settled'").fetchall():
-                    conn.execute("INSERT INTO writer_leases VALUES(?,?,?,?,?,'reservation',?,?,?,?)",
+                    conn.execute("INSERT INTO writer_leases(id, host, worktree, task_id, parent_dispatch, owner, reservation_id, "
+                                 "token_hash, created_at, updated_at) VALUES(?,?,?,?,?,'reservation',?,?,?,?)",
                                  ("wl_" + secrets.token_hex(8), row["host"], row["worktree"], row["task_id"],
                                   row["parent_dispatch"], row["id"], row["token_hash"], now, now))
             conn.execute("PRAGMA user_version=%d" % STORE_VERSION)
@@ -275,7 +310,7 @@ def connect(path=None, busy_ms=30000):
         conn.execute("PRAGMA busy_timeout=%d" % int(busy_ms))
         conn.execute("PRAGMA foreign_keys=ON")
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, STORE_VERSION):
+        if version not in (0, 1, 2, STORE_VERSION):
             raise SlotError("slot store has unsupported user_version %s" % version)
         if version != STORE_VERSION:
             _migrate(conn)
@@ -355,9 +390,8 @@ def validate_reservation(conn, row):
     value = row["worst_case_usd"]
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
         bad("worst_case_usd %r is not a finite non-negative number" % (value,))
-    if row["actual_usd"] is not None and (isinstance(row["actual_usd"], bool) or not isinstance(row["actual_usd"], (int, float))
-                                          or not math.isfinite(row["actual_usd"]) or row["actual_usd"] < 0):
-        bad("actual_usd %r" % row["actual_usd"])
+    if row["actual_usd"] is not None or row["charged_usd"] is not None:
+        bad("an unsettled reservation records a charge (%r) or an actual (%r)" % (row["charged_usd"], row["actual_usd"]))
     if row["heavy"] not in (0, 1):
         bad("heavy %r" % row["heavy"])
     if not isinstance(row["token_hash"], str) or not _TOKEN_HASH.match(row["token_hash"]):
@@ -394,11 +428,38 @@ def validate_reservation(conn, row):
         bad("member rows (kind/role/selector/provider/agent/state) do not match the plan")
 
 
+def _runner_problem(runner):
+    """Why `runner` is not a usable process identity {pid, start, pgid}, or None."""
+    if (not isinstance(runner, dict) or set(runner) != {"pid", "start", "pgid"}
+            or any(isinstance(runner[k], bool) or not isinstance(runner[k], int) or runner[k] <= 0 for k in ("pid", "pgid"))
+            or not isinstance(runner["start"], str) or not runner["start"].strip()):
+        return "a runner identity must be exactly {pid, start, pgid}"
+    return None
+
+
+def _helper_problem(helper):
+    if (not isinstance(helper, dict) or set(helper) != {"pid", "start", "group"} or isinstance(helper["pid"], bool)
+            or not isinstance(helper["pid"], int) or helper["pid"] <= 0 or not isinstance(helper["start"], str)
+            or not helper["start"].strip() or not isinstance(helper["group"], bool)):
+        return "a helper record must be exactly {pid, start, group}"
+    return None
+
+
+def _load_json(text, default=None):
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return default
+
+
 def validate_leases(conn):
     """Writer ownership must still be exactly what this code wrote. Every lease names a canonical worktree, an owner kind
-    and a sha256 token digest; a reservation-owned lease belongs to one open reservation of the same host/worktree/task
-    (it is released in the transaction that settles it, so a settled owner means ownership leaked), a task-owned lease
-    names no reservation, and every open reservation has the lease that protects its worktree. Raises OccupancyUnknown."""
+    and a sha256 token digest. A reservation-owned lease belongs to one open reservation of the same host/worktree/task/
+    dispatch and carries that reservation's token digest (it is released in the transaction that settles it, so a settled
+    owner means ownership leaked) and no runner/helpers. A task-owned lease names no reservation and carries either the
+    runner identity {pid, start, pgid} that claimed it (none for a lease migrated from version 2) and a list of recorded
+    helpers {pid, start, group}. Every open reservation has the lease that protects its worktree under the same task and
+    dispatch. Raises OccupancyUnknown."""
     def bad(lease_id, why):
         raise OccupancyUnknown("persisted writer lease %s is malformed: %s" % (lease_id, why))
     open_rows = {r["id"]: r for r in conn.execute("SELECT * FROM reservations WHERE state != 'settled'")}
@@ -417,43 +478,83 @@ def validate_leases(conn):
         for column in ("created_at", "updated_at"):
             if isinstance(lease[column], bool) or not isinstance(lease[column], (int, float)) or not math.isfinite(lease[column]):
                 bad(lid, "%s is not a finite number" % column)
+        runner = None if lease["runner_json"] is None else _load_json(lease["runner_json"], "unparseable")
+        helpers = _load_json(lease["helpers_json"], "unparseable")
+        if not isinstance(helpers, list) or any(_helper_problem(h) for h in helpers):
+            bad(lid, "helpers_json is not a list of {pid, start, group} records")
         if lease["owner"] == "reservation":
             owner = open_rows.get(lease["reservation_id"])
             if owner is None:
                 bad(lid, "reservation %r is absent or settled" % (lease["reservation_id"],))
-            if (owner["host"], owner["worktree"], owner["task_id"]) != (lease["host"], lease["worktree"], lease["task_id"]):
-                bad(lid, "disagrees with its reservation's host/worktree/task")
+            if (owner["host"], owner["worktree"], owner["task_id"], owner["parent_dispatch"]) != (
+                    lease["host"], lease["worktree"], lease["task_id"], lease["parent_dispatch"]):
+                bad(lid, "disagrees with its reservation's host/worktree/task/dispatch")
+            if owner["token_hash"] != lease["token_hash"]:
+                bad(lid, "token digest disagrees with its reservation")
+            if runner is not None or helpers:
+                bad(lid, "a reservation-owned lease records no runner or helpers")
         elif lease["owner"] == "task":
             if lease["reservation_id"] is not None:
                 bad(lid, "a task-owned lease must name no reservation")
+            if runner is not None and _runner_problem(runner):
+                bad(lid, "runner_json: " + _runner_problem(runner))
         else:
             bad(lid, "owner %r" % (lease["owner"],))
-        covered.add((lease["host"], lease["worktree"], lease["task_id"], lease["owner"], lease["reservation_id"]))
+        covered.add((lease["host"], lease["worktree"], lease["task_id"], lease["parent_dispatch"], lease["owner"], lease["reservation_id"]))
     for rid, row in open_rows.items():
-        if ((row["host"], row["worktree"], row["task_id"], "reservation", rid) not in covered
-                and (row["host"], row["worktree"], row["task_id"], "task", None) not in covered):
+        base = (row["host"], row["worktree"], row["task_id"], row["parent_dispatch"])
+        if base + ("reservation", rid) not in covered and base + ("task", None) not in covered:
             raise OccupancyUnknown("open reservation %s has no writer lease protecting its worktree" % rid)
 
 
 def check_persisted(conn):
-    """Every unsettled row must still have the shape this code wrote: otherwise capacity cannot be trusted."""
+    """Every unsettled row must still have the shape this code wrote: otherwise capacity cannot be trusted. Every path that
+    reads or changes reservation, lease or occupancy state runs this first."""
     for row in conn.execute("SELECT * FROM reservations WHERE state != 'settled'").fetchall():
         validate_reservation(conn, row)
     validate_leases(conn)
 
 
 def writer_leases(conn):
-    """Every held writer lease (never the token digest). Refuses a malformed store."""
+    """Every held writer lease with its runner and recorded helpers (never the token digest). Refuses a malformed store."""
     check_persisted(conn)
-    return [{k: lease[k] for k in ("id", "host", "worktree", "task_id", "parent_dispatch", "owner", "reservation_id", "created_at")}
-            for lease in conn.execute("SELECT * FROM writer_leases ORDER BY created_at, id")]
+    out = []
+    for lease in conn.execute("SELECT * FROM writer_leases ORDER BY created_at, id"):
+        row = {k: lease[k] for k in ("id", "host", "worktree", "task_id", "parent_dispatch", "owner", "reservation_id", "created_at")}
+        row["runner"] = None if lease["runner_json"] is None else json.loads(lease["runner_json"])
+        row["helpers"] = json.loads(lease["helpers_json"])
+        out.append(row)
+    return out
 
 
-def _insert_lease(conn, plan_like, owner, reservation_id, token_hash, now):
+def reservation_accounts(conn):
+    """Every reservation with its worst case, conservative charge and verified actual, validated: a settled row must carry a
+    finite non-negative charge, an actual that is null or a finite non-negative number, and no actual that differs from its
+    charge. `actual_usd` is null unless authoritative billing evidence was settled; `charged_usd` is what the pool debits."""
+    rows = []
+    for row in conn.execute("SELECT id, task_id, parent_dispatch, state, heavy, worst_case_usd, actual_usd, charged_usd "
+                            "FROM reservations ORDER BY created_at"):
+        row = dict(row)
+        problem = None
+        if row["state"] == "settled":
+            if not _is_amount(row["charged_usd"]):
+                problem = "charged_usd %r is not a finite non-negative number" % (row["charged_usd"],)
+            elif row["actual_usd"] is not None and (not _is_amount(row["actual_usd"]) or abs(row["actual_usd"] - row["charged_usd"]) > 1e-9):
+                problem = "actual_usd %r is not a verified amount equal to the charge %r" % (row["actual_usd"], row["charged_usd"])
+        elif row["actual_usd"] is not None or row["charged_usd"] is not None:
+            problem = "an unsettled reservation records a charge or an actual"
+        if problem:
+            raise OccupancyUnknown("persisted reservation %s is malformed: %s" % (row["id"], problem))
+        rows.append(row)
+    return rows
+
+
+def _insert_lease(conn, plan_like, owner, reservation_id, token_hash, now, runner=None):
     lease_id = "wl_" + secrets.token_hex(8)
-    conn.execute("INSERT INTO writer_leases VALUES(?,?,?,?,?,?,?,?,?,?)",
+    conn.execute("INSERT INTO writer_leases(id, host, worktree, task_id, parent_dispatch, owner, reservation_id, token_hash, "
+                 "created_at, updated_at, runner_json, helpers_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,'[]')",
                  (lease_id, plan_like["host"], plan_like["worktree"], plan_like["task_id"], plan_like["parent_dispatch"],
-                  owner, reservation_id, token_hash, now, now))
+                  owner, reservation_id, token_hash, now, now, None if runner is None else json.dumps(runner, sort_keys=True)))
     return lease_id
 
 
@@ -467,17 +568,30 @@ def _worktree_holder(conn, host, worktree):
     return "writer lease %s of task %s" % (row["id"], row["task_id"]) if row else None
 
 
-def claim_writer(conn, task_id, worktree, parent_dispatch, *, host=HOST, now=None):
+def current_runner():
+    """The identity of this very process: pid, start time (as `ps` reports it) and process group."""
+    start = process_start(os.getpid())
+    if start is None:
+        raise SlotError("cannot establish this runner's identity")
+    return {"pid": os.getpid(), "start": start, "pgid": os.getpgrp()}
+
+
+def claim_writer(conn, task_id, worktree, parent_dispatch, *, host=HOST, now=None, runner=None):
     """Claim a worktree for a whole task: every producer phase AND the parent's integration/Git/test hook between phases.
     Writer ownership is separate from provider/budget/member settlement: a phase settling releases its members and
-    spend but not this lease. Atomic with every other claim and reservation (one write transaction). Returns
-    {"lease_id", "token"}; the token is held only by the claiming task runner and is required to reserve under the lease."""
+    spend but not this lease. Atomic with every other claim and reservation (one write transaction). The lease persists the
+    claiming runner's identity (`runner`, default this process) so recovery can prove that specific runner is gone.
+    Returns {"lease_id", "token"}; the token is held only by the claiming task runner and is required to reserve under the
+    lease and to record helpers."""
     now = time.time() if now is None else now
     if not isinstance(worktree, str) or worktree != canonical_path(worktree):
         raise PlanError("worktree must be the canonical (realpath) identity")
     for name, value in (("task_id", task_id), ("parent_dispatch", parent_dispatch)):
         if not isinstance(value, str) or not _ID.match(value):
             raise PlanError("%s %r is not a valid identifier" % (name, value))
+    runner = current_runner() if runner is None else runner
+    if _runner_problem(runner):
+        raise PlanError(_runner_problem(runner))
     with _Tx(conn):
         check_persisted(conn)
         holder = _worktree_holder(conn, host, worktree)
@@ -486,29 +600,181 @@ def claim_writer(conn, task_id, worktree, parent_dispatch, *, host=HOST, now=Non
         token = secrets.token_hex(16)
         lease_id = _insert_lease(conn, {"host": host, "worktree": worktree, "task_id": task_id,
                                         "parent_dispatch": parent_dispatch}, "task", None,
-                                 hashlib.sha256(token.encode()).hexdigest(), now)
-        _event(conn, "lease:" + lease_id, "writer_claimed", {"task_id": task_id, "worktree": worktree}, now)
+                                 hashlib.sha256(token.encode()).hexdigest(), now, runner)
+        _event(conn, "lease:" + lease_id, "writer_claimed", {"task_id": task_id, "worktree": worktree, "runner": runner}, now)
         return {"lease_id": lease_id, "token": token}
 
 
-def release_writer(conn, lease_id, token=None, *, now=None):
-    """Release a task-owned lease -> {"released": bool, "reason"}. It is kept (never an error) while any reservation of
-    that worktree is still open, because a producer or helper may then still be writing. With `token` the holder
-    proves it claimed the lease; without one this is the operator recovery path for a lease orphaned by a crashed runner."""
+def _held_task_lease(conn, lease_id, token):
+    """The task-owned lease `lease_id`, with `token` (when given) proven to be its holder's. None when absent or not
+    task-owned (the reason is the second element)."""
+    lease = conn.execute("SELECT * FROM writer_leases WHERE id=?", (lease_id,)).fetchone()
+    if lease is None:
+        return None, "no such lease"
+    if lease["owner"] != "task":
+        return None, "a reservation-owned lease is released by settling its reservation"
+    if token is not None and (not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != lease["token_hash"]):
+        raise ReservationConflict("token does not match writer lease %s" % lease_id)
+    return lease, None
+
+
+def record_helper(conn, lease_id, token, helper, now=None):
+    """Persist a helper the task runner started (or observed still running) under its lease, so recovery can prove it is
+    gone. Only the lease holder (token) may record; a duplicate pid/start is not added twice."""
     now = time.time() if now is None else now
+    if _helper_problem(helper):
+        raise PlanError(_helper_problem(helper))
     with _Tx(conn):
         check_persisted(conn)
-        lease = conn.execute("SELECT * FROM writer_leases WHERE id=?", (lease_id,)).fetchone()
+        if token is None:
+            raise ReservationConflict("recording a helper needs the lease token")
+        lease, why = _held_task_lease(conn, lease_id, token)
         if lease is None:
-            return {"released": False, "reason": "no such lease"}
-        if lease["owner"] != "task":
-            return {"released": False, "reason": "a reservation-owned lease is released by settling its reservation"}
-        if token is not None and (not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != lease["token_hash"]):
-            raise ReservationConflict("release token does not match writer lease %s" % lease_id)
+            raise ReservationConflict(why)
+        helpers = json.loads(lease["helpers_json"])
+        if not any((h["pid"], h["start"]) == (helper["pid"], helper["start"]) for h in helpers):
+            helpers.append(helper)
+            conn.execute("UPDATE writer_leases SET helpers_json=?, updated_at=? WHERE id=?", (json.dumps(helpers, sort_keys=True), now, lease_id))
+            _event(conn, "lease:" + lease_id, "writer_helper_recorded", helper, now)
+        return True
+
+
+# ---------------------------------------------------------------- process observation (read-only; never signals)
+
+def group_empty(pgid):
+    """True: no member of process group `pgid` remains. False: a member remains. None: it cannot be observed (never read as
+    empty). Signal 0 only tests existence."""
+    if isinstance(pgid, bool) or not isinstance(pgid, int) or pgid <= 1:
+        return None
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return None
+    return False
+
+
+def _parse_lstart(text):
+    try:
+        return time.mktime(time.strptime(text.strip(), "%a %b %d %H:%M:%S %Y"))
+    except (ValueError, OverflowError):
+        return None
+
+
+def process_table(timeout=15):
+    """Every process as {pid, ppid, pgid, state, start, started, observer}: `start` is `ps`'s own start string (the same form
+    `process_start` returns), `started` its epoch seconds (None when unparseable) and `observer` marks the `ps` this call
+    ran. None when the table cannot be read or parsed: callers must treat that as unobservable, never as empty."""
+    try:
+        proc = subprocess.Popen(["ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except OSError:
+        return None
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return None
+    if proc.returncode:
+        return None
+    rows = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split(None, 4)
+        try:
+            pid, ppid, pgid = int(parts[0]), int(parts[1]), int(parts[2])
+            start = parts[4].strip()
+        except (ValueError, IndexError):
+            return None
+        rows.append({"pid": pid, "ppid": ppid, "pgid": pgid, "state": parts[3], "start": start,
+                     "started": _parse_lstart(start), "observer": pid == proc.pid})
+    return rows
+
+
+def _helper_blockers(helpers, probe, group_probe):
+    """Why a recorded helper may still be writing (empty list: every one is provably gone). A group helper is gone when its
+    whole process group is empty; any other helper when that exact pid/start no longer exists."""
+    blockers = []
+    for helper in helpers:
+        if helper["group"]:
+            state = group_probe(helper["pid"])
+            gone = state
+        else:
+            gone = producer_exited({"pid": helper["pid"], "start": helper["start"]}, probe)
+        if gone is None:
+            blockers.append("helper %s cannot be observed" % helper["pid"])
+        elif not gone:
+            blockers.append("helper %s is still running" % helper["pid"])
+    return blockers
+
+
+def _runner_group_members(runner, claimed_at, table):
+    """(members, problem): live non-zombie processes in the dead runner's process group that started at or after the claim
+    and are not this process, its ancestors or the `ps` that produced `table`. A start time that cannot be read is a problem
+    (unobservable), never a pass."""
+    if table is None:
+        return None, "the process table cannot be observed"
+    by_pid = {row["pid"]: row for row in table}
+    mine, cursor = set(), os.getpid()
+    while cursor in by_pid and cursor not in mine:
+        mine.add(cursor)
+        cursor = by_pid[cursor]["ppid"]
+    mine.update(row["pid"] for row in table if row.get("observer"))
+    members = []
+    for row in table:
+        if row["pgid"] != runner["pgid"] or row["pid"] in mine or row["state"].startswith("Z"):
+            continue
+        if row["started"] is None:
+            return None, "process %s has an unreadable start time" % row["pid"]
+        if row["started"] >= int(claimed_at):
+            members.append(row["pid"])
+    return members, None
+
+
+def release_writer(conn, lease_id, token=None, *, now=None, probe=None, group_probe=None, table=None):
+    """Release a task-owned lease -> {"released": bool, "reason"}. A refusal is never an error: ownership is kept whenever the
+    store cannot prove nothing of the task can still write. Always required: no reservation of the worktree is open and every
+    recorded helper is provably gone. With `token` the holder (the live runner, which has itself observed its integration
+    hook) proves it claimed the lease. Without one this is the operator recovery path, which additionally needs proof about
+    the specific runner that claimed it: its exact pid/start identity is gone (a lease with no recorded identity, an alive
+    or undeterminable runner is refused), and no process started after the claim remains in the runner's process group.
+    Nothing is inferred from a missing reservation, a callback's return, an error, a cancellation or elapsed time. Helpers
+    that detach into another session or process group without being recorded cannot be observed: that is the cooperative
+    boundary of this store, not an OS-wide guarantee."""
+    now = time.time() if now is None else now
+    probe = process_start if probe is None else probe
+    group_probe = group_empty if group_probe is None else group_probe
+    table = process_table if table is None else table
+    with _Tx(conn):
+        check_persisted(conn)
+        lease, why = _held_task_lease(conn, lease_id, token)
+        if lease is None:
+            return {"released": False, "reason": why}
         holder = conn.execute("SELECT id FROM reservations WHERE state != 'settled' AND host=? AND worktree=?",
                               (lease["host"], lease["worktree"])).fetchone()
         if holder:
             return {"released": False, "reason": "reservation %s is still open: a producer may still be writing" % holder["id"]}
+        blockers = _helper_blockers(json.loads(lease["helpers_json"]), probe, group_probe)
+        if blockers:
+            return {"released": False, "reason": "a recorded helper may still be writing: " + "; ".join(blockers)}
+        if token is None:
+            if lease["runner_json"] is None:
+                return {"released": False, "reason": "the lease records no runner identity (a version 2 lease): it cannot be proven "
+                                                     "orphaned, so only its holder's token releases it"}
+            runner = json.loads(lease["runner_json"])
+            gone = producer_exited(runner, probe)
+            if gone is None:
+                return {"released": False, "reason": "the runner's exit cannot be determined"}
+            if not gone:
+                return {"released": False, "reason": "the runner (pid %s) is still alive: it may be running an integration hook" % runner["pid"]}
+            members, problem = _runner_group_members(runner, lease["created_at"], table())
+            if problem:
+                return {"released": False, "reason": "the runner's process group cannot be cleared: " + problem}
+            if members:
+                return {"released": False, "reason": "process(es) %s started after the claim are still in the runner's process "
+                                                     "group %d: they may be its helpers" % (members, runner["pgid"])}
         conn.execute("DELETE FROM writer_leases WHERE id=?", (lease_id,))
         _event(conn, "lease:" + lease_id, "writer_released", {"task_id": lease["task_id"], "by": "token" if token else "operator"}, now)
         return {"released": True, "reason": None}
@@ -636,7 +902,7 @@ def record_producer(conn, rid, pid, start, now=None):
         row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
         if not row or row["state"] == "settled":
             raise ReservationConflict("reservation %s is not open" % rid)
-        validate_reservation(conn, row)
+        check_persisted(conn)
         producer = {"pid": int(pid), "start": str(start)}
         if row["producer_json"] and json.loads(row["producer_json"]) != producer:
             raise ReservationConflict("reservation %s already bound to another producer" % rid)
@@ -672,6 +938,26 @@ def _base(selector):
     return selector.split(":", 1)[0]
 
 
+def _billing_problems(evidence):
+    """Settlement refuses malformed spend evidence. `actual_usd` must be absent/None or a finite non-negative number. It is
+    an actual only with a `billing` record {status: "verified", source: <non-empty>, actual_usd: <same number>}; a record that
+    is malformed, unverified, or disagrees with `actual_usd` keeps the reservation for reconciliation."""
+    problems = []
+    spend = evidence.get("actual_usd")
+    if spend is not None and not _is_amount(spend):
+        problems.append("actual_usd %r is not a finite non-negative number" % (spend,))
+    if "billing" in evidence and evidence["billing"] is not None:
+        billing = evidence["billing"]
+        if (not isinstance(billing, dict) or set(billing) != {"status", "source", "actual_usd"} or billing["status"] != "verified"
+                or not isinstance(billing["source"], str) or not billing["source"].strip()):
+            problems.append("billing evidence must be exactly {status: 'verified', source, actual_usd}")
+        elif not _is_amount(billing["actual_usd"]):
+            problems.append("billing actual_usd %r is not a finite non-negative number" % (billing["actual_usd"],))
+        elif not _is_amount(spend) or abs(billing["actual_usd"] - spend) > 1e-9:
+            problems.append("billing actual_usd %r disagrees with the settlement's actual_usd %r" % (billing["actual_usd"], spend))
+    return problems
+
+
 def verify_settlement(plan, producer, evidence, probe=process_start):
     """-> list of problems (empty = every covered member is provably done). Never trusts a bare claim."""
     problems = []
@@ -687,10 +973,7 @@ def verify_settlement(plan, producer, evidence, probe=process_start):
             problems.append("producer pid %s is still running" % producer["pid"])
     if evidence.get("group_empty") is not True:
         problems.append("producer process group is not provably empty (child or helper may still be live)")
-    if "actual_usd" in evidence and evidence["actual_usd"] is not None:
-        spend = evidence["actual_usd"]
-        if isinstance(spend, bool) or not isinstance(spend, (int, float)) or not math.isfinite(spend) or spend < 0:
-            problems.append("actual_usd %r is not a finite non-negative number" % (spend,))
+    problems += _billing_problems(evidence)
     exit_info = evidence.get("producer_exit")
     if not isinstance(exit_info, dict) or isinstance(exit_info.get("code"), bool) or not isinstance(exit_info.get("code"), int):
         problems.append("producer exit status is missing")
@@ -744,7 +1027,7 @@ def settle(conn, rid, evidence, *, probe=process_start, now=None):
             raise ReservationConflict("unknown reservation %s" % rid)
         if row["state"] == "settled":
             return {"reservation_id": rid, "settled": True, "already": True, "problems": []}
-        validate_reservation(conn, row)
+        check_persisted(conn)
         plan = json.loads(row["plan_json"])
         producer = json.loads(row["producer_json"]) if row["producer_json"] else None
         problems = verify_settlement(plan, producer, evidence, probe)
@@ -752,18 +1035,24 @@ def settle(conn, rid, evidence, *, probe=process_start, now=None):
             conn.execute("UPDATE reservations SET state='reconcile', updated_at=? WHERE id=?", (now, rid))
             _event(conn, rid, "reconcile_required", {"problems": problems}, now)
             return {"reservation_id": rid, "settled": False, "already": False, "problems": problems}
-        actual = evidence.get("actual_usd")
-        actual = float(actual) if isinstance(actual, (int, float)) and not isinstance(actual, bool) and math.isfinite(actual) else None
-        # Unknown spend is charged at the reserved worst case so the shared pool never under-counts.
+        billing = evidence.get("billing")
+        claimed = evidence.get("actual_usd")
+        # `actual_usd` is a billed amount and is recorded only with authoritative billing evidence that agrees with it
+        # (verify_settlement rejected any inconsistent record). A bare number is an unverified claim: it is named in the event
+        # but can neither become the actual nor lower the charge. Unknown spend is charged at the reserved worst case so the
+        # shared pool never under-counts; a verified actual (including an explicit zero) is charged as billed.
+        actual = float(billing["actual_usd"]) if isinstance(billing, dict) else None
         charged = actual if actual is not None else row["worst_case_usd"]
         conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
-        conn.execute("UPDATE reservations SET state='settled', actual_usd=?, updated_at=? WHERE id=?", (charged, now, rid))
+        conn.execute("UPDATE reservations SET state='settled', actual_usd=?, charged_usd=?, updated_at=? WHERE id=?",
+                     (actual, charged, now, rid))
         conn.execute("DELETE FROM writer_leases WHERE reservation_id=? AND owner='reservation'", (rid,))
-        _event(conn, rid, "settled", {"actual_usd": actual, "charged_usd": charged,
-                                      "overshoot": charged > row["worst_case_usd"] + 1e-9,
-                                      "producer_exit": evidence.get("producer_exit"),
-                                      "spawned": evidence.get("spawned")}, now)
-        return {"reservation_id": rid, "settled": True, "already": False, "problems": [], "charged_usd": charged}
+        detail = {"actual_usd": actual, "charged_usd": charged, "overshoot": charged > row["worst_case_usd"] + 1e-9,
+                  "producer_exit": evidence.get("producer_exit"), "spawned": evidence.get("spawned")}
+        if actual is None and _is_amount(claimed):
+            detail["unverified_actual_claim"] = claimed
+        _event(conn, rid, "settled", detail, now)
+        return {"reservation_id": rid, "settled": True, "already": False, "problems": [], "charged_usd": charged, "actual_usd": actual}
 
 
 def release_unstarted(conn, rid, token, now=None):
@@ -776,13 +1065,13 @@ def release_unstarted(conn, rid, token, now=None):
             raise ReservationConflict("unknown reservation %s" % rid)
         if row["state"] == "settled":
             return False
-        validate_reservation(conn, row)
+        check_persisted(conn)
         if not isinstance(token, str) or hashlib.sha256(token.encode()).hexdigest() != row["token_hash"]:
             raise ReservationConflict("release token does not match reservation %s" % rid)
         if row["producer_json"]:
             raise ReservationConflict("reservation %s already has a producer; settle it with evidence" % rid)
         conn.execute("UPDATE members SET state='settled' WHERE reservation_id=?", (rid,))
-        conn.execute("UPDATE reservations SET state='settled', actual_usd=0, updated_at=? WHERE id=?", (now, rid))
+        conn.execute("UPDATE reservations SET state='settled', actual_usd=NULL, charged_usd=0, updated_at=? WHERE id=?", (now, rid))
         conn.execute("DELETE FROM writer_leases WHERE reservation_id=? AND owner='reservation'", (rid,))
         _event(conn, rid, "released_unstarted", {}, now)
         return True
@@ -795,7 +1084,7 @@ def mark_unsettled(conn, rid, reason, now=None):
         row = conn.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone()
         if not row or row["state"] == "settled":
             return False
-        validate_reservation(conn, row)
+        check_persisted(conn)
         conn.execute("UPDATE reservations SET state='reconcile', updated_at=? WHERE id=?", (now, rid))
         _event(conn, rid, "reconcile_required", {"problems": [reason]}, now)
         return True

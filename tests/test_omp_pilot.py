@@ -91,8 +91,10 @@ class RuntimeConfigTest(unittest.TestCase):
         self.assertIn("aborted children ['C0']", reasons)
         self.assertIn("without a result row: ['C1']", reasons)
         self.assertAlmostEqual(ev["accounting"]["usd_lower_bound_observed"], 0.3)
-        clean = {"parent": parsed["parent"], "agent_ended": True, "bad_lines": 0,
-                 "results": {"C0": {"exitCode": 0, "agent": "pilot-c0", "usage": {"cost": {"total": 0.2}}}}}
+        zero = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}          # explicit zeros are real figures; absent ones are not
+        clean = {"parent": [{"usage": dict(zero, cost={"total": 0.1})}], "agent_ended": True, "bad_lines": 0,
+                 "results": {"C0": {"exitCode": 0, "agent": "pilot-c0", "requests": 0, "aborted": False,
+                                    "usage": dict(zero, cost={"total": 0.2})}}}
         endpoint = {"requests": 1, "auxiliary": 0, "aborted": 0, "undelivered": 0, "duplicates": 0, "bad_lines": 0,
                     "input_tokens": 0, "output_tokens": 0, "by_model": {}, "source": "loopback endpoint log", "sha256": "0" * 64}
         stream_only = P.build_evidence(plan, clean, spawned[:1], {"pid": 1, "code": 0}, True, 1.0)   # intentionally reversed:

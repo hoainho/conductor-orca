@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Stand-in for `omp` in runner lifecycle tests. FAKE_OMP_MODE: ok | sleep | fail | leak | truncated (no agent_end).
-FAKE_OMP_CHILD_EXIT: the exit code every spawned child row reports (default 0)."""
+FAKE_OMP_CHILD_EXIT: the exit code every spawned child row reports (default 0). FAKE_OMP_STOP: the final assistant turn's
+stopReason (default stop; `none` omits it). FAKE_OMP_FIRST_STOP / FAKE_OMP_TOOLUSE_FIRST: an earlier turn with that stopReason /
+toolUse. FAKE_OMP_TERMINAL=false: agent_end carries isTerminal false."""
 import json
 import os
 import subprocess
@@ -25,13 +27,25 @@ open(os.environ["FAKE_OMP_ARGV"], "w").write(json.dumps(argv))
 if mode == "sleep":
     time.sleep(120)
 usage = {"input": 100, "output": 10, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0.25}}
-print(json.dumps({"type": "message_end", "message": {"role": "assistant", "provider": "devin", "model": "claude-sonnet-5-5", "usage": usage}}))
+
+
+def assistant(stop):
+    message = {"role": "assistant", "provider": "devin", "model": "claude-sonnet-5-5", "usage": usage}
+    if stop != "none":
+        message["stopReason"] = stop
+    print(json.dumps({"type": "message_end", "message": message}))
+
+
+early = os.environ.get("FAKE_OMP_FIRST_STOP") or ("toolUse" if os.environ.get("FAKE_OMP_TOOLUSE_FIRST") else None)
+if early:
+    assistant(early)                         # an earlier turn of the same run, before the final one
 child_model = os.environ.get("FAKE_OMP_CHILD_MODEL", "openai-codex/gpt-6.1-sol")
 rows = [{"id": cid, "agent": "pilot-c%d" % i, "exitCode": int(os.environ.get("FAKE_OMP_CHILD_EXIT", "0")), "resolvedModelIdentity": child_model, "requests": 2,
-         "usage": dict(usage)} for i, cid in enumerate(os.environ.get("FAKE_OMP_CHILDREN", "").split(",")) if cid]
+         "aborted": False, "usage": dict(usage)} for i, cid in enumerate(os.environ.get("FAKE_OMP_CHILDREN", "").split(",")) if cid]
 print(json.dumps({"type": "tool_execution_end", "toolName": "task", "result": {"details": {"results": rows}}}))
+assistant(os.environ.get("FAKE_OMP_STOP", "stop"))
 if mode != "truncated":
-    print(json.dumps({"type": "agent_end"}))
+    print(json.dumps({"type": "agent_end", "isTerminal": os.environ.get("FAKE_OMP_TERMINAL", "true") == "true"}))
 policy = json.load(open(os.environ["OMP_PILOT_POLICY"]))
 with open(policy["events_path"], "a") as f:
     for row in rows:

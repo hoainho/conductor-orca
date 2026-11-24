@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Offline OpenAI-compatible chat server that plays a scripted parent and scripted children (stdlib only).
 
-Script JSON: {"parent": {"task": <task tool arguments>}, "children": {"<child id>": [{"name": tool, "args": {...}}, ...]}}
+Script JSON: {"parent": {"task": <task tool arguments>, "final_finish": "stop"|"length", "http_error": <status>},
+              "children": {"<child id>": [{"name": tool, "args": {...}}, ...]}}
+`final_finish` is the finish_reason of the parent's own final text answer; `http_error` makes the parent's own request fail.
 A child is recognised by the marker `[[<id>]]` inside its assignment. After its scripted calls it answers with text.
 Every request is appended to the log as JSON before it is answered: seq, model, advertised tool names, the tool call it was
 answered with and the usage it will report. After the answer is written (or the client went away) the outcome is appended
@@ -64,13 +66,20 @@ def make_handler(script, log_path):
                                                     "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
 
             out = []
+            parent_turn = child is None and bool(tools)
+            if parent_turn and script.get("parent", {}).get("http_error"):
+                body_text = json.dumps({"error": {"message": "scripted failure", "type": "invalid_request_error"}}).encode()
+                self._send(int(script["parent"]["http_error"]), body_text)
+                with lock, open(log_path + ".delivery", "a") as f:
+                    f.write(json.dumps({"seq": seq, "delivered": False}) + "\n")      # no completion was served
+                return
             if call:
                 out.append(chunk({"role": "assistant", "tool_calls": [{"index": 0, "id": "call_%d" % answered, "type": "function",
                                                                        "function": {"name": call["name"], "arguments": json.dumps(call["args"])}}]}))
                 out.append(chunk({}, "tool_calls"))
             else:
                 out.append(chunk({"role": "assistant", "content": "report from %s" % (child or "parent")}))
-                out.append(chunk({}, "stop"))
+                out.append(chunk({}, script.get("parent", {}).get("final_finish", "stop") if parent_turn else "stop"))
             out.append("data: %s\n\n" % json.dumps({"id": "m", "object": "chat.completion.chunk", "created": 1,
                                                     "model": body.get("model"), "choices": [], "usage": usage}))
             out.append("data: [DONE]\n\n")

@@ -2,7 +2,7 @@
   "artifacts": {
     "guard_events": {
       "path": "<WORKDIR>/run/guard-events.jsonl",
-      "sha256": "7ff6840508ebb616d6ca3684bf47527a688db9d364d37654bf1d72419db2c7d4"
+      "sha256": "3f2272c9a5d661814e6535dbd6f05d76e34020998c59c755cc1af94ffb30e53b"
     },
     "overlay": {
       "path": "<WORKDIR>/run/overlay.json",
@@ -10,7 +10,7 @@
     },
     "policy": {
       "path": "<WORKDIR>/run/guard-policy.json",
-      "sha256": "045157b2eb3fb1e7510a708274f2004a6b0cda46e89e7d9f8068de97cb3ae647"
+      "sha256": "16ac1633dd14ae363567b6fb2a524f52614f799180cbdfdb0fec36dd6efd6a4f"
     },
     "stderr": {
       "path": "<WORKDIR>/run/stderr.txt",
@@ -18,7 +18,7 @@
     },
     "stream": {
       "path": "<WORKDIR>/run/stream.jsonl",
-      "sha256": "60633fe572e6dd1dc366f6f5d0d9fed87581ebe89b508109e54df838dfe9205d"
+      "sha256": "0fbf921b555f40341a60eafea49f7f21e191c824b238cc046c7d12f85749d651"
     }
   },
   "evidence": {
@@ -37,7 +37,7 @@
       },
       "complete": false,
       "denied": [],
-      "elapsed_s": 0.718,
+      "elapsed_s": 0.74,
       "excluded_scope": [
         "enclosing outer Orca actor: its requests and spend are not measured here",
         "provider-side billing and quota: not observed by this runner"
@@ -51,8 +51,8 @@
       },
       "partial_reasons": [
         "aborted children ['C1']: in-flight requests are not fully measured",
-        "41 endpoint requests were served but only 19 stream-attributed: 22 unattributed (24 tool-less auxiliary request(s) carry no stream cost)",
-        "token reconciliation not established (not_comparable): 41 endpoint request(s) against 19 stream-attributed"
+        "35 endpoint requests were served but only 19 stream-attributed: 16 unattributed (18 tool-less auxiliary request(s) carry no stream cost)",
+        "token reconciliation not established (not_comparable): 35 endpoint request(s) against 19 stream-attributed"
       ],
       "stream": {
         "child_requests": 17,
@@ -68,10 +68,10 @@
       "stream_bad_lines": 0,
       "token_reconciliation": {
         "endpoint_tokens": {
-          "input": 4100,
-          "output": 410
+          "input": 3500,
+          "output": 350
         },
-        "reason": "41 endpoint request(s) against 19 stream-attributed",
+        "reason": "35 endpoint request(s) against 19 stream-attributed",
         "status": "not_comparable",
         "stream_tokens": {
           "cache_read": 0,
@@ -84,21 +84,21 @@
       "usd_lower_bound_observed": 1.87,
       "whole_tree": {
         "aborted": 0,
-        "auxiliary": 24,
+        "auxiliary": 18,
         "by_model": {
           "mock-a": 8,
-          "mock-b": 33
+          "mock-b": 27
         },
         "duplicates": 0,
-        "endpoint_log_sha256": "f7377ad909f6c452e8966583178f438289229789b6e27ec7311ce1263748682a",
-        "input_tokens": 4100,
-        "output_tokens": 410,
+        "endpoint_log_sha256": "7c6c975cef6b314c163179b1f225ee8102fc73d041edd34ff5161ee39211bfe7",
+        "input_tokens": 3500,
+        "output_tokens": 350,
         "reasons": [],
-        "requests": 41,
+        "requests": 35,
         "scope": "producer process tree only",
         "source": "loopback endpoint log",
         "status": "complete",
-        "unattributed_requests": 22
+        "unattributed_requests": 16
       }
     },
     "actual_usd": null,
@@ -107,7 +107,8 @@
         "aborted": true,
         "agent": "pilot-alpha",
         "cost_usd": 1.4300000000000004,
-        "duration_ms": 126,
+        "duration_ms": 120,
+        "error": null,
         "exit_code": 1,
         "fallback": false,
         "requests": 15,
@@ -123,7 +124,8 @@
         "aborted": false,
         "agent": "pilot-beta",
         "cost_usd": 0.22,
-        "duration_ms": 82,
+        "duration_ms": 80,
+        "error": null,
         "exit_code": 0,
         "fallback": false,
         "requests": 2,
@@ -137,7 +139,13 @@
       }
     },
     "execution": {
+      "parent_agent_terminal": true,
+      "parent_final_stop_reason": "stop",
       "parent_messages": 2,
+      "parent_stop_reasons": [
+        "toolUse",
+        "stop"
+      ],
       "parent_stream_ended": true
     },
     "group_cleanup": "none",
@@ -147,7 +155,7 @@
     ],
     "producer_exit": {
       "code": 0,
-      "pid": 2886
+      "pid": 4149
     },
     "spawned": [
       "C1",
@@ -156,7 +164,8 @@
   },
   "execution": {
     "problems": [
-      "child C1 exited 1"
+      "child C1 exited 1",
+      "child C1 was aborted or its result does not say it was not (aborted=True)"
     ],
     "succeeded": false
   },
@@ -202,14 +211,15 @@
     "Pilot rules: spawn children only through one task call whose items use exactly these name -> agent pairs and no other fields than name, agent, task, solutionSpace: C1 -> agent pilot-alpha; C2 -> agent pilot-beta.",
     "<prompt>"
   ],
-  "plan_sha256": "493c4eb054ac0d44c1d423613b869dda7a6f574d38c1303b908c2d6077680748",
-  "reservation_id": "res_74e9b5e108c28689",
+  "plan_sha256": "71f54ed231c228653e4777e2ce5b2f2fd68cb0970448ce4178bd65f92139a13a",
+  "reservation_id": "res_ccb2bd74891d1681",
   "schema_version": 1,
   "settlement": {
+    "actual_usd": null,
     "already": false,
     "charged_usd": 6.0,
     "problems": [],
-    "reservation_id": "res_74e9b5e108c28689",
+    "reservation_id": "res_ccb2bd74891d1681",
     "settled": true
   }
 }

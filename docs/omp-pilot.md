@@ -93,16 +93,21 @@ inside that transaction, re-observes the world and admits **all** members (paren
   and no `--external-heavy`), no budget pool, a malformed store, or an unavailable lock -> `OccupancyUnknown`/`LockUnavailable`;
   nothing is reserved and existing reservations are untouched;
 - budget: the pool bounds concurrently committed worst case `max_cost_usd + overshoot_usd` per cohort; settlement records
-  the charged spend, which is the reserved worst case unless a caller-supplied settlement record names an actual (this runner
-  never does: it has no billing evidence);
+  the charged spend (`charged_usd`), which is the reserved worst case unless the settlement carries authoritative billing
+  evidence (`actual_usd` is a separate, verified column; this runner never has any: it observes no billing);
 - **writer ownership is separate from member/provider/budget settlement.** A `writer_leases` row (unique per host + canonical
-  worktree, schema `user_version` 2) is claimed atomically with the reservation checks. A standalone `reserve` takes a
-  reservation-owned lease released in the transaction that settles (or releases) that reservation; `run_phases` claims one
-  task-owned lease first (`claim_writer`), reserves each phase under its token, and keeps it through every producer phase and
-  the parent's hook between phases. Any other claim, reserve or lease is a `ReservationConflict` (same-task phases never
-  conflict with themselves). The lease is released (`release_writer`) only when no reservation of that worktree is open; a
-  timed-out, failed-to-settle or unobservable phase keeps it. A lease orphaned by a crashed runner is released by
-  `omp-pilot release-writer <lease_id>` once nothing of that worktree is open (`status` lists leases).
+  worktree) is claimed atomically with the reservation checks. A standalone `reserve` takes a reservation-owned lease released
+  in the transaction that settles (or releases) that reservation; `run_phases` claims one task-owned lease first
+  (`claim_writer`, persisting this runner's `{pid,start,pgid}`), reserves each phase under its token, and keeps it through
+  every producer phase and the parent's hook between phases. Any other claim, reserve or lease is a `ReservationConflict`
+  (same-task phases never conflict with themselves). The lease is released (`release_writer`) only when **no reservation of
+  that worktree is open, every recorded helper is provably gone and the runner observed nothing of its hook still running**;
+  a timed-out, failed-to-settle or unobservable phase keeps it. The parent hook's return, raise, cancellation or elapsed time
+  is never proof its helpers ended (see *Hook contract* below). `omp-pilot release-writer <lease_id>` without the token is the
+  **recovery** path and needs proof about the specific owner: its exact pid/start identity is gone (alive, undeterminable or
+  unrecorded -> refused), every recorded helper is gone (a group helper: its whole process group is empty; an observed
+  survivor: that exact pid/start), and no process started after the claim is still in the runner's process group (an
+  unreadable process table -> refused). It never signals anything.
 
 **Read-only diagnostic:** `bin/omp-pilot inventory` reports two separate facts. `visibility` is what the caller's own
 `worker-list` scope is (`scope_source` = `flag`/`bound`/`all`; only `bound` is a bound-view proof, an unbound worker reports
@@ -110,16 +115,20 @@ inside that transaction, re-observes the world and admits **all** members (paren
 unknown). One never stands in for the other; no identity or binding is borrowed or altered. Exit 3 when the inventory is
 incomplete.
 
-**Persistence:** every read and write of an unsettled reservation (`reserve`, `settle`, `record_producer`, `release_unstarted`,
-`mark_unsettled`, `open_members`, `leased_rows`, `status`) runs `validate_reservation`: row columns, plan hash/shape, producer
-binding `{pid,start}`, token digest, heavy/worst-case versus the plan, and **every member row** (kind, role, exact selector,
-provider, agent, state) must equal what the plan implies. A tampered cohort raises `OccupancyUnknown`, is never settled, and is
-never counted as less occupancy. `status` prints the persistence error instead of an empty list. Writer leases are validated
-on the same paths (`check_persisted`): canonical worktree, sha256 token digest, finite timestamps, a reservation-owned lease must
-belong to one open reservation of the same host/worktree/task, a task-owned lease names no reservation, and every open
-reservation must have the lease protecting its worktree. Store `user_version` 2 adds the table; a version 1 store is upgraded in
-place in one transaction (each open reservation gets its reservation-owned lease) and a store with any other version is
-refused. A store written by this code is not readable by the previous code (it refuses the version).
+**Persistence:** every read and write of reservation, lease or occupancy state (`reserve`, `settle`, `record_producer`,
+`release_unstarted`, `mark_unsettled`, `claim_writer`, `record_helper`, `release_writer`, `open_members`, `leased_rows`,
+`writer_leases`, `status`) runs `check_persisted` first: `validate_reservation` (row columns, plan hash/shape, producer binding
+`{pid,start}`, token digest, heavy/worst-case versus the plan, no recorded charge or actual, and **every member row**) plus
+`validate_leases`: canonical worktree, sha256 token digest, finite timestamps; a reservation-owned lease belongs to one open
+reservation and **agrees with it on host, worktree, task, parent dispatch and token digest** and records no runner or helpers; a
+task-owned lease names no reservation, records the claiming runner `{pid,start,pgid}` (none only for a lease migrated from
+version 2) and a list of helper records `{pid,start,group}`; and every open reservation has a lease protecting its worktree
+under the same task and dispatch. A tampered store raises `OccupancyUnknown`, is never settled, released or recovered, and is
+never counted as less occupancy. `status` prints the persistence error instead of an empty list. Store `user_version` 3 adds
+the runner/helper columns and `charged_usd`; versions 1 and 2 are upgraded in place in one transaction (each open version-1
+reservation gets its reservation-owned lease; a version-2 task lease has no runner identity and so is never recoverable on a
+guess) and a store with any other version is refused. A store written by this code is not readable by the previous code (it
+refuses the version).
 
 **Shared lock authority:** only callers that import `omp_slots` and use the same DB file (`bin/omp-pilot`; `bin/pick` reads the
 leases but does not reserve). **Outside its authority:** a direct `omp`/`orca`/`conductor.py` launch that never calls
@@ -157,21 +166,41 @@ Three different things are kept apart in `evidence.accounting`:
 | `catalog_estimate_usd` | omp catalog price x those stream tokens | no: an estimate, not a bill |
 | `whole_tree` | requests the **independent endpoint log** received (fixtures only): requests, tool-less auxiliary, aborted, undelivered, duplicate, unattributed, delivered tokens | tokens of delivered requests only; `unknown` with no endpoint log |
 
-`complete` means the evidence is internally consistent, **never** that spend is known: no missing cost totals, no duplicate
-terminal child rows (kept first, never summed), no aborted/missing children, the endpoint saw exactly the requests the stream
-attributes with nothing aborted, undelivered, duplicated or torn, **and** `token_reconciliation.status` is `matched`.
-`actual_usd` is **always `null`** in this runner: an actual is a billed amount, nothing here observes billing, and the
-catalog estimate plus an endpoint log are not billing evidence, however well they agree. The reservation is therefore always
-charged at its worst case. `token_reconciliation` compares the stream's input/output tokens with the endpoint's delivered
-tokens and is separate from the request-count check: equal request counts with different tokens are `mismatch` (incomplete);
-it is `not_comparable` (also incomplete, never `matched`) when requests are unattributed, any record is aborted, undelivered,
-duplicated or torn, or the stream splits cache read/write tokens that the endpoint's single `prompt_tokens` does not (the
-units differ, so no equality is claimed); `unavailable` with no endpoint log. Both token sets and the estimate are always
-reported side by side (`stream.tokens`, `token_reconciliation.endpoint_tokens`, `catalog_estimate_usd`); `billing` states that
-no independent billing evidence exists. Every gap is a named reason in `partial_reasons`; the outer actor and provider billing
-are always in `excluded_scope` (the whole *tree* is never the whole *deliverable*). The `ok` fixture is the reproduction: the
-mock endpoint received more requests than the stream attributes (the surplus are tool-less auxiliary requests; the count differs
-between runs), so it is `not_comparable`/incomplete with `actual_usd` `null`. No prices are invented for auxiliary requests.
+`complete` means the evidence is internally consistent, **never** that spend is known: no missing or invalid cost totals, no
+duplicate terminal child rows (kept first, never summed), no aborted/missing children, a valid request count on every child, the
+endpoint saw exactly the requests the stream attributes with nothing aborted, undelivered, duplicated or torn, **and**
+`token_reconciliation.status` is `matched`. `actual_usd` is **always `null`** in this runner: an actual is a billed amount,
+nothing here observes billing, and the catalog estimate plus an endpoint log are not billing evidence, however well they agree.
+The reservation is therefore charged at its worst case (see **Charge versus actual** below). `token_reconciliation` compares the
+stream's input/output tokens with the endpoint's delivered tokens and is separate from the request-count check: equal request
+counts with different tokens are `mismatch` (incomplete); it is `not_comparable` (also incomplete, never `matched`) when requests
+are unattributed, any record is aborted, undelivered, duplicated or torn, the stream splits cache read/write tokens that the
+endpoint's single `prompt_tokens` does not (the units differ, so no equality is claimed), **or any figure is absent or invalid on
+either side**. A token count is valid only as a non-negative integer: a missing, `null`, boolean, fractional, negative, non-finite
+or textual `input`/`output`/`cacheRead`/`cacheWrite` (stream) or `prompt_tokens`/`completion_tokens` of a delivered endpoint row is
+*unknown*, reported as `null` (never `0`) and named in the reason; an explicit `0` is a real zero and compares as one, so `0` against
+a missing figure is `not_comparable` and `0` against `0` is `matched`. Equal request counts without token presence therefore
+never reconcile. `unavailable` with no endpoint log. Both token sets and the estimate are always reported side by side
+(`stream.tokens`, `token_reconciliation.endpoint_tokens`, `catalog_estimate_usd`); `usd_lower_bound_observed` sums only the valid
+stream cost totals and stays a lower bound, never above the charge; `billing` states that no independent billing evidence exists.
+Every gap is a named reason in `partial_reasons`; the outer actor and provider billing are always in `excluded_scope` (the whole
+*tree* is never the whole *deliverable*). The `ok` fixture is the reproduction: the mock endpoint received more requests than the
+stream attributes (the surplus are tool-less auxiliary requests; the count differs between runs), so it is `not_comparable`/
+incomplete with `actual_usd` `null`. No prices are invented for auxiliary requests.
+
+**Charge versus actual (store `user_version` 3).** `reservations.charged_usd` is the conservative debit the pool and period
+budget use; `reservations.actual_usd` is a *verified billed amount* and is `NULL` unless a settlement carries authoritative
+billing evidence: `evidence.billing == {"status": "verified", "source": <non-empty>, "actual_usd": <n>}` **and** an equal
+`evidence.actual_usd` (finite, non-negative; an explicit `0` is a real zero). Malformed, unverified or disagreeing billing keeps
+the reservation in `reconcile`. A bare `actual_usd` number without that record is an *unverified claim*: it is named in the
+`settled` event (`unverified_actual_claim`) but is neither recorded as the actual nor allowed to lower the charge, which stays at
+the reserved worst case; a verified actual is charged as billed (above the worst case it is an overshoot). `release_unstarted`
+charges `0` and records no actual. `status` and the settlement result report both numbers; a settled row with an invalid charge,
+or an actual that is not null and equal to the charge, is a `persistence_error` (exit 3). An unsettled row records neither.
+**Migration** from version 1/2: those stores kept the conservative charge in `actual_usd`, because no billing evidence was ever
+recorded, so each settled row's `charged_usd` becomes its old `actual_usd` (a missing legacy value is charged at the row's worst
+case, never zero), `actual_usd` becomes `NULL`, and unsettled rows have neither; a value that is not a finite non-negative number
+refuses the whole migration (rolled back). The mapping runs once, inside the version bump, so a repeat open changes nothing.
 
 - Token / time / money are separate: tokens and requests are *accounted*; time is bounded by `maxRuntimeMs` and `--max-time`;
   money is bounded per process tree by `--max-cost` against **catalog prices** (not a bill) and reserved in the store as worst case.
@@ -238,17 +267,37 @@ before phase 0 and held through every producer phase *and* the parent's hook (th
 integration, Git, acceptance tests), so a foreign reservation or claim on the worktree is refused at every moment of the
 sequence, never only at the next phase. Phase N+1 is reserved only after phase N settled (producer exited, group verified empty,
 store row `settled`); provider, budget and member settlement stay separate from that ownership. The lease is released when the
-sequence ends only if no reservation of the worktree is open: an unsettled (timed-out, unobservable) phase keeps it, a verified
-cancellation or a hook that raises or returns does not. **Settlement is not success:** a phase advances, and the hook runs, only
-when it settled **and** `report["execution"]["succeeded"]` (producer exit 0, every planned child spawned with a result that exited
-0 and was not aborted or on a fallback, a parent stream that recorded a model turn and ended; a plan with no children has none
-to check). A settled phase that fails execution is `failed`, later phases are `not_run`, and `completed` is `false`; a hook that
-returns false or raises (recorded under `hook`) stops the sequence the same way, including after the last phase. Standalone
-`run_pilot` reports the same `execution` object and `bin/omp-pilot run` exits 5 when settled but unsuccessful. All phases must
+sequence ends only if no reservation of the worktree is open, every recorded helper is provably gone and the runner observed
+nothing of its hook still running: an unsettled (timed-out, unobservable) phase keeps it, and so does a hook that leaves a
+helper behind however it ended (returned true or false, raised, interrupted); a verified cancellation with nothing left does
+not. **Settlement is not success:** a phase advances, and the hook runs, only when it settled **and**
+`report["execution"]["succeeded"]`: producer exit 0, every planned child spawned with a result that exited 0 with an explicit
+`aborted: false`, no error and no fallback, and a parent stream that recorded a model turn, ended with a terminal `agent_end`
+and whose **final** turn stopped (`stopReason == "stop"`; exit 0 and an `agent_end` alone are not enough: a `length`, `error`,
+`aborted`, unfinished `toolUse`, missing or unknown final reason, or a `length`/`error` turn anywhere before it, is a failure; a
+plan with no children has none to check). A settled phase that fails execution is `failed`, later phases are `not_run`, and
+`completed` is `false`; a hook that returns false or raises (recorded under `hook`) stops the sequence the same way, including
+after the last phase.
+Standalone `run_pilot` reports the same `execution` object and `bin/omp-pilot run` exits 5 when settled but unsuccessful. All phases must
 share task, canonical worktree, enclosing dispatch and host, total at most 6 children (unique ids), at most
 `MAX_PHASES` (4) phases, and a cumulative worst case of at most 10 USD. Native proof:
 `NativeSequentialOverlapTest` runs real omp where two writers own the same file in different phases, with a parent Git commit
 between phases. This is a Python API only; `bin/omp-pilot run` stays paid-blocked.
+
+**Hook contract and its limit (cooperative, not OS-wide isolation).** The hook runs synchronously in the runner process. Its
+return value, an exception, a cancellation (`KeyboardInterrupt`) or elapsed time is never taken as proof that what it started has
+finished, so the runner observes its own process tree after every hook, whichever way it ended: a helper started with
+`omp_pilot.spawn_helper(argv)` (own session and process group, registered in the persisted lease at once, so recovery can prove its
+group empty), any other still-running descendant or new member of the runner's process group since the hook began, or a still-
+running thread keeps the lease held and halts the sequence (`helper_grace_s`, default 1 s, bounds how long such a survivor may
+finish first); an unreadable process table is also a hold, never a pass. Survivors are persisted under the lease; at the end of
+the run they are observed once more and the lease is released only when they are gone. The runner never signals a helper it did not
+start via `spawn_helper`. A lease that stays held is released by `omp-pilot release-writer <lease_id>` only once the runner itself
+has exited and every recorded helper is gone. **Not covered:** a helper that detaches into another session or process group without
+being registered and is not a descendant of the runner (a daemonised double fork) is unobservable here, as is anything outside the
+cooperating `omp_slots` callers (a direct `omp`/`git` invocation by another user or tool); a callback that needs such helpers has no
+lifecycle this store can establish, so it is outside this contract. Recovery's process-group sweep can also hold a lease because of
+an unrelated process that started in the same group after the claim; that fails closed.
 
 **Git, integration and tests stay parent-exclusive.** Child sessions have no command tool, so no child can run Git or tests; the
 parent process (the `after_phase` hook, or the caller after settlement) integrates and runs acceptance. **Missing, flagged
@@ -275,6 +324,19 @@ child-run tests.
 | F2 | one task-level writer lease across producer phases and the parent hook; foreign claims refused from an independent connection before/during/across phases; failed/unknown lifecycle keeps it; v1 store migrates | `TaskWriterLeaseTest`, `WriterLeasePersistenceTest`, `SchemaMigrationTest` |
 | F3 | settlement is not success: a phase advances (and the hook runs) only on exit 0, successful planned children and a parent stream that ended; a false/raising hook stops truthfully | `PhaseExecutionTest`, `ExecutionOutcomeUnitTest`, `NativeSequentialOverlapTest` |
 | F4 | `actual_usd` is always `null`; endpoint tokens are reconciled against stream tokens only where the units are comparable | `TokenReconciliationTest`, `ConservativeChargeTest`, `ExampleArtifactsTest` |
+
+### Fourth fix round (F2-F4, one additional owner-approved round)
+
+| Finding | Behaviour | Proving tests (`tests/test_omp_item24_fourth.py`) |
+|---|---|---|
+| F2 | the lease persists the claiming runner `{pid,start,pgid}` and helper records; recovery (`release-writer`, no token) needs that exact runner gone, every recorded helper gone and nothing started after the claim left in the runner's process group, else it refuses; the hook's return/raise/interrupt never releases a lease while a helper is observed alive or the observation is uncertain; lease/reservation agree on task, dispatch and token digest on every mutation and recovery path | `HookLifetimeTest`, `RecoveryProofTest`, `LeaseIdentityIntegrityTest`, `LegacyLeaseStoreTest` |
+| F3 | a settled phase succeeds only with positive terminal evidence: the parent's **final** turn `stopReason == "stop"` (not `length`, `error`, `aborted`, unfinished `toolUse`, missing or unknown), only tool-use/stop turns before it, a terminal `agent_end`, and every planned child `exitCode 0` with `aborted == false`, no error and no fallback | `TerminalEvidenceTest`, `NativeTerminalEvidenceTest` (real omp 19.1.0 against loopback stop/length/HTTP 400) |
+| F4 | `charged_usd` (conservative debit) and `actual_usd` (verified billing only, else `NULL`) are separate columns, settlement results and `status` fields; legacy stores keep their debit; missing/malformed token evidence is `null`, never `0`, and cannot reconcile | `ChargeVersusActualTest`, `ChargeMigrationTest`, `MissingTokenEvidenceTest`, `EndpointUsageRowsTest`, `PaidGateRegressionTest` |
+
+Intentional contract changes: `omp_pilot.status` rows now carry `charged_usd` and a null `actual_usd` for unbilled rows
+(previously the charge was shown as the actual); a bare `actual_usd` in a settlement no longer lowers the charge; stream usage
+and cache fields must be present to reconcile; `release-writer` is refused while the claiming runner is alive; a version-2 task
+lease is recoverable only by its holder's token.
 
 An offline routing check, `EightIndependentTasksRoutingTest`, reserves eight independent task ids/worktrees/dispatches, settles
 them in arbitrary order, and shows each outcome and spend lands only on its own reservation (another task's evidence is refused).

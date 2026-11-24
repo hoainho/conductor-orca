@@ -1,6 +1,8 @@
 import copy
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -70,6 +72,20 @@ def evidence(plan, pid=4242, code=0, results=None, spawned=None, group_empty=Tru
                 for c in plan["children"] if c["id"] in spawned}}
     body.update(extra)
     return body
+
+
+def verified(usd, source="provider invoice fixture"):
+    """Settlement evidence with an authoritative billing record: the only way `actual_usd` becomes an actual."""
+    return {"actual_usd": usd, "billing": {"status": "verified", "source": source, "actual_usd": usd}}
+
+
+def dead_runner():
+    """The identity of a writer runner that really existed and is now gone (its start time captured while it lived)."""
+    proc = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+    identity = {"pid": proc.pid, "start": S.process_start(proc.pid), "pgid": os.getpgid(proc.pid)}
+    proc.stdin.close()
+    proc.wait(timeout=20)
+    return identity
 
 
 class StoreCase(unittest.TestCase):
@@ -661,7 +677,7 @@ class BudgetTest(StoreCase):
     def test_settlement_frees_the_pool_and_records_actual_spend_and_overshoot(self):
         plan = make_plan(1)
         res = self.bound(plan, pool=1.6)
-        out = self.settle(res["reservation_id"], evidence(plan, actual_usd=1.7))
+        out = self.settle(res["reservation_id"], evidence(plan, **verified(1.7)))
         self.assertTrue(out["settled"])
         self.assertAlmostEqual(out["charged_usd"], 1.7)
         detail = [e for e in S.events(self.conn, res["reservation_id"]) if e["kind"] == "settled"][0]["detail_json"]
@@ -750,11 +766,11 @@ class SettlementTest(StoreCase):
     def test_double_release_is_idempotent_and_does_not_double_free(self):
         plan = make_plan(1)
         res = self.bound(plan)
-        first = self.settle(res["reservation_id"], evidence(plan, actual_usd=1.0))
-        second = self.settle(res["reservation_id"], evidence(plan, actual_usd=99.0))
+        first = self.settle(res["reservation_id"], evidence(plan, **verified(1.0)))
+        second = self.settle(res["reservation_id"], evidence(plan, **verified(99.0)))
         self.assertTrue(first["settled"] and not first["already"])
         self.assertTrue(second["settled"] and second["already"])
-        row = self.conn.execute("SELECT actual_usd FROM reservations").fetchone()
+        row = self.conn.execute("SELECT charged_usd FROM reservations").fetchone()
         self.assertEqual(row[0], 1.0)
         self.assertEqual([e["kind"] for e in S.events(self.conn, res["reservation_id"])].count("settled"), 1)
 

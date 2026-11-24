@@ -333,7 +333,7 @@ class TaskWriterLeaseTest(PhaseFixture, unittest.TestCase):
         self.assertEqual(self.foreign_attempts(), (True, True))
 
     def test_the_operator_path_releases_an_orphaned_lease_only_once_nothing_is_open(self):
-        claim = S.claim_writer(self.conn, "t1", self.worktree, "d-parent")            # a runner that crashed mid-phase
+        claim = S.claim_writer(self.conn, "t1", self.worktree, "d-parent", runner=T.dead_runner())    # a runner that crashed mid-phase
         res = S.reserve(self.conn, self.plans[0], limits=T.LIMITS, observe=T.observer(), pool_usd=100, writer_token=claim["token"])
         S.record_producer(self.conn, res["reservation_id"], 4242, "START")
         refused = S.release_writer(self.conn, claim["lease_id"])
@@ -418,7 +418,8 @@ class WriterLeasePersistenceTest(T.StoreCase):
         res = self.bound(plan)
         self.assertTrue(self.settle(res["reservation_id"], T.evidence(plan))["settled"])
         self.assertEqual(S.writer_leases(self.conn), [])
-        self.conn.execute("INSERT INTO writer_leases VALUES('wl_x','local','/wt/a','t1','d-parent','reservation',?,?,1.0,1.0)",
+        self.conn.execute("INSERT INTO writer_leases(id, host, worktree, task_id, parent_dispatch, owner, reservation_id, token_hash, "
+                          "created_at, updated_at) VALUES('wl_x','local','/wt/a','t1','d-parent','reservation',?,?,1.0,1.0)",
                           (res["reservation_id"], "0" * 64))
         with self.assertRaisesRegex(S.OccupancyUnknown, "absent or settled"):
             S.writer_leases(self.conn)
@@ -449,9 +450,9 @@ class SchemaMigrationTest(unittest.TestCase):
         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], S.STORE_VERSION)
         conn.close()
         raw = sqlite3.connect(self.path, isolation_level=None)
-        raw.execute("PRAGMA user_version=3")
+        raw.execute("PRAGMA user_version=%d" % (S.STORE_VERSION + 1))
         raw.close()
-        with self.assertRaisesRegex(S.SlotError, "unsupported user_version 3"):
+        with self.assertRaisesRegex(S.SlotError, "unsupported user_version %d" % (S.STORE_VERSION + 1)):
             S.connect(self.path)
 
     def test_a_version_1_store_with_an_open_reservation_migrates_to_the_same_invariant(self):
@@ -462,7 +463,7 @@ class SchemaMigrationTest(unittest.TestCase):
         conn.close()
         self.downgrade_to_v1()
         migrated = S.connect(self.path)
-        self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], 2)
+        self.assertEqual(migrated.execute("PRAGMA user_version").fetchone()[0], S.STORE_VERSION)
         leases = S.writer_leases(migrated)
         self.assertEqual([(l["task_id"], l["owner"], l["reservation_id"]) for l in leases], [("t1", "reservation", res["reservation_id"])])
         with self.assertRaises(S.ReservationConflict):                              # foreign claims honour migrated ownership
@@ -598,7 +599,9 @@ class PhaseExecutionTest(PhaseFixture, unittest.TestCase):
 
 class ExecutionOutcomeUnitTest(unittest.TestCase):
     def evidence(self, **over):
-        base = {"producer_exit": {"pid": 1, "code": 0}, "spawned": ["C0"], "execution": {"parent_messages": 1, "parent_stream_ended": True},
+        base = {"producer_exit": {"pid": 1, "code": 0}, "spawned": ["C0"],
+                "execution": {"parent_messages": 1, "parent_stream_ended": True, "parent_stop_reasons": ["stop"],
+                              "parent_final_stop_reason": "stop", "parent_agent_terminal": True},
                 "children": {"C0": {"exit_code": 0, "aborted": False, "fallback": False}}}
         base.update(over)
         return base

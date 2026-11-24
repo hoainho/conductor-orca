@@ -6,14 +6,17 @@ Authority boundary: this runs a single `omp -p` producer in its own process grou
 (loaded with --no-extensions) is the only policy hook and fails closed. Nothing here makes a hard runtime-wide cap:
 a direct `omp`/`orca` launch that skips `omp_slots.reserve` is outside its authority.
 """
+import contextvars
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -219,21 +222,36 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+TOKEN_FIELDS = (("input", "input"), ("cache_read", "cacheRead"), ("cache_write", "cacheWrite"), ("output", "output"))
+
+
+def _count(value):
+    """A valid token count is a non-negative integer. Missing, null, boolean, fractional, negative, non-finite or textual
+    values are None: absent evidence, never numeric zero. A real, explicit 0 stays 0."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _cost(value):
+    """A valid cost total is a finite non-negative number; anything else is missing (None)."""
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    return value if ok else None
+
+
 def _tokens(usage):
-    usage = usage or {}
-    return {"input": int(usage.get("input") or 0), "cache_read": int(usage.get("cacheRead") or 0),
-            "cache_write": int(usage.get("cacheWrite") or 0), "output": int(usage.get("output") or 0)}
+    usage = usage if isinstance(usage, dict) else {}
+    return {key: _count(usage.get(source)) for key, source in TOKEN_FIELDS}
 
 
 def _add(a, b):
-    return {k: a[k] + b[k] for k in a}
+    return {k: None if a[k] is None or b[k] is None else a[k] + b[k] for k in a}
 
 
 def parse_stream(path):
     """-> dict of parent messages and task results from the `--mode json` stream. Unparseable lines are counted. The first
-    terminal row per child is kept; a repeated id is recorded in `duplicates` (replayed or conflicting evidence)."""
+    terminal row per child is kept; a repeated id is recorded in `duplicates` (replayed or conflicting evidence).
+    `agent_ended` is whether an `agent_end` event arrived; `agent_terminal` its `isTerminal` flag (None when absent)."""
     parent, results, duplicates, bad = [], {}, [], 0
-    ended = False
+    ended, terminal = False, None
     with open(path, errors="replace") as f:
         for line in f:
             line = line.strip()
@@ -249,6 +267,8 @@ def parse_stream(path):
                 parent.append(event["message"])
             elif kind == "agent_end":
                 ended = True
+                flag = event.get("isTerminal")
+                terminal = flag if isinstance(flag, bool) and terminal is not False else terminal
             elif kind == "tool_execution_end" and event.get("toolName") == "task":
                 for row in ((event.get("result") or {}).get("details") or {}).get("results") or []:
                     if isinstance(row, dict) and isinstance(row.get("id"), str):
@@ -256,7 +276,8 @@ def parse_stream(path):
                             duplicates.append(row["id"])
                         else:
                             results[row["id"]] = row
-    return {"parent": parent, "results": results, "duplicates": sorted(set(duplicates)), "bad_lines": bad, "agent_ended": ended}
+    return {"parent": parent, "results": results, "duplicates": sorted(set(duplicates)), "bad_lines": bad, "agent_ended": ended,
+            "agent_terminal": terminal}
 
 
 def endpoint_summary(path, offset=0):
@@ -281,8 +302,9 @@ def endpoint_summary(path, offset=0):
     except OSError:
         pass
     seen, summary = set(), {"requests": 0, "auxiliary": 0, "aborted": 0, "undelivered": 0, "duplicates": 0, "bad_lines": 0,
-                            "input_tokens": 0, "output_tokens": 0, "by_model": {}, "source": "loopback endpoint log",
-                            "sha256": hashlib.sha256(data).hexdigest()}
+                            "usage_missing": 0, "input_tokens": 0, "output_tokens": 0, "by_model": {},
+                            "source": "loopback endpoint log", "sha256": hashlib.sha256(data).hexdigest()}
+    input_known = output_known = True
     for line in data.decode(errors="replace").splitlines():
         if not line.strip():
             continue
@@ -305,12 +327,27 @@ def endpoint_summary(path, offset=0):
         summary["by_model"][str(row.get("model"))] = summary["by_model"].get(str(row.get("model")), 0) + 1
         outcome = delivery.get(seq)
         if outcome is True:
-            summary["input_tokens"] += int(row.get("prompt_tokens") or 0)
-            summary["output_tokens"] += int(row.get("completion_tokens") or 0)
+            # A delivered row counts only the usage it actually carries: a missing or malformed count is unknown (the
+            # field's total becomes None), never an invented zero; an explicit 0 is a real zero.
+            prompt, completion = _count(row.get("prompt_tokens")), _count(row.get("completion_tokens"))
+            if prompt is None or completion is None:
+                summary["usage_missing"] += 1
+            if prompt is None:
+                input_known = False
+            else:
+                summary["input_tokens"] += prompt
+            if completion is None:
+                output_known = False
+            else:
+                summary["output_tokens"] += completion
         elif outcome is False:
             summary["aborted"] += 1
         else:
             summary["undelivered"] += 1
+    if not input_known:
+        summary["input_tokens"] = None
+    if not output_known:
+        summary["output_tokens"] = None
     return summary
 
 
@@ -330,22 +367,31 @@ def read_guard_events(path):
 
 def _token_reconciliation(stream_tokens, endpoint, stream_requests):
     """Compare stream token totals with the endpoint's delivered totals only where both measure the same thing: every
-    endpoint request attributed to a stream row (same count), all of them delivered exactly once with no torn records, and a
-    stream without a cache split (the endpoint's prompt_tokens carries none, so cached tokens cannot be lined up with it).
-    Anything else is `not_comparable`, never `matched`; equal request counts alone prove nothing about tokens."""
+    endpoint request attributed to a stream row (same count), all of them delivered exactly once with no torn records, every
+    figure present and valid on both sides, and a stream with a zero cache split (the endpoint's prompt_tokens carries none, so
+    cached tokens cannot be lined up with it). A missing, null or malformed figure is absent evidence, never a zero:
+    anything else is `not_comparable`, never `matched`; equal request counts alone prove nothing about tokens."""
     if endpoint is None:
         return {"status": "unavailable", "reason": "no independent endpoint evidence", "stream_tokens": stream_tokens,
                 "endpoint_tokens": None}
-    endpoint_tokens = {"input": endpoint["input_tokens"], "output": endpoint["output_tokens"]}
+    endpoint_tokens = {"input": _count(endpoint["input_tokens"]), "output": _count(endpoint["output_tokens"])}
     result = {"stream_tokens": stream_tokens, "endpoint_tokens": endpoint_tokens}
     blockers = []
     if endpoint["requests"] != stream_requests:
         blockers.append("%d endpoint request(s) against %d stream-attributed" % (endpoint["requests"], stream_requests))
+    elif not stream_requests:
+        blockers.append("no stream-attributed request to compare")
     for field, label in (("aborted", "aborted"), ("undelivered", "undelivered"), ("duplicates", "duplicate"), ("bad_lines", "unparseable")):
         if endpoint[field]:
             blockers.append("%d %s endpoint record(s)" % (endpoint[field], label))
+    absent = sorted(k for k, v in stream_tokens.items() if v is None)
+    if absent:
+        blockers.append("stream usage is missing or invalid for %s (unknown, not zero)" % ", ".join(absent))
+    absent = sorted(k for k, v in endpoint_tokens.items() if v is None)
+    if absent:
+        blockers.append("endpoint usage is missing or invalid for %s (unknown, not zero)" % ", ".join(absent))
     if stream_tokens["cache_read"] or stream_tokens["cache_write"]:
-        blockers.append("the stream splits cache read/write tokens (%d/%d) that the endpoint's prompt_tokens does not, so the "
+        blockers.append("the stream splits cache read/write tokens (%s/%s) that the endpoint's prompt_tokens does not, so the "
                         "units differ" % (stream_tokens["cache_read"], stream_tokens["cache_write"]))
     if blockers:
         return dict(result, status="not_comparable", reason="; ".join(blockers))
@@ -361,28 +407,36 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
     a bill) and `whole_tree` (requests the independent endpoint log saw). Anything the stream cannot attribute makes the
     accounting partial and no actual spend is reported."""
     parent_models = sorted({"%s/%s" % (m.get("provider"), m.get("model")) for m in parsed["parent"]})
+    stop_reasons = [m.get("stopReason") if isinstance(m.get("stopReason"), str) else None for m in parsed["parent"]]
     parent_tokens = {"input": 0, "cache_read": 0, "cache_write": 0, "output": 0}
     parent_cost, complete = 0.0, True
     for message in parsed["parent"]:
-        parent_tokens = _add(parent_tokens, _tokens(message.get("usage")))
-        total = ((message.get("usage") or {}).get("cost") or {}).get("total")
-        if isinstance(total, (int, float)) and not isinstance(total, bool):
+        usage = message.get("usage") if isinstance(message.get("usage"), dict) else {}
+        parent_tokens = _add(parent_tokens, _tokens(usage))
+        total = _cost((usage.get("cost") if isinstance(usage.get("cost"), dict) else {}).get("total"))
+        if total is not None:
             parent_cost += total
         else:
             complete = False
     children, child_tokens, child_cost, child_requests = {}, {"input": 0, "cache_read": 0, "cache_write": 0, "output": 0}, 0.0, 0
+    requests_known = True
     for child_id, row in parsed["results"].items():
-        usage = row.get("usage") or {}
-        cost = (usage.get("cost") or {}).get("total")
-        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+        usage = row.get("usage") if isinstance(row.get("usage"), dict) else {}
+        cost = _cost((usage.get("cost") if isinstance(usage.get("cost"), dict) else {}).get("total"))
+        if cost is not None:
             child_cost += cost
         else:
             complete = False
         child_tokens = _add(child_tokens, _tokens(usage))
-        child_requests += int(row.get("requests") or 0)
+        requests = _count(row.get("requests"))
+        if requests is None:
+            requests_known = False
+        child_requests += requests or 0
         children[child_id] = {"exit_code": row.get("exitCode"), "agent": row.get("agent"),
                               "resolved_model": row.get("resolvedModelIdentity"),
-                              "fallback": bool(row.get("resolvedModelIsFallback")), "aborted": bool(row.get("aborted")),
+                              "fallback": bool(row.get("resolvedModelIsFallback")),
+                              "aborted": row.get("aborted") if isinstance(row.get("aborted"), bool) else None,
+                              "error": str(row["error"]) if row.get("error") else None,
                               "requests": row.get("requests"), "duration_ms": row.get("durationMs"),
                               "tokens": _tokens(usage), "cost_usd": cost}
     spawned = [e.get("spawnKey") for e in guard_events if e.get("ev") == "spawn_allowed"]
@@ -392,6 +446,8 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
     partial = []
     if not complete:
         partial.append("a message or child result carries no cost total")
+    if not requests_known:
+        partial.append("a child result carries no valid request count: the stream's request total is unknown")
     if not parsed["parent"] or not parsed["agent_ended"]:
         partial.append("the parent stream is missing or did not end cleanly")
     if parsed["bad_lines"]:
@@ -423,6 +479,11 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
         if endpoint["requests"] < stream_requests:
             reasons.append("fewer endpoint requests (%d) than the stream claims (%d): conflicting evidence" % (
                 endpoint["requests"], stream_requests))
+        if endpoint.get("usage_missing"):
+            reasons.append("%d delivered request record(s) carry no valid prompt/completion token count: the endpoint totals are "
+                           "unknown, not zero" % endpoint["usage_missing"])
+        elif endpoint["input_tokens"] is None or endpoint["output_tokens"] is None:
+            reasons.append("the endpoint token totals are missing: unknown, not zero")
         whole.update(status="complete" if not reasons else "partial", source=endpoint["source"], reasons=reasons,
                      requests=endpoint["requests"], auxiliary=endpoint["auxiliary"], aborted=endpoint["aborted"],
                      duplicates=endpoint["duplicates"], unattributed_requests=unattributed,
@@ -442,7 +503,9 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
     # reserved worst case instead. Matching request counts or tokens make the estimate better supported, never billed.
     return {"producer_exit": exit_info, "group_empty": group_empty, "group_cleanup": group_cleanup, "spawned": spawned,
             "children": children, "parent_models": parent_models, "actual_usd": None,
-            "execution": {"parent_messages": len(parsed["parent"]), "parent_stream_ended": bool(parsed["agent_ended"])},
+            "execution": {"parent_messages": len(parsed["parent"]), "parent_stream_ended": bool(parsed["agent_ended"]),
+                          "parent_stop_reasons": stop_reasons, "parent_final_stop_reason": stop_reasons[-1] if stop_reasons else None,
+                          "parent_agent_terminal": parsed.get("agent_terminal")},
             "accounting": {"complete": not partial, "partial_reasons": partial,
                            "whole_tree": whole,
                            "token_reconciliation": reconciliation,
@@ -466,13 +529,7 @@ def build_evidence(plan, parsed, guard_events, exit_info, group_empty, elapsed_s
 
 def _group_empty(pgid):
     """True: no member remains. False: a member remains. None: the group could not be observed (never read as empty)."""
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return True
-    except OSError:
-        return None
-    return False
+    return omp_slots.group_empty(pgid)
 
 
 def _kill_group(pgid, proc):
@@ -522,6 +579,20 @@ def execution_outcome(plan, evidence, interrupted=None):
         problems.append("the parent stream recorded no model turn")
     if not execution.get("parent_stream_ended"):
         problems.append("the parent stream did not end cleanly")
+    elif execution.get("parent_agent_terminal") is False:
+        problems.append("the parent stream's agent_end was not terminal")
+    # Exit 0 and an `agent_end` only say the process finished. Success needs the parent's FINAL turn to have positively
+    # stopped (stopReason "stop"): "length" (truncated), "error", "aborted", an unfinished "toolUse" or a missing/unknown
+    # reason is not a result. Earlier turns may only be tool-use turns (or stops): a length/error turn is never hidden by a
+    # later one.
+    reasons = execution.get("parent_stop_reasons")
+    reasons = reasons if isinstance(reasons, list) else []
+    final = execution.get("parent_final_stop_reason")
+    if execution.get("parent_messages") and final != "stop":
+        problems.append("the parent's final turn ended %r, not 'stop': no positive terminal result" % (final,))
+    odd = [r for r in reasons[:-1] if r not in ("toolUse", "stop")]
+    if odd:
+        problems.append("an intermediate parent turn ended %s: the run was cut short or failed before its final turn" % odd)
     spawned = evidence.get("spawned") or []
     results = evidence.get("children") or {}
     for child in plan["children"]:
@@ -530,12 +601,15 @@ def execution_outcome(plan, evidence, interrupted=None):
             problems.append("planned child %s was never spawned" % child["id"])
         elif not isinstance(row, dict):
             problems.append("planned child %s has no result" % child["id"])
-        elif row.get("exit_code") != 0 or isinstance(row.get("exit_code"), bool):
-            problems.append("child %s exited %r" % (child["id"], row.get("exit_code")))
-        elif row.get("aborted"):
-            problems.append("child %s was aborted" % child["id"])
-        elif row.get("fallback"):
-            problems.append("child %s ran a fallback model" % child["id"])
+        else:
+            if row.get("exit_code") != 0 or isinstance(row.get("exit_code"), bool):
+                problems.append("child %s exited %r" % (child["id"], row.get("exit_code")))
+            if row.get("aborted") is not False:
+                problems.append("child %s was aborted or its result does not say it was not (aborted=%r)" % (child["id"], row.get("aborted")))
+            if row.get("error"):
+                problems.append("child %s reported an error: %s" % (child["id"], row["error"]))
+            if row.get("fallback"):
+                problems.append("child %s ran a fallback model" % child["id"])
     return {"succeeded": not problems, "problems": problems}
 
 
@@ -678,26 +752,172 @@ def _phase_hook(after_phase, index, report):
     return None, {"result": "continue"}
 
 
-def run_phases(plans, *, conn, run_dir, prompt, limits, pool_usd, observe, after_phase=None, external_heavy=None, **run_kw):
+_ACTIVE_HOOK = contextvars.ContextVar("omp_pilot_active_hook", default=None)
+HELPER_GRACE_S = 1.0            # how long a finished hook's still-running helpers are given to end before the lease stays held
+
+
+class _HookWatch:
+    """Supervises the parent's integration hook, the one place the parent runner itself writes. A callback returning, raising
+    or being interrupted proves nothing about what it started, so after every hook the runner observes its own process tree:
+    a helper started through `spawn_helper` is registered in the persisted lease the moment it starts (its own session and
+    process group, so recovery can prove the group empty), and anything else new since the hook began is a survivor too: a
+    live descendant or new member of the runner's process group, or a live thread. Any survivor, or an observation that
+    cannot be made, keeps the lease held. The runner never signals a helper it did not start through `spawn_helper`. What
+    this cannot see is a helper that detaches into another session and is neither registered nor a descendant (a daemonised
+    double fork): the contract is cooperative, not OS-wide isolation."""
+
+    def __init__(self, conn, lease):
+        self.conn, self.lease = conn, lease
+        self.tracked, self.held = [], []
+        self.threads, self.baseline = set(), None
+
+    def begin(self):
+        self.threads = set(threading.enumerate())
+        table = omp_slots.process_table()
+        self.baseline = None if table is None else {(row["pid"], row["start"]) for row in table}
+
+    def register(self, proc):
+        start = omp_slots.process_start(proc.pid)
+        if start is None:                         # it is already gone: nothing can still write from it
+            return
+        omp_slots.record_helper(self.conn, self.lease["lease_id"], self.lease["token"], {"pid": proc.pid, "start": start, "group": True})
+        self.tracked.append(proc)
+
+    def survivors(self):
+        """-> (reasons, records): why the lease cannot be released now, and the survivors to persist for recovery."""
+        reasons, records, covered = [], [], set()
+        live = sorted(t.name for t in threading.enumerate() if t not in self.threads and t.is_alive())
+        if live:
+            reasons.append("%d helper thread(s) started by the hook are still running (%s)" % (len(live), ", ".join(live)))
+        for proc in self.tracked:
+            proc.poll()                           # reap a finished leader so a zombie never reads as a live member
+            state = omp_slots.group_empty(proc.pid)
+            if state is not True:
+                covered.add(proc.pid)
+                reasons.append("helper %d (a tracked group) %s" % (proc.pid, "cannot be observed" if state is None else "is still running"))
+        table = omp_slots.process_table()
+        if table is None or self.baseline is None:
+            reasons.append("the process table cannot be observed, so the hook's helpers cannot be accounted for")
+            return reasons, records
+        by_parent = {}
+        for row in table:
+            by_parent.setdefault(row["ppid"], []).append(row["pid"])
+        descendants, frontier = set(), [os.getpid()]
+        while frontier:
+            for child in by_parent.get(frontier.pop(), []):
+                if child not in descendants:
+                    descendants.add(child)
+                    frontier.append(child)
+        tracked_groups = {proc.pid for proc in self.tracked}
+        found = []
+        for row in table:
+            if (row["observer"] or row["state"].startswith("Z") or row["pid"] == os.getpid() or row["pgid"] in tracked_groups
+                    or (row["pid"], row["start"]) in self.baseline):
+                continue
+            if row["pid"] in descendants or row["pgid"] == os.getpgrp():
+                found.append(row)
+                records.append({"pid": row["pid"], "start": row["start"], "group": False})
+        if found:
+            reasons.append("helper process(es) %s started by the hook are still running" % [row["pid"] for row in found])
+        return reasons, records
+
+    def finish(self, grace_s):
+        """After a hook: wait up to `grace_s` for survivors to end, then hold (and persist) whatever remains."""
+        deadline = time.monotonic() + grace_s
+        while True:
+            try:
+                reasons, records = self.survivors()
+            except Exception as exc:              # an unobservable state is never read as clear
+                reasons, records = ["observation failed: %s: %s" % (type(exc).__name__, exc)], []
+            if not reasons or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        if reasons:
+            self.held = reasons
+            for record in records:
+                try:
+                    omp_slots.record_helper(self.conn, self.lease["lease_id"], self.lease["token"], record)
+                except omp_slots.SlotError:
+                    pass                          # ownership is held regardless; recovery simply has fewer records
+        return reasons
+
+    def resolve(self):
+        """The reasons the lease must stay held at the end of the run: every survivor a hook left is observed once more (no
+        grace), so a helper that has since really ended is not held forever. Empty means nothing is known to be running."""
+        if self.held:
+            try:
+                self.held = self.survivors()[0]
+            except Exception as exc:
+                self.held = ["observation failed: %s: %s" % (type(exc).__name__, exc)]
+        return self.held
+
+
+def spawn_helper(argv, **popen_kw):
+    """Start a helper of the parent's integration hook in its own session and process group and register it in the task's
+    persisted writer lease, so the lease outlives the callback while the helper runs and recovery can prove its group empty.
+    Only usable inside an `after_phase` hook run by `run_phases`; returns the `subprocess.Popen`. The runner signals it only
+    to remove a helper it could not register."""
+    watch = _ACTIVE_HOOK.get()
+    if watch is None:
+        raise RuntimeError("spawn_helper may only be used inside a parent hook run by run_phases")
+    popen_kw["start_new_session"] = True
+    proc = subprocess.Popen(argv, **popen_kw)
+    try:
+        watch.register(proc)
+    except BaseException:
+        _kill_group(proc.pid, proc)               # never leave an unregistered helper running
+        raise
+    return proc
+
+
+def _supervised_hook(after_phase, index, report, watch, grace_s):
+    """-> (stop reason or None, hook record) exactly as `_phase_hook`, after observing what the hook left behind. The
+    observation runs whether the hook returned, raised or was interrupted; a survivor halts the sequence."""
+    token = _ACTIVE_HOOK.set(watch)
+    watch.begin()
+    try:
+        halt, record = _phase_hook(after_phase, index, report)
+    finally:
+        _ACTIVE_HOOK.reset(token)
+        survivors = watch.finish(grace_s)
+    if survivors:
+        record = dict(record, helpers=survivors)
+        halt = halt or "a helper of the parent hook is still running after phase %d (%s); no later phase may write" % (
+            index, "; ".join(survivors))
+    return halt, record
+
+
+def run_phases(plans, *, conn, run_dir, prompt, limits, pool_usd, observe, after_phase=None, external_heavy=None,
+               helper_grace_s=HELPER_GRACE_S, **run_kw):
     """Parent-scheduled sequential phases of one task on one shared worktree (the overlap queue/handoff OMP 19.1.0 has no
-    native hook for). The task claims one writer lease on the canonical worktree before the first phase and holds it
-    through every producer phase AND the parent's integration/Git/test hook between phases (the hook is the one place the
-    parent itself writes); it is released only when no reservation of that worktree remains open, so a failed, timed-out
-    or unobservable phase keeps ownership while a producer or helper may still be live. Provider, budget and member
+    native hook for). The task claims one writer lease on the canonical worktree before the first phase, persisting this
+    runner's identity, and holds it through every producer phase AND the parent's integration/Git/test hook between phases
+    (the hook is the one place the parent itself writes). It is released only when no reservation of that worktree remains
+    open, every recorded helper is provably gone and the runner observed nothing of the hook still running, so a failed,
+    timed-out or unobservable phase, or a hook that leaves a helper behind, keeps ownership. Provider, budget and member
     settlement stay separate: phase N+1 is reserved only after phase N settled (producer exited, group verified empty).
+
+    Hook contract (cooperative, not OS-wide isolation): the callback runs synchronously in this process; its return, raise
+    or interruption is never taken as proof that what it started has finished. Helpers should be started with
+    `spawn_helper` (own session/group, registered at once); any other live descendant, new member of this runner's process
+    group or thread is detected as a survivor and holds the lease. `helper_grace_s` bounds how long survivors may finish. A
+    helper that detaches unseen (another session, not a descendant, not registered) is outside what the store can observe.
+    A lease held this way is released by the operator (`omp-pilot release-writer`) only after this runner and every
+    recorded helper are provably gone.
 
     Lifecycle settlement is not success. A phase advances, and `after_phase(index, report)` (integration, Git, acceptance
     tests: never a child) runs, only when the phase settled AND `report["execution"]["succeeded"]` (producer exit 0, every
-    planned child spawned and exited 0, a parent stream that ended). The hook must return true to continue; false or a
-    raise stops the sequence. Returns {"phases": [{"index", "status": settled|failed|unsettled|not_run, ...}],
-    "completed": bool, "writer_lease": {...}}: `completed` is true only when every phase ran, executed successfully and
-    the hook (if any) approved each one."""
+    planned child spawned and exited 0 and not aborted, and a parent stream that ended terminally with its final turn
+    stopped). The hook must return true to continue; false or a raise stops the sequence. Returns {"phases": [{"index",
+    "status": settled|failed|unsettled|not_run, ...}], "completed": bool, "writer_lease": {...}}: `completed` is true only
+    when every phase ran, executed successfully and the hook (if any) approved each one with nothing left running."""
     validate_phases(plans)
     prompts = list(prompt) if isinstance(prompt, (list, tuple)) else [prompt] * len(plans)
     if len(prompts) != len(plans):
         raise omp_slots.PlanError("%d prompts for %d phases" % (len(prompts), len(plans)))
     first = plans[0]
     lease = omp_slots.claim_writer(conn, first["task_id"], first["worktree"], first["parent_dispatch"], host=first["host"])
+    watch = _HookWatch(conn, lease)
     phases, halt = [], None
     try:
         for index, plan in enumerate(plans):
@@ -721,16 +941,20 @@ def run_phases(plans, *, conn, run_dir, prompt, limits, pool_usd, observe, after
             else:
                 entry["status"] = "settled"
                 if after_phase is not None:
-                    halt, entry["hook"] = _phase_hook(after_phase, index, report)
+                    halt, entry["hook"] = _supervised_hook(after_phase, index, report, watch, helper_grace_s)
     finally:
-        released = _release_task_writer(conn, lease)
+        released = _release_task_writer(conn, lease, watch.resolve())
     return {"phases": phases, "completed": all(p["status"] == "settled" for p in phases) and halt is None,
             "writer_lease": released}
 
 
-def _release_task_writer(conn, lease):
-    """Release the task's writer lease unless a reservation of its worktree is still open or the store cannot be read: in
-    both cases ownership is kept and the reason reported (never raised over the original outcome)."""
+def _release_task_writer(conn, lease, held=()):
+    """Release the task's writer lease only when nothing of the task can still be writing: no open reservation of its
+    worktree, every recorded helper provably gone and no unresolved hook helper (`held`: the observations that could not
+    be cleared). Otherwise ownership is kept and the reason reported (never raised over the original outcome)."""
+    if held:
+        return {"released": False, "lease_id": lease["lease_id"],
+                "reason": "a parent-hook helper may still be writing: " + "; ".join(held)}
     try:
         outcome = omp_slots.release_writer(conn, lease["lease_id"], lease["token"])
     except omp_slots.SlotError as exc:
@@ -799,8 +1023,9 @@ def main(argv=None):
     settle.add_argument("evidence")
     status = sub.add_parser("status")
     status.add_argument("--json", action="store_true")
-    release = sub.add_parser("release-writer", help="operator recovery: release a task writer lease orphaned by a crashed "
-                             "runner; refused while any reservation of its worktree is open")
+    release = sub.add_parser("release-writer", help="operator recovery: release a task writer lease only with proof that the "
+                             "runner that claimed it and every recorded helper are gone; refused while any reservation of its "
+                             "worktree is open, the runner is alive or undeterminable, or anything is unobservable")
     release.add_argument("lease_id")
     inventory = sub.add_parser("inventory", help="read-only: caller's CLI visibility versus the strict all-Run inventory")
     inventory.add_argument("--corroborate", action="append", help=CORROBORATE_HELP)
@@ -812,14 +1037,13 @@ def main(argv=None):
             return 0 if report["inventory"]["complete"] else 3
         if args.cmd == "status":
             conn = omp_slots.connect(args.db)
-            rows = [dict(r) for r in conn.execute(
-                "SELECT id, task_id, parent_dispatch, state, heavy, worst_case_usd, actual_usd FROM reservations ORDER BY created_at")]
-            body = {"reservations": rows}
+            body = {}
             try:
+                body["reservations"] = omp_slots.reservation_accounts(conn)     # actual_usd (verified billing, else null) and charged_usd (the debit)
                 body["open_members"] = omp_slots.open_members(conn)
                 body["writer_leases"] = omp_slots.writer_leases(conn)
             except omp_slots.OccupancyUnknown as exc:        # a malformed store is reported, never read as empty
-                body.update(open_members=None, writer_leases=None, persistence_error=str(exc))
+                body.update(reservations=None, open_members=None, writer_leases=None, persistence_error=str(exc))
             print(json.dumps(body, indent=2, default=str))
             return 0 if "persistence_error" not in body else 3
         if args.cmd == "release-writer":

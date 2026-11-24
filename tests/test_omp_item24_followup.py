@@ -387,10 +387,11 @@ class UsageAccountingTest(unittest.TestCase):
 
     def setUp(self):
         self.plan = T.check(T.make_plan(2))
-        self.parsed = {"parent": [{"usage": {"input": 100, "output": 10, "cost": {"total": 0.25}}}], "agent_ended": True,
+        usage = {"input": 100, "output": 10, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0.25}}
+        self.parsed = {"parent": [{"usage": dict(usage, cost=dict(usage["cost"]))}], "agent_ended": True,
                        "bad_lines": 0, "duplicates": [],
                        "results": {c: {"exitCode": 0, "agent": "pilot-c%d" % i, "requests": 2,
-                                       "usage": {"input": 100, "output": 10, "cost": {"total": 0.25}}} for i, c in enumerate(("C0", "C1"))}}
+                                       "usage": dict(usage, cost=dict(usage["cost"]))} for i, c in enumerate(("C0", "C1"))}}
         self.spawned = [{"ev": "spawn_allowed", "spawnKey": "C0"}, {"ev": "spawn_allowed", "spawnKey": "C1"}]
 
     def endpoint(self, **kw):
@@ -517,8 +518,9 @@ class NativeWholeTreeAccountingTest(unittest.TestCase):
         self.assertEqual(whole["input_tokens"], sum(r["prompt_tokens"] for r in logged if delivered.get(r["seq"]) is True))
         self.assertEqual(acct["whole_tree"]["source"], "loopback endpoint log")
         self.assertTrue(report["settlement"]["settled"], report["settlement"])   # spend charged at the reserved worst case
-        self.assertEqual(conn.execute("SELECT actual_usd, worst_case_usd FROM reservations").fetchone()[0],
-                         conn.execute("SELECT worst_case_usd FROM reservations").fetchone()[0])
+        row = conn.execute("SELECT actual_usd, charged_usd, worst_case_usd FROM reservations").fetchone()
+        self.assertIsNone(row["actual_usd"])                                      # no billing evidence: never an actual
+        self.assertEqual(row["charged_usd"], row["worst_case_usd"])
 
 
 def writer(i, agent=None, write=("work/shared",), selector="devin/claude-sonnet-5-5:high"):
@@ -660,9 +662,9 @@ class EightIndependentTasksRoutingTest(T.StoreCase):
             other = (i + 1) % count
             wrong = self.settle(ids[i], T.evidence(plans[other], pid=5000 + other, actual_usd=99.0))
             self.assertFalse(wrong["settled"], "task %d accepted task %d's evidence" % (i, other))
-            right = self.settle(ids[i], T.evidence(plans[i], pid=5000 + i, actual_usd=0.1 * (i + 1)))
+            right = self.settle(ids[i], T.evidence(plans[i], pid=5000 + i, **T.verified(0.1 * (i + 1))))
             self.assertTrue(right["settled"], right)
-            charged = {r["task_id"]: r["actual_usd"] for r in self.conn.execute("SELECT task_id, actual_usd FROM reservations WHERE state='settled'")}
+            charged = {r["task_id"]: r["charged_usd"] for r in self.conn.execute("SELECT task_id, charged_usd FROM reservations WHERE state='settled'")}
             self.assertAlmostEqual(charged["t%d" % i], 0.1 * (i + 1))
         self.assertEqual(S.open_members(self.conn), [])
         for i in range(count):
@@ -675,8 +677,9 @@ class EightIndependentTasksRoutingTest(T.StoreCase):
             self.assertEqual(reserved, ["parent"] + ["C%d" % k for k in range(i % 3)])
             rejected = [e for e in events if e["kind"] == "reconcile_required"]
             self.assertEqual(len(rejected), 1)                                  # only the one wrong-evidence attempt aimed at it
-        total = sum(r[0] for r in self.conn.execute("SELECT actual_usd FROM reservations"))
+        total = sum(r[0] for r in self.conn.execute("SELECT charged_usd FROM reservations"))
         self.assertAlmostEqual(total, sum(0.1 * (i + 1) for i in range(count)))
+        self.assertAlmostEqual(sum(r[0] for r in self.conn.execute("SELECT actual_usd FROM reservations")), total)    # verified: actual == charge
 
 
 @unittest.skipUnless(real_omp_19_1(), "needs the installed omp 19.1.0 (offline mock provider only; no network model)")
