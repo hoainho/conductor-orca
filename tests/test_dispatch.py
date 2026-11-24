@@ -17,13 +17,13 @@ class AdmissionCountTest(Fleet):
         self.assertEqual(len(self.starts()), 1)
 
     def test_orca_launch_argv_and_stdin_are_exactly_the_validated_spec(self):
-        got = self.dispatch("implement", "--worktree", "new-child", "--repo", "path:/tmp/repo", "--item", "24")
+        got = self.dispatch("implement", "--worktree", "new-child", "--repo", "path:" + self.repo, "--item", "24")
         receipt = self.receipt(got)
         self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
         call = self.starts()[0]
         argv = call["argv"]
         for pair in (["--agent", "omp"], ["--model", "@implement"], ["--spec-file", "-"], ["--setup", "skip"],
-                     ["--worktree", "new-child"], ["--repo", "path:/tmp/repo"], ["--item", "24"],
+                     ["--worktree", "new-child"], ["--repo", "path:" + self.repo], ["--item", "24"],
                      ["--environment", "local"]):
             self.assertEqual(argv[argv.index(pair[0]) + 1], pair[1], argv)
         self.assertNotIn("--task", argv)
@@ -59,13 +59,13 @@ class AdmissionCountTest(Fleet):
         os.remove(os.path.join(self.state_dir, "leases.json"))
         other = os.path.join(self.root, "other.md")
         put(other, slurp(REAL_SPEC) + "\nanother scope\n")
-        got = self.dispatch(spec=other)
+        got = self.dispatch("implement", "--item", "25", spec=other)
         self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "at_total_capacity"))
         self.assertIn("8/8", self.receipt(got)["error"])
         self.assertEqual(len(self.starts()), 1)
 
     def test_follow_up_dispatches_on_one_terminal_count_once(self):
-        shared = [row(i, terminal="structworker_shared") for i in range(1, 5)]
+        shared = [row(i, terminal="structworker_shared", incarnation="structured:shared") for i in range(1, 5)]
         self.rows(*shared, *[row(i) for i in range(10, 16)])      # 4 dispatches / 1 terminal + 6 = 7 seats
         got = self.dispatch()
         self.assertEqual(got.returncode, 0, got.stdout)
@@ -92,12 +92,14 @@ class AdmissionCountTest(Fleet):
         self.assertEqual(got.returncode, 2, got.stdout)
 
     def test_rows_without_terminal_and_settled_do_not_hold_a_seat_but_unsettled_ones_do(self):
-        context_only = [{"dispatchId": "ctx_c%d" % i, "taskId": "t", "state": "succeeded", "liveness": "unverifiable",
-                         "workspace": "w", "host": "local", "attention": ["unverifiable"], "_run": "run_a"} for i in range(10)]
+        def bare(i, state):
+            out = row(i, state=state, liveness="unverifiable", terminal_state=None)
+            out.update(agentTerminalHandle=None, resource=None, dispatchId="ctx_c%d" % i)
+            return out
+        context_only = [bare(i, "succeeded") for i in range(10)]
         self.rows(*context_only)
         self.assertEqual(self.dispatch().returncode, 0)
-        pending = dict(context_only[0], dispatchId="ctx_p", state="queued")
-        self.rows(*context_only, *[dict(pending, dispatchId="ctx_p%d" % i) for i in range(8)])
+        self.rows(*context_only, *[bare(100 + i, "queued") for i in range(8)])
         self.assertEqual(self.dispatch().returncode, 3)
 
 
@@ -147,7 +149,7 @@ class RaceAndReceiptTest(Fleet):
         def go(tag):
             spec = os.path.join(self.root, "spec-%s.md" % tag)
             put(spec, slurp(REAL_SPEC) + "\nvariant %s\n" % tag)
-            results.append(self.dispatch(spec=spec))
+            results.append(self.dispatch("implement", "--item", "7" + tag, spec=spec))
 
         threads = [threading.Thread(target=go, args=(t,)) for t in "ab"]
         [t.start() for t in threads]
@@ -171,10 +173,10 @@ class RaceAndReceiptTest(Fleet):
         self.assertEqual(self.dispatch().returncode, 0)             # seat 7 accepted, not listed yet
         other = os.path.join(self.root, "other.md")
         put(other, slurp(REAL_SPEC) + "\nsecond scope\n")
-        self.assertEqual(self.dispatch(spec=other).returncode, 0)   # seat 8, still not listed
+        self.assertEqual(self.dispatch("implement", "--item", "25", spec=other).returncode, 0)   # seat 8, still not listed
         third = os.path.join(self.root, "third.md")
         put(third, slurp(REAL_SPEC) + "\nthird scope\n")
-        got = self.dispatch(spec=third)
+        got = self.dispatch("implement", "--item", "26", spec=third)
         self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "at_total_capacity"), got.stdout)
         self.assertEqual(self.receipt(got)["capacity"]["leases"], 2)
         self.state = jload(self.fake_state)                                      # the fake recorded the hidden rows
@@ -185,25 +187,68 @@ class RaceAndReceiptTest(Fleet):
         self.assertEqual(inv["total"], 8)
         self.assertEqual(inv["leases"], [item for item in inv["leases"] if item["state"] == "started"])
 
-    def test_ambiguous_start_never_produces_another_worker_and_reconciles_explicitly(self):
-        self.state["start"] = {"mode": "ambiguous"}
+    def test_ambiguous_start_holds_the_business_scope_whatever_the_payload_and_reconciles_only_with_proof(self):
+        self.state["start"] = {"mode": "ambiguous", "hide": True}
         self.write()
         first = self.dispatch()
         receipt = self.receipt(first)
         self.assertEqual((first.returncode, receipt["code"]), (5, "start_outcome_unknown"), first.stdout)
+        self.assertTrue(receipt["detail"]["request_id"])                     # from error.data, not rendered text
         self.assertEqual(len(self.starts()), 1)
+        self.state = jload(self.fake_state)
         self.state["start"] = {"mode": "ok"}
         self.write()
-        again = self.dispatch()
-        self.assertEqual((again.returncode, self.receipt(again)["code"]), (5, "ambiguous_hold"), again.stdout)
+        variants = []
+        for tag, extra, budget in (("prose", [], ("--budget-usd", "5", "--budget-time", "35m")),
+                                   ("budget", [], ("--budget-usd", "6", "--budget-time", "40m")),
+                                   ("name", ["--display-name", "other title"], ("--budget-usd", "5", "--budget-time", "35m"))):
+            spec = os.path.join(self.root, "v-%s.md" % tag)
+            put(spec, slurp(REAL_SPEC) + "\nedited %s\n" % tag)
+            again = self.dispatch("implement", *extra, spec=spec, budget=budget)
+            self.assertEqual((again.returncode, self.receipt(again)["code"]), (5, "ambiguous_hold"), (tag, again.stdout))
         self.assertEqual(len(self.starts()), 1)
         lease = receipt["lease"]
-        bad = self.admit("reconcile", lease, "--resolution", "not_started")
-        self.assertEqual(bad.returncode, 2)                     # a reason is mandatory
-        done = self.admit("reconcile", lease, "--resolution", "not_started", "--reason", "request-show absent, no row")
+        self.assertEqual(self.admit("reconcile", lease, "--resolution", "not_started").returncode, 2)     # a reason is mandatory
+        absent = self.admit("reconcile", lease, "--resolution", "not_started", "--reason", "request-show absent")
+        self.assertEqual((absent.returncode, json.loads(absent.stdout)["code"]), (5, "reconcile_refused"))   # absent is no proof
+        wrong = self.admit("reconcile", lease, "--resolution", "started", "--dispatch", "ctx_nope", "--reason", "x")
+        self.assertEqual((wrong.returncode, json.loads(wrong.stdout)["code"]), (4, "coverage_unproven"))     # unknown dispatch: unprovable
+        pending = self.state["pending_rows"][0]
+        done = self.admit("reconcile", lease, "--resolution", "started", "--dispatch", pending["dispatchId"], "--reason", "matched context and spec bytes")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_reconcile_started_refuses_a_dispatch_whose_task_spec_or_context_differs(self):
+        self.state["start"] = {"mode": "ambiguous", "hide": True}
+        self.write()
+        lease = self.receipt(self.dispatch())["lease"]
+        self.state = jload(self.fake_state)
+        pending = self.state["pending_rows"][0]
+        self.state["tasks"][0]["spec"] += "tampered"
+        self.write()
+        got = self.admit("reconcile", lease, "--resolution", "started", "--dispatch", pending["dispatchId"], "--reason", "r")
+        self.assertEqual((got.returncode, json.loads(got.stdout)["code"]), (2, "reconcile_refused"), got.stdout)
+        self.assertIn("spec bytes", json.loads(got.stdout)["error"])
+        self.state["tasks"][0]["spec"] = self.state["tasks"][0]["spec"][:-len("tampered")]
+        pending["_model"] = "@review"
+        self.write()
+        got = self.admit("reconcile", lease, "--resolution", "started", "--dispatch", pending["dispatchId"], "--reason", "r")
+        self.assertEqual(got.returncode, 2, got.stdout)
+
+    def test_unstarted_is_reconciled_only_by_a_definitive_orca_failure_record(self):
+        self.state["start"] = {"mode": "ambiguous", "hide": True}
+        self.write()
+        receipt = self.receipt(self.dispatch())
+        self.state = jload(self.fake_state)
+        self.state["requests"][receipt["detail"]["request_id"]] = {"state": "completed", "method": "orchestration.workerStart",
+                                                                   "receipt": {"state": "failed", "residualResources": [], "effects": []}}
+        self.write()
+        done = self.admit("reconcile", receipt["lease"], "--resolution", "not_started", "--reason", "request-show completed failed, no effects")
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.state = jload(self.fake_state)
+        self.state["start"] = {"mode": "ok"}
+        self.write()
         self.assertEqual(self.dispatch().returncode, 0)
-        self.assertEqual(len(self.starts()), 2)
 
     def test_unobserved_turn_start_is_accepted_not_ambiguous(self):
         self.state["start"] = {"mode": "unobserved"}
@@ -212,6 +257,11 @@ class RaceAndReceiptTest(Fleet):
         self.assertEqual((got.returncode, self.receipt(got)["verdict"]), (0, "launched"))
 
     def test_definite_non_start_releases_the_seat_and_allows_retry(self):
+        self.state["start"] = {"mode": "unsent_text_only"}          # rendered "Nothing was sent" text alone is not trusted
+        self.write()
+        got = self.dispatch()
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (5, "start_outcome_unknown"))
+        os.remove(os.path.join(self.state_dir, "leases.json"))
         for mode, code in (("unsent", "start_not_sent"), ("failed_clean", "start_failed")):
             with self.subTest(mode=mode):
                 self.state["start"] = {"mode": mode}
@@ -229,10 +279,14 @@ class RaceAndReceiptTest(Fleet):
         self.assertEqual(len(self.starts()), 1)
 
     def test_live_worker_in_the_same_worktree_and_role_blocks_a_second(self):
-        self.rows(row(1, workspace="id1::/tmp/wt-a"))
-        got = self.dispatch("implement", "--worktree", "path:/tmp/wt-a")
-        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "duplicate_scope"))
-        self.assertEqual(self.dispatch("implement", "--worktree", "path:/tmp/wt-b").returncode, 0)
+        wt_a, wt_b = os.path.join(self.root, "wt-a"), os.path.join(self.root, "wt-b")
+        for wt in (wt_a, wt_b):
+            self.git_clone(wt)
+        self.rows(row(1, workspace="id1::" + os.path.realpath(wt_a)))
+        got = self.dispatch("implement", "--worktree", "path:" + wt_a, "--repo", "path:" + wt_a, "--item", "31")
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (3, "duplicate_scope"), got.stdout)
+        got = self.dispatch("implement", "--worktree", "path:" + wt_b, "--repo", "path:" + wt_b, "--item", "32")
+        self.assertEqual(got.returncode, 0, got.stdout)
 
 
 class EligibilityTest(Fleet):
@@ -378,7 +432,7 @@ class ShapeAndBudgetTest(Fleet):
         self.assertEqual(got.returncode, 0, got.stdout)
         sent = self.starts()[-1]["stdin"]
         self.assertTrue(sent.startswith(text))
-        self.assertIn("# conductor-heavy-rule: v1", sent)
+        self.assertIn("conductor_heavy_rule:", sent)
         for name, body in (("dup.yaml", text + "budget:\n  max_cost_usd: 99\n  max_time: 30m\n"),
                            ("bad.yaml", "task: [unclosed\n"), ("inf.yaml", text.replace("max_cost_usd: 2", "max_cost_usd: .inf")),
                            ("role.yaml", text.replace("role: implement", "role: review"))):
@@ -389,10 +443,27 @@ class ShapeAndBudgetTest(Fleet):
                 self.assertEqual(got.returncode, 2, got.stdout)
                 self.assertTrue(self.receipt(got)["code"].startswith(("budget_", "spec_")), got.stdout)
 
+    def test_complex_yaml_key_is_a_structured_refusal_and_a_marker_mention_does_not_drop_the_directive(self):
+        key = os.path.join(self.root, "key.yaml")
+        put(key, "? [a, b]\n: value\n")
+        got = self.dispatch("implement", spec=key, budget=())
+        self.assertEqual((got.returncode, self.receipt(got)["code"]), (2, "spec_unreadable"), got.stdout + got.stderr)
+        self.assertNotIn("Traceback", got.stderr)
+        marked = os.path.join(self.root, "marked.md")
+        put(marked, slurp(REAL_SPEC) + "\nHistorical mention only: conductor-heavy-rule: v1\n")
+        got = self.dispatch("implement", spec=marked)
+        self.assertEqual(got.returncode, 0, got.stdout)
+        sent = self.starts()[-1]["stdin"]
+        self.assertIn("Run every foreground install", sent)
+        self.assertTrue(sent.endswith("\n".join(__import__("conductor_orca.taskspec", fromlist=["x"]).heavy_lines(
+            os.path.join(ROOT, "bin", "preflight"))) + "\n"))
+        self.assertEqual(self.receipt(got)["budget"]["directive"], "attached")
+        self.assertEqual(len(self.receipt(got)["original_sha256"]), 64)
+
     def test_new_worktree_setup_hook_is_skipped_and_cannot_be_reenabled(self):
-        self.launch_ok("implement", "--worktree", "new-top-level", "--repo", "path:/tmp/r")
+        self.launch_ok("implement", "--worktree", "new-top-level", "--repo", "path:" + self.repo)
         self.assertEqual(self.starts()[0]["argv"][self.starts()[0]["argv"].index("--setup") + 1], "skip")
-        self.refused(self.dispatch("implement", "--worktree", "new-child", "--setup", "run"), "shape_unsupported")
+        self.refused(self.dispatch("implement", "--worktree", "new-child", "--repo", "path:" + self.repo, "--setup", "run"), "shape_unsupported")
 
     def test_transition_must_be_acknowledged_first(self):
         self.acked = False
@@ -415,9 +486,11 @@ class TransitionTest(Fleet):
         self.assertEqual(got.returncode, 2, got.stdout)               # unacknowledged uncertain seat
         self.rows(row(1))
         got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "reserved:28")
+        self.assertEqual(got.returncode, 2, got.stdout)               # a reservation by watcher is no ownership proof
+        got = self.admit("transition-ack", "--owner", "n", "--reason", "r", "--unwrapped-heavy", "drained")
         self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
         record = jload(os.path.join(self.state_dir, "transition.json"))
-        self.assertEqual((record["owner"], record["unwrapped_heavy"], record["inventory"]["total"]), ("n", "reserved:28", 1))
+        self.assertEqual((record["owner"], record["unwrapped_heavy"], record["inventory"]["total"]), ("n", "drained", 1))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "omp_version": "19.1.1",
+  "enforce_roles": ["review", "verify"],
+  "overlay": {
+    "modelRoles": {
+      "review": "openai-codex/gpt-6-astra:high",
+      "verify": "openai-codex/gpt-6.1-sol:high"
+    },
+    "retry": {"modelFallback": false, "usageAwareFallback": false, "rateLimitWalksChain": false},
+    "contextPromotion": {"enabled": false}
+  }
+}

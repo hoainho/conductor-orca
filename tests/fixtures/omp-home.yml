@@ -1,0 +1,81 @@
+symbolPreset: unicode
+composer:
+  shape: band
+  predictions: false
+theme:
+  dark: titanium
+setupVersion: 3
+modelRoles:
+  default: openai-codex/gpt-6.1-sol:high
+  vision: openai-codex/gpt-6.1-terra:high
+  plan: openai-codex/gpt-6-astra:high
+  commit: openai-codex/gpt-6.1-terra:high
+  tiny: openai-codex/gpt-6.1-terra:high
+  task: openai-codex/gpt-6.1-sol:high
+  advisor: openai-codex/gpt-6-astra:medium
+  web: openai-codex/gpt-6.1-sol:high
+  judge: "typesafe/jev-latest"
+  memory: openai-codex/gpt-6-luna:high
+  chore: minimax-code/MiniMax-M3.1-Flash:high
+  smol: openai-codex/gpt-6.1-terra:medium
+  slow: openai-codex/gpt-6-astra:high
+  implement: devin/claude-sonnet-5-5:high
+  debug: openai-codex/gpt-6.1-sol:high
+  research: openai-codex/gpt-6.1-terra:high
+  verify: openai-codex/gpt-6.1-sol:high
+  review: openai-codex/gpt-6-astra:high
+  security: openai-codex/gpt-6-astra:high
+  mechanical: openai-codex/gpt-6.1-terra:xhigh
+  jev: "typesafe/jev-latest,typesafe/jev-preview"
+dev:
+  autoqaConsent: granted
+task:
+  batch: true
+  maxConcurrency: 6
+  maxRecursionDepth: 1
+  enableLsp: true
+  showResolvedModelBadge: true
+  prewalk: false
+  agentModelOverrides:
+    task: "@implement"
+    implementer: "@implement"
+    debugger: "@debug"
+    verifier: "@verify"
+    scout: "@research"
+    sonic: "@mechanical"
+    reviewer: "@review"
+    security-reviewer: "@security"
+  agentAdvisor:
+    reviewer: "off"
+  completionProbe: false
+prewalk:
+  enabled: false
+retry:
+  modelFallback: true
+  usageAwareFallback: true
+  usageReservePct: 15
+  usageReservePolicy: auto
+  rateLimitWalksChain: true
+  fallbackChains:
+    openai-codex/*:
+      - openai-codex/gpt-6-astra:high
+      - devin/gpt-6-2-sol:high
+      - anthropic/claude-sonnet-5-5:high
+    minimax-code/*:
+      - openai-codex/gpt-6.1-sol:high
+    anthropic/*:
+      - openai-codex/gpt-6.1-sol:high
+    devin/*:
+      - anthropic/claude-sonnet-5-5:high
+      - openai-codex/gpt-6.1-sol:high
+providers:
+  anthropic:
+    slowMode: "off"
+update:
+  auto: true
+claudeResets:
+  autoRedeem5h: "no"
+display:
+  showTokenUsage: true
+tools:
+  approvalMode: yolo

@@ -5,81 +5,127 @@ Scope: the parent-only lane where Nho and Nick start OMP workers through Orca. P
 
 ## What is one path
 
-`bin/dispatch <profile> <role> --spec-file F` replaces the separate "pick, budget check, worker-start" sequence:
+`bin/dispatch <profile> <role> --spec-file F (--item N | --name W | --worktree path:D) ...` replaces "pick, budget check, worker-start":
 
 1. Parse flags against an allow-list. Anything it cannot cover is refused (`shape_unsupported`), never forwarded:
    `--task`, `--terminal`, `--retry-of`, `--retry-request`, `--deps`, `--parent`, `--on`, `--agent`, `--model`, `--effort`,
-   `--spec`, `--setup run|inherit`, `--environment` other than `local`, unknown flags, a spec that is not a `.md`/`.yaml` file.
-2. Build the exact spec text (the file, plus a typed `conductor-budget:` line when `--budget-usd/--budget-time` are given,
-   plus the standing heavy-job rule), validate it, and pass **those bytes** to `worker-start --spec-file -`. The receipt
-   carries `spec_sha256` of what was sent.
-3. Require `transition.json` (see Transition), policy-check pass, then take the host admission lock.
-4. Inventory, duplicate-scope check, eligibility, lease, launch, classify, record, release.
+   `--spec`, `--setup run|inherit`, `--environment` other than `local`, unknown flags, a spec that is not a `.md`/`.yaml` file,
+   `--worktree` selectors other than `path:<dir>`, `current`, `new-child`, `new-top-level` (they cannot be bound to a directory),
+   and `new-*` without an explicit `--repo`. A launch with no stable work unit (`--item`, `--name` or `path:`) is `scope_undefined`.
+2. Build the exact spec text (file + typed `conductor-budget:` line when flags are given + the trusted heavy directive), validate
+   it, and pass **those bytes** to `worker-start --spec-file - --full`. The receipt carries `spec_sha256` (sent) and
+   `original_sha256` (the file as authored).
+3. Require `transition.json`, policy-check pass, **the effective OMP settings at the launch target**, the identity preflight on the
+   selected checkout, then take the host admission lock.
+4. Inventory, business-scope check, eligibility, durable intent, launch, classify, record, release.
 
-Launch argv is fixed: `worker-start --spec-file - --agent omp --model @<role> --environment local --json --timeout-ms N`
-plus the allowed pass-through flags; `--setup skip` is added for `--worktree new-child|new-top-level`.
+### Which OMP config is the source (item 1)
 
-## Budget
+`OMP_CONFIG` is a toolkit loader override; Orca-launched OMP never reads it. OMP itself (v19.1.1, checked with the read-only
+`omp config list --json` / `--scope project`) layers `<cwd>/.omp/config.yml` key-by-key over the global
+`~/.omp/agent/config.yml`; only the **exact launch directory** counts. `worker-start` cannot pass `--config/--profile`. So the
+dispatcher runs `omp config list --json` **in the target worktree** and uses what OMP reports, not any file the toolkit chose:
 
-Markdown specs carry exactly one line `conductor-budget: max_cost_usd=<decimal> max_time=<n>s|m|h`. YAML specs use the
-schema-1 `budget:` block (duplicate keys, `.inf`, `.nan`, bool, zero, over-ceiling are refused). Default ceiling 15 USD /
-2 h; `--max-cost-usd/--max-time` can only tighten. The declaration is a declared bound: Orca has no spend or time
-parameter, so nothing stops an overrun at runtime. Prose such as "35 minutes / $5" is not a declaration.
+- existing worktree (`--worktree path:D`/`current`): effective = global + `D/.omp/config.yml`. Role targets and enabled fallbacks are
+  checked on that. With the owner's real home config (`modelFallback: true`, chains incl. Anthropic) `@review`/`@verify` after
+  Claude work are refused (`role_target_ineligible`), as before.
+- staged scope, `policy/omp-scope.json` (schema 1, pinned `omp_version`, `enforce_roles`, one selector per role, all three
+  fallback switches off): `bin/admit omp-scope provision --worktree D` writes that overlay as `D/.omp/config.yml` (refuses to
+  overwrite a different file without `--replace`; never touches the global file). An enforced role is admitted only when
+  OMP reports the project layer equal to the staged overlay at `D` and the installed version equals the pin
+  (`omp_scope_unproven` / `omp_scope_mismatch` / `omp_version_mismatch` otherwise). Receipt `omp_runtime` records source, version,
+  layer keys and hashes, role route and fallback flags. The project file affects every OMP session started in exactly `D`.
+- `new-child|new-top-level`: the worktree does not exist, so only the global layer is readable. An enforced role is refused
+  (`omp_runtime_unprovable`: create the worktree, provision, then dispatch to `path:`), and any role is refused when the repository
+  commits its own `.omp/config.yml`.
+- `--repo` (`path:`, `id:`, `name:` via `orca repo list`) and the profile identity preflight (`alias.check`) run on the selected
+  checkout; an unresolved or foreign repo is refused. It is a precondition, not a security boundary.
+- `@security` is not gated by the vendor-independence rule (only `review`/`verify` need `--against`); the playbook states that.
 
-## Inventory and counting
+## Budget and directive
 
-- `worker-list` pages are followed to the end (cursor loops, errors, malformed JSON, a missing scope = `coverage_unproven`,
-  exit 4, no launch). If the caller is Run-bound, every Run from `run-list` is read with `--run` and unioned.
-- One seat per exact terminal; follow-up dispatches share it. `retained` and `reclaimable` workers count.
-- `live` counts. `exited` does not. `unverifiable`/unknown liveness counts as an uncertain seat until `admit ack-uncertain`
-  records an owner check; a live seat can never be acknowledged. Settled rows with no terminal are not seats.
-- Per-provider zero: a seat counts toward the total without any provider attribution. OMP role labels (`omp/@plan`) are never a provider.
-  A positive cap needs every counted seat attributed to a real provider, otherwise `per_provider_attribution_unavailable`.
-- Role eligibility, vendor independence (`--against`), quota and blocks still come from `picker.choose` and need model evidence.
-  The role's own OMP target (and its fallbacks when OMP fallback is enabled) must itself be eligible, not just some other selector.
-- Legacy `conductor status` running rows count toward the same total.
+Markdown specs carry exactly one line `conductor-budget: max_cost_usd=<decimal> max_time=<n>s|m|h`; YAML specs the schema-1
+`budget:` block. Default ceiling 15 USD / 2 h; flags can only tighten. A declared bound only: `worker-start` has no spend or time
+parameter. The trusted directive is **always** appended last (Markdown: a `conductor-heavy-rule: v1` block; YAML: the top-level
+list `conductor_heavy_rule`, a reserved key) and the receipt `budget.directive` says `attached`; a spec that merely mentions the
+marker does not suppress it. Complex/unhashable YAML keys, duplicate keys, bad YAML are structured refusals (`spec_unreadable`,
+`spec_duplicate_key`, `spec_invalid`), never a traceback.
 
-## Lock, leases, ambiguity
+## Inventory, coverage and identity (item 3)
 
-`$STATE/admission.lock` (flock) is held from inventory to the recorded start outcome by every governed launch of this user.
-`leases.json` records each launch: `reserved` -> `started` (dispatch known) or `ambiguous`.
-A started lease holds a seat until the dispatch is visible in `worker-list`; the same scope is never dispatched twice while
-its worker is live (`duplicate_scope`); a live worker in the same `path:` worktree and role blocks a second.
+- Reads use the installed **full** envelopes: `worker-list --full` (`workers[].workerState`, `projection.liveness`, `resource`,
+  `agentTerminalHandle`; `page{total,hasMore,nextCursor}`; `scope`; `warnings`; `partialHostErrors`) and `worker-show --full`
+  (`dispatch`, `worker`, `terminalResource`, `hostScope`). Missing page, remote rows, host errors, foreign warnings, a changed
+  total, a count that does not equal `page.total`, a row in the wrong Run, one dispatch under two Runs are all `coverage_unproven` (exit 4).
+- A caller bound to a Run gets the explicit per-Run union over every `run-list` Run (including synthetic ones). The bound Run must be
+  listed. Gap, stated in every receipt: the CLI offers no all-Run read to a bound caller, so a dispatch attached to no listed Run cannot
+  be proven absent.
+- Seat identity = local host + terminal handle + process incarnation (resource `endpointIncarnation`, or the full show's
+  `processIncarnation`). Follow-ups on one incarnation share a seat; a replacement incarnation on the same handle is another seat.
+  No suffix matching. Acknowledgement keys carry the incarnation, so an old ack cannot cover a new process.
+- Historical shapes: a group whose only open members are stale follow-ups (no resource, completed, capability revoked, exact same
+  handle and incarnation) is reduced **only** if a sibling's full record shows `releaseState: released` and `ownershipState: released`
+  for that terminal handle and endpoint incarnation, with a completion time not before the stale member's completion and the
+  resource originating in (or owned by) that dispatch, and no contrary-owned member. Anything else, including `release_unknown`, user/
+  external ownership and missing timestamps, stays uncertain. There is no bulk acknowledgement, release or closure here.
 
-Ambiguous outcomes (timeout, non-zero exit without a clean receipt, crashed launcher) keep the seat and scope held; nothing
-is resent. Only `Nothing was sent` and `state: failed` without residual resources free the seat. Reconcile with evidence:
+## Durable intent, scope and recovery (item 2)
 
-```
-orca orchestration request-show --request <id>   # or worker-list / worker-show
-bin/admit reconcile <lease> --resolution started --dispatch <id> --reason "..."
-bin/admit reconcile <lease> --resolution not_started --reason "request-show absent and no row"
-```
+The business scope is `profile|role|--item|--run|canonical target|repo|--name`; prose, budget, display name, comment and the
+payload hash are not part of it. Before sending, the lease stores the scope, target, role, `original_sha256`, `spec_sha256`, the
+launch argv hash, and the exact spec bytes (`$STATE/intents/<lease>.spec`). A second launch of the same scope while the lease is
+ambiguous/reserved is `ambiguous_hold` (exit 5), whatever payload field changed.
 
-`absent` from request-show is not proof; the operator owns that call and the reason is logged in `receipts.jsonl`.
-An ambiguous lease with a visible row is counted twice until reconciled (conservative).
+Classification reads only the structured `worker-start --full --json` envelope: `result.dispatchId`, `result.state`, `effects`,
+`residualResources`, `mutation.requestId`, or `error.data.orchestrationRequestId` / `error.data.recovery` (`disposition`,
+`dispatchId`). `ready` and `turn_start_unobserved` are accepted (the worker exists; kept reserved until visible or settled).
+Only `recovery.disposition == not_sent`/`effectsApplied: false`, or a `failed` result with no dispatch, no created effect and an
+empty `residualResources`, free the seat. Rendered text such as "Nothing was sent" is never believed. Everything else, including
+timeouts, is `start_outcome_unknown`; the request id and any dispatch id are kept.
 
-## Heavy slots
+`bin/admit reconcile <lease> --resolution started --dispatch D` requires: full `worker-show` for D on the local host, launch
+`agent=omp`/`model=@role`, the target worktree, creation not before the lease, `--run` match, D not bound to another lease, the Run's
+task spec hashing to the lease's `spec_sha256`, and a completed `request-show` (if the id is known) that does not name another
+dispatch. `--resolution not_started` requires Orca's own record: worker-show `failed` with no residual/created effect, or a
+completed `request-show` receipt that is `failed` with empty residuals. `absent`/`pending` and a missing row are not proof: the hold
+stays. **Unproven limit:** this toolkit does not use `--retry-request` on the first send (a fresh id's pre-send idempotency is not
+independently established), so a lost reply with no recorded request id can stay held until an owner supplies proof.
 
-`bin/preflight heavy --owner who [--task id] [--wait s] -- cmd` holds one of 2 flock slots in the canonical
-`$STATE/heavy` for the wrapper's lifetime and for every descendant that keeps the inherited descriptor. `--wait` is finite
-(0..3600). Slot count and directory are not options. stderr ends with `CONDUCTOR_HEAVY {json}` lines: `admitted`,
-then `payload_exit` (the command's own status, including 75), or `at_heavy_capacity` (exit 75, with holders),
-`tool_error` (126/127), `transition_unacknowledged` (2). `heavy-status` lists owners.
+## Lock and leases
 
-Limits: detached work that closes inherited descriptors, work started without the wrapper, Orca setup hooks, user tabs, CI
-and existing unwrapped jobs (e.g. an in-flight reservation by another owner) are not counted. Killing only the wrapper does
-not free the slot while the payload lives.
+`$STATE/admission.lock` (flock) is held from inventory to the recorded start outcome. `leases.json`: `reserved` → `started` or
+`ambiguous`. A started lease holds its seat until the dispatch is visible. A live worker in the same `path:` worktree and role
+blocks a second.
+
+## Heavy slots (item 4)
+
+`bin/preflight heavy --owner who [--task id] [--wait s] [--max-run s] -- cmd` holds one of 2 flock slots in the canonical `$STATE/heavy`.
+The wrapper polls the process table, records every payload descendant and every process carrying its per-run token as
+(pid, start time), and does not exit until all are gone: after the payload exits it stops leftovers (TERM, then KILL after 20 s),
+on TERM/INT/HUP it forwards to the recorded tree, and `--max-run` (default and ceiling 4 h) stops a runaway. This covers helpers
+that start their own session/group (e.g. `run_boxed`). If gone-ness cannot be proven (ps unreadable, a process survives KILL), the
+wrapper exits 70 `termination_unverified` and writes a hold file: the slot stays held until those identities are gone. Signals go
+only to recorded identities that verify; no host-wide signal, no name-based kill. Out of scope: detached/manual/unwrapped jobs, a
+helper that scrubs its environment and detaches between two polls, setup hooks, other users.
+
+Receipts end with `CONDUCTOR_HEAVY {json}`: `admitted`, then `payload_exit` (command status; payload 75 is a payload failure),
+`termination_unverified` (70), `at_heavy_capacity` (75), `tool_error` (126/127), `transition_unacknowledged` (2).
 
 ## Transition
 
-`bin/admit transition-ack --owner O --reason R --unwrapped-heavy drained|reserved:<label>` records the inventory, requires
-no unacknowledged uncertain seat and no open lease, and the owner's statement that existing unwrapped heavy jobs are drained
-or re-held through `preflight heavy`. `dispatch` and `heavy` refuse until it exists.
+`bin/admit transition-ack --owner O --reason R --unwrapped-heavy drained` is the only form: it requires no held heavy slot, no
+unacknowledged uncertain seat and no open lease. `reserved:<label>` (a PID-watcher "reservation") is refused: it cannot prove a job's
+lifetime. An existing unwrapped job such as #28 must finish; this toolkit never touches it.
+
+## Existing tasks, setup and status
+
+`--task`, `--terminal`, `--retry-of`, setup `run|inherit` are refused as `shape_unsupported` (exit 2): they bypass the lock or
+re-run hooks. A new spec is a new task, not a restart; where continuity is required, dispatch refuses and the owner decides.
+Status distinction: exit 2 refused (policy/shape), 3 capacity/duplicate scope, 4 coverage or runtime source unproven, 5 ambiguous,
+75 lock busy. `--item` links the worker to the *calling bot chat's own open item* per Orca's launch contract; this toolkit cannot
+prove the chat owns it.
 
 ## Not covered
 
-Manual agent tabs, legacy/manual launches and any out-of-band work are visible only if Orca lists them or legacy status
-reports them. Existing-task and terminal-reuse starts go through plain `orca` and are not governed (and are refused here).
-Orca `worker-start` cannot be wrapped by this lock for callers who invoke `orca` directly.
-
-Exit codes: 0 launched, 2 refused, 3 capacity/duplicate, 4 coverage unproven, 5 ambiguous, 75 admission lock busy.
+Manual tabs, legacy/manual launches and out-of-band work are visible only if Orca lists them. Orca `worker-start` cannot be wrapped
+for callers who invoke `orca` directly. Exit codes: 0 launched, 2 refused, 3 capacity/duplicate, 4 coverage unproven, 5 ambiguous, 75 busy.

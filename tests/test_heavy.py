@@ -149,6 +149,94 @@ class HeavyTest(unittest.TestCase):
         self.assertEqual(got.returncode, 75, got.stderr)         # the payload still holds the inherited descriptor
         self.assertFalse([x for x in receipts(got.stderr)[-1]["holders"] if x["owner"] == "orphan"][0]["wrapper_alive"])
 
+    # --- nested foreground helpers that form their own session/group (the reviewed run_boxed shape)
+    NESTED = ("import os, subprocess, sys, time\n"
+              "mode = sys.argv[2]\n"
+              "inner = subprocess.Popen([sys.executable, '-c', 'import time; print(1, flush=True); time.sleep(60)'], start_new_session=True,\n"
+              "                         close_fds=True, stdout=subprocess.PIPE)\n"
+              "inner.stdout.readline(); print('inner', inner.pid, flush=True)\n"
+              "open(sys.argv[1], 'w').write(str(inner.pid))\n"
+              "if mode == 'wait':\n    inner.wait()\n"
+              "elif mode == 'error':\n    raise SystemExit(9)\n"
+              "elif mode == 'ok':\n    pass\n")
+
+    def nested(self, mode, extra=(), owner="nested"):
+        marker = os.path.join(self.state, "inner-%s.pid" % mode)
+        h = subprocess.Popen(self.heavy_cmd(list(extra), [sys.executable, "-c", self.NESTED, marker, mode], owner), cwd=ROOT,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env, start_new_session=True)
+        self.holders.append(h)
+        inner = int(h.stdout.readline().split()[1])
+        return h, inner
+
+    def heavy_cmd(self, flags, command, owner):
+        return [os.path.join(ROOT, "bin", "preflight"), "heavy", "--owner", owner, "--task", "t"] + flags + ["--"] + command
+
+    def gone(self, pid, within=15):
+        end = time.time() + within
+        while time.time() < end:
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_nested_helper_group_keeps_the_slot_and_cancel_terminates_it_before_release(self):
+        h, inner = self.nested("wait")
+        self.hold(owner="other")
+        busy = self.run_heavy("true", wait=0)
+        self.assertEqual(busy.returncode, 75, busy.stderr)                       # held by the wrapper while the inner group lives
+        self.assertNotEqual(os.getpgid(inner), os.getpgid(h.pid))                # really a separate group/session
+        h.send_signal(signal.SIGTERM)                                            # late cancellation of the foreground wrapper
+        out, err = h.communicate(timeout=30)
+        last = receipts(err)[-1]
+        self.assertEqual(last["verdict"], "payload_exit", err)
+        self.assertTrue(self.gone(inner, 1), "slot was released before the nested group was gone")
+        self.assertEqual(self.run_heavy("true", wait=0).returncode, 0)           # only now is a slot free again
+
+    def test_payload_error_and_normal_exit_still_stop_orphaned_nested_helpers_before_release(self):
+        for mode, want in (("error", 9), ("ok", 0)):
+            with self.subTest(mode=mode):
+                h, inner = self.nested(mode, owner="n-" + mode)
+                out, err = h.communicate(timeout=60)
+                self.assertEqual(h.returncode, want, err)
+                self.assertTrue(self.gone(inner, 1), "helper outlived the released slot (%s)" % mode)
+                last = receipts(err)[-1]
+                self.assertEqual((last["verdict"], last["exit"]), ("payload_exit", want))
+                self.assertGreaterEqual(last["tree"]["leftover_stopped"], 1)
+
+    def test_timeout_stops_the_whole_tree_and_reports_the_payload_status(self):
+        h, inner = self.nested("wait", extra=["--max-run", "1"], owner="timeout")
+        out, err = h.communicate(timeout=60)
+        self.assertTrue(self.gone(inner, 1))
+        self.assertEqual(receipts(err)[-1]["verdict"], "payload_exit")
+        self.assertNotEqual(h.returncode, 0)
+
+    def test_unverifiable_termination_keeps_the_slot_held_and_a_third_job_cannot_enter(self):
+        from conductor_orca import heavy, proctree
+        helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        self.addCleanup(lambda: (helper.kill(), helper.wait()))
+        started = proctree.snapshot()[helper.pid][3]
+        os.environ["CONDUCTOR_ORCA_STATE_DIR"] = self.state
+        self.addCleanup(os.environ.pop, "CONDUCTOR_ORCA_STATE_DIR", None)
+        os.makedirs(heavy.heavy_dir(), exist_ok=True)
+        with open(heavy._hold_path(0), "w") as f:
+            json.dump({"owner": "left", "task": "t", "identities": {str(helper.pid): started}}, f)
+        self.hold(owner="b")
+        got = self.run_heavy("true", wait=0)
+        self.assertEqual(got.returncode, 75, got.stderr)                          # slot 0 is held by the recorded identity, not free
+        self.assertIn("unverified_termination", json.dumps(receipts(got.stderr)[-1]))
+        helper.kill()
+        helper.wait()
+        self.assertEqual(self.run_heavy("true", wait=0).returncode, 0)            # verified gone: the slot is free
+
+    def test_recycled_pid_is_not_mistaken_for_the_owned_process(self):
+        from conductor_orca import proctree
+        me = proctree.snapshot()
+        pid = os.getpid()
+        self.assertEqual(proctree.alive({pid: me[pid][3]}, me), {pid: me[pid][3]})
+        self.assertEqual(proctree.alive({pid: "Mon Jan  1 00:00:00 1990"}, me), {})
+
     def test_status_reports_free_slots_without_holding_them(self):
         out = json.loads(subprocess.run([os.path.join(ROOT, "bin", "preflight"), "heavy-status"], cwd=ROOT,
                                         capture_output=True, text=True, env=self.env).stdout)

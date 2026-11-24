@@ -15,6 +15,7 @@ MAX_COST_USD, MAX_TIME_S = 15.0, 7200          # playbook ceiling: 15 USD API-eq
 _UNITS = {"s": 1, "m": 60, "h": 3600}
 _LINE = re.compile(r"^conductor-budget: max_cost_usd=(\d{1,6}(?:\.\d{1,4})?) max_time=(\d{1,6})([smh])$")
 HEAVY_RULE_MARK = "conductor-heavy-rule: v1"
+HEAVY_KEY = "conductor_heavy_rule"
 SHAPES = {".md": "markdown", ".yaml": "yaml", ".yml": "yaml"}
 
 
@@ -64,7 +65,11 @@ def _unique_yaml(text):
     def mapping(loader, node, deep=False):
         keys = set()
         for key_node, _ in node.value:
-            key = loader.construct_object(key_node, deep=deep)
+            key = loader.construct_object(key_node, deep=True)
+            try:
+                hash(key)
+            except TypeError:
+                raise SpecRefusal("spec_unreadable", "YAML mapping keys must be scalars, got %s" % type(key).__name__)
             if key in keys:
                 raise SpecRefusal("spec_duplicate_key", "duplicate YAML key %r" % (key,))
             keys.add(key)
@@ -125,10 +130,20 @@ def check(text, shape, max_cost=None, max_time=None):
             "shape": shape, "enforcement": "declared-only", "spec_sha256": sha256(text)}
 
 
+def heavy_lines(toolkit_bin=None):
+    """The trusted heavy-job directive, one instruction per line. `toolkit_bin` is the running toolkit's own bin/preflight."""
+    return [HEAVY_RULE_MARK,
+            "Run every foreground install, build, e2e/browser or mutation run as `%s heavy --owner <your-task> --wait 900 -- <command>`" % (toolkit_bin or "bin/preflight"),
+            "and read its last CONDUCTOR_HEAVY stderr line: at_heavy_capacity means no slot was free (wait, never retry the payload), payload_exit carries the command's own status.",
+            "Never start these detached or in the background; the slot lasts only while the wrapped command and its descendants (including their own process groups) are alive."]
+
+
 def construct(text, shape, flag_cost=None, flag_time=None, toolkit_bin=None):
     """The exact text that is validated and then passed to Orca: the spec, plus the typed declaration when the
-    coordinator supplied it as flags, plus the standing heavy-job rule. Flags that disagree with a declaration
-    already in the file are refused. The caller re-checks the returned text with `check`."""
+    coordinator supplied it as flags, plus the trusted heavy-job directive. The directive is always appended last (a
+    spec that merely mentions the marker does not suppress it); for YAML it is the top-level `conductor_heavy_rule`
+    list a worker reads as part of the spec. Flags that disagree with a declaration already in the file are refused.
+    The caller re-checks the returned text with `check`."""
     out = text if text.endswith("\n") else text + "\n"
     have = declared(text, shape)
     if flag_cost is not None or flag_time is not None:
@@ -141,10 +156,23 @@ def construct(text, shape, flag_cost=None, flag_time=None, toolkit_bin=None):
             if shape != "markdown":
                 raise SpecRefusal("budget_conflict", "a YAML task spec carries its own budget: field; flags cannot add one")
             out += "\nconductor-budget: max_cost_usd=%s max_time=%s\n" % (flag_cost, flag_time)
-    if HEAVY_RULE_MARK not in out:
-        rule = [HEAVY_RULE_MARK,
-                "Run every foreground install, build, e2e/browser or mutation run as `%s heavy --owner <your-task> --wait 900 -- <command>`" % (toolkit_bin or "bin/preflight"),
-                "and read its last CONDUCTOR_HEAVY stderr line: at_heavy_capacity means no slot was free (wait, never retry the payload), payload_exit carries the command's own status.",
-                "Never start these detached or in the background; the slot lasts only while the wrapped command and its descendants hold it."]
-        out += "\n" + "\n".join(rule if shape == "markdown" else ["# " + line for line in rule]) + "\n"
+    lines = heavy_lines(toolkit_bin)
+    if shape == "markdown":
+        out += "\n" + "\n".join(lines) + "\n"
+    else:
+        if HEAVY_KEY in (_unique_yaml(text) or {}):
+            raise SpecRefusal("spec_invalid", "%s is reserved for the trusted heavy-job directive" % HEAVY_KEY)
+        import json
+        out += "%s: %s\n" % (HEAVY_KEY, json.dumps(lines))
+        if (_unique_yaml(out) or {}).get(HEAVY_KEY) != lines:
+            raise SpecRefusal("spec_invalid", "the heavy-job directive cannot be attached to this YAML spec (multi-document or unterminated)")
     return out
+
+
+def directive_in(final, shape, toolkit_bin=None):
+    """True when `final` ends with the trusted directive exactly as `construct` writes it (consumed content, not a mention)."""
+    lines = heavy_lines(toolkit_bin)
+    if shape == "markdown":
+        return final.endswith("\n" + "\n".join(lines) + "\n")
+    import json
+    return final.endswith("%s: %s\n" % (HEAVY_KEY, json.dumps(lines))) and (_unique_yaml(final) or {}).get(HEAVY_KEY) == lines

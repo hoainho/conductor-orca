@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Disposable stand-in for `orca orchestration ...` driven by the JSON state file named in FAKE_ORCA_STATE.
-Only run-list, worker-list, worker-show, request-show and worker-start exist; every call is appended to calls.jsonl
-next to the state file so tests can assert the exact argv and stdin that reached 'Orca'."""
+"""Disposable stand-in for the installed `orca orchestration ... --json` / `orca repo list`, in the installed shapes
+(full worker-list rows with page{total,hasMore,nextCursor}, full worker-show, task-list, request-show, worker-start --full).
+Driven by the JSON state file named in FAKE_ORCA_STATE; every call is appended to calls.jsonl next to it."""
 import fcntl
 import json
 import os
@@ -12,6 +12,10 @@ import uuid
 STATE = os.environ["FAKE_ORCA_STATE"]
 CALLS = os.path.join(os.path.dirname(STATE), "calls.jsonl")
 argv = sys.argv[1:]
+if argv[:2] == ["repo", "list"]:
+    with open(STATE) as f:
+        print(json.dumps({"ok": True, "result": {"repos": json.load(f).get("repos", [])}}))
+    sys.exit(0)
 assert argv[:1] == ["orchestration"], argv
 cmd, rest = argv[1], argv[2:]
 
@@ -60,8 +64,11 @@ def paged(items, state, key):
             sys.exit(0)
         fail("runtime_unavailable: page %d" % start)
     chunk = items[start:start + size]
-    out = {"nextCursor": str(start + size)} if start + size < len(items) else {}
-    return chunk, out
+    more = start + size < len(items)
+    page = {"limit": size, "total": len(items) + (state.get("total_drift", 0) if start > 0 else 0), "hasMore": more}
+    if more:
+        page["nextCursor"] = str(start + size)
+    return chunk, page
 
 
 stdin_text = None
@@ -73,58 +80,120 @@ with Locked() as _s:
 
 if cmd == "run-list":
     with Locked() as state:
-        runs, extra = paged(state["runs"], state, "run-list")
-    emit({"ok": True, "result": dict({"runs": runs}, **extra)})
+        runs, page = paged(state["runs"], state, "run-list")
+    emit({"ok": True, "result": dict({"runs": runs}, **({"nextCursor": page["nextCursor"]} if page.get("hasMore") else {}))})
 
 if cmd == "worker-list":
+    assert "--full" in rest, "the governed path must read the installed full shape"
     with Locked() as state:
         run = flag("--run")
         if run:
-            scope, rows = {"source": "flag", "run": run}, [r for r in state["rows"] if r.get("_run") == run]
+            scope, rows = {"source": "flag", "run": run}, [r for r in state["rows"] if r.get("runId") == run]
         elif state.get("scope") == "bound":
             scope = {"source": "bound", "run": state["bound_run"]}
-            rows = [r for r in state["rows"] if r.get("_run") == state["bound_run"]]
+            rows = [r for r in state["rows"] if r.get("runId") == state["bound_run"]]
         else:
             scope, rows = {"source": "all"}, list(state["rows"])
-        chunk, extra = paged(rows, state, "worker-list")
-    emit({"ok": True, "result": dict({"workers": [public(r) for r in chunk], "scope": scope}, **extra)})
+        if (state.get("wrong_run_scope") and run):
+            scope = {"source": "all"}
+        chunk, page = paged(rows, state, "worker-list")
+    result = {"workers": [public(r) for r in chunk], "scope": scope, "page": page}
+    if state.get("partial_hosts"):
+        result["partialHostErrors"] = [{"name": "remote", "code": "timeout"}]
+    if state.get("warnings"):
+        result["warnings"] = state["warnings"]
+    emit({"ok": True, "result": result})
 
 if cmd == "worker-show":
+    assert "--full" in rest
     with Locked() as state:
-        for row in state["rows"]:
+        for row in state["rows"] + state.get("pending_rows", []):
             if row["dispatchId"] == flag("--dispatch"):
-                emit({"ok": True, "result": {"dispatch": {
-                    "id": row["dispatchId"], "runId": row.get("_run"), "processIncarnation": row.get("_incarnation"),
-                    "followUpOf": row.get("_followUpOf")}, "worker": {"state": row["state"]}}})
+                show = {"dispatch": {"id": row["dispatchId"], "runId": row.get("runId"), "taskId": row.get("taskId"),
+                                     "processIncarnation": row.get("_incarnation"), "assigneeHandle": row.get("agentTerminalHandle"),
+                                     "hostScope": {"kind": "local", "hostId": "local"}, "status": "dispatched",
+                                     "followUpOf": None, "completedAt": None, "capabilityRevokedAt": None,
+                                     "createdAt": row.get("_created", "2026-01-01 00:00:00")},
+                        "worker": {"state": row["workerState"], "agentTerminalHandle": row.get("agentTerminalHandle"),
+                                   "worktreeId": row["projection"]["workspace"]["id"], "residualResources": [], "effects": [],
+                                   "startOptions": {"launch": {"requested": {"agent": "omp", "model": row.get("_model", "@implement")}},
+                                                    "resolvedWorktreeId": row["projection"]["workspace"]["id"]}},
+                        "terminalResource": row.get("resource")}
+                for section, patch in (row.get("_show") or {}).items():
+                    if isinstance(patch, dict) and isinstance(show.get(section), dict):
+                        show[section].update(patch)
+                    else:
+                        show[section] = patch
+                emit({"ok": True, "result": show})
     fail("not found", 1)
 
+if cmd == "task-list":
+    with Locked() as state:
+        tasks = [t for t in state.get("tasks", []) if t["run_id"] == flag("--run")]
+    emit({"ok": True, "result": {"runId": flag("--run"), "legacyReadOnly": False, "tasks": tasks, "count": len(tasks)}})
+
 if cmd == "request-show":
-    emit({"ok": True, "result": {"disposition": "absent"}})
+    with Locked() as state:
+        receipt = (state.get("requests") or {}).get(flag("--request"))
+    if receipt is None:
+        emit({"ok": True, "result": {"requestId": flag("--request"), "state": "absent", "interpretation": "absent is not proof"}})
+    emit({"ok": True, "result": dict(receipt, requestId=flag("--request"))})
 
 if cmd == "worker-start":
+    assert "--full" in rest, "classification must read the installed full envelope"
     with Locked() as state:
         mode = (state.get("start") or {}).get("mode", "ok")
         delay = (state.get("start") or {}).get("delay", 0)
     time.sleep(delay)
+    request = str(uuid.uuid4())
     if mode == "unsent":
-        fail("Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.")
+        emit({"ok": False, "error": {"code": "runtime_unavailable", "message": "Nothing was sent", "data": {
+            "orchestrationRequestId": request, "recovery": {"orchestrationRequestId": request, "disposition": "not_sent", "recoveryBlocked": False}}}}, 1)
+    if mode == "unsent_text_only":                       # rendered text alone must never be believed
+        fail("Nothing was sent: Orca did not answer the check that runs before the orchestration mutation", 1)
     if mode == "failed_clean":
-        emit({"ok": False, "result": {"state": "failed", "failedStage": "launch", "lastError": "no", "residualResources": []}}, 1)
+        emit({"ok": False, "result": {"state": "failed", "failedStage": "launch", "lastError": "no", "residualResources": [],
+                                      "effects": [], "mutation": {"requestId": request, "replayed": False}}}, 1)
+    if mode == "failed_residual":
+        emit({"ok": False, "result": {"state": "failed", "failedStage": "launch", "lastError": "no", "dispatchId": "ctx_resid",
+                                      "residualResources": [{"kind": "terminal", "id": "structworker_resid"}],
+                                      "effects": [{"kind": "terminal", "role": "agent", "action": "created", "id": "structworker_resid"}]}}, 1)
     with Locked() as state:
         n = state["counter"] = state.get("counter", 0) + 1
-        spec = stdin_text or ""
-        row = {"dispatchId": "ctx_new%02d" % n, "taskId": "task_new%02d" % n, "state": "ready", "outcome": "in_progress",
-               "liveness": "live", "agent": "omp/" + flag("--model", ""), "terminal": "structworker_new%02d" % n,
-               "terminalState": "active", "workspace": "ws-new%02d::/tmp/new%02d" % (n, n), "host": "local",
-               "_run": state.get("start_run", "run_a"), "_incarnation": "structured:new%02d" % n}
+        run = state.get("start_run", "run_a")
+        handle = "structworker_new%02d" % n
+        wt = flag("--worktree") or "current"
+        ws = "ws-new%02d::%s" % (n, wt[5:] if wt.startswith("path:") else "/tmp/new%02d" % n)
+        model = flag("--model", "")
+        row = {"dispatchId": "ctx_new%02d" % n, "taskId": "task_new%02d" % n, "runId": run, "workerState": "ready", "dispatchStatus": "dispatched",
+               "agentTerminalHandle": handle, "terminalState": "active", "coordinatedFrom": None,
+               "resource": {"id": "wtr_new%02d" % n, "ownershipState": "owned", "releaseState": "not_requested", "terminalHandle": handle,
+                            "worktreeId": ws, "endpointId": "ep", "endpointIncarnation": "structured:new%02d" % n,
+                            "originDispatchId": "ctx_new%02d" % n, "ownerDispatchId": "ctx_new%02d" % n, "releaseCompletedAt": None},
+               "projection": {"provider": {"id": "omp", "model": model}, "host": {"kind": "local", "id": "local"}, "workspace": {"id": ws},
+                              "stage": {"worker": "ready"}, "outcome": "in_progress", "liveness": {"verdict": "live"}, "resource": {"state": "owned"}},
+               "_incarnation": "structured:new%02d" % n, "_model": model, "_created": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}
+        state.setdefault("tasks", []).append({"id": row["taskId"], "run_id": run, "spec": stdin_text or "", "status": "ready"})
         if (state.get("start") or {}).get("hide"):
             state.setdefault("pending_rows", []).append(row)
         else:
             state["rows"].insert(0, row)
-    if mode == "ambiguous":
-        fail("runtime_timeout: the mutation may already have taken effect. Re-run with --retry-request %s" % uuid.uuid4())
-    emit({"ok": True, "result": {"dispatchId": row["dispatchId"], "taskId": row["taskId"], "runId": row["_run"],
-                                 "state": "outcome_unknown" if mode == "unobserved" else "ready", "agent": "omp",
-                                 "model": flag("--model"), "terminal": row["terminal"], "workspace": row["workspace"]}})
+        state.setdefault("requests", {})[request] = {"state": "completed", "method": "orchestration.workerStart",
+                                                     "receipt": {"dispatchId": row["dispatchId"], "state": "ready"}}
+    if mode in ("ambiguous", "ambiguous_dispatch"):
+        data = {"orchestrationRequestId": request, "recovery": {"orchestrationRequestId": request, "disposition": "outcome_unknown",
+                                                                "recoveryBlocked": True}}
+        if mode == "ambiguous_dispatch":
+            data["dispatchId"] = row["dispatchId"]
+            data["recovery"]["dispatchId"] = row["dispatchId"]
+        emit({"ok": False, "error": {"code": "runtime_timeout", "message": "the mutation may already have taken effect", "data": data}}, 1)
+    result = {"dispatchId": row["dispatchId"], "taskId": row["taskId"], "runId": run,
+              "state": "outcome_unknown" if mode == "unobserved" else "ready", "agent": "omp", "model": model,
+              "effects": [{"kind": "worktree", "action": "reused", "id": ws}, {"kind": "terminal", "role": "agent", "action": "created", "id": handle}],
+              "residualResources": [], "mutation": {"requestId": request, "replayed": False}}
+    if mode == "unobserved":
+        result["turnStart"] = "unobserved"
+        result["stage"] = "turn_start_unobserved"
+    emit({"ok": True, "result": result})
 
 fail("unsupported fake command %s" % cmd, 64)
