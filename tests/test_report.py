@@ -132,3 +132,24 @@ class ReportCheckTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QualityFlagsParityTest(unittest.TestCase):
+    """The port must match the live conductor.py (read only) on the same patches; skipped if it is absent."""
+    PATCHES = [
+        'diff --git a/t/x.test.js b/t/x.test.js\n--- a/t/x.test.js\n+++ b/t/x.test.js\n@@ -1,2 +1,2 @@\n-  expect(1).toBe(1)\n+  it.skip("a", ()=>{})\n',
+        'diff --git a/tests/a.py b/tests/a.py\ndeleted file mode 100644\n--- a/tests/a.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-assert x\n',
+        'diff --git a/s/a.spec.ts b/s/a.spec.ts\n--- a/s/a.spec.ts\n+++ b/s/a.spec.ts\n@@ -1,3 +1,4 @@\n+/*\n  expect(a).toBe(1)\n+*/\n',
+    ]
+
+    def test_matches_conductor(self):
+        import importlib.util, os
+        path = os.path.expanduser("~/Document/Personal/conductor/scripts/conductor.py")
+        if not os.path.isfile(path):
+            self.skipTest("conductor.py not present")
+        spec = importlib.util.spec_from_file_location("conductor_ro", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        from conductor_orca import report
+        for p in self.PATCHES:
+            self.assertEqual(mod.quality_flags(p), report.quality_flags(p))

@@ -21,6 +21,25 @@ class PickTest(unittest.TestCase):
         self.assertEqual(got["selector"], "anthropic/claude-sonnet-5-5:high")
         self.assertIn("remaining=0.800", got["reasons"][-1])
 
+    def test_model_scoped_exhausted_meter_does_not_block_provider(self):
+        q = usage(("minimax-code", .9, 1000), ("devin", .5, 1000), ("openai-codex", .5, 1000))
+        q["reports"][0]["limits"].append({"scope": {"modelId": "video"}, "window": {"resetsAt": 1},
+                                          "amount": {"remainingFraction": 0}})
+        got = self.choose(role="chore", quota=q)
+        self.assertEqual(got["provider"], "minimax-code")
+
+    def test_preference_last_and_usage_reserve_deprioritise(self):
+        prov = clone(PROVIDERS)
+        prov["providers"]["anthropic"]["preference"] = "last"
+        got = self.choose(providers=prov, quota=usage(("devin", .5, 1000), ("openai-codex", .6, 1000),
+                                                      ("anthropic", .95, 1000)))
+        self.assertNotEqual(got["provider"], "anthropic")
+        omp = clone(OMP_CONFIG)
+        omp.setdefault("retry", {})["usageReservePct"] = 15
+        got = self.choose(omp=omp, quota=usage(("devin", .05, 1000), ("openai-codex", .1, 1000),
+                                               ("anthropic", .5, 1000)))
+        self.assertEqual(got["provider"], "anthropic")
+
     def test_independence_is_model_vendor_not_access_provider(self):
         # devin/gpt-* is OpenAI, so openai-codex/gpt-* is not independent; Claude is.
         got = self.choose(role="review", against="devin/gpt-6-2-sol:high")

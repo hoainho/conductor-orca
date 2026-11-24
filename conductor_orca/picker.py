@@ -58,6 +58,8 @@ def _quota_by_provider(raw):
             continue
         fractions, resets = [], []
         for limit in entry.get("limits") or []:
+            if (limit.get("scope") or {}).get("modelId"):
+                continue    # model-scoped meter (e.g. MiniMax video) says nothing about chat quota
             fraction = (limit.get("amount") or {}).get("remainingFraction")
             if isinstance(fraction, (int, float)) and not isinstance(fraction, bool):
                 fractions.append(float(fraction))
@@ -142,6 +144,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = int(limits.get("max_workers_per_provider", 0))
+    reserve = float((omp_config.get("retry") or {}).get("usageReservePct", 0)) / 100.0
     for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
         access_provider = provider_of(selector)
         vendor = vendor_of(selector, extra_rules)
@@ -169,14 +172,17 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         considered.append(item)
         if reason is None:
             # Unknown quota is usable but ranks below positive evidence.
-            eligible.append((-(remaining if remaining is not None else -1.0),
+            # healthy before below-usageReservePct, `preference: last` providers last, then quota, sooner reset, order
+            low = remaining is not None and remaining < reserve
+            last = capabilities[access_provider].get("preference") == "last"
+            eligible.append((low, last, -(remaining if remaining is not None else -1.0),
                              reset if reset is not None else float("inf"), order, item))
     if not eligible:
         if capacity_rejected:
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
-    selected = sorted(eligible, key=lambda row: row[:3])[0][3]
+    selected = sorted(eligible, key=lambda row: row[:5])[0][5]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
