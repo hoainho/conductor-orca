@@ -93,13 +93,15 @@ def _query(executable, args):
         return {"ok": False}
 
 
-def collect(executable, host, run, now=None):
+def collect(executable, host, run, now=None, query=None):
     """Only local-host, explicitly flagged Run inventory. No bound/all/fleet mode."""
     now = now or datetime.now(timezone.utc)
     snapshot = {"schema_version": 1, "host": host, "run": run, "captured_at": _iso(now),
                 "pages": [], "details": {}}
     if host != "local" or not _id(run):
         return snapshot
+    if query is None:
+        query = lambda args: _query(executable, args)
     cursor = None
     seen = set()
     dispatches = []
@@ -109,7 +111,7 @@ def collect(executable, host, run, now=None):
         args = ["worker-list", "--run", run, "--limit", "100"]
         if cursor is not None:
             args += ["--cursor", cursor]
-        response = _query(executable, args)
+        response = query(args)
         snapshot["pages"].append({"cursor": cursor, "response": response})
         if not _receipt_ok(response):
             break
@@ -129,7 +131,7 @@ def collect(executable, host, run, now=None):
             break
         seen.add(cursor)
     for dispatch in dispatches:
-        snapshot["details"][dispatch] = _query(executable, ["worker-show", "--dispatch", dispatch])
+        snapshot["details"][dispatch] = query(["worker-show", "--dispatch", dispatch])
     return snapshot
 
 
@@ -440,7 +442,10 @@ def _load(path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", required=True, choices=["local"])
-    parser.add_argument("--run", required=True)
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--run")
+    scope.add_argument("--discover", action="store_true",
+                       help="enumerate currently visible local Orca Runs, then check each")
     parser.add_argument("--inventory", help="version-1 read-only replay snapshot; otherwise query Orca")
     parser.add_argument("--trusted-authority", help="operator-trusted exact task/dispatch scope mapping")
     parser.add_argument("--trusted-evidence", help="operator-trusted preflight receipts, not worker reports")
@@ -448,9 +453,32 @@ def main(argv=None):
     parser.add_argument("--max-age-seconds", type=int, default=300)
     parser.add_argument("--preflight-ttl-seconds", type=int, default=3600)
     parser.add_argument("--now", help="explicit evaluation clock for historical replay (reported in JSON)")
+    parser.add_argument("--discovery-max-runs", type=int, default=100)
+    parser.add_argument("--discovery-max-pages", type=int, default=100)
+    parser.add_argument("--discovery-max-commands", type=int, default=1000)
+    parser.add_argument("--discovery-max-seconds", type=float, default=60)
+    parser.add_argument("--discovery-command-timeout", type=float, default=10)
     args = parser.parse_args(argv)
-    if not _id(args.run) or args.max_age_seconds <= 0 or args.preflight_ttl_seconds <= 0:
-        parser.error("invalid Run or freshness bound")
+    if args.max_age_seconds <= 0 or args.preflight_ttl_seconds <= 0:
+        parser.error("invalid freshness bound")
+    if args.discover:
+        if args.inventory or args.now:
+            parser.error("--discover cannot use --inventory or --now")
+        from .discovery import discover
+        try:
+            result = discover(
+                os.environ.get("ORCA_CLI_COMMAND") or os.environ.get("ORCA") or "orca", args.host,
+                _load(args.trusted_authority), _load(args.trusted_evidence), _load(args.telemetry),
+                max_runs=args.discovery_max_runs, max_pages=args.discovery_max_pages,
+                max_commands=args.discovery_max_commands, max_seconds=args.discovery_max_seconds,
+                command_timeout=args.discovery_command_timeout, max_age=args.max_age_seconds,
+                preflight_ttl=args.preflight_ttl_seconds)
+        except ValueError:
+            parser.error("invalid local discovery bounds")
+        print(json.dumps(result, sort_keys=True, allow_nan=False))
+        return 2 if result["status"] == "violation" else 3 if result["status"] == "unverified" else 0
+    if not _id(args.run):
+        parser.error("invalid Run")
     if args.now and not args.inventory:
         parser.error("--now requires --inventory; live queries use the system clock")
     try:

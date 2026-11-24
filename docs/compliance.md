@@ -2,7 +2,7 @@
 
 `bin/compliance-check` detects and verifies dispatch compliance independently of the
 worker's report, conductor ledger and Phoenix. It is read-only. It queries only
-`orchestration worker-list` and `worker-show`; it never launches, stops or repairs a
+`orchestration run-list`, `worker-list` and `worker-show`; it never launches, stops or repairs a
 worker, runs preflight commands, modifies policy, or schedules automation.
 
 ## Invocation and decisions
@@ -10,6 +10,12 @@ worker, runs preflight commands, modifies policy, or schedules automation.
 ```sh
 # Explicit local host and Run; all pages and each detailed dispatch are inspected.
 bin/compliance-check --host local --run run_EXACT \
+  --trusted-authority /operator/exact-dispatch-mapping.json \
+  --trusted-evidence /operator/preflight-receipts.json \
+  --telemetry /operator/telemetry-observations.json
+
+# Explicit discovery: enumerate visible local Runs without supplying Run IDs.
+bin/compliance-check --host local --discover \
   --trusted-authority /operator/exact-dispatch-mapping.json \
   --trusted-evidence /operator/preflight-receipts.json \
   --telemetry /operator/telemetry-observations.json
@@ -46,11 +52,12 @@ integration nor any live configuration is installed by this change.
 
 ## Coverage: only one explicit local Run
 
-No no-argument listing, bound-Run fallback, all-Runs, fleet or remote claim is made.
-The coverage boundary is Orca's supervised and context-only dispatch records in the
-specified local Run, not all Codex chats, UI launches, arbitrary terminals or agents
-that Orca never recorded as dispatches. The CLI's required `--host local --run ID`
-always becomes `worker-list --environment local --run ID --limit 100 --json --full`.
+The `--run ID` path retains its original scope and behavior. No no-argument listing,
+bound-Run fallback, fleet or remote claim is made. Its coverage boundary is Orca's
+supervised and context-only dispatch records in the specified local Run, not all
+Codex chats, UI launches, arbitrary terminals or agents that Orca never recorded as
+dispatches. This path always becomes
+`worker-list --environment local --run ID --limit 100 --json --full`.
 It follows opaque `nextCursor` unchanged and calls detailed `worker-show` for every
 listed dispatch, including stopped workers and dispatches without item linkage.
 
@@ -82,6 +89,71 @@ format is not a signature. `--now` is permitted only with `--inventory` and reco
 the explicit historical evaluation time in `checked_at`. It does not turn an old
 snapshot into evidence of current health. Snapshot timestamps must have offsets;
 only Orca's exact legacy `YYYY-MM-DD HH:MM:SS` dispatch field is interpreted as UTC.
+
+## Explicit discovery of visible local Runs
+
+`--discover` is mutually exclusive with `--run`, `--inventory` and `--now`. It
+queries `run-list --environment local --limit 100 --json --full`, reads only each
+row's `id`, follows opaque `result.nextCursor` unchanged, then applies the existing
+per-Run collection/check logic to every discovered ID. `--full` is necessary because
+the compact response omits `_meta.runtimeId`. No Run objective, task text or raw
+runtime response is output. No cursor decoding, creation-time filtering, sort-order
+assumption, previous-ID cache or stored schedule is used: every invocation enumerates
+the current pages again. A newly visible Run therefore requires no caller-supplied
+Run list and no launch interception. The CLI does not run periodically on its own.
+
+`compliance-discovery.schema.json` versions the aggregate result. It includes:
+
+- `scope.kind: visible_local_runs`, local host, and explicit false remote,
+  unrecorded and ACL-hidden coverage claims;
+- discovery completion, attempted Run pages, discovered/checked Run counts,
+  command count, runtime ID, elapsed seconds and configured limits;
+- per-Run existing checker results plus sanitized collection errors;
+- prominent verified/unverified/violating dispatch counts and source states.
+
+Coverage is **visible local Orca Runs**, not every Run or every host. ACL-hidden,
+remote, deleted/unrecorded and non-Orca launch paths remain outside this enumeration.
+The Run-list API supplies no atomic snapshot/total contract: a changing list that
+does not expose duplicates, broken cursors or runtime-ID changes is not provably
+stable. No timestamp or unverified ordering semantics are inferred from its cursor.
+
+Every page requires a successful warning-free response, runtime identity, a `runs`
+array and explicit `nextCursor` (null only for the terminal page). IDs must be
+unique safe `run_...` identifiers; unknown identity layouts fail closed rather than
+being guessed. Repeated/malformed cursors, duplicate/invalid IDs, failed queries,
+permission warnings, changed runtime across discovery **and** worker queries,
+partial per-Run inventory or exhausted limits mean incomplete coverage. Valid IDs
+already seen are still checked, so a known direct bypass is not erased by another
+page's failure. Trusted mapped Runs not visible in the scan remain explicit
+`mapped_run_not_visible` findings, not silently excluded.
+
+The defaults are `--discovery-max-runs 100`, `--discovery-max-pages 100`,
+`--discovery-max-commands 1000`, `--discovery-max-seconds 60`, and
+`--discovery-command-timeout 10`. Bounds must be positive and finite; command/run/page
+counts are integers. The command budget is shared by Run pages, worker pages and
+details. Each subprocess timeout is the smaller of the remaining scan budget and
+the per-command timeout; after a bound is exhausted no additional subprocess is
+issued. Reaching a bound while enumeration/checking remains incomplete is recorded,
+never a successful truncation. Scan elapsed time exceeding its deadline also
+fails closed. This is a bounded synchronous scan, not a process watchdog: Python
+parsing/checking finishes before reporting an elapsed-time violation.
+
+Authority, receipt and telemetry sources remain independently required for a
+verified aggregate, including a trusted empty-source record for genuine no-work.
+Missing/invalid sources are prominently unverified. Unknown scope or role for a
+new dispatch is never inferred from its harness or labeled implement. The exact
+separate trusted mapping and receipts described below still govern each attempt;
+discovery creates neither authority nor retroactive gate evidence. A qualified OMP
+attempt can verify while a separately mapped direct-Codex attempt produces a
+violation in the same new Run. The aggregate uses the same exit codes: violation
+takes precedence; otherwise incomplete/unverified input exits 3; only verified or
+genuine no-work exits 0.
+
+The deterministic injected runtime test performs a second scan exposing a new Run
+with both direct and qualified OMP attempts, without supplying Run IDs to discovery.
+No real launch is used. The existing sanitized Asha fixture remains a direct-harness
+violation when its explicit retrospective trusted scope mapping is supplied.
+
 
 ## Authority is explicit, not inferred from a model
 

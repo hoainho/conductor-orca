@@ -23,6 +23,7 @@ SCHEMAS = {
     "compliance-evidence": "compliance-evidence.schema.json",
     "compliance-telemetry": "compliance-telemetry.schema.json",
     "compliance-result": "compliance-result.schema.json",
+    "compliance-discovery": "compliance-discovery.schema.json",
 }
 
 

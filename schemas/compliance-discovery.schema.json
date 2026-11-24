@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "checked_at", "status", "enforcement", "scope", "coverage", "sources", "summary", "runs", "findings"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "checked_at": {"type": "string"},
+    "status": {"enum": ["verified", "violation", "unverified", "no_work"]},
+    "enforcement": {"const": "detection_only"},
+    "scope": {
+      "type": "object",
+      "required": ["kind", "host", "remote", "unrecorded", "acl_hidden"],
+      "properties": {
+        "kind": {"const": "visible_local_runs"},
+        "host": {"const": "local"},
+        "remote": {"const": false},
+        "unrecorded": {"const": false},
+        "acl_hidden": {"const": false}
+      },
+      "additionalProperties": false
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["status", "discovery_complete", "run_pages", "discovered_runs", "checked_runs", "commands", "runtime_id", "elapsed_seconds", "limits"],
+      "properties": {
+        "status": {"enum": ["complete", "incomplete"]},
+        "discovery_complete": {"type": "boolean"},
+        "run_pages": {"type": "integer", "minimum": 0},
+        "discovered_runs": {"type": "integer", "minimum": 0},
+        "checked_runs": {"type": "integer", "minimum": 0},
+        "commands": {"type": "integer", "minimum": 0},
+        "runtime_id": {"type": ["string", "null"]},
+        "elapsed_seconds": {"type": "number", "minimum": 0},
+        "limits": {
+          "type": "object",
+          "required": ["runs", "pages", "commands", "seconds", "command_timeout"],
+          "properties": {
+            "runs": {"type": "integer", "minimum": 1},
+            "pages": {"type": "integer", "minimum": 1},
+            "commands": {"type": "integer", "minimum": 1},
+            "seconds": {"type": "number", "minimum": 0},
+            "command_timeout": {"type": "number", "minimum": 0}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "sources": {
+      "type": "object",
+      "required": ["authority", "evidence", "telemetry"],
+      "properties": {
+        "authority": {"enum": ["operator_trusted", "unavailable", "invalid"]},
+        "evidence": {"enum": ["operator_trusted", "unavailable", "invalid"]},
+        "telemetry": {"enum": ["observed", "unavailable", "invalid"]}
+      },
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "required": ["verified_dispatches", "unverified_dispatches", "violations"],
+      "properties": {
+        "verified_dispatches": {"type": "integer", "minimum": 0},
+        "unverified_dispatches": {"type": "integer", "minimum": 0},
+        "violations": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["run", "result", "collection_errors"],
+        "properties": {
+          "run": {"type": "string", "pattern": "^run_[A-Za-z0-9_-]+$"},
+          "result": {"type": "object", "required": ["schema_version", "checked_at", "status", "coverage", "attempts", "findings"]},
+          "collection_errors": {"type": "array", "items": {"$ref": "#/definitions/finding"}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "findings": {"type": "array", "items": {"$ref": "#/definitions/finding"}}
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "finding": {
+      "type": "object",
+      "required": ["code"],
+      "properties": {
+        "code": {"type": "string", "pattern": "^[a-z_]+$"},
+        "run": {"type": "string", "pattern": "^run_[A-Za-z0-9_-]+$"},
+        "operation": {"enum": ["run-list", "worker-list", "worker-show"]}
+      },
+      "additionalProperties": false
+    }
+  }
+}

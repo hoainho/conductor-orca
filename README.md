@@ -17,6 +17,7 @@ Architecture and contract versioning: [`docs/architecture.md`](docs/architecture
 - `bin/ledger-append [record.json|-]` stamps a valid ledger line with schema/policy/playbook/model-role provenance and appends it to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`).
 - `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. Apply writes only the profile, a null identity entry and the root directory; it prints but never executes the NanoBrain and `orca bot create --offer` commands.
 - `bin/compliance-check --host local --run ID [--trusted-authority FILE --trusted-evidence FILE --telemetry FILE]` independently inspects all pages and detailed stored launch metadata in one explicit local Orca Run. Versioned JSON, default fail-closed exit: 0 verified/no-work, 2 violation, 3 unverified; no receipts or expected telemetry means no verified pass. It is detection only, not a launch wrapper or Orca admission control. [Contracts, provenance limits, replay and enforcement boundary](docs/compliance.md).
+- `bin/compliance-check --host local --discover` explicitly enumerates **visible local Orca Runs** and applies the same per-Run checker without caller-supplied Run IDs. Aggregate versioned scope/coverage, unknown-dispatch counts and collection errors fail closed; shared Run/page/command/time bounds prevent silent truncation. This is not a scheduled automation or launch admission point.
 
 ### `bin/jev-ask`: Jev call with a log
 Thin wrapper around `conductor.py judge` (same question schema as `playbook.md`).
