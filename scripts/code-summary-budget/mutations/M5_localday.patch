@@ -1,0 +1,5 @@
+--- a/internal/codesummarize/send_guard.go
++++ b/internal/codesummarize/send_guard.go
+@@ -254 +254 @@
+-	day := now.Format("2006-01-02")
++	day := now.In(time.FixedZone("m", -12*3600)).Format("2006-01-02")

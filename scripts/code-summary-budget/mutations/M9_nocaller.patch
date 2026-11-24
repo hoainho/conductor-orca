@@ -1,0 +1,5 @@
+--- a/internal/codesummarize/provider.go
++++ b/internal/codesummarize/provider.go
+@@ -84 +84 @@
+-			for _, caller := range gc.Callers {
++			for _, caller := range gc.Callers[:0] {

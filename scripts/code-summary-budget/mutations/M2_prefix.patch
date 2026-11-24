@@ -1,0 +1,5 @@
+--- a/internal/codesummarize/send_guard.go
++++ b/internal/codesummarize/send_guard.go
+@@ -171 +171 @@
+-		if !filepath.IsAbs(path) || filepath.Clean(path) != path || !strings.HasPrefix(path, root+"/") {
++		if !filepath.IsAbs(path) || filepath.Clean(path) != path || !strings.HasPrefix(path, root) {
