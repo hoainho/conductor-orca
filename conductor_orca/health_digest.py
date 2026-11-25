@@ -163,17 +163,24 @@ def product_stages(task, cfg, now, workers_by_dispatch, gh):
     l1 = [(r.get("tests") or {}) for r in code_by_dispatch.values()]
     l1_state = "fail" if any(x.get("red") is False or x.get("green") is False for x in l1 if "green" in x or "red" in x) \
         else "pass" if any(x.get("red") and x.get("green") for x in l1) else None
-    verification = {}
-    for i, row in enumerate(current_rows):
-        value = (row.get("tests") or {}).get("verify")
-        if value in (None, "n/a"):
-            continue
-        key = row.get("subtask") or row.get("dispatch") or "line-%d" % i
-        stamp = src.parse_ts(row.get("ts")) or src.parse_ts(0)
-        if key not in verification or stamp >= verification[key][0]:
-            verification[key] = (stamp, row)
-    l2_state = t([entry[1] for entry in verification.values()], "verify")
-    l3_state = t(current_rows, "e2e")
+
+    def current_evidence(key):
+        """Authoritative value of one test layer: per subtask / dispatch the newest row carrying it. An older failure of the
+        same work is superseded by a newer result (a repair), independent subtasks keep their own state, and a newer
+        failure still fails. Equal timestamps: later row wins (verifier rows are appended after implementer rows)."""
+        chosen = {}
+        for i, row in enumerate(current_rows):
+            value = (row.get("tests") or {}).get(key)
+            if value in (None, "n/a"):
+                continue
+            who = row.get("subtask") or row.get("dispatch") or "line-%d" % i
+            stamp = src.parse_ts(row.get("ts")) or src.parse_ts(0)
+            if who not in chosen or stamp >= chosen[who][0]:
+                chosen[who] = (stamp, row)
+        return t([entry[1] for entry in chosen.values()], key)
+
+    l2_state = current_evidence("verify")
+    l3_state = current_evidence("e2e")
     mutation = {}
     for key, row in latest([r for r in lines if any("mutation_" in c for c in src.flag_codes(r))]).items():
         codes = src.flag_codes(row)
