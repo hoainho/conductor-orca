@@ -18,6 +18,20 @@ def strip_url(url):
     return "%s://%s%s" % (match.group(1).lower(), match.group(2), match.group(3)) if match else ""
 
 
+def _url_is_certain(match):
+    """False when the URL's end cannot be told apart from the end of the text that belongs to it.
+
+    `_URL` stops at quotes, brackets and angle brackets, all of which may also occur inside a query, fragment or userinfo, and a
+    URL inside an escaped string carries the escaping backslash that stripping would drop. So the end is uncertain when a
+    stripped URL contains a backslash, or when the stopping character is followed directly by more URL-like text.
+    """
+    core, text = match.group(0), match.string
+    if "\\" in core and strip_url(core) != core:
+        return False
+    return not re.match(r"[\w%@:/.?#=&~+-]", text[match.end() + 1:match.end() + 2]) or match.end() >= len(text) \
+        or text[match.end()].isspace()
+
+
 def _value_end(text, start):
     """End offset of the credential value that begins at `start`.
 
@@ -59,9 +73,12 @@ def _mask_credentials(text):
 
 def sanitize(text, limit=None):
     text = " ".join(str(text if text is not None else "").split())
-    text = _URL.sub(lambda m: strip_url(m.group(0)), text)
+    # Credential values are masked whole, on the original representation: URL rewriting would change their boundaries.
     text = _BEARER.sub(lambda m: m.group(1) + " " + PLACEHOLDER, text)
     text = _mask_credentials(text)
+    if not all(_url_is_certain(m) for m in _URL.finditer(text)):
+        return PLACEHOLDER  # fail closed: suppress the whole field rather than guess where a URL ends
+    text = _URL.sub(lambda m: strip_url(m.group(0)), text)
     text = _EMAIL.sub("[email]", text)
     text = _LONG.sub(PLACEHOLDER, text)
     if limit and len(text) > limit:
