@@ -61,6 +61,20 @@
         "build": "npm run build"
       },
       "nano_brain_workspace": "wild-crown"
+    },
+    {
+      "name": "keyloop-service-scheduler",
+      "orca_repo": "id:b5e41938-c0af-428e-b5ef-77c5eb25eb0e",
+      "github": "hoainho/keyloop-service-scheduler",
+      "tests": {
+        "lint": "npm run lint",
+        "format": "npm run format:check",
+        "typecheck": "npm run typecheck",
+        "test": "npm test",
+        "build": "npm run build"
+      },
+      "nano_brain_workspace": "keyloop-service-scheduler",
+      "_note": "T0 creates the test harness. The approved empty seed has no npm scripts. Run the full test set on each subsequent base using Node 22."
     }
   ],
   "providers_allowed": [
