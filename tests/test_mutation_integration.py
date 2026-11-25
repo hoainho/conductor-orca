@@ -45,12 +45,15 @@ class TypeScriptIntegration(unittest.TestCase):
             (repo / "value.ts").write_text("export const positive = (n: number): boolean => n > 0;\n")
             (repo / "value.test.ts").write_text(
                 "import { expect, test } from 'vitest';\n"
+                "import { execFileSync } from 'node:child_process';\n"
                 "import { positive } from './value';\n"
                 "test('positive', () => { expect(positive(1)).toBe(true); expect(positive(0)).toBe(false); });\n"
+                "test('git revision', () => { expect(execFileSync('git', ['rev-parse', 'HEAD'], "
+                "{ encoding: 'utf8' }).trim()).toBe('" + base + "'); });\n"
             )
             setup("npm", "install", "--ignore-scripts", "--no-audit", "--no-fund")
             setup("npm", "test", "--silent")
-            protected = ["package.json", "package-lock.json", "value.ts", "tsconfig.json", ".git/index",
+            protected = ["package.json", "package-lock.json", "value.ts", "tsconfig.json", ".git/index", ".git/HEAD", ".git/config",
                          "node_modules/typescript/package.json", "node_modules/vitest/package.json"]
             before = {name: hashlib.sha256((repo / name).read_bytes()).hexdigest() for name in protected}
             status = setup("git", "status", "--porcelain")

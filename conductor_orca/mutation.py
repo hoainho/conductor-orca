@@ -1,7 +1,7 @@
 """mutation-check: mutation testing restricted to the source files (and lines) a change touched.
 
 JS/TS -> StrykerJS (npx, pinned, plus the installed TypeScript version, command test runner) and Python -> mutmut (temp venv, pinned): both run entirely in a scratch
-copy of the working tree (no .git, no writable route back), so the target is only ever read. One deadline covers the whole run.
+copy of the working tree (no shared objects or writable links back), so the target is only ever read. One deadline covers the whole run.
 Other stacks -> "unsupported". Never installs globally, never edits the repo's package files.
 Exit: 0 pass (or nothing to mutate), 2 score below --min-score, 3 unsupported / tooling error / time-box hit.
 """
@@ -163,7 +163,14 @@ def run_stryker(worktree, base, files, deadline, test_command, whole, npx="npx")
     started = time.time()
     try:
         work = os.path.join(scratch, "work")
-        os.makedirs(work)
+        # Independent objects/refs preserve Git HEAD for tests, including from Stryker's nested sandbox.
+        # No checkout: copy_tree must preserve the actual working files, including unstaged changes/deletions.
+        for args in (["clone", "--quiet", "--no-hardlinks", "--no-checkout", "--", worktree, work],
+                     ["-C", work, "remote", "remove", "origin"], ["-C", work, "read-tree", "HEAD"]):
+            code, out, err, timed_out = run_boxed(["git", "--no-optional-locks"] + args, scratch, deadline.remaining())
+            if code or timed_out:
+                raise ToolError("cannot prepare isolated git metadata: %s" %
+                                ("time-box" if timed_out else (err or out).strip()[-300:]))
         copy_tree(worktree, work, deadline, include_dirs=("node_modules",) if needs_modules else ())
         packages = ["-p", STRYKER_PACKAGE]
         typescript_manifest = os.path.join(work, "node_modules", "typescript", "package.json")
