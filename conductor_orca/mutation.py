@@ -1,6 +1,6 @@
 """mutation-check: mutation testing restricted to the source files (and lines) a change touched.
 
-JS/TS -> StrykerJS (npx, pinned, command test runner) and Python -> mutmut (temp venv, pinned): both run entirely in a scratch
+JS/TS -> StrykerJS (npx, pinned, plus the installed TypeScript version, command test runner) and Python -> mutmut (temp venv, pinned): both run entirely in a scratch
 copy of the working tree (no .git, no writable route back), so the target is only ever read. One deadline covers the whole run.
 Other stacks -> "unsupported". Never installs globally, never edits the repo's package files.
 Exit: 0 pass (or nothing to mutate), 2 score below --min-score, 3 unsupported / tooling error / time-box hit.
@@ -165,6 +165,13 @@ def run_stryker(worktree, base, files, deadline, test_command, whole, npx="npx")
         work = os.path.join(scratch, "work")
         os.makedirs(work)
         copy_tree(worktree, work, deadline, include_dirs=("node_modules",) if needs_modules else ())
+        packages = ["-p", STRYKER_PACKAGE]
+        typescript_manifest = os.path.join(work, "node_modules", "typescript", "package.json")
+        if os.path.isfile(typescript_manifest):
+            with open(typescript_manifest, encoding="utf-8") as handle:
+                typescript_version = json.load(handle)["version"]
+            # Node's ESM resolver starts at Stryker's npx cache, not the target's node_modules.
+            packages += ["-p", "typescript@" + typescript_version]
         report_path = os.path.join(scratch, "mutation.json")
         config = {"testRunner": "command", "commandRunner": {"command": test_command}, "mutate": patterns, "reporters": ["json"],
                   "jsonReporter": {"fileName": report_path}, "coverageAnalysis": "off", "concurrency": 2, "timeoutMS": 15000,
@@ -173,9 +180,10 @@ def run_stryker(worktree, base, files, deadline, test_command, whole, npx="npx")
         config_path = os.path.join(scratch, "stryker.conf.json")
         with open(config_path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        env = dict(os.environ, npm_config_update_notifier="false", CI="1", npm_config_cache=os.path.join(scratch, "npm-cache"),
+        env = dict(os.environ, npm_config_update_notifier="false", npm_config_cache=os.path.join(scratch, "npm-cache"),
                    HOME=os.environ.get("HOME", scratch))
-        code, out, err, timed_out = run_boxed([npx, "--yes", "-p", STRYKER_PACKAGE, "stryker", "run", config_path], work,
+        # An empty prefix prevents npm from treating the copied project's TypeScript as already provided.
+        code, out, err, timed_out = run_boxed([npx, "--yes", "--prefix", scratch] + packages + ["stryker", "run", config_path], work,
                                               deadline.remaining(), env)
         if timed_out:
             raise ToolError("time-box of %ds reached (partial run discarded)" % round(deadline.seconds))
