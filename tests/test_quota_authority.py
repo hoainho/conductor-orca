@@ -548,6 +548,26 @@ class OwningChatFlow(unittest.TestCase):
             parent={'taskId': 'task_same'}, workspace={'id': 'other'}, liveness={'verdict': 'unverifiable'})))
         self.cli(*enroll, exit=2)
         self.workers[-1]['projection']['liveness'] = {'verdict': 'exited', 'source': 'execution_host'}
+        for key, ident in (('dispatchId', 'ctx_next'), ('taskId', 'task_fresh')):
+            parent = {key: ident}
+            helper = dict(dispatchId='ctx_candidate_helper_' + key, projection=dict(
+                parent=parent, workspace={'id': 'helper-worktree'},
+                liveness={'verdict': 'live', 'source': 'execution_host'}))
+            self.workers.append(helper)
+            for evidence in (
+                {'verdict': 'live', 'source': 'execution_host'},
+                {'verdict': 'unverifiable'},
+                {'verdict': 'exited', 'source': 'resource_release'},
+            ):
+                with self.subTest(parent=parent, evidence=evidence):
+                    helper['projection']['liveness'] = evidence
+                    self.cli(*enroll, exit=2)
+                    self.assertEqual(q.read_state(self.active)['session'], 'source')
+                    self.cli('bootstrap', actor='next', exit=2)
+            helper['projection']['liveness'] = {'verdict': 'exited', 'source': 'execution_host'}
+        self.workers.append(dict(dispatchId='ctx_independent', projection=dict(
+            parent={'taskId': 'task_independent'}, workspace={'id': 'independent-worktree'},
+            liveness={'verdict': 'live', 'source': 'execution_host'})))
         self.workers.append(dict(dispatchId='ctx_unrelated', projection=dict(
             parent=None, workspace=candidate['projection']['workspace'], liveness={'verdict': 'live'})))
         self.cli(*enroll, exit=2)

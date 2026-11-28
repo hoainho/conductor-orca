@@ -447,7 +447,10 @@ class Orca:
             projection = w['projection']
             parent = projection.get('parent') or {}
             workspace = (projection.get('workspace') or {}).get('id')
-            child = parent.get('dispatchId') == binding['dispatch'] or parent.get('taskId') == binding['task']
+            dispatch_id, task_id = parent.get('dispatchId'), parent.get('taskId')
+            child = dispatch_id == binding['dispatch'] or task_id == binding['task']
+            if candidate:
+                child = child or dispatch_id == candidate['dispatch'] or task_id == candidate['task']
             live = projection['liveness']
             # Retirement may exempt one fresh, separately authenticated launch, never a helper/retry.
             if candidate and w['dispatchId'] == candidate['dispatch']:
