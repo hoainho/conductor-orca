@@ -17,6 +17,10 @@ Architecture and contract versioning: [`docs/architecture.md`](docs/architecture
 - `bin/ledger-append [record.json|-]` stamps a valid ledger line with schema/policy/playbook/model-role provenance and appends it to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`).
 - `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. Apply writes only the profile, a null identity entry and the root directory; it prints but never executes the NanoBrain and `orca bot create --offer` commands.
 
+### Operating subscription continuation
+
+[`docs/quota-continuation.md`](docs/quota-continuation.md) specifies the opt-in OMP lifecycle adapter and owning Orca coordinator flow for enrolled `@implement` tasks. It does not replace the ordered picker or install itself.
+
 ### `bin/jev-ask`: Jev call with a log
 Thin wrapper around `conductor.py judge` (same question schema as `playbook.md`).
 
