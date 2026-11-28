@@ -1,0 +1,7 @@
+{
+  "name": "conductor-orca",
+  "private": true,
+  "scripts": {
+    "test": "bun test tests/quota-continuation.test.ts"
+  }
+}

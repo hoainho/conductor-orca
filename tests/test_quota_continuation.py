@@ -112,6 +112,7 @@ class Continuation(unittest.TestCase):
 
     def test_native_confirmation_preempts_handoff_and_has_no_approval_gate(self):
         self.state['events']['native'] = dict(id='native', kind='switched', reason='quota')
+        self.state['recovered'] = [self.event['id']]  # produced only by a later response on current ancestry
         self.assertEqual(self.step(), 'in-session')
         self.orca.stop.assert_not_called()
         self.orca.launch.assert_not_called()
@@ -139,9 +140,11 @@ class Continuation(unittest.TestCase):
         self.orca.launch.assert_called_once()
 
     def test_handoff_waits_for_checkpoint_and_actual_subscription(self):
-        self.binding['cwd'] = self.tmp.name
-        source = {'dispatch': {'processIncarnation': 'structured:old'}}
-        successor = {'dispatch': {'processIncarnation': 'structured:new'},
+        self.binding['cwd'] = str(Path(self.tmp.name).resolve())
+        source = {'dispatch': {'id': 'ctx_old', 'processIncarnation': 'structured:old'}}
+        successor = {'dispatch': {'id': 'ctx_new', 'processIncarnation': 'structured:new',
+                                  'runId': self.binding['run'], 'taskId': self.binding['task'],
+                                  'retryOfDispatchId': 'ctx_old', 'hostScope': {'kind': 'local'}},
                      'worker': {'worktreeId': self.binding['worktree'], 'startOptions': {'launch': {'effective':
                                 {'agent': 'omp', 'model': '@implement', 'effort': 'high'}}}}}
         self.orca.bound.return_value = source
@@ -150,19 +153,24 @@ class Continuation(unittest.TestCase):
         self.orca.exited.return_value = True
         checkpoint = {'dirty': 'verified bytes'}
         self.state['handoff'] = dict(launch_intent=True, checkpoint=checkpoint)
-        entries = [row('title', v=1), row('session', id='omp-session', cwd=self.tmp.name),
-                   row('thinking_level_change', thinkingLevel='high'), response('answered')]
-        journal = Path(self.tmp.name) / 'journal.jsonl'
+        entries = [row('title', v=1), row('session', id='omp-session', cwd=self.binding['cwd']),
+                   row('thinking_level_change', id='effort', parentId=None, thinkingLevel='high'),
+                   dict(response('answered'), parentId='effort')]
+        journal = Path(self.binding['cwd']) / 'journal.jsonl'
         journal.write_text(''.join(json.dumps(e) + '\n' for e in entries))
+        info = journal.stat()
+        witness = dict(session='new', id='omp-session', file=str(journal), device=str(info.st_dev),
+                       inode=str(info.st_ino), sequence='1', leaf='answered')
         self.orca.checkpoint.return_value = {'dirty': 'mismatching bytes'}
         with self.assertRaises(q.Unavailable):
-            q.bootstrap(self.state, self.orca, 'new', journal)
+            q.bootstrap(self.state, self.orca, 'new', journal, witness)
         self.orca.checkpoint.return_value = checkpoint
-        result = q.bootstrap(self.state, self.orca, 'new', journal)
+        witness['sequence'] = '2'
+        result = q.bootstrap(self.state, self.orca, 'new', journal, witness)
         self.assertEqual(result['proof'], dict(dispatch='ctx_new', session='new', response='answered'))
         self.orca.exited.return_value = False
         with self.assertRaises(q.Unavailable):
-            q.bootstrap(self.state, self.orca, 'new', journal)
+            q.bootstrap(self.state, self.orca, 'new', journal, witness)
 
     def test_chat_evidence_checks_assistant_not_owner_response_and_retries_only_new_turn(self):
         api = q.Orca(None, None)

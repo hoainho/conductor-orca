@@ -12,7 +12,7 @@ A failed Item write or a missing chat response stays pending, and later lifecycl
 
 ## Enable on the MacBook
 
-Use a reviewed and installed `conductor-orca` checkout as `TOOLKIT`. `HEALTH` is the existing authorized ordered-picker checkout, not this branch's `bin/pick`. `STATE` must be a private local directory shared by the coordinator and its worker; the OMP extension defaults to `~/.conductor/quota-continuation`. Leave the existing OMP managed status extension and retry configuration intact.
+Use a reviewed and installed `conductor-orca` checkout as `TOOLKIT`. `HEALTH` is the existing authorized ordered-picker checkout, not this branch's `bin/pick`. The adapter uses the local account's private `~/.conductor/quota-continuation` directory and the installed Mac Orca/OMP binaries. Leave the managed status extension and retry configuration intact.
 
 ```sh
 TOOLKIT="$HOME/Document/Personal/conductor-orca"
@@ -23,6 +23,10 @@ ln -s "$TOOLKIT/ops/quota-continuation.ts" "$HOME/.omp/agent/extensions/quota-co
 ```
 
 The extension is loaded by new OMP processes; do not reload or interrupt active owner or worker sessions. Do not force-overwrite an existing extension. Confirm the hook tool is available in an isolated `@implement` session before enrolling. The hook ignores unmanaged and non-root sessions. Only enroll a fresh local supervised `@implement` task, with a single writer and no helper agents, from the bot conversation owning its Item.
+
+All Orca calls explicitly use `--environment local`. The owning chat binds the local runtime incarnation at enrollment; subsequent effects require the same incarnation and Orca-authenticated caller. Pairing, alternate profile, caller handle, Git config, and API-key overrides are not inherited. `--orca-profile` is an explicit enrollment option for a separate local profile, e.g. an isolated canary. If the bound Orca runtime restarts or moves, stop and reconcile its exact receipts rather than transplant its authority to another local profile. The state retains deduplication evidence.
+
+Native evidence comes from the root OMP `SessionManager` in a direct child of the installed OMP executable, independently matched to Orca's authenticated caller and exact structured dispatch. The coordinator persists the native ID, canonical file, device/inode, and active leaf. The active leaf's parent chain decides effort, serving evidence, and terminal quota. File/ID replacement, missing ancestry, or an unverified incarnation cannot unlock a successor. Mail does not carry native journal data.
 
 Put this literal line in the original authorized Orca task spec **before dispatch**; an automatic retry receives that same spec at launch, not a message sent later:
 
@@ -41,6 +45,8 @@ After `worker-show` proves the new dispatch and `bot item show` shows its link, 
 
 If bootstrap arrived before enrollment, it returns `blocked` and leaves all other tools fenced. After enrollment, the coordinator can wake the same dispatch to retry `quota_checkpoint`; do not create a second attempt. At material phase changes, re-run `enroll` with the same verified IDs and updated `--tests`, `--next`, and `--pr`. It cannot change the writer, base, or a checkpoint after fencing starts.
 
+The per-worktree active pointer names only the enrolled implementer incarnation. It is separate from each dispatch's retained receipt record. After the predecessor and any successor/helpers have settled and are observed exited, the owning chat can enroll a different authorized dispatch in that worktree. A review or OMP subagent is never enrolled by sharing that working directory. Older dispatches can reconcile existing notices but cannot initiate another recovery.
+
 Pass `--pr <number>` if an existing private draft PR is part of the checkpoint. `$WORKTREE` and `$DISPATCH` are the exact Orca receipts; `$BASE_SHA` is the approved full base commit hash. To handle a wake or reconcile a pending notice after an existing Run event:
 
 ```sh
@@ -51,7 +57,11 @@ Pass `--pr <number>` if an existing private draft PR is part of the checkpoint. 
 
 `worker-stop` is not a stop proof. Recovery requires a revoked dispatch, execution-host `exited`, and no unresolved Orca helper/other writer in that worktree. It reuses the same Run, Task, Item, and worktree through `worker-start --retry-of`. The digest binds the staged diff, unstaged diff and untracked file content/types; no patch, symlink contents, transcript or provider diagnostic is sent in mail. Ignored files are not a checkpoint. Do not enroll tasks using ignored files for durable work or nested Git repositories for uncommitted changes. The bootstrap blocks tools before the exact successor proves it actually received a Sol/Codex High subscription response and sees the same checkpoint. A retry receipt alone is not continuation; the FYI follows the verified bootstrap. In-session matches are keyed by the persisted model-change entry; handoffs are keyed by the successor dispatch.
 
+Checkpoint verification also binds the exact symbolic branch, or an intentional detached HEAD. A same-commit checkout on a different branch does not authorize another write. If a native journal is replaced at the same path after bootstrap, the tool guard locks again.
+
 Before canary rollout, prove the deployed Orca's stop and retry return the required execution-host receipts with a disposable Run and a no-op target, then prove the local bot wake/final response appears exactly once in a non-owner test conversation. No forced quota denial or authorization changes. If stop, launch, routing, or checkpoint proof is ambiguous, the lane stays blocked; do not issue a fresh launch or treat a fence without exit as sufficient. This implementation is local structured OMP only; it refuses unknown lifetimes, unsupervised/remote routes and missing bootstrap. Do not claim it handles every provider, app surface, or managed agent mode.
+
+Run the focused gates before a canary: `python3 -I -m unittest discover -s tests -t . -p 'test_quota_*.py'` and `npm test`. The latter is the Bun adapter gate and declares no external package dependency.
 
 ## Rollback
 
