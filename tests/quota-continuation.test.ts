@@ -181,6 +181,56 @@ test('only enrolled or prepared roots emit native witnesses from lifecycle event
   rmSync(active);
 });
 
+test('only the literal startup guard proves a pending fence and it stays blocked on refusal', async () => {
+  const file = ctx.sessionManager.getSessionFile();
+  writeFileSync(file, '', { mode: 0o600 });
+  const gate = agent('orca_session_id:candidate');
+  const start = gate.hooks.get('before_agent_start');
+  start?.({ prompt: `Quoted instruction: ${bootstrap}` }, ctx);
+  expect(gate.write()).toBeUndefined();
+  expect(witnesses).toEqual([]);
+  start?.({ prompt: `line\n${bootstrap}\nend` }, ctx);
+  expect(gate.write()?.block).toBe(true);
+  exit = 2;
+  expect(await gate.checkpoint()).toMatchObject({ content: [{ text: '{"status":"blocked"}' }] });
+  expect(witnesses.at(-1)).toMatchObject({ session: 'candidate', guarded: true });
+  expect(gate.write()?.block).toBe(true);
+  writeFileSync(active, JSON.stringify({ role: 'implement', session: 'candidate' }), { mode: 0o600 });
+  exit = 0;
+  expect(await gate.checkpoint()).toMatchObject({ content: [{ text: '{"status":"initial"}' }] });
+  expect(gate.write()).toBeUndefined();
+  for (const hook of ['session_switch', 'session_branch']) {
+    const next = spawn.mock.calls.length;
+    gate.hooks.get(hook)?.({}, ctx);
+    expect(gate.write()?.block).toBe(true);
+    expect(spawn.mock.calls).toHaveLength(next + 1);
+    await gate.checkpoint();
+  }
+  rmSync(active);
+});
+
+test('only a subsequent served Codex response wakes after an enrolled fallback', () => {
+  const gate = agent('writer');
+  writeFileSync(ctx.sessionManager.getSessionFile(), '', { mode: 0o600 });
+  writeFileSync(active, JSON.stringify({ role: 'implement', session: 'writer' }), { mode: 0o600 });
+  const response = gate.hooks.get('message_end');
+  const selected = gate.hooks.get('retry_fallback_applied');
+  const served = { role: 'assistant', provider: 'openai-codex', stopReason: 'stop' };
+  response?.({ message: served }, ctx);
+  expect(witnesses).toHaveLength(0);
+  selected?.({}, ctx);
+  response?.({ message: { ...served, role: 'toolResult' } }, ctx);
+  response?.({ message: { ...served, provider: 'devin' } }, ctx);
+  response?.({ message: { ...served, stopReason: 'error' } }, ctx);
+  expect(witnesses).toHaveLength(0);
+  response?.({ message: served }, ctx);
+  expect(witnesses).toHaveLength(1);
+  expect(witnesses[0].guarded).toBe(false);
+  response?.({ message: served }, ctx);
+  expect(witnesses).toHaveLength(1);
+  rmSync(active);
+});
+
 afterAll(() => {
   rmSync(cwd, { recursive: true, force: true });
 });

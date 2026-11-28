@@ -47,6 +47,8 @@ If bootstrap arrived before enrollment, it returns `blocked` and leaves all othe
 
 The per-worktree active pointer names only the enrolled implementer incarnation. It is separate from each dispatch's retained receipt record. After the predecessor and any successor/helpers have settled and are observed exited, the owning chat can enroll a different authorized dispatch in that worktree. A review or OMP subagent is never enrolled by sharing that working directory. Older dispatches can reconcile existing notices but cannot initiate another recovery.
 
+On a same-Run re-enrollment, the new dispatch first calls `quota_checkpoint` while fenced. The local adapter records that the exact Orca-authenticated process has its write guard active; the checkpoint still returns `blocked`. Retry enrollment once that proof exists. Require the same live process, exact launch and Item binding, installed adapter, and literal bootstrap line. Only that candidate is exempt from the writer inventory; incomplete or conflicting inventory, any other live or unverifiable writer/helper, or an unproven exit keeps enrollment blocked.
+
 Pass `--pr <number>` if an existing private draft PR is part of the checkpoint. `$WORKTREE` and `$DISPATCH` are the exact Orca receipts; `$BASE_SHA` is the approved full base commit hash. To handle a wake or reconcile a pending notice after an existing Run event:
 
 ```sh

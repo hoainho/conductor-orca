@@ -393,17 +393,20 @@ class Orca:
 
     def eligible(self, binding):
         self.preflight(binding)
-        if (Path(process_env()['HOME']) / '.omp/agent/extensions/quota-continuation.ts').resolve() != (
-                self.toolkit / 'ops/quota-continuation.ts').resolve():
+        if not self.adapter_installed():
             raise Unavailable('successor bootstrap extension is not installed')
         pick = run([self.health / 'bin/pick', binding['profile'], 'implement', '--json'],
                    env=process_env(), check=False)
         return pick.returncode == 0 and json.loads(pick.stdout).get('selector') == BACKUP
 
+    def adapter_installed(self):
+        extension = Path(process_env()['HOME']) / '.omp/agent/extensions/quota-continuation.ts'
+        return extension.is_file() and extension.resolve() == (self.toolkit / 'ops/quota-continuation.ts').resolve()
+
     def prepared(self, binding):
         tasks = self.call('orchestration', 'task-list', '--run', binding['run'], '--full')['tasks']
         target = next((task for task in tasks if task['id'] == binding['task']), {})
-        return BOOTSTRAP in (target.get('spec') or '')
+        return BOOTSTRAP in (target.get('spec') or '').splitlines()
 
     def exited(self, binding):
         worker = self.bound(binding)
@@ -412,28 +415,52 @@ class Orca:
                 and worker['projection']['liveness'].get('source') == 'execution_host'
                 and self.no_helpers(binding))
 
-    def retired(self, binding):
+    def retired(self, binding, candidate=None):
         worker = self.bound(binding)
         liveness = worker['projection']['liveness']
-        return (worker['dispatch'].get('status') in ('completed', 'failed', 'stopped')
-                and liveness.get('verdict') == 'exited' and liveness.get('source') == 'execution_host'
-                and self.no_helpers(binding, ignore_successor=False))
+        if (worker['dispatch'].get('status') not in ('completed', 'failed', 'stopped')
+                or (liveness.get('verdict'), liveness.get('source')) != ('exited', 'execution_host')):
+            return False
+        if candidate:
+            incoming = self.bound(candidate)
+            dispatch, live = incoming['dispatch'], incoming['projection']['liveness']
+            if (candidate['worktree'] != binding['worktree'] or candidate['task'] == binding['task']
+                    or candidate['source_session'] == binding['source_session']
+                    or dispatch.get('retryOfDispatchId') or dispatch.get('capabilityRevokedAt') is not None
+                    or dispatch.get('status') != 'dispatched'
+                    or (live.get('verdict'), live.get('source')) != ('live', 'execution_host')
+                    or not self.adapter_installed() or not self.prepared(candidate)):
+                return False
+        same_run = candidate if candidate and candidate['run'] == binding['run'] else None
+        return self.no_helpers(binding, ignore_successor=False, candidate=same_run)
 
-
-    def no_helpers(self, binding, ignore_successor=True):
+    def no_helpers(self, binding, ignore_successor=True, candidate=None):
         page = self.call('orchestration', 'worker-list', '--run', binding['run'], '--limit', '100', '--full')
-        current = self.latest(binding)
+        if page['page'].get('nextCursor'):
+            return False
+        current = self.latest(binding) if ignore_successor else None
         successor = current['id'] if current and current.get('retryOfDispatchId') == binding['dispatch'] else None
+        candidate_seen = False
         for w in page['workers']:
-            if w['dispatchId'] == binding['dispatch'] or (ignore_successor and w['dispatchId'] == successor):
+            if w['dispatchId'] in (binding['dispatch'], successor):
                 continue
             projection = w['projection']
             parent = projection.get('parent') or {}
-            if (parent.get('dispatchId') == binding['dispatch']
-                    or projection['workspace'].get('id') == binding['worktree']):
-                if projection['liveness'].get('verdict') != 'exited':
+            workspace = (projection.get('workspace') or {}).get('id')
+            child = parent.get('dispatchId') == binding['dispatch'] or parent.get('taskId') == binding['task']
+            live = projection['liveness']
+            # Retirement may exempt one fresh, separately authenticated launch, never a helper/retry.
+            if candidate and w['dispatchId'] == candidate['dispatch']:
+                if (candidate_seen or child or workspace != candidate['worktree']
+                        or (projection.get('dispatchId'), projection.get('taskId'), projection.get('runId'))
+                        != (candidate['dispatch'], candidate['task'], candidate['run'])
+                        or (live.get('verdict'), live.get('source')) != ('live', 'execution_host')):
                     return False
-        return not page['page'].get('nextCursor')
+                candidate_seen = True
+            elif child or workspace == binding['worktree'] or (not ignore_successor and workspace is None):
+                if live.get('verdict') != 'exited' or (not ignore_successor and live.get('source') != 'execution_host'):
+                    return False
+        return not candidate or candidate_seen
 
     def stop(self, binding):
         if not self.no_helpers(binding):
@@ -520,8 +547,10 @@ def authorize_enrollment(active, binding, session, orca):
     state = read_state(path)
     if pointer and pointer['dispatch'] != binding['dispatch']:
         prior = read_state(record_path(active, pointer['dispatch']))
-        if not prior or not orca.retired(prior['binding']):
-            raise Unavailable('previous enrolled writer is not proven settled and exited')
+        if (not prior or session == pointer['session']
+                or (binding['run'] == prior['binding']['run'] and session not in prior.get('guarded_candidates', ()))
+                or not orca.retired(prior['binding'], binding)):
+            raise Unavailable('previous writer exit or candidate fence is not proven')
     if state:
         original = state['binding']
         if (not pointer or pointer['dispatch'] != binding['dispatch']
@@ -764,6 +793,14 @@ def main(argv=None):
                 if a.action == 'observe':
                     observe(path, state, orca, file, session, witness.get('terminal'), witness)
                 else:
+                    # A fresh candidate can prove its local gate without acquiring any writer authority.
+                    if (witness.get('guarded') is True and session != pointer['session']
+                            and session != binding['source_session']):
+                        orca.caller(session)
+                        guarded = state.setdefault('guarded_candidates', [])
+                        if session not in guarded:
+                            guarded.append(session)
+                            save(path, state)
                     result = bootstrap(state, orca, session, file, witness)
                     proof = result.pop('proof', None)
                     save(path, state)

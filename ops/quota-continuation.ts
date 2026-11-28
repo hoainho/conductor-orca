@@ -82,7 +82,7 @@ export default function quotaContinuation(pi, state = join(home, '.conductor/quo
       stdio: ['pipe', operation === 'observe' ? 'ignore' : 'pipe', 'ignore'] });
     child.stdin?.on('error', () => {}); // Rejection in the child must not interrupt the OMP turn.
     child.stdin?.end(JSON.stringify({ session, ...native, leaf: manager.getLeafId(),
-      sequence: String(process.hrtime.bigint()), terminal }));
+      sequence: String(process.hrtime.bigint()), terminal, guarded: prepared }));
     return { child, native: JSON.stringify(native) };
   }
 
