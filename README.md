@@ -69,7 +69,7 @@ Cách đọc hình: hình rộng một cột để vừa màn hình nhỏ. Số 
 | Nội dung | Trạng thái |
 |---|---|
 | Các công cụ nêu trong README này | Có trong nhánh `main` của repo này |
-| `pick` coi `limits.*` bằng `0` là "không giới hạn" | **Chưa** vào `main`: chỉ có ở một nhánh/checkout cục bộ. Trên `main`, `policy-check` báo lỗi nếu `limits` nhỏ hơn 1 |
+| `limits.*` bằng `0` | Hai tầng khác nhau. **Picker** trên `main` đã diễn giải `0` là "không giới hạn" cho từng phép so sánh (`bin/pick` vẫn chạy với policy 0/0). **Schema providers** trên `main` yêu cầu `limits.*` tối thiểu 1, nên `bin/policy-check` (preflight) từ chối policy 0/0 với exit 2. Nên một clone `main` **không** chấp nhận policy 0/0 ở bước preflight. Việc đóng gói chặt hơn cho giá trị 0 (picker từ chối kiểu dữ liệu sai, schema cho phép tối thiểu 0) chỉ có ở một nhánh/checkout cục bộ, **chưa** vào `main` |
 | Tự động chuyển tiếp công việc khi hết quota ("handoff"), báo cáo sức khoẻ ("health digest") | Nằm ở nhánh riêng, **chưa** merge, **chưa** sẵn sàng phát hành; README này không mô tả cách dùng |
 | `conductor.py` | Thuộc repo conductor riêng, giới hạn mặc định của nó có thể khác toolkit này; xem README của repo đó |
 
@@ -110,35 +110,49 @@ Yêu cầu giả định (đúng với task spec mẫu): *"Thêm một cổng ki
 
 ## Chạy thử offline (không key, không gọi model)
 
-**Chạy ở:** thư mục gốc của repo đã clone, trong một shell mới (khối lệnh đặt biến môi trường như `GIT_CONFIG_GLOBAL`; đóng shell đó khi xong). **Cần:** `python3` (đã chạy trên 3.12), `git`, PyYAML (`pip install pyyaml`). **Không cần:** tài khoản, key, mạng, Orca, omp, Docker. **Đầu vào:** chỉ các file trong `tests/fixtures/`. Mọi lệnh bên dưới chạy các "lệnh giả" `tests/fixtures/bin/fake-*` thay cho `conductor.py`, `orca`, `omp` (chúng chỉ in JSON cố định). Khối lệnh không ghi vào policy thật hay git config của bạn; ledger và repo thử được tạo trong thư mục tạm.
+**Chạy ở:** thư mục gốc của repo đã clone. Khối lệnh nằm trong một subshell `( ... )`: dán vào terminal đang mở thì biến môi trường (`POLICY_DIR`, `GIT_CONFIG_GLOBAL`, ...) và thư mục tạm không ở lại trong shell của bạn, và lỗi không đóng terminal. **Cần:** `python3` (đã chạy trên 3.12), `git`, PyYAML (`pip install pyyaml`). **Không cần:** tài khoản, key, mạng, Orca, omp, Docker. **Đầu vào:** chỉ các file trong `tests/fixtures/`. Mọi lệnh bên dưới chạy các "lệnh giả" `tests/fixtures/bin/fake-*` thay cho `conductor.py`, `orca`, `omp` (chúng chỉ in JSON cố định). Khối lệnh không ghi vào policy thật hay git config của bạn (git dùng một file cấu hình tạm); ledger và repo thử nằm trong thư mục tạm, được xoá khi kết thúc.
+
+Hàm `expect_exit N lệnh...` chạy lệnh và bắt buộc exit đúng bằng `N`. Lệnh thành công phải trả 0; lệnh bị từ chối có chủ đích phải trả đúng 2 (trả 0 cũng là lỗi). Sai exit là cả khối dừng ngay và thoát 1.
 
 ```sh
+(
+set -eu
+expect_exit() {
+  want=$1; shift; rc=0
+  "$@" || rc=$?
+  [ "$rc" -eq "$want" ] || { echo "LỖI: '$*' exit $rc, cần $want" >&2; exit 1; }
+}
+S="$(mktemp -d)"
+trap 'rm -rf "$S"' EXIT
+
 F="$PWD/tests/fixtures"
 export POLICY_DIR="$F/policy" OMP_CONFIG="$F/omp.yml" ALIASES_JSON="$F/policy/aliases.json"
 export CONDUCTOR="$F/bin/fake-conductor" ORCA="$F/bin/fake-orca" OMP="$F/bin/fake-omp"
 
-bin/policy-check --json                                     # exit 0, verdict pass
-bin/pick personal implement                                 # exit 0, in một selector
-bin/pick personal review --against anthropic/claude-sonnet-5-5   # exit 0, selector khác hãng
-bin/pick personal review || echo "exit=$?"                  # exit 2, thiếu --against
-bin/report-check "$F/worker-report.json" "$F/task-spec.yaml"   # exit 0, verdict pass
+expect_exit 0 bin/policy-check --json
+expect_exit 0 bin/pick personal implement
+expect_exit 0 bin/pick personal review --against anthropic/claude-sonnet-5-5
+expect_exit 2 bin/pick personal review
+expect_exit 0 bin/report-check "$F/worker-report.json" "$F/task-spec.yaml"
 
-# alias-guard trên repo thử trong thư mục tạm, với danh tính giả của fixture
-S="$(mktemp -d)"
+printf '[user]\n\tname = demo\n\temail = demo@example.invalid\n' > "$S/gitconfig"
+export GIT_CONFIG_GLOBAL="$S/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git -C "$S" init -q -b main
 git -C "$S" remote add origin https://github.com/acme/demo.git
-git -C "$S" -c user.name=demo -c user.email=demo@example.invalid commit -q --allow-empty -m init
-printf '[user]\n\temail = demo@example.invalid\n' > "$S/gitconfig"
-export GIT_CONFIG_GLOBAL="$S/gitconfig" GIT_CONFIG_NOSYSTEM=1
-bin/alias-guard personal "$S"                               # exit 0, verdict pass
+git -C "$S" commit -q --allow-empty -m init
+expect_exit 0 bin/alias-guard personal "$S"
 git -C "$S" remote set-url origin https://github.com/other/demo.git
-bin/alias-guard personal "$S" || echo "exit=$?"             # exit 2, verdict refused
+expect_exit 2 bin/alias-guard personal "$S"
 
-# tùy chọn: ghi một dòng ledger vào file tạm
-ORCA_LEDGER="$S/ledger.jsonl" bin/ledger-append "$F/ledger-record.json"   # exit 0
+export ORCA_LEDGER="$S/ledger.jsonl"
+expect_exit 0 bin/ledger-append "$F/ledger-record.json"
+echo "OK: toàn bộ khối lệnh đạt"
+)
 ```
 
-**Dấu hiệu đạt:** các lệnh nói exit 0 thì in JSON/selector và thoát 0; hai lệnh có `|| echo` in `exit=2`; `alias-guard` lần 2 in `"verdict": "refused"`. Có thể thêm bộ test đầy đủ (khoảng 10 giây, git và dịch vụ ngoài đều được giả hoặc dùng repo tạm):
+Các bước theo thứ tự: kiểm policy mẫu; chọn model cho `implement`; chọn model review khác hãng; `pick review` không `--against` (phải bị từ chối, exit 2); kiểm report mẫu; tạo repo thử trong thư mục tạm với danh tính giả, `alias-guard` pass; đổi remote sang prefix lạ, `alias-guard` phải từ chối (exit 2); ghi một dòng ledger vào file tạm. Khối không có chú thích `#` để dán được vào zsh mặc định của macOS (zsh tương tác mặc định không coi `#` là chú thích).
+
+**Dấu hiệu đạt:** dòng cuối in `OK: toàn bộ khối lệnh đạt` và exit của cả khối là 0. Hai lệnh bị từ chối (`pick ... review` không `--against`, `alias-guard` với remote lạ) in thông điệp từ chối nhưng vẫn được tính là đạt vì đúng exit 2; `alias-guard` lần 2 in `"verdict": "refused"`. Sai exit ở bất kỳ lệnh nào: in `LỖI: ...` ra stderr và khối thoát 1. Có thể thêm bộ test đầy đủ (khoảng 10 giây, git và dịch vụ ngoài đều được giả hoặc dùng repo tạm):
 
 ```sh
 python3 -I -m unittest discover -s tests -t .
