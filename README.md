@@ -1,18 +1,30 @@
 # conductor-orca
 
-A small set of command-line gates that sit around AI coding workers run by Orca (the multi-agent workspace) and omp (the agent runtime). A person or a bot (the *conductor*) runs these commands before handing a task to a worker and again when the worker says it is done. Each command answers "may this proceed?" with an exit code you can script against. Models propose work and evidence; exit codes decide.
+A small set of command-line gates that sit around AI coding workers started through Orca (the multi-agent workspace). The walk-through uses OMP, one agent Orca can start, as its example. `alias-guard` and `report-check` work on Git and JSON whichever agent ran; `policy-check` and `pick` read OMP's model-role config and quota. A person or a bot (the *conductor*) runs these commands before handing a task to a worker and again when the worker says it is done. Each command answers "may this proceed?" with an exit code you can script against. Models propose work and evidence; exit codes decide.
 
 ## What this repo does, and does not do
 
 | This repo does | This repo does not |
 |---|---|
-| Validate your policy files (providers, roles, profiles, identity ownership) | Create worktrees, start workers or run models. Orca starts workers; omp runs the model inside them |
+| Validate your policy files (providers, roles, profiles, identity ownership) | Create worktrees, start workers or run models. Orca starts workers; the worker's agent (for example OMP) runs the model |
 | Pick a model selector for a role, using policy, vendor independence, blocked providers, worker capacity and quota | Merge, push or open pull requests for you |
 | Check that a worktree uses only its profile's Git identity (email, remotes, commit authors) | Store, read or print API keys or logins |
 | Check a worker's report against the task spec: evidence per criterion, files in scope, no removed tests | Decide acceptance on its own. A person or bot reads the exit codes and decides |
 | Optionally append a provenance-stamped ledger line and export metadata-only spans to a local collector | Run anything on a schedule. Nothing here starts itself, except a Git `pre-push` hook and omp TTSR rules, and only if you install them |
 
-Side effects, complete list: `bin/ledger-append` appends to a ledger file; `bin/jev-ask` appends to a call log and makes a best-effort metadata span to a loopback collector; `bin/new-profile --apply` writes a profile; `bin/install-pre-push` writes one hook file; `bin/ledger-span` posts spans to a loopback collector. Every other command only reads.
+**What each command touches.** The four gates (`policy-check`, `pick`, `alias-guard`, `report-check`) write no files of their own. They read policy, config and Git, and `pick` also runs the external CLIs it queries for live state (`conductor.py status`, `orca orchestration worker-list`, `omp usage`). The other commands do write or call out, so check before running them for real:
+
+| Command | What it touches |
+|---|---|
+| `bin/ledger-append` | appends one line to the ledger file (`ORCA_LEDGER`), creating its parent directory; reads the policy Git commit |
+| `bin/new-profile --apply` | writes a new profile file, rewrites `aliases.json` with a null identity entry, and creates the profile's root directory (without `--apply` it only prints) |
+| `bin/install-pre-push` | writes one `pre-push` hook file in the repository's hooks directory |
+| `bin/jev-ask` | calls `conductor.py judge` (a real Jev call), appends to the judge log, and sends a best-effort metadata span to the loopback collector |
+| `bin/context-pack` | queries the local nano-brain over HTTP and asks Jev to score hits, so it also appends to the judge log and sends spans like `jev-ask` |
+| `bin/ledger-span` | reads the ledger, sends spans to the loopback collector, and writes a checkpoint file plus a lock file next to it |
+| any span sender | a failed send appends a line to the telemetry log under `~/.conductor/` |
+
+This table is a summary; each command's section in the [tool reference](#tool-reference) has the details. The offline quickstart and the replayable steps in the worked example run only the gates against fixtures, with all writes confined to a temporary directory. The commands in the table, and `pick` against live state, act on your real files and services.
 
 **Who it is for:** operators (or their bots) who run several AI workers across separate profiles, for example personal and company work, and need hard boundaries between them.
 
@@ -116,12 +128,12 @@ python3 -I -m unittest discover -s tests -t .
 ```mermaid
 flowchart TB
   who(["Operator or bot<br/>types each command"])
-  pol[("Policy + omp config<br/>files, read-only")]
+  pol[("Policy + omp config<br/>files the gates read")]
   rt[("Runtime, queried live:<br/>conductor.py, orca, omp usage")]
   A["1 alias-guard"]
   B["2 policy-check"]
   C["3 pick"]
-  W["4 Worker<br/>started by Orca,<br/>run by omp,<br/>outside this repo"]
+  W["4 Worker<br/>started by Orca<br/>(example agent: OMP),<br/>outside this repo"]
   D["5 report-check"]
   E["6 pick review<br/>--against"]
   L["Optional: ledger-append,<br/>ledger-span by hand,<br/>Collector + Phoenix"]
@@ -138,7 +150,7 @@ How to read it: one narrow column so it fits small screens. Numbers 1-6 are the 
 
 - **A person or bot types every `bin/*` command.** Nothing runs them in the background. The only exceptions are a Git `pre-push` hook (written by `bin/install-pre-push`) and omp TTSR rules, and only if you installed them.
 - **Policy is files; runtime is live state.** `policy-check` and `pick` read the policy directory and the omp config (`modelRoles`, fallbacks). `alias-guard` reads `aliases.json` and Git. `pick` additionally asks three live sources: `conductor.py status --json` (a separate conductor repository), `orca orchestration worker-list` and `omp usage --json`.
-- **Starting the worker is outside this repo.** No command here creates a worker. The operator reads the `pick` result and starts the worker through Orca/omp. The worker returns a report JSON plus Git changes, which `report-check` checks.
+- **Starting the worker is outside this repo.** No command here creates a worker. The operator reads the `pick` result and starts the worker through Orca (this README's example agent is OMP). The worker returns a report JSON plus Git changes, which `report-check` checks.
 - **Review:** `pick <profile> review --against <model that implemented>` selects a model from a different vendor.
 - **Optional parts:** `ledger-append` appends one JSON line to a local ledger file. `ledger-span` (manual, no schedule) reads the ledger and sends metadata-only spans to a loopback Collector; the Collector and Phoenix run in Docker on your machine ([`docs/observability.md`](docs/observability.md)). Everything else works without them.
 - **Advisory, not in the picture:** `jev-ask` and `context-pack` call Jev through `conductor.py judge` and (for `context-pack`) a local nano-brain. Their output is a hint. The deciding gates are the exit codes of `policy-check`, `alias-guard` and `report-check`.
@@ -170,22 +182,33 @@ For each step: **Who acts**, **Input**, **You see**.
 
 - **Who acts:** operator or bot.
 - **Input:** the request, plus the files that may change.
-- **You see:** a task spec ([`tests/fixtures/task-spec.yaml`](tests/fixtures/task-spec.yaml), contract in [`schemas/task-spec.schema.json`](schemas/task-spec.schema.json)):
+- **You see:** a task spec in the toolkit's contract format. Below is the complete fixture [`tests/fixtures/task-spec.yaml`](tests/fixtures/task-spec.yaml); the contract is [`schemas/task-spec.schema.json`](schemas/task-spec.schema.json), which requires every field shown (`schema_version`, `task`, `profile`, `repo`, `role`, `budget`, `files_in_scope`, `criteria`, `context_pack`, `rules`):
 
-  ```yaml
-  task: add the fixture gate
-  profile: personal
-  repo: conductor-orca
-  role: implement
-  files_in_scope: [conductor_orca/example.py, tests/test_example.py]
-  criteria:
-    - id: C1
-      text: unit behavior is proved red then green
-      level: unit
-      test: python3 -m unittest tests.test_example
-  ```
+```yaml
+schema_version: 1
+task: add the fixture gate
+profile: personal
+repo: conductor-orca
+role: implement
+budget:
+  max_cost_usd: 2
+  max_time: 30m
+files_in_scope:
+  - conductor_orca/example.py
+  - tests/test_example.py
+criteria:
+  - id: C1
+    text: unit behavior is proved red then green
+    level: unit
+    test: python3 -m unittest tests.test_example
+context_pack: fixture
+rules:
+  - test first
+```
 
-  The criteria are what the worker must prove and what `report-check` will check later. `files_in_scope` is the fence.
+  The criteria are what the worker must prove and what `report-check` checks later; `files_in_scope` is the fence. The `report-check` runs in this README validate this file against the schema every time.
+
+- **Two different consumers.** The YAML above is the *toolkit's* contract: only `report-check` reads it as structured data. What you hand to Orca is separate: `orca orchestration worker-start` takes the worker's instructions as `--spec <text>` or `--spec-file <path>` (see its `--help`), and nothing in this repo makes Orca validate or parse that text. Giving the worker this same file is one convenient choice; a plain-language brief also works, provided the worker's report uses the same criterion ids.
 
 ### 1. Profile and Git identity (repo-runnable)
 
@@ -220,15 +243,40 @@ For each step: **Who acts**, **Input**, **You see**.
 
   The primary route in the fixture is another provider, but `pick` also weighs fallbacks and quota and chose the candidate with the most quota left. Refusals: exit 2 when no candidate is allowed (for example every provider is blocked), exit 3 when worker capacity is full (`pick: worker capacity reached: 4/4 total`). Neither is a selector, so do not dispatch.
 
-### 4. Start the worker (**external**: Orca and omp)
+### 4. Start the worker (**external**: Orca, with OMP as the example agent)
 
-- **Who acts:** operator or bot calls Orca. **Orca** creates or reuses the worktree and terminal and records the dispatch; **omp** runs the agent loop with the chosen model inside that terminal. This repo does neither.
-- **Input:** the task spec and the selector from step 3, for example `orca orchestration worker-start --spec-file task-spec.yaml --worktree <selector> --agent <agent> --model <model id>`. Exact flags depend on your Orca version: see `orca orchestration worker-start --help`.
-- **You see:** a dispatch the worker reports back on. Keep one writer per worktree. Optional omp TTSR rules in `rules/ttsr/` give the worker early warnings; they are advisory.
+- **Who acts:** operator or bot calls the Orca CLI. **Orca** creates or reuses worktrees, starts the worker and records the dispatch; this repo does none of that. Orca supports several agents (`orca agent installed` lists the ones on your host). This walk-through uses OMP, one supported example, which accepts model roles and selectors in `--model`. Not every Orca worker has a terminal; follow one with `orca orchestration worker-read --dispatch <id>` (see its `--help`).
+- **Input:** the task spec file, one existing worktree that this single writer will own, and the selector from step 3. Pass `pick`'s concrete selector rather than a bare role such as `@implement`: a role lets OMP resolve the model itself and skips `pick`'s quota, blocked-route and capacity checks.
+- **Also record the base.** Before the worker changes anything, the worktree must be clean and sitting on the commit you intend to start from (for example the tip of your main branch). That commit is `BASE_SHA`, the pre-change comparison point step 5 needs.
+- **Template, illustrative only.** The block below is valid shell, but it is not pasteable as-is: with real values it **starts a real worker**, so never run it to test this README. It stops at the first unset variable. The `orca orchestration worker-start` options come from that command's `--help`.
+
+  ```sh
+  (
+  set -eu
+  : "${PROFILE:?export PROFILE first (your profile name)}"
+  : "${TASK_SPEC:?export TASK_SPEC first (path to the task spec file)}"
+  : "${WORKTREE_PATH:?export WORKTREE_PATH first (the existing worktree this writer owns)}"
+  [ -z "$(git -C "$WORKTREE_PATH" status --porcelain)" ] || { echo "worktree is not clean" >&2; exit 1; }
+  BASE_SHA="$(git -C "$WORKTREE_PATH" rev-parse HEAD)"
+  echo "BASE_SHA=$BASE_SHA   (save this for step 5)"
+  PICKED="$(bin/pick "$PROFILE" implement)"
+  SELECTOR="$(printf '%s\n' "$PICKED" | sed -n 1p)"
+  orca orchestration worker-start \
+    --spec-file "$TASK_SPEC" \
+    --worktree "path:$WORKTREE_PATH" \
+    --agent omp \
+    --model "$SELECTOR"
+  )
+  ```
+
+- **You see:** the worktree check and `BASE_SHA` print first, then Orca's start receipt. Keep one writer per worktree. Optional omp TTSR rules in `rules/ttsr/` give an OMP worker early warnings; they are advisory.
 
 ### 5. Hand-off: tests, report, review (repo-runnable)
 
-- **What changes hands:** the worker returns a report JSON ([`tests/fixtures/worker-report.json`](tests/fixtures/worker-report.json)) and commits in its worktree. The conductor runs `bin/report-check report.json task-spec.yaml --worktree <path> --base <SHA>` against that exact commit.
+- **What changes hands:** the worker returns a report JSON ([`tests/fixtures/worker-report.json`](tests/fixtures/worker-report.json)) and commits in its worktree. Two different commits matter:
+  - `BASE_SHA`: the **pre-change** commit recorded in step 4.
+  - `HEAD_SHA`: the worker's final commit, the one a reviewer will read.
+- **How `report-check` uses them:** `bin/report-check report.json task-spec.yaml --worktree "$WORKTREE_PATH" --base "$BASE_SHA"` compares the **current worktree** (committed, staged, unstaged and untracked changes) against `--base`. It does not take `HEAD_SHA`, so first confirm the worktree is clean and at the commit you will hand over: `git -C "$WORKTREE_PATH" status --porcelain` prints nothing and `git -C "$WORKTREE_PATH" rev-parse HEAD` equals `HEAD_SHA`. Never pass `HEAD_SHA` as `--base` to get a pass: the worktree is then compared with itself and the check proves nothing. Measured on a scratch repository: a worker commit that touched an out-of-scope file was refused (exit 2, `file_out_of_scope`) with the true `BASE_SHA` and passed (exit 0) when `HEAD_SHA` was passed as `--base`.
 - **You see:** exit 0 and `"verdict": "pass"` when each criterion has failing-then-passing evidence, changes stay in scope and no test was weakened. Otherwise exit 2 with codes, for example:
 
   ```text
@@ -236,9 +284,65 @@ For each step: **Who acts**, **Input**, **You see**.
   "code": "red_not_failing"     unit criterion C1 lacks non-zero red evidence
   ```
 
+**Try it offline.** This block builds a scratch repository with a distinct base commit and worker commit, runs `report-check` with `BASE_SHA` (never `HEAD_SHA`) against the fixture spec and report, then adds a commit that touches `README.md`, which is outside `files_in_scope`, and requires a refusal (exit 2 with `file_out_of_scope`). Same conventions as the quickstart: subshell, temporary files only, any unexpected exit ends the block with exit 1.
+
+```sh
+(
+set -eu
+S="$(mktemp -d)"
+trap 'rm -rf "$S"' EXIT
+expect_exit() {
+  want=$1; label=$2; shift 2; rc=0
+  "$@" >"$S/out" 2>&1 || rc=$?
+  if [ "$rc" -ne "$want" ]; then
+    echo "FAIL: $label: exit $rc, expected $want" >&2
+    sed 's/^/    /' "$S/out" >&2
+    exit 1
+  fi
+  echo "ok   exit $rc  $label"
+}
+
+F="$PWD/tests/fixtures"
+printf '[user]\n\tname = demo\n\temail = demo@example.invalid\n' > "$S/gitconfig"
+export GIT_CONFIG_GLOBAL="$S/gitconfig" GIT_CONFIG_NOSYSTEM=1
+W="$S/worktree"
+git init -q -b main "$W"
+printf 'demo\n' > "$W/README.md"
+git -C "$W" add README.md
+git -C "$W" commit -q -m "base: before the worker starts"
+BASE_SHA="$(git -C "$W" rev-parse HEAD)"
+
+mkdir "$W/conductor_orca" "$W/tests"
+printf 'VALUE = 1\n' > "$W/conductor_orca/example.py"
+printf 'import unittest\n\nclass T(unittest.TestCase):\n    def test_value(self):\n        self.assertEqual(1, 1)\n' > "$W/tests/test_example.py"
+git -C "$W" add conductor_orca tests
+git -C "$W" commit -q -m "worker: add the gate and its test"
+HEAD_SHA="$(git -C "$W" rev-parse HEAD)"
+[ "$BASE_SHA" != "$HEAD_SHA" ] || { echo "FAIL: base and head are the same commit" >&2; exit 1; }
+[ -z "$(git -C "$W" status --porcelain)" ] || { echo "FAIL: worktree is not clean" >&2; exit 1; }
+[ "$(git -C "$W" rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "FAIL: worktree is not at HEAD_SHA" >&2; exit 1; }
+
+expect_exit 0 "in-scope change accepted" bin/report-check "$F/worker-report.json" "$F/task-spec.yaml" --worktree "$W" --base "$BASE_SHA"
+
+printf 'extra\n' >> "$W/README.md"
+git -C "$W" commit -q -am "worker: also touched README"
+expect_exit 2 "out-of-scope change refused" bin/report-check "$F/worker-report.json" "$F/task-spec.yaml" --worktree "$W" --base "$BASE_SHA"
+grep -q '"code": "file_out_of_scope"' "$S/out" || { echo "FAIL: refusal lacks file_out_of_scope" >&2; exit 1; }
+echo "PASS: in-scope change accepted, out-of-scope change refused"
+)
+```
+
+Expected: two `ok` lines, then `PASS: in-scope change accepted, out-of-scope change refused`, and exit 0 for the block.
+
+```text
+ok   exit 0  in-scope change accepted
+ok   exit 2  out-of-scope change refused
+PASS: in-scope change accepted, out-of-scope change refused
+```
+
 ### 6. Fix and review, versus acceptance
 
-- **Fix loop:** a failing `report-check` goes back to the **same** worker in the **same** worktree with the exact error codes. The worker adds a new commit and a new report; you re-run `report-check` on the new exact SHA. Do not hand the fix to a second writer on that worktree.
+- **Fix loop:** a failing `report-check` goes back to the **same** worker in the **same** worktree with the exact error codes. The worker adds a new commit and a new report; you re-run `report-check` with the **same** `BASE_SHA`, on a clean worktree at the new `HEAD_SHA`. Do not hand the fix to a second writer on that worktree.
 - **Independent review (repo-runnable):** `bin/pick personal review --against anthropic/claude-sonnet-5-5` (the model that actually implemented) returns a model of a different vendor:
 
   ```text
@@ -246,7 +350,7 @@ For each step: **Who acts**, **Input**, **You see**.
   - model vendor openai is independent from anthropic
   ```
 
-  Without `--against`, or with an unrecognised model, `pick` refuses with exit 2. The reviewer gets the exact SHA that passed `report-check` and judges the diff against the criteria.
+  Without `--against`, or with an unrecognised model, `pick` refuses with exit 2. The reviewer gets the exact `HEAD_SHA` that passed `report-check` (and the `BASE_SHA` to diff against) and judges the diff against the criteria.
 - **Acceptance is a person's or bot's decision**, not a tool's: `report-check` passing means "evidence is present and in scope", and the reviewer's verdict means "the change is sound". Merging happens outside this repo.
 
 ### 7. Record the evidence (optional, repo-runnable)
@@ -259,11 +363,17 @@ For each step: **Who acts**, **Input**, **You see**.
 
 A real run needs components that live **on your machine, not in this clone**: your policy directory, your omp config, `conductor.py` (a separate repository), the Orca CLI and omp. This repo cannot promise to work on a clone that lacks those CLIs.
 
+This block is a template for your own machine, not for the offline fixtures. It is valid shell and stops with a message if a variable is unset. If `conductor.py` is not at its default path (see `conductor_orca/common.py`), `export CONDUCTOR` first. `bin/pick` reads live state through the Orca, omp and conductor CLIs, so it only works where those are installed and signed in. Set the two variables to your own values before pasting (they are plain names, not secrets):
+
 ```sh
-export POLICY_DIR=<your-policy-directory>    # providers.json, aliases.json, profiles/, playbook.md
-export CONDUCTOR=<path-to>/conductor.py      # only if it differs from the default in conductor_orca/common.py
+(
+set -eu
+: "${POLICY_DIR:?export POLICY_DIR first (your policy directory)}"
+: "${PROFILE:?export PROFILE first (your profile name)}"
+export POLICY_DIR
 bin/policy-check
-bin/pick <profile> implement
+bin/pick "$PROFILE" implement
+)
 ```
 
 - **Credentials never pass through this repo.** The toolkit does not read, accept or print keys. Quota and sign-in belong to omp, Orca and `conductor.py`, each using its own login system. `bin/jev-ask` only calls `conductor.py judge`; `conductor.py` fetches and masks the TypeSafe key itself. Do not paste keys into a task spec, report, ledger line, issue or commit.
@@ -284,17 +394,17 @@ Each rule comes from a way this workflow actually goes wrong.
 
 ## Observability (optional)
 
-Ledger records and Jev calls can send metadata (never content) to a Collector running in Docker on loopback, viewable in a local Phoenix. This is **optional**: without it all gates still work. Conceptually, the ledger is a local JSONL file and Phoenix keeps its data in SQLite on a Docker volume on your machine. Which sources are ingested (omp, Jev, ledger) and which are not (`judge.log`, `events.log`), the filtering policy and the run instructions are in [`docs/observability.md`](docs/observability.md) (see also [Run it](docs/observability.md#run-it) and [Ledger export](docs/observability.md#ledger-export-binledger-span)). `bin/ledger-span` must be run by hand; nothing schedules it.
+Ledger records and Jev calls can send metadata (never content) to a Collector running in Docker on loopback, viewable in a local Phoenix. This is **optional**: without it all gates still work. Conceptually, the ledger is a local JSONL file and Phoenix keeps its data in SQLite on a Docker volume on your machine. Which sources are ingested (omp, Jev, ledger) and which are not (`judge.log`, `events.log`), the filtering policy and the run instructions are in [`docs/observability.md`](docs/observability.md) (see also [Run it](docs/observability.md#run-it) and [Ledger export](docs/observability.md#ledger-export-binledger-span)). `bin/ledger-span` must be run by hand; nothing schedules it. When it runs it writes a checkpoint file and a lock file (next to the checkpoint) and sends spans to the loopback Collector; a failed send appends a line to a log under `~/.conductor/`.
 
 ## Tool reference
 
 ### Architecture gates
 
-- `bin/policy-check [--json]` validates the policy schemas, unique alias ownership, role/provider routing, model-vendor independence and the rule that MiniMax serves only `chore`. `POLICY_DIR` and `OMP_CONFIG` override where it reads; it never writes policy. Exit 0 pass, 2 policy errors, 3 policy unreadable.
+- `bin/policy-check [--json]` validates the policy schemas, unique alias ownership, role/provider routing, model-vendor independence and the rule that MiniMax serves only `chore`. `POLICY_DIR` and `OMP_CONFIG` override where it reads; it does not write policy. Exit 0 pass, 2 policy errors, 3 policy unreadable.
 - `bin/pick <profile> <role> [--against provider/model] [--json]` chooses a selector from the omp role and fallback chain after applying policy, model-vendor independence, conductor blocks, Orca/conductor capacity and omp quota. `review` and `verify` require `--against` to name exactly one recognised model that actually implemented. Exit 2: no permitted selector; exit 3: capacity full. Unknown quota is usable but ranks below candidates with positive quota.
 - `bin/report-check <report.json> <spec.yaml> [--worktree PATH --base SHA]` enforces per-criterion evidence, scope and no removed tests. With `--worktree` it also inspects committed, staged, unstaged and untracked changes for scope drift and test weakening without modifying your index. Exit 0 pass, 2 fail, 3 unreadable input.
 - `bin/ledger-append [record.json|-]` validates, stamps (schema, policy commit, playbook version, model-role hash) and appends one line to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`). `POLICY_DIR` must be a Git repository so the commit can be read.
-- `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. `--apply` writes only the profile, a null identity entry and the root directory; it prints, but never runs, the NanoBrain and `orca bot create --offer` commands.
+- `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. `--apply` writes the new profile file, **rewrites `aliases.json`** to add a null identity entry for it, and creates the root directory; it prints, but never runs, the NanoBrain and `orca bot create --offer` commands. Without `--apply` nothing is written.
 
 ### `bin/alias-guard <profile> <worktree> [--pre-push]`
 
@@ -313,10 +423,16 @@ A profile whose fields are `null` refuses everything. It runs read-only Git comm
 
 A thin wrapper around `conductor.py judge` (same question schema as `playbook.md`). It needs a real, signed-in `conductor.py`, so it is **not** part of the offline quickstart.
 
+Illustrative: this makes a real Jev call and writes the judge log, so do not run it to test the README. It is valid shell and stops if `PROFILE` is unset.
+
 ```sh
-bin/jev-ask --profile <profile> --item 12 --purpose lane \
+(
+set -eu
+: "${PROFILE:?export PROFILE first (your profile name)}"
+bin/jev-ask --profile "$PROFILE" --item 12 --purpose lane \
   --questions '{"lane":{"type":"choice","criteria":{"tiny":"one-line change","normal":"a feature"}}}' \
   --state '{"task":"fix typo in README"}'
+)
 ```
 
 - Prints the Jev answer JSON. Appends one versioned line per call to `~/.conductor/judge.log` (`JEV_LOG` overrides): `{schema_version, ts, profile, item, purpose, questions, answers, confidence, latency_s, tokens}`. Failed calls are logged too, with `error`.
@@ -327,7 +443,7 @@ bin/jev-ask --profile <profile> --item 12 --purpose lane \
 
 ### `bin/context-pack <profile> <repo-name> --task <spec.md> [--files a,b] [--max-bytes 4096] [--item N]`
 
-Builds a Markdown context pack for a worker spec from the local nano-brain HTTP API (`http://localhost:3101/api/v1`, `NANO_BRAIN_URL` overrides; read-only calls).
+Builds a Markdown context pack for a worker spec from the local nano-brain HTTP API (`http://localhost:3101/api/v1`, `NANO_BRAIN_URL` overrides). The nano-brain calls are read-only, but the command as a whole is not side-effect free: it asks Jev to score hits through `conductor.py judge`, which appends to the judge log and sends a best-effort span to the loopback Collector (see [what each command touches](#what-this-repo-does-and-does-not-do)).
 
 - The workspace is the repo's `nano_brain_workspace` from `profiles/<profile>.json`, resolved against `GET /workspaces` (name or hash). Orca worktree paths are never used.
 - It gathers items tagged `company:<company>` and `company:all` (decisions, lessons), past sessions (`session_context`) for the repo name and task keywords, and `symbols` plus `graph/impact` for `--files`.
