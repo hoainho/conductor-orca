@@ -19,6 +19,7 @@ SCHEMAS = {
     "worker-report": "worker-report.schema.json",
     "ledger-line": "ledger-line.schema.json",
     "judge-log-line": "judge-log-line.schema.json",
+    "install-manifest": "install-manifest.schema.json",
 }
 
 

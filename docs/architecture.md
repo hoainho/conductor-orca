@@ -16,7 +16,7 @@ Dependencies point inward: CLI wrappers parse input and collect observations, do
 
 ## Contracts
 
-Contract version 1 consists of seven JSON Schemas in `schemas/`:
+Contract version 1 consists of eight JSON Schemas in `schemas/` (the eighth, `install-manifest`, belongs to [`docs/install.md`](install.md)):
 
 - `profile`: one company/bot boundary, its root, repositories, provider allowlist and required roles.
 - `providers`: role definitions, provider capabilities, vendor-level independence and capacity limits.
@@ -25,6 +25,7 @@ Contract version 1 consists of seven JSON Schemas in `schemas/`:
 - `worker-report`: the worker-to-bot JSON contract: result, per-criterion evidence, changed files, test counts, risks and NanoBrain use.
 - `ledger-line`: one settled-subtask record plus immutable policy/model provenance.
 - `judge-log-line`: one Jev observation, including failures.
+- `install-manifest`: what `bin/conductor-install` wrote into one project and the hashes needed to undo exactly that.
 
 Every record carries `schema_version`. Contract readers reject versions they do not implement. `report-check` adds semantic checks that JSON Schema cannot express: every specified criterion appears once and is met; unit criteria show a non-zero red run and a zero green run; reported and actual Git changes stay within scope; no test is removed; and an optional read-only worktree inspection covers committed, staged, unstaged and untracked files for removed assertions, deleted tests or new skip/only markers.
 
