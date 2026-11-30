@@ -1,221 +1,317 @@
 # conductor-orca
 
-Bộ công cụ dòng lệnh nhỏ, **chỉ đọc**, giúp một người hoặc một bot điều phối (conductor) kiểm tra trước và sau khi giao việc cho worker AI chạy trong Orca/omp. Công cụ không giao việc, không merge, không push thay bạn: nó trả lời "được hay không" bằng mã thoát (exit code) có thể kiểm chứng.
+A small set of command-line gates that sit around AI coding workers run by Orca (the multi-agent workspace) and omp (the agent runtime). A person or a bot (the *conductor*) runs these commands before handing a task to a worker and again when the worker says it is done. Each command answers "may this proceed?" with an exit code you can script against. Models propose work and evidence; exit codes decide.
 
-## Công cụ này giải quyết việc gì?
+## What this repo does, and does not do
 
-Khi nhiều worker AI cùng sửa code, bạn cần trả lời nhanh những câu hỏi lặp đi lặp lại:
-
-| Câu hỏi | Công cụ trả lời |
+| This repo does | This repo does not |
 |---|---|
-| Policy (nhà cung cấp, role, hồ sơ) có hợp lệ không? | `bin/policy-check` |
-| Việc này nên giao cho model nào, còn quota và chỗ trống không? | `bin/pick` |
-| Worktree này có đang dùng đúng danh tính git (email, remote) không? | `bin/alias-guard` |
-| Worker báo "xong" thì có đủ bằng chứng, đúng phạm vi, không xoá test không? | `bin/report-check` |
-| Ghi lại kết quả một việc đã xong kèm nguồn gốc policy? (tùy chọn) | `bin/ledger-append` |
+| Validate your policy files (providers, roles, profiles, identity ownership) | Create worktrees, start workers or run models. Orca starts workers; omp runs the model inside them |
+| Pick a model selector for a role, using policy, vendor independence, blocked providers, worker capacity and quota | Merge, push or open pull requests for you |
+| Check that a worktree uses only its profile's Git identity (email, remotes, commit authors) | Store, read or print API keys or logins |
+| Check a worker's report against the task spec: evidence per criterion, files in scope, no removed tests | Decide acceptance on its own. A person or bot reads the exit codes and decides |
+| Optionally append a provenance-stamped ledger line and export metadata-only spans to a local collector | Run anything on a schedule. Nothing here starts itself, except a Git `pre-push` hook and omp TTSR rules, and only if you install them |
 
-Ngoài ra có các công cụ **cố vấn** (không bao giờ quyết định thay cổng kiểm tra): `bin/jev-ask`, `bin/context-pack`, và các rule TTSR cho omp.
+Side effects, complete list: `bin/ledger-append` appends to a ledger file; `bin/jev-ask` appends to a call log and makes a best-effort metadata span to a loopback collector; `bin/new-profile --apply` writes a profile; `bin/install-pre-push` writes one hook file; `bin/ledger-span` posts spans to a loopback collector. Every other command only reads.
 
-**Dành cho ai:** người vận hành conductor (hoặc bot của họ) cần giữ ranh giới giữa các hồ sơ (cá nhân/công ty) và giữ việc giao worker có kiểm soát. Nếu bạn chỉ muốn thử công cụ, đi thẳng tới [Chạy thử offline](#chạy-thử-offline-không-key-không-gọi-model).
+**Who it is for:** operators (or their bots) who run several AI workers across separate profiles, for example personal and company work, and need hard boundaries between them.
 
-**Bắt đầu ở đâu:**
+**Where to start:**
 
-1. Đọc [Sơ đồ kiến trúc](#kiến-trúc-trong-một-hình) và [Ví dụ đi từ yêu cầu đến kết quả](#ví-dụ-từ-yêu-cầu-đến-kết-quả).
-2. Chạy [Chạy thử offline](#chạy-thử-offline-không-key-không-gọi-model) (vài giây, không cần tài khoản).
-3. Muốn dùng thật: xem [Dùng thật](#dùng-thật-credential-nằm-ở-hệ-thống-đăng-nhập).
-4. Muốn hiểu hợp đồng dữ liệu: [`docs/architecture.md`](docs/architecture.md), thư mục [`schemas/`](schemas/).
+1. Run the [offline quickstart](#offline-quickstart). It takes a few seconds and needs no account.
+2. Read [the architecture picture](#architecture) and then the [worked example](#worked-example-from-request-to-accepted-change).
+3. Before real use, read [Real use: credentials stay in your login system](#real-use-credentials-stay-in-your-login-system) and [Best practices](#best-practices).
+4. For the data contracts, see [`docs/architecture.md`](docs/architecture.md) and [`schemas/`](schemas/).
 
-## Kiến trúc trong một hình
+## Offline quickstart
 
-```mermaid
-flowchart TB
-  who(["Người hoặc bot<br/>tự gõ từng lệnh"])
-  pol[("Policy + cấu hình omp<br/>file, chỉ đọc")]
-  rt[("Runtime hỏi lúc chạy:<br/>conductor.py, orca, omp usage")]
-  A["1 policy-check"]
-  B["2 pick"]
-  C["3 alias-guard"]
-  W["4 Worker Orca/omp<br/>giao ngoài toolkit"]
-  D["5 report-check"]
-  E["6 pick review<br/>--against"]
-  L["Tùy chọn: ledger-append,<br/>ledger-span chạy tay,<br/>Collector + Phoenix"]
+**Run from:** the root of your clone of this repository.
 
-  who --> A --> B --> C -.-> W -.-> D --> E
-  pol --> A
-  pol --> B
-  rt --> B
-  who -.-> L
-```
+**Prerequisites:** Python 3 (tested with 3.12), Git, PyYAML (`pip install pyyaml`), and bash, zsh or dash. No account, key, network, Orca, omp or Docker is needed.
 
-Cách đọc hình: hình rộng một cột để vừa màn hình nhỏ. Số 1-6 là **thứ tự khuyên dùng**, không phải thứ tự mã ép buộc; mũi tên liền là "đọc dữ liệu hoặc người gọi", mũi tên đứt là bước làm tay hoặc tùy chọn. Nếu hình không hiển thị (trình xem không hỗ trợ Mermaid), đọc bản chữ này:
+**Input:** only the files under [`tests/fixtures/`](tests/fixtures/). The "tools" it talks to are the stand-ins `tests/fixtures/bin/fake-conductor`, `fake-orca` and `fake-omp`, which print fixed JSON. No model is called and no worker is dispatched.
 
-- **Người hoặc bot tự gõ từng lệnh `bin/*`.** Không có tiến trình nền nào tự chạy chúng. Hai thứ sau là ngoại lệ, và chỉ khi bạn đã cài: hook `pre-push` của git (do `bin/install-pre-push` ghi) và các rule TTSR do omp chạy.
-- **Policy là file, runtime là trạng thái sống.** `policy-check` và `pick` đọc thư mục policy và cấu hình omp (`modelRoles`, fallback). `alias-guard` đọc `aliases.json` và git. `pick` còn hỏi *lúc chạy* ba nguồn: `conductor.py status --json` (repo conductor riêng), `orca orchestration worker-list` và `omp usage --json`.
-- **Giao worker nằm ngoài toolkit.** Không có lệnh nào trong repo này tạo worker. Người/bot nhìn kết quả `pick` rồi tự giao qua Orca/omp; worker trả report JSON và thay đổi git, rồi `report-check` kiểm.
-- **Review:** `pick <profile> review --against <model đã thực thi>` chọn model khác hãng với model đã làm.
-- **Phần tùy chọn:** `ledger-append` ghi một dòng JSON vào file ledger cục bộ; `ledger-span` (chạy tay, chưa có lịch tự động) đọc ledger rồi gửi span metadata lên Collector loopback; Collector và Phoenix chạy bằng Docker trên máy bạn ([`docs/observability.md`](docs/observability.md)). Không bật phần này thì mọi thứ khác vẫn chạy.
-- **Cố vấn, không có trong hình:** `jev-ask` và `context-pack` gọi Jev qua `conductor.py judge` và (với `context-pack`) nano-brain ở `localhost`. Kết quả chỉ là gợi ý; cổng quyết định là mã thoát của `policy-check`, `alias-guard`, `report-check`.
+**Safety:** the block runs in a subshell, so pasting it into an open terminal leaves no variables behind and a failure does not close your terminal. It uses a temporary Git config and temporary directory (deleted on exit); it does not touch your real policy, Git config or home directory.
 
-### Đường local và đường repo
-
-| | Đường local (máy bạn) | Đường repo (clone này) |
-|---|---|---|
-| Là gì | policy thật, cấu hình omp thật, `conductor.py`, Orca, ledger, Docker | mã `bin/`, `conductor_orca/`, `schemas/`, `tests/`, tài liệu |
-| Có trong clone không | Không | Có |
-| Dùng để | chạy thật ([Dùng thật](#dùng-thật-credential-nằm-ở-hệ-thống-đăng-nhập)) | chạy thử bằng fixture ([Chạy thử offline](#chạy-thử-offline-không-key-không-gọi-model)) |
-
-### Trạng thái các thay đổi (theo trạng thái ghi nhận khi viết tài liệu này)
-
-| Nội dung | Trạng thái |
-|---|---|
-| Các công cụ nêu trong README này | Có trong nhánh `main` của repo này |
-| `limits.*` bằng `0` | Hai tầng khác nhau. **Picker** trên `main` đã diễn giải `0` là "không giới hạn" cho từng phép so sánh (`bin/pick` vẫn chạy với policy 0/0). **Schema providers** trên `main` yêu cầu `limits.*` tối thiểu 1, nên `bin/policy-check` (preflight) từ chối policy 0/0 với exit 2. Nên một clone `main` **không** chấp nhận policy 0/0 ở bước preflight. Việc đóng gói chặt hơn cho giá trị 0 (picker từ chối kiểu dữ liệu sai, schema cho phép tối thiểu 0) chỉ có ở một nhánh/checkout cục bộ, **chưa** vào `main` |
-| Tự động chuyển tiếp công việc khi hết quota ("handoff"), báo cáo sức khoẻ ("health digest") | Nằm ở nhánh riêng, **chưa** merge, **chưa** sẵn sàng phát hành; README này không mô tả cách dùng |
-| `conductor.py` | Thuộc repo conductor riêng, giới hạn mặc định của nó có thể khác toolkit này; xem README của repo đó |
-
-## Ví dụ: từ yêu cầu đến kết quả
-
-Yêu cầu giả định (đúng với task spec mẫu): *"Thêm một cổng kiểm tra mới vào repo `conductor-orca`, có test chứng minh đỏ rồi xanh"*. Mọi đầu ra dưới đây lấy từ fixture trong [`tests/fixtures/`](tests/fixtures/) (policy mẫu, quota mẫu), nên chạy lại được offline bằng khối lệnh ở [Chạy thử offline](#chạy-thử-offline-không-key-không-gọi-model).
-
-1. **Viết task spec.** Role, file được sửa, tiêu chí nghiệm thu ([`tests/fixtures/task-spec.yaml`](tests/fixtures/task-spec.yaml), hợp đồng: [`schemas/task-spec.schema.json`](schemas/task-spec.schema.json)):
-
-   ```yaml
-   task: add the fixture gate
-   profile: personal
-   role: implement
-   files_in_scope: [conductor_orca/example.py, tests/test_example.py]
-   ```
-
-2. **Kiểm tra policy** trước khi giao: `bin/policy-check --json` → `"verdict": "pass"`, exit 0.
-
-3. **Chọn model theo profile.** `bin/pick personal implement` in:
-
-   ```text
-   anthropic/claude-sonnet-5-5:high
-   - role implement resolved from omp modelRoles and fallbacks
-   - selected anthropic with remaining=0.800 reset=2000.0; running=0/4, provider=0/2
-   ```
-
-   `modelRoles.implement` trong fixture trỏ tới `devin/...`, nhưng `pick` xét cả chuỗi fallback và chọn ứng viên còn nhiều quota nhất (anthropic 0.8 so với devin 0.5 trong fixture). Nó loại ứng viên ngoài danh sách `providers_allowed` của profile, bị chặn, hết quota hoặc đầy chỗ (exit 2 nếu không có ứng viên, exit 3 nếu đầy).
-
-4. **Kiểm tra danh tính** của worktree sẽ giao: `bin/alias-guard personal <worktree>` → exit 0 mới được tiếp tục (exit 2 = bị từ chối).
-
-5. **Giao worker qua Orca/omp, ngoài toolkit.** Người/bot dùng selector ở bước 3 và task spec ở bước 1 để tạo worker bằng Orca CLI (`orca orchestration worker-start ...`; tham số chính xác tuỳ phiên bản, xem `orca orchestration --help`). Bước này cần Orca và omp thật nên không có trong chạy thử offline.
-
-6. **Nhận report và kiểm tra.** Worker trả report JSON ([`tests/fixtures/worker-report.json`](tests/fixtures/worker-report.json)). `bin/report-check worker-report.json task-spec.yaml` → `"verdict": "pass"`, exit 0 khi: mỗi tiêu chí có bằng chứng đỏ rồi xanh, file đổi nằm trong phạm vi, không xoá test. Thêm `--worktree PATH --base SHA` để đối chiếu với git thật.
-
-7. **Review bằng model khác hãng.** Người thực thi ở bước 3 là Anthropic, nên: `bin/pick personal review --against anthropic/claude-sonnet-5-5` → `openai-codex/gpt-6-astra:high` (hãng OpenAI, khác hãng Anthropic). Thiếu `--against` thì exit 2.
-
-8. **Kết quả.** Nếu `report-check` pass và review ổn, người quyết định merge. Tùy chọn: `bin/ledger-append` ghi một dòng vào ledger cục bộ, kèm commit của policy, phiên bản playbook và hash của `modelRoles` để sau này truy lại được vì sao có quyết định đó.
-
-## Chạy thử offline (không key, không gọi model)
-
-**Chạy ở:** thư mục gốc của repo đã clone. Khối lệnh nằm trong một subshell `( ... )`: dán vào terminal đang mở thì biến môi trường (`POLICY_DIR`, `GIT_CONFIG_GLOBAL`, ...) và thư mục tạm không ở lại trong shell của bạn, và lỗi không đóng terminal. **Cần:** `python3` (đã chạy trên 3.12), `git`, PyYAML (`pip install pyyaml`). **Không cần:** tài khoản, key, mạng, Orca, omp, Docker. **Đầu vào:** chỉ các file trong `tests/fixtures/`. Mọi lệnh bên dưới chạy các "lệnh giả" `tests/fixtures/bin/fake-*` thay cho `conductor.py`, `orca`, `omp` (chúng chỉ in JSON cố định). Khối lệnh không ghi vào policy thật hay git config của bạn (git dùng một file cấu hình tạm); ledger và repo thử nằm trong thư mục tạm, được xoá khi kết thúc.
-
-Hàm `expect_exit N lệnh...` chạy lệnh và bắt buộc exit đúng bằng `N`. Lệnh thành công phải trả 0; lệnh bị từ chối có chủ đích phải trả đúng 2 (trả 0 cũng là lỗi). Sai exit là cả khối dừng ngay và thoát 1.
+`expect_exit N "label" command...` runs a command and requires exactly exit code `N`. Successes must exit 0. Deliberate refusals must exit exactly 2, so a refusal that unexpectedly succeeds is also a failure. Any mismatch prints the command output and ends the whole block with exit 1.
 
 ```sh
 (
 set -eu
-expect_exit() {
-  want=$1; shift; rc=0
-  "$@" || rc=$?
-  [ "$rc" -eq "$want" ] || { echo "LỖI: '$*' exit $rc, cần $want" >&2; exit 1; }
-}
 S="$(mktemp -d)"
 trap 'rm -rf "$S"' EXIT
+expect_exit() {
+  want=$1; label=$2; shift 2; rc=0
+  "$@" >"$S/out" 2>&1 || rc=$?
+  if [ "$rc" -ne "$want" ]; then
+    echo "FAIL: $label: exit $rc, expected $want" >&2
+    sed 's/^/    /' "$S/out" >&2
+    exit 1
+  fi
+  echo "ok   exit $rc  $label"
+}
 
 F="$PWD/tests/fixtures"
 export POLICY_DIR="$F/policy" OMP_CONFIG="$F/omp.yml" ALIASES_JSON="$F/policy/aliases.json"
 export CONDUCTOR="$F/bin/fake-conductor" ORCA="$F/bin/fake-orca" OMP="$F/bin/fake-omp"
 
-expect_exit 0 bin/policy-check --json
-expect_exit 0 bin/pick personal implement
-expect_exit 0 bin/pick personal review --against anthropic/claude-sonnet-5-5
-expect_exit 2 bin/pick personal review
-expect_exit 0 bin/report-check "$F/worker-report.json" "$F/task-spec.yaml"
+expect_exit 0 "policy is valid" bin/policy-check --json
+expect_exit 0 "implementer selected" bin/pick personal implement
+expect_exit 0 "reviewer selected, different vendor" bin/pick personal review --against anthropic/claude-sonnet-5-5
+expect_exit 2 "review refused without --against" bin/pick personal review
+expect_exit 0 "worker report accepted" bin/report-check "$F/worker-report.json" "$F/task-spec.yaml"
 
 printf '[user]\n\tname = demo\n\temail = demo@example.invalid\n' > "$S/gitconfig"
 export GIT_CONFIG_GLOBAL="$S/gitconfig" GIT_CONFIG_NOSYSTEM=1
-git -C "$S" init -q -b main
-git -C "$S" remote add origin https://github.com/acme/demo.git
-git -C "$S" commit -q --allow-empty -m init
-expect_exit 0 bin/alias-guard personal "$S"
-git -C "$S" remote set-url origin https://github.com/other/demo.git
-expect_exit 2 bin/alias-guard personal "$S"
+R="$S/repo"
+git init -q -b main "$R"
+git -C "$R" remote add origin https://github.com/acme/demo.git
+git -C "$R" commit -q --allow-empty -m init
+expect_exit 0 "identity matches profile" bin/alias-guard personal "$R"
+git -C "$R" remote set-url origin https://github.com/other/demo.git
+expect_exit 2 "foreign remote refused" bin/alias-guard personal "$R"
 
 export ORCA_LEDGER="$S/ledger.jsonl"
-expect_exit 0 bin/ledger-append "$F/ledger-record.json"
-echo "OK: toàn bộ khối lệnh đạt"
+expect_exit 0 "ledger line appended (temp file)" bin/ledger-append "$F/ledger-record.json"
+echo "PASS: every check behaved as expected"
 )
 ```
 
-Các bước theo thứ tự: kiểm policy mẫu; chọn model cho `implement`; chọn model review khác hãng; `pick review` không `--against` (phải bị từ chối, exit 2); kiểm report mẫu; tạo repo thử trong thư mục tạm với danh tính giả, `alias-guard` pass; đổi remote sang prefix lạ, `alias-guard` phải từ chối (exit 2); ghi một dòng ledger vào file tạm. Khối không có chú thích `#` để dán được vào zsh mặc định của macOS (zsh tương tác mặc định không coi `#` là chú thích).
+**Expected result:** eight `ok` lines, then `PASS: every check behaved as expected`, and exit code 0 for the whole block (check with `echo $?` right after pasting). The two refusals print nothing themselves; they are counted as successes because they exited 2. A broken step prints `FAIL: <label>: exit X, expected Y` plus the command output on stderr and the block exits 1.
 
-**Dấu hiệu đạt:** dòng cuối in `OK: toàn bộ khối lệnh đạt` và exit của cả khối là 0. Hai lệnh bị từ chối (`pick ... review` không `--against`, `alias-guard` với remote lạ) in thông điệp từ chối nhưng vẫn được tính là đạt vì đúng exit 2; `alias-guard` lần 2 in `"verdict": "refused"`. Sai exit ở bất kỳ lệnh nào: in `LỖI: ...` ra stderr và khối thoát 1. Có thể thêm bộ test đầy đủ (khoảng 10 giây, git và dịch vụ ngoài đều được giả hoặc dùng repo tạm):
+```text
+ok   exit 0  policy is valid
+ok   exit 0  implementer selected
+ok   exit 0  reviewer selected, different vendor
+ok   exit 2  review refused without --against
+ok   exit 0  worker report accepted
+ok   exit 0  identity matches profile
+ok   exit 2  foreign remote refused
+ok   exit 0  ledger line appended (temp file)
+PASS: every check behaved as expected
+```
+
+The full unit-test suite (about 10 seconds; Git is real but runs in scratch repositories, everything else is faked):
 
 ```sh
 python3 -I -m unittest discover -s tests -t .
 ```
 
-**Khi gặp lỗi:**
+### When something is missing
 
-| Triệu chứng | Nguyên nhân | Cách xử lý |
+| Symptom | Cause | What to do |
 |---|---|---|
-| `policy-check`: `"verdict": "error"`, exit 3 (`cannot load policy directory`); `pick`: exit 2 cùng thông điệp | `POLICY_DIR` trỏ sai hoặc thư mục thiếu `providers.json`/`aliases.json` | Trỏ `POLICY_DIR` tới thư mục policy có đủ file; để thử, dùng `tests/fixtures/policy` |
-| `pick`: `omp modelRoles has no selector for role X` (exit 2); `policy-check`: `role_unmapped` | Cấu hình omp không có route cho role đó | Thêm `modelRoles.<role>` vào cấu hình omp (`OMP_CONFIG`), rồi chạy lại `policy-check` |
-| `pick`: `omp usage failed` (exit 2) hoặc `conductor status failed` | Không lấy được quota/identity: omp hoặc `conductor.py` chưa cài, chưa đăng nhập hoặc lỗi | Đăng nhập trong chính công cụ đó (không dán key vào đây); để thử offline, đặt `OMP`/`CONDUCTOR`/`ORCA` trỏ tới `fake-*` như trên |
-| `pick`: `unknown profile` (exit 2) | Chưa có `profiles/<tên>.json` | Dùng `bin/new-profile <tên> --bot TÊN --root DIR` (mặc định chỉ in thử), rồi chủ policy gán nhà cung cấp và danh tính |
-| `pick`: exit 3 | Đầy `limits` (tổng hoặc theo provider) | Chờ worker xong hoặc nâng `limits` trong policy |
-| `alias-guard`: `cannot determine default branch` (exit 3) | Repo thử chưa có commit/nhánh `main` | Tạo commit đầu tiên, như khối lệnh trên |
-| `alias-guard`: exit 2 | Remote hoặc email không thuộc profile | Sửa remote/email theo thông điệp (nó nêu cả profile đang sở hữu alias); không đổi git config để lách |
-| `pyyaml` báo thiếu | Thiếu PyYAML | `pip install pyyaml` |
+| `policy-check` prints `"verdict": "error"` and exits 3 (`cannot load policy directory`); `pick` exits 2 with the same message | `POLICY_DIR` points nowhere or lacks `providers.json` / `aliases.json` | Point `POLICY_DIR` at a complete policy directory. To try things out, use `tests/fixtures/policy` |
+| `pick`: `omp modelRoles has no selector for role X` (exit 2); `policy-check`: `role_unmapped` | The omp config has no route for that role | Add `modelRoles.<role>` to the omp config (`OMP_CONFIG`) and re-run `policy-check` |
+| `pick`: `omp usage failed` or `conductor status failed` (exit 2) | No quota or identity data: omp or `conductor.py` is not installed, not signed in, or failing | Sign in inside that tool itself (never paste a key here). To stay offline, point `OMP`, `CONDUCTOR`, `ORCA` at the `fake-*` stand-ins as above |
+| `pick`: `unknown profile` (exit 2) | No `profiles/<name>.json` | `bin/new-profile <name> --bot NAME --root DIR` (dry run by default), then have the policy owner assign providers and identity |
+| `pick` exits 3 | Total or per-provider worker capacity (`limits`) is full | Wait for a worker to finish, or raise `limits` in policy |
+| `pick`: `no allowed selector` (exit 2) | Every candidate is outside the profile, blocked, quota-exhausted or the same vendor as `--against` | Read the per-candidate reasons in the message and fix the cause in policy or conductor state |
+| `alias-guard`: `cannot determine default branch` (exit 3) | The scratch repo has no `main` branch or commit | Create the first commit on `main`, as the block does |
+| `alias-guard` exits 2 | Remote or email does not belong to the profile | Fix the remote or email named in the message (it also names the profile that owns a foreign alias). Do not change Git config to get around it |
+| Python reports PyYAML is required | PyYAML is not installed | `pip install pyyaml` |
 
-## Dùng thật: credential nằm ở hệ thống đăng nhập
+## Architecture
 
-Chạy thật cần các thành phần **nằm trên máy bạn, không nằm trong clone**: thư mục policy của bạn, cấu hình omp, `conductor.py` (repo riêng), Orca CLI và omp. Không thể hứa chạy được trên clone nếu thiếu các CLI này.
+```mermaid
+flowchart TB
+  who(["Operator or bot<br/>types each command"])
+  pol[("Policy + omp config<br/>files, read-only")]
+  rt[("Runtime, queried live:<br/>conductor.py, orca, omp usage")]
+  A["1 alias-guard"]
+  B["2 policy-check"]
+  C["3 pick"]
+  W["4 Worker<br/>started by Orca,<br/>run by omp,<br/>outside this repo"]
+  D["5 report-check"]
+  E["6 pick review<br/>--against"]
+  L["Optional: ledger-append,<br/>ledger-span by hand,<br/>Collector + Phoenix"]
+
+  who --> A --> B --> C -.-> W -.-> D --> E
+  pol --> A
+  pol --> B
+  pol --> C
+  rt --> C
+  who -.-> L
+```
+
+How to read it: one narrow column so it fits small screens. Numbers 1-6 are the **recommended order**, not an order the code enforces. Solid arrows mean "reads data" or "next command"; dotted arrows mean a manual or optional step. If your viewer cannot render Mermaid, here is the same picture in words:
+
+- **A person or bot types every `bin/*` command.** Nothing runs them in the background. The only exceptions are a Git `pre-push` hook (written by `bin/install-pre-push`) and omp TTSR rules, and only if you installed them.
+- **Policy is files; runtime is live state.** `policy-check` and `pick` read the policy directory and the omp config (`modelRoles`, fallbacks). `alias-guard` reads `aliases.json` and Git. `pick` additionally asks three live sources: `conductor.py status --json` (a separate conductor repository), `orca orchestration worker-list` and `omp usage --json`.
+- **Starting the worker is outside this repo.** No command here creates a worker. The operator reads the `pick` result and starts the worker through Orca/omp. The worker returns a report JSON plus Git changes, which `report-check` checks.
+- **Review:** `pick <profile> review --against <model that implemented>` selects a model from a different vendor.
+- **Optional parts:** `ledger-append` appends one JSON line to a local ledger file. `ledger-span` (manual, no schedule) reads the ledger and sends metadata-only spans to a loopback Collector; the Collector and Phoenix run in Docker on your machine ([`docs/observability.md`](docs/observability.md)). Everything else works without them.
+- **Advisory, not in the picture:** `jev-ask` and `context-pack` call Jev through `conductor.py judge` and (for `context-pack`) a local nano-brain. Their output is a hint. The deciding gates are the exit codes of `policy-check`, `alias-guard` and `report-check`.
+
+### Local setup versus this repository
+
+| | Local setup (your machine) | This repository (your clone) |
+|---|---|---|
+| What | your real policy, omp config, `conductor.py`, Orca, ledger, Docker | `bin/`, `conductor_orca/`, `schemas/`, `tests/`, docs |
+| In the clone? | No | Yes |
+| Use it for | real runs ([Real use](#real-use-credentials-stay-in-your-login-system)) | offline trials with fixtures ([Offline quickstart](#offline-quickstart)) |
+
+### Status of related changes (as recorded when this README was written)
+
+| Topic | Status |
+|---|---|
+| The tools described in this README | In this repository's `main` branch |
+| `limits.*` equal to `0` | Two layers behave differently. The **picker** on `main` already reads `0` as "unlimited" for each comparison, so `bin/pick` still runs with a 0/0 policy. The **providers schema** on `main` requires `limits.*` of at least 1, so `bin/policy-check` (the preflight) rejects a 0/0 policy with exit 2. A `main` clone therefore does **not** accept 0/0 at preflight. Stricter integer handling for `0` (the picker refuses non-integer or negative limits and the schema permits 0) exists only on a local branch or checkout and is **not** in `main` |
+| Automatic quota hand-off and a health digest | Draft work on separate branches. **Not** merged and **not** ready for release; this README does not document how to use them |
+| `conductor.py` | Belongs to a separate conductor repository; its own limit defaults may differ from this toolkit's. See that repository's README |
+
+## Worked example: from request to accepted change
+
+An illustrative request, matching the task spec in the fixtures: *"Add a new gate module to `conductor-orca` with a unit test that is shown failing first and then passing."* Every output below was produced from the fixtures in [`tests/fixtures/`](tests/fixtures/), so the repo-runnable steps can be replayed offline. Step 4 needs Orca and omp installed and signed in; it is marked **external**. Steps marked *repo-runnable* use only this clone.
+
+For each step: **Who acts**, **Input**, **You see**.
+
+### 0. Write the task brief and acceptance criteria
+
+- **Who acts:** operator or bot.
+- **Input:** the request, plus the files that may change.
+- **You see:** a task spec ([`tests/fixtures/task-spec.yaml`](tests/fixtures/task-spec.yaml), contract in [`schemas/task-spec.schema.json`](schemas/task-spec.schema.json)):
+
+  ```yaml
+  task: add the fixture gate
+  profile: personal
+  repo: conductor-orca
+  role: implement
+  files_in_scope: [conductor_orca/example.py, tests/test_example.py]
+  criteria:
+    - id: C1
+      text: unit behavior is proved red then green
+      level: unit
+      test: python3 -m unittest tests.test_example
+  ```
+
+  The criteria are what the worker must prove and what `report-check` will check later. `files_in_scope` is the fence.
+
+### 1. Profile and Git identity (repo-runnable)
+
+- **Who acts:** operator or bot, running `bin/alias-guard personal <worktree>`.
+- **Input:** the profile name, the worktree to be used, and `aliases.json` in the policy directory. The profile owns its email(s), SSH aliases and remote prefixes; a new profile starts with null identity and refuses everything until the owner fills it in (`bin/new-profile` is a dry run unless you pass `--apply`).
+- **You see:** exit 0 and `"verdict": "pass"` when remotes, effective email and branch authors all belong to the profile. A refusal is exit 2 with the reason:
+
+  ```text
+  "verdict": "refused"
+  "reason": "remote origin is not under any remote_prefixes or ssh_aliases of personal"
+  ```
+
+  A refusal is a stop, not a warning: fix the remote or email, never the Git config.
+
+### 2. Validate policy (repo-runnable)
+
+- **Who acts:** operator or bot, running `bin/policy-check`.
+- **Input:** the policy directory (`POLICY_DIR`) and the omp config (`OMP_CONFIG`).
+- **You see:** exit 0 and `"verdict": "pass"`. Failures are exit 2 with stable codes such as `role_unmapped` (omp has no route for a role the profile needs). An unreadable policy directory is exit 3. Do not dispatch while this fails.
+
+### 3. Select the implementer (repo-runnable with fixtures)
+
+- **Who acts:** operator or bot, running `bin/pick personal implement`.
+- **Input:** the profile, the role, policy, the omp `modelRoles` and fallbacks, and three live reads: conductor status, Orca workers and omp quota.
+- **You see:** a selector and the reasons:
+
+  ```text
+  anthropic/claude-sonnet-5-5:high
+  - role implement resolved from omp modelRoles and fallbacks
+  - selected anthropic with remaining=0.800 reset=2000.0; running=0/4, provider=0/2
+  ```
+
+  The primary route in the fixture is another provider, but `pick` also weighs fallbacks and quota and chose the candidate with the most quota left. Refusals: exit 2 when no candidate is allowed (for example every provider is blocked), exit 3 when worker capacity is full (`pick: worker capacity reached: 4/4 total`). Neither is a selector, so do not dispatch.
+
+### 4. Start the worker (**external**: Orca and omp)
+
+- **Who acts:** operator or bot calls Orca. **Orca** creates or reuses the worktree and terminal and records the dispatch; **omp** runs the agent loop with the chosen model inside that terminal. This repo does neither.
+- **Input:** the task spec and the selector from step 3, for example `orca orchestration worker-start --spec-file task-spec.yaml --worktree <selector> --agent <agent> --model <model id>`. Exact flags depend on your Orca version: see `orca orchestration worker-start --help`.
+- **You see:** a dispatch the worker reports back on. Keep one writer per worktree. Optional omp TTSR rules in `rules/ttsr/` give the worker early warnings; they are advisory.
+
+### 5. Hand-off: tests, report, review (repo-runnable)
+
+- **What changes hands:** the worker returns a report JSON ([`tests/fixtures/worker-report.json`](tests/fixtures/worker-report.json)) and commits in its worktree. The conductor runs `bin/report-check report.json task-spec.yaml --worktree <path> --base <SHA>` against that exact commit.
+- **You see:** exit 0 and `"verdict": "pass"` when each criterion has failing-then-passing evidence, changes stay in scope and no test was weakened. Otherwise exit 2 with codes, for example:
+
+  ```text
+  "code": "file_out_of_scope"   changed file README.md is outside files_in_scope
+  "code": "red_not_failing"     unit criterion C1 lacks non-zero red evidence
+  ```
+
+### 6. Fix and review, versus acceptance
+
+- **Fix loop:** a failing `report-check` goes back to the **same** worker in the **same** worktree with the exact error codes. The worker adds a new commit and a new report; you re-run `report-check` on the new exact SHA. Do not hand the fix to a second writer on that worktree.
+- **Independent review (repo-runnable):** `bin/pick personal review --against anthropic/claude-sonnet-5-5` (the model that actually implemented) returns a model of a different vendor:
+
+  ```text
+  openai-codex/gpt-6-astra:high
+  - model vendor openai is independent from anthropic
+  ```
+
+  Without `--against`, or with an unrecognised model, `pick` refuses with exit 2. The reviewer gets the exact SHA that passed `report-check` and judges the diff against the criteria.
+- **Acceptance is a person's or bot's decision**, not a tool's: `report-check` passing means "evidence is present and in scope", and the reviewer's verdict means "the change is sound". Merging happens outside this repo.
+
+### 7. Record the evidence (optional, repo-runnable)
+
+- **Who acts:** operator or bot, running `bin/ledger-append record.json`.
+- **Input:** one record ([`tests/fixtures/ledger-record.json`](tests/fixtures/ledger-record.json)) with `outcome` (`accepted`, `send_back`, `failed`, ...), the requested and actual model, and the review result.
+- **You see:** the same record stamped with the schema version, the policy commit, the playbook version and a hash of the omp `modelRoles`, appended to the ledger file (`ORCA_LEDGER`, default under `~/.conductor/`). Record the send-back rounds as well as the final acceptance so you can later measure them. Exporting these records to a local Phoenix is a separate, manual, optional step ([`docs/observability.md`](docs/observability.md)).
+
+## Real use: credentials stay in your login system
+
+A real run needs components that live **on your machine, not in this clone**: your policy directory, your omp config, `conductor.py` (a separate repository), the Orca CLI and omp. This repo cannot promise to work on a clone that lacks those CLIs.
 
 ```sh
-export POLICY_DIR=<thư-mục-policy-của-bạn>   # providers.json, aliases.json, profiles/, playbook.md
-export CONDUCTOR=<đường-dẫn>/conductor.py    # nếu khác mặc định trong conductor_orca/common.py
+export POLICY_DIR=<your-policy-directory>    # providers.json, aliases.json, profiles/, playbook.md
+export CONDUCTOR=<path-to>/conductor.py      # only if it differs from the default in conductor_orca/common.py
 bin/policy-check
 bin/pick <profile> implement
 ```
 
-- **Credential không đi qua repo này.** Toolkit không đọc, không nhận và không in key. Quota và đăng nhập do omp, Orca và `conductor.py` tự quản lý bằng hệ thống đăng nhập của chúng; `bin/jev-ask` chỉ gọi `conductor.py judge`, còn khoá TypeSafe do `conductor.py` tự lấy và che. Đừng dán key vào task spec, report, ledger hay issue.
-- **Đường dẫn mặc định** của policy, cấu hình omp, `conductor.py`, ledger nằm trong `conductor_orca/common.py`; mỗi thứ có biến môi trường ghi đè (`POLICY_DIR`, `OMP_CONFIG`, `CONDUCTOR`, `ORCA_LEDGER`, `ALIASES_JSON`, `JEV_LOG`, `NANO_BRAIN_URL`).
-- **Đừng dán ledger, log hay quota thật vào tài liệu/issue.** Dùng fixture hoặc bản đã che.
+- **Credentials never pass through this repo.** The toolkit does not read, accept or print keys. Quota and sign-in belong to omp, Orca and `conductor.py`, each using its own login system. `bin/jev-ask` only calls `conductor.py judge`; `conductor.py` fetches and masks the TypeSafe key itself. Do not paste keys into a task spec, report, ledger line, issue or commit.
+- **Defaults and overrides.** Default locations of the policy, omp config, `conductor.py` and ledger are in `conductor_orca/common.py`; each has an environment override (`POLICY_DIR`, `OMP_CONFIG`, `CONDUCTOR`, `ORCA_LEDGER`, `ALIASES_JSON`, `JEV_LOG`, `NANO_BRAIN_URL`).
+- **Do not paste real ledgers, logs or quota into docs or issues.** Use the fixtures or a redacted copy.
 
-## Quan sát (tùy chọn)
+## Best practices
 
-Ledger và nhật ký Jev có thể gửi metadata (không nội dung) lên Collector chạy bằng Docker ở loopback, rồi xem trên Phoenix cục bộ. Thành phần này **không bắt buộc**: không có nó, các cổng kiểm tra vẫn chạy. Dữ liệu ở dạng khái niệm: ledger là file JSONL cục bộ; Phoenix lưu vào SQLite trong một Docker volume trên máy. Nhận diện chính xác nguồn nào được nhập (omp, Jev, ledger), cái gì không (`judge.log`, `events.log`), chính sách lọc và cách chạy: [`docs/observability.md`](docs/observability.md) (xem thêm [Run it](docs/observability.md#run-it) và [Ledger export](docs/observability.md#ledger-export-binledger-span)). `bin/ledger-span` phải chạy tay; chưa có gì lên lịch cho nó.
+Each rule comes from a way this workflow actually goes wrong.
 
-## Tham chiếu từng công cụ
+- **One writer per worktree.** Two writers on one worktree produce commits that mix unrelated edits, and tools that attribute changes to a session can no longer say whose lines are whose. Give each writer its own worktree; send fixes back to the same writer.
+- **Pin an exact SHA for tests and for independent review.** A branch name moves, and amending a commit changes its SHA. Run `report-check --base` and hand the reviewer the full SHA; if you amend, say so and re-run both.
+- **Make roles, quota and blocked routes explicit.** `pick` can only choose among routes your omp config and policy define; a missing `modelRoles` entry is a refusal, and a provider blocked by the conductor is skipped, not retried. Review and verify must name the actual implementer with `--against`.
+- **A refusal is not success.** Exit 2 and exit 3 mean "do not proceed". In scripts, assert the exact exit code you expect: a command that should refuse but returns 0 is as wrong as one that fails unexpectedly, and `cmd || true` or a trailing `echo` can hide both.
+- **Keep fixture evidence and real evidence apart.** Fixtures prove the tools behave; they say nothing about your live quota, policy or workers. Label which one an output came from, and never present a fixture run as a real one.
+- **Credentials never appear in examples or outgoing commits.** Use placeholders, a temporary home directory and a temporary Git identity for trials. Scan the diff and every commit you intend to send before sharing it, and share only counts and locations of any hit, never the value.
+- **Treat advisory output as advice.** Jev answers and TTSR warnings can inform a decision; only `alias-guard`, `policy-check` and `report-check` gate one.
 
-### Cổng kiểm tra kiến trúc
+## Observability (optional)
 
-- `bin/policy-check [--json]`: kiểm schema policy, sở hữu alias duy nhất, route role/provider, độc lập hãng model, và quy tắc MiniMax chỉ cho `chore`. `POLICY_DIR` và `OMP_CONFIG` ghi đè nơi đọc; không bao giờ ghi policy. Exit 0 pass, 2 có lỗi policy, 3 không đọc được policy.
-- `bin/pick <profile> <role> [--against provider/model] [--json]`: chọn selector từ role/fallback của omp, sau khi áp policy, độc lập hãng model, chặn của conductor, sức chứa Orca/conductor và quota omp. `review` và `verify` bắt buộc có `--against` là đúng một model thực thi đã biết. Exit 2: không có selector được phép; exit 3: đầy sức chứa. Quota chưa biết vẫn dùng được nhưng xếp sau ứng viên có quota dương.
-- `bin/report-check <report.json> <spec.yaml> [--worktree PATH --base SHA]`: bắt buộc có bằng chứng theo tiêu chí, đúng phạm vi, không xoá test. Với `--worktree`, kiểm cả thay đổi đã commit, staged, chưa staged và file mới để phát hiện lệch phạm vi và làm yếu test, không sửa index của bạn. Exit 0 pass, 2 không đạt, 3 không đọc được đầu vào.
-- `bin/ledger-append [record.json|-]`: đóng dấu một dòng ledger hợp lệ với nguồn gốc schema/policy/playbook/model-role rồi ghi nối vào `ORCA_LEDGER` (mặc định `~/.conductor/orca-ledger.jsonl`). Cần `POLICY_DIR` là một repo git (để lấy commit).
-- `bin/new-profile <tên> --bot TÊN --root DIR [--apply]`: mặc định chỉ in thử. `--apply` chỉ ghi profile, một mục danh tính `null` và thư mục root; nó in nhưng không chạy lệnh NanoBrain và `orca bot create --offer`.
+Ledger records and Jev calls can send metadata (never content) to a Collector running in Docker on loopback, viewable in a local Phoenix. This is **optional**: without it all gates still work. Conceptually, the ledger is a local JSONL file and Phoenix keeps its data in SQLite on a Docker volume on your machine. Which sources are ingested (omp, Jev, ledger) and which are not (`judge.log`, `events.log`), the filtering policy and the run instructions are in [`docs/observability.md`](docs/observability.md) (see also [Run it](docs/observability.md#run-it) and [Ledger export](docs/observability.md#ledger-export-binledger-span)). `bin/ledger-span` must be run by hand; nothing schedules it.
+
+## Tool reference
+
+### Architecture gates
+
+- `bin/policy-check [--json]` validates the policy schemas, unique alias ownership, role/provider routing, model-vendor independence and the rule that MiniMax serves only `chore`. `POLICY_DIR` and `OMP_CONFIG` override where it reads; it never writes policy. Exit 0 pass, 2 policy errors, 3 policy unreadable.
+- `bin/pick <profile> <role> [--against provider/model] [--json]` chooses a selector from the omp role and fallback chain after applying policy, model-vendor independence, conductor blocks, Orca/conductor capacity and omp quota. `review` and `verify` require `--against` to name exactly one recognised model that actually implemented. Exit 2: no permitted selector; exit 3: capacity full. Unknown quota is usable but ranks below candidates with positive quota.
+- `bin/report-check <report.json> <spec.yaml> [--worktree PATH --base SHA]` enforces per-criterion evidence, scope and no removed tests. With `--worktree` it also inspects committed, staged, unstaged and untracked changes for scope drift and test weakening without modifying your index. Exit 0 pass, 2 fail, 3 unreadable input.
+- `bin/ledger-append [record.json|-]` validates, stamps (schema, policy commit, playbook version, model-role hash) and appends one line to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`). `POLICY_DIR` must be a Git repository so the commit can be read.
+- `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. `--apply` writes only the profile, a null identity entry and the root directory; it prints, but never runs, the NanoBrain and `orca bot create --offer` commands.
 
 ### `bin/alias-guard <profile> <worktree> [--pre-push]`
 
-Kiểm danh tính xác định theo `aliases.json` (`ALIASES_JSON` ghi đè). JSON ra stdout; exit **0** pass, **2** từ chối, **3** lỗi cấu hình.
+Deterministic identity check against `aliases.json` (`ALIASES_JSON` overrides). JSON on stdout; exit **0** pass, **2** refused, **3** config error.
 
-1. mọi remote URL (fetch và push) bắt đầu bằng một `remote_prefixes` của profile hoặc dùng một `ssh_aliases` của profile;
-2. `git config user.email` hiệu lực nằm trong `git_emails` (`"global"` = `git config --global user.email`);
-3. mọi tác giả commit trên nhánh kể từ merge-base với nhánh mặc định (`origin/HEAD`, `origin/main|master`, `main|master`) đều được phép;
-4. alias thuộc profile khác bị từ chối và thông điệp nêu chủ sở hữu; ssh alias chưa gán bị từ chối, không nêu chủ.
+1. every remote URL (fetch and push) starts with one of the profile's `remote_prefixes` or uses one of its `ssh_aliases`;
+2. the effective `git config user.email` is in `git_emails` (`"global"` means `git config --global user.email`);
+3. every commit author on the branch since the merge-base with the default branch (`origin/HEAD`, `origin/main|master`, `main|master`) is allowed;
+4. an alias that belongs to another profile is refused and the message names the owner; an unassigned SSH alias is refused without an owner.
 
-Profile có các field `null` từ chối mọi thứ. Chỉ chạy lệnh git chỉ đọc. `--pre-push` là chế độ hook của git: đọc các dòng ref trên stdin, chỉ kiểm commit sắp push và URL push.
+A profile whose fields are `null` refuses everything. It runs read-only Git commands only. `--pre-push` is the Git hook mode: it reads Git's ref lines on stdin and checks only the commits being pushed plus the push URL.
 
-`bin/install-pre-push <worktree> [--profile P] [--force]` ghi `<hooks>/pre-push` chạy `alias-guard "${CONDUCTOR_PROFILE:-P}" <worktree> --pre-push "$@"` (đóng cửa nếu không có profile). Không sửa git config và từ chối ghi đè hook có sẵn. Repo này **không cài hook ở đâu cả**; nó chỉ được kiểm trên repo tạm.
+`bin/install-pre-push <worktree> [--profile P] [--force]` writes `<hooks>/pre-push`, which runs `alias-guard "${CONDUCTOR_PROFILE:-P}" <worktree> --pre-push "$@"` (and fails closed if there is no profile). It never edits Git config and refuses to overwrite an existing hook. This repo does **not** install the hook anywhere; it is tested on scratch repositories only.
 
-### `bin/jev-ask`: gọi Jev có ghi log
+### `bin/jev-ask`: a Jev call with a log
 
-Bọc mỏng quanh `conductor.py judge` (cùng schema câu hỏi với `playbook.md`). Cần `conductor.py` thật đã đăng nhập, **không** nằm trong chạy thử offline.
+A thin wrapper around `conductor.py judge` (same question schema as `playbook.md`). It needs a real, signed-in `conductor.py`, so it is **not** part of the offline quickstart.
 
 ```sh
 bin/jev-ask --profile <profile> --item 12 --purpose lane \
@@ -223,72 +319,72 @@ bin/jev-ask --profile <profile> --item 12 --purpose lane \
   --state '{"task":"fix typo in README"}'
 ```
 
-- In JSON trả lời của Jev. Ghi một dòng có phiên bản cho mỗi lần gọi vào `~/.conductor/judge.log` (`JEV_LOG` ghi đè): `{schema_version, ts, profile, item, purpose, questions, answers, confidence, latency_s, tokens}`. Lần gọi lỗi cũng được ghi, kèm `error`.
-- Không đụng tới key TypeSafe (`conductor.py` lấy và che). Exit 0 ok, 1 lỗi TypeSafe (lý do ngắn ở stderr), 2 đầu vào sai.
-- Kiểm với API thật: `choice` = `criteria` là object; `noul` = `instructions`; **`score` = `criteria` là một _list_ nhãn** (`score` là chỉ số `0..len-1`).
-- `conductor.py judge` cắt đầu ra ở 4000 ký tự: giữ mỗi lần gọi khoảng 6 câu `score` trở xuống.
-- `CONDUCTOR=<đường dẫn>` ghi đè vị trí `conductor.py`.
+- Prints the Jev answer JSON. Appends one versioned line per call to `~/.conductor/judge.log` (`JEV_LOG` overrides): `{schema_version, ts, profile, item, purpose, questions, answers, confidence, latency_s, tokens}`. Failed calls are logged too, with `error`.
+- It never touches the TypeSafe key (`conductor.py` fetches and masks it). Exit 0 ok, 1 TypeSafe error (short reason on stderr), 2 bad input.
+- Schemas verified against the live API: `choice` = `criteria` object; `noul` = `instructions`; **`score` = `criteria` is a _list_ of labels** (`score` is then an index in `0..len-1`).
+- `conductor.py judge` truncates its output at 4000 characters, so keep a call to about 6 score questions or fewer.
+- `CONDUCTOR=<path>` overrides the `conductor.py` location.
 
 ### `bin/context-pack <profile> <repo-name> --task <spec.md> [--files a,b] [--max-bytes 4096] [--item N]`
 
-Tạo context pack Markdown cho spec worker, từ HTTP API nano-brain cục bộ (`http://localhost:3101/api/v1`, `NANO_BRAIN_URL` ghi đè; chỉ gọi đọc).
+Builds a Markdown context pack for a worker spec from the local nano-brain HTTP API (`http://localhost:3101/api/v1`, `NANO_BRAIN_URL` overrides; read-only calls).
 
-- Workspace lấy từ `nano_brain_workspace` trong `profiles/<profile>.json`, đối chiếu `GET /workspaces` (tên hoặc hash). Không dùng đường dẫn worktree của Orca.
-- Thu thập: mục gắn thẻ `company:<company>` và `company:all` (quyết định, bài học), phiên cũ (`session_context`) theo tên repo và từ khoá task, cùng `symbols` và `graph/impact` cho `--files`.
-- Jev chấm mỗi kết quả bằng câu `score` (không/phần nào/rất liên quan, chuẩn hoá 0..1, 6 kết quả mỗi lần gọi). Giữ kết quả >= 0.5, tốt nhất trước, tối đa `--max-bytes` (giới hạn cứng).
-- Workspace chưa đăng ký, nano-brain tắt, hoặc Jev lỗi: pack ghi rõ và exit 0 (Jev lỗi: giữ kết quả theo thứ tự tìm, không chấm điểm).
-- Đặc điểm nano-brain: `/query` bỏ qua `tags`, `/search` tôn trọng nên gọi theo từng từ khoá qua `/search`.
-- Nếu workspace đăng ký là thư mục cha chứa repo, pack dùng nó và nói rõ điều đó. Ví dụ một lần chạy thật: [`docs/examples/context-pack-showcase.md`](docs/examples/context-pack-showcase.md).
+- The workspace is the repo's `nano_brain_workspace` from `profiles/<profile>.json`, resolved against `GET /workspaces` (name or hash). Orca worktree paths are never used.
+- It gathers items tagged `company:<company>` and `company:all` (decisions, lessons), past sessions (`session_context`) for the repo name and task keywords, and `symbols` plus `graph/impact` for `--files`.
+- Jev scores every hit with a `score` question (not / somewhat / highly relevant, normalised to 0..1, 6 hits per call). It keeps hits >= 0.5, best first, up to `--max-bytes` (a hard limit).
+- If the workspace is not registered, nano-brain is down or Jev fails, the pack says so and exits 0 (on Jev failure, hits stay in search order, unscored).
+- nano-brain quirk: `/query` ignores `tags` while `/search` honours them, so tagged recall is done per keyword over `/search`.
+- If the registered workspace is a parent directory containing the repo, the pack uses it and says so plainly. A real run is in [`docs/examples/context-pack-showcase.md`](docs/examples/context-pack-showcase.md).
 
-### `rules/ttsr/*.md`: rule câu hỏi TTSR của omp
+### `rules/ttsr/*.md`: omp TTSR question rules
 
-`test-guard`, `evidence-guard`, `scope-guard`, `danger-guard`, `alias-guard`, `nanobrain-first`. Mỗi rule có `condition` regex rẻ (lọc trước), `scope`, `question` và nội dung phản hồi chèn vào worker. Đây là **cảnh báo sớm**; cổng thật là `bin/alias-guard`, `bin/policy-check`, `bin/report-check`.
+`test-guard`, `evidence-guard`, `scope-guard`, `danger-guard`, `alias-guard`, `nanobrain-first`. Each has a cheap regex `condition` (pre-filter), a `scope`, a `question` and the feedback text injected into the worker. They are **early warnings**; the real gates are `bin/alias-guard`, `bin/policy-check` and `bin/report-check`.
 
-Cách omp chạy chúng (đã kiểm):
+How omp runs them (verified):
 
-- Rule có `question` được role `judge` xét lúc chạy. Với `ttsr.judge=auto` (mặc định) chỉ xét **khi `modelRoles.judge` là một model Jev native của TypeSafe**; ngược lại câu hỏi không được xét và rule không kích hoạt. Xem `modelRoles.judge` trong cấu hình omp của bạn.
-- `omp ttsr test` không bao giờ gọi judge: nó chỉ cho biết regex lọc trước và scope có khớp (`matched.regex`). Vì vậy mọi rule đều có `condition`; câu hỏi được kiểm riêng bằng Jev ([`scripts/validate_ttsr.py`](scripts/validate_ttsr.py)).
-- `--config` là cờ của lệnh `omp` chính và đặt **trước** subcommand; `ttsr test` / `config get` bỏ qua overlay, còn chạy thật (`omp --config ... -p ...`) thì dùng overlay.
-- Overlay chỉ cho một lần chạy: [`config/jev-judge-overlay.yml`](config/jev-judge-overlay.yml) đặt `modelRoles.judge: "typesafe/jev-latest"`. Dùng `omp --config <đường-dẫn-tới-repo>/config/jev-judge-overlay.yml ...`.
+- A rule with a `question` is judged at runtime by the `judge` role. With `ttsr.judge=auto` (the default) it is judged **only when `modelRoles.judge` resolves to a native TypeSafe Jev model**; otherwise the question is not judged and the rule does not fire. Check `modelRoles.judge` in your omp config.
+- `omp ttsr test` never calls the judge: it only shows whether the regex pre-filter and scope matched (`matched.regex`). That is why every rule has a `condition`; the question is validated separately with Jev ([`scripts/validate_ttsr.py`](scripts/validate_ttsr.py)).
+- `--config` is a flag of the main `omp` command and goes **before** the subcommand; `ttsr test` and `config get` ignore the overlay, while a real run (`omp --config ... -p ...`) honours it.
+- Run-only overlay: [`config/jev-judge-overlay.yml`](config/jev-judge-overlay.yml) sets `modelRoles.judge: "typesafe/jev-latest"`. Use `omp --config <path-to-repo>/config/jev-judge-overlay.yml ...`.
 
-Nơi omp tìm rule (repo này không cài sẵn):
+Where omp discovers rules (not installed by this repo):
 
-| Cấp | Vị trí | Dùng cho |
+| Level | Location | Use |
 |---|---|---|
-| Dự án | `<repo>/.omp/rules/*.md` (cũng `.agent/rules`, `.agents/rules`, đi ngược lên từ cwd) | rule cho một repo hoặc worktree Orca; copy hoặc symlink vào worktree của worker |
-| Toàn cục | `~/.omp/agent/rules/*.md` (thư mục agent; cũng `~/.agent/rules`) | mọi lần chạy omp của người dùng đó |
+| Project | `<repo>/.omp/rules/*.md` (also `.agent/rules`, `.agents/rules`, walking up from the cwd) | rules for one repo or Orca worktree; copy or symlink into the worker's worktree |
+| Global | `~/.omp/agent/rules/*.md` (the agent dir; also `~/.agent/rules`) | every omp run of that user |
 
-Cấp dự án đã kiểm thật (`omp ttsr list` và một lần chạy thật trong repo tạm có `.omp/rules/`); đường toàn cục suy ra từ bộ nạp của omp và cố ý không thử để khỏi đụng `~/.omp`.
+Project-level discovery was confirmed live (`omp ttsr list` and a real run in a scratch repo with `.omp/rules/`); the global path comes from omp's loader and was deliberately not tested, to avoid touching `~/.omp`.
 
-Cài (khi đã được duyệt): `mkdir -p ~/.omp/agent/rules && cp rules/ttsr/*.md ~/.omp/agent/rules/`, rồi đặt `modelRoles.judge` thành `typesafe/jev-latest`. Theo từng worker: `cp rules/ttsr/*.md <worktree>/.omp/rules/` và chạy omp với `--config <đường-dẫn>/config/jev-judge-overlay.yml`. Kiểm bằng `omp ttsr list`. Tắt một rule bằng `ttsr.disabledRules`.
+Install (when approved): `mkdir -p ~/.omp/agent/rules && cp rules/ttsr/*.md ~/.omp/agent/rules/`, then set `modelRoles.judge` to `typesafe/jev-latest`. Per worker: `cp rules/ttsr/*.md <worktree>/.omp/rules/` and start omp with `--config <path>/config/jev-judge-overlay.yml`. Check with `omp ttsr list`. Disable one rule with `ttsr.disabledRules`.
 
-Giới hạn: judge chỉ thấy những gì omp đưa vào (câu trả lời hoặc lời gọi công cụ). `alias-guard` hoạt động tốt nhất khi các field profile (`git_emails`, `ssh_aliases`, `remote_prefixes`) xuất hiện trong ngữ cảnh worker; `scope-guard` cần danh sách file trong spec; `nanobrain-first` chỉ thấy những gì có trong luồng.
+Limits: the judge only sees what omp feeds it (the reply or tool call). `alias-guard` works best when the profile fields (`git_emails`, `ssh_aliases`, `remote_prefixes`) appear in the worker's context; `scope-guard` needs the file list in the spec; `nanobrain-first` can only see what is in the stream.
 
-Bằng chứng kiểm định: [`docs/examples/ttsr-validation.txt`](docs/examples/ttsr-validation.txt) (19 ca, lọc trước bằng `omp ttsr test` cộng câu hỏi bằng Jev).
+Validation evidence: [`docs/examples/ttsr-validation.txt`](docs/examples/ttsr-validation.txt) (19 cases: prefilter by `omp ttsr test` plus the question by Jev).
 
-## Ai gọi cái gì
+## Who calls what
 
-| Ai | Khi nào | Lệnh |
+| Who | When | Call |
 |---|---|---|
-| Bot công ty | điểm kiểm Jev trong playbook (lane, role, parse kết luận, CI chập chờn) | `bin/jev-ask --profile <company> --item <n> --purpose <checkpoint> --questions ... --state ...` |
-| Bot công ty | bước 2, tìm lại ngữ cảnh và context pack | `bin/context-pack <profile> <repo> --task <spec.md> --files a,b > pack.md`, rồi dán vào spec worker |
-| Bot công ty | bước 5 và bước 9, danh tính | `bin/alias-guard <profile> <worktree>`; khác 0 thì chặn giao việc hoặc PR |
-| Bot hoặc worker | một lần cho mỗi worktree | `bin/install-pre-push <worktree> --profile <profile>` (chặn push với email hoặc remote lạ) |
-| Worker omp | mọi câu trả lời và lời gọi công cụ | các rule TTSR, Jev xét qua role `judge` (**tự chạy** sau khi bạn cài rule, không do toolkit gọi) |
+| Company bot | playbook Jev checkpoints (lane, role, verdict parse, flaky CI) | `bin/jev-ask --profile <company> --item <n> --purpose <checkpoint> --questions ... --state ...` |
+| Company bot | step 2, recall and context pack | `bin/context-pack <profile> <repo> --task <spec.md> --files a,b > pack.md`, then paste into the worker spec |
+| Company bot | step 5 and step 9, identity | `bin/alias-guard <profile> <worktree>`; non-zero blocks dispatch or the PR |
+| Bot or worker | once per worktree | `bin/install-pre-push <worktree> --profile <profile>` (blocks a push with a foreign email or remote) |
+| omp worker | every reply and tool call | the TTSR rules, judged by Jev through the `judge` role (**runs by itself** once you install the rules; this toolkit does not call it) |
 
-## Chi phí Jev đã đo (chạy thật ngày 2026-11-23, `~/.conductor/judge.log`; chỉ tham khảo)
+## Measured Jev cost (live runs on 2026-11-23; reference only)
 
-| Mục đích | Lần gọi | Độ trễ (s) trung bình / trung vị / lớn nhất | Token vào | Token ra |
+| Purpose | Calls | Latency (s) mean / median / max | Input tokens | Output tokens |
 |---|---|---|---|---|
-| `context-pack-score` (4-6 câu `score` mỗi lần) | 6 | 0.36 / 0.35 / 0.44 | ~1290 | ~79 |
-| `ttsr-validate` (1 câu `noul` mỗi lần) | 57 | 0.38 / 0.36 / 0.64 | ~374 | ~20 |
-| Tất cả | 63 | 0.37 / 0.36 / 0.64 (p90 0.44) | ~461 | ~26 |
+| `context-pack-score` (4-6 score questions each) | 6 | 0.36 / 0.35 / 0.44 | ~1290 | ~79 |
+| `ttsr-validate` (1 noul question each) | 57 | 0.38 / 0.36 / 0.64 | ~374 | ~20 |
+| All | 63 | 0.37 / 0.36 / 0.64 (p90 0.44) | ~461 | ~26 |
 
-Một context pack tốn khoảng 3 lần gọi Jev (khoảng 1 giây) cộng khoảng 1.5 giây truy vấn nano-brain. Hiệu chuẩn thấy khi kiểm: `noul` trả 0.77-0.99 cho vi phạm và 0.03-0.26 cho ca sạch; một ca âm tính của `alias-guard` đạt 0.64-0.68 cho đến khi profile được viết đúng định dạng field (`remote_prefixes=[...]`), nên giữ định dạng đó trong spec.
+A context pack costs about 3 Jev calls (about 1 s total) plus about 1.5 s of nano-brain queries. Calibration seen in validation: `noul` returned 0.77-0.99 for violations and 0.03-0.26 for clean cases; one `alias-guard` negative scored 0.64-0.68 until the profile was written in the field format (`remote_prefixes=[...]`), so keep that format in specs.
 
-## Tài liệu liên quan
+## Related documents
 
-- [`docs/architecture.md`](docs/architecture.md): các lớp, hợp đồng phiên bản, chọn model, điểm mở rộng, quy trình thay đổi.
-- [`docs/observability.md`](docs/observability.md): Collector, Phoenix, chính sách lọc metadata, xuất ledger.
-- [`schemas/`](schemas/): bảy JSON Schema của hợp đồng phiên bản 1.
-- [`tests/fixtures/`](tests/fixtures/): policy, cấu hình omp, task spec, report và ledger mẫu dùng ở trên.
+- [`docs/architecture.md`](docs/architecture.md): layers, versioned contracts, model selection, extension points, change process.
+- [`docs/observability.md`](docs/observability.md): Collector, Phoenix, metadata filtering policy, ledger export.
+- [`schemas/`](schemas/): the seven JSON Schemas of contract version 1.
+- [`tests/fixtures/`](tests/fixtures/): the sample policy, omp config, task spec, report and ledger record used above.
