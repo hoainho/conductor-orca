@@ -443,18 +443,26 @@ An empty UI is normal at this point. Spans arrive only when something sends them
 - **Output** is one JSON object: `exported`, `skipped`, `failed`, `state_saved`, `error`. **Exit 0 does not mean delivered.** A down Collector gives exit 0 with `failed` above 0; read `exported`.
 - **Checkpoint.** After a span is accepted, its record is marked sent in `~/.conductor/ledger-span-state.json` (next to it, a `.lock` file serializes runs). A re-run reports those records under `skipped`. Delivery is at-least-once: a crash between send and save can re-send a record, so counts can contain duplicates.
 - **Profile decides the Phoenix project.** The project is `conductor-<profile>`. The profile comes from `--profile`, else a `profile` field in the record, else `CONDUCTOR_PROFILE`, else `personal`. A line written by `bin/ledger-append` has a `company` field, which is **not** used for routing. The Collector accepts only profiles listed in `CONDUCTOR_KNOWN_PROFILES` (default `personal`); anything else lands in `conductor-quarantine`.
-- **Only some record fields become attributes.** Missing fields give missing attributes, not zeros:
+- **A span cannot be moved to another project afterwards.** Its trace and span IDs are derived from the ledger source path and the record content, not from the profile or the checkpoint file, and Phoenix keeps the first span it saw for an ID. Measured on a throwaway Phoenix 15.10.0 with one synthetic record that first went to `conductor-personal`:
+  - Exporting the **same file** again with a different `--profile` and a fresh `--state` made the sender print `exported: 1`, but neither project changed: still one row in `conductor-personal`, none in `conductor-quarantine`. The sender's count only says the Collector accepted the request. To know what happened, query the intended project and match the record's `id`.
+  - Exporting a **copy at a new path** with a fresh `--state` created a distinct second observation: one row in each project, and the first row stayed where it was.
+  - For real data, do not rewrite, copy or re-point the production ledger to "move" rows, and do not delete quarantine rows: they are evidence of what was sent. Fix the profile upstream (the sender's `--profile` / `CONDUCTOR_PROFILE`, the record's `profile` field, or add the profile to `CONDUCTOR_KNOWN_PROFILES`) so that future records route correctly.
+- **Only some record fields become attributes.** Each attribute takes the **first non-empty** value in the order shown. "Non-empty" is a plain truthiness test, so an empty string, an empty list and the number `0` all count as empty and fall through to the next field. Values that are missing, non-numeric or boolean never become an attribute:
 
-  | Phoenix attribute | Taken from record field |
+  | Phoenix attribute | Taken from (first non-empty wins) |
   |---|---|
-  | `conductor.ledger.id` | `id` (else `task_id`, `run_id`) |
+  | `conductor.ledger.id` | `id`, then `task_id`, then `run_id` |
   | `conductor.ledger.role` | `role` |
-  | `conductor.ledger.status` | `status` (else `outcome`) |
-  | `gen_ai.request.model` | `model` (else first of `resolved_models` / `models`) |
-  | `gen_ai.provider.name` | `provider` (else `provider_slot`) |
-  | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | `usage.input` / `usage.output` (or `input_tokens` / `output_tokens`) |
-  | `conductor.duration_s` | `duration_s` (else `latency_s`) |
-  | `conductor.cost_api_equiv_usd` | `cost_api_equiv_usd` |
+  | `conductor.ledger.status` | `status`, then `outcome` |
+  | `gen_ai.request.model` | first item of `resolved_models` (a non-empty list), then first item of `models` (a non-empty list), then `model`. A plain `model` is used only when neither list helps, so the span can name a different model than the record's own `model` field |
+  | `gen_ai.provider.name` | `provider_slot`, then `provider` (a slot wins even when `provider` is also set) |
+  | `gen_ai.usage.input_tokens` | `usage.input`, then `usage.input_tokens`. A recorded `usage.input` of `0` falls through to `usage.input_tokens` |
+  | `gen_ai.usage.output_tokens` | `usage.output`, then `usage.output_tokens`, same rule |
+  | `conductor.duration_s` | `duration_s`, then `latency_s`. A recorded `0` falls through |
+  | `conductor.cost_api_equiv_usd` | `cost_api_equiv_usd` only. A recorded `0` is kept as `0` |
+  | `conductor.requests`, `conductor.exit_code`, `conductor.stop_reason` | `requests`; `exit`; `stopReason`, then `stop_reason` (a stop reason outside the Collector's known list is stored as `other`) |
+
+  **Absent is not zero, and a recorded zero can also show as absent.** In the check below, a record with `"usage":{"input":0,"output":0}` and no fallback fields shows no token attributes at all, while its `"cost_api_equiv_usd":0` shows `0`. So for tokens and duration, an absent attribute means "missing, zero or not a number in the ledger": open the ledger record, not Phoenix, to tell which. Do not read an absent attribute as "no tokens used" or as "free". The same check: a record with `resolved_models`, `models`, `model`, `provider_slot` and `provider` all set exported `resolved_models[0]` and `provider_slot`, and a `usage.input` of `0` next to `usage.input_tokens: 111` exported 111.
 
   The fixture record `tests/fixtures/ledger-record.json` has no `id`, `model`, `usage` or `duration_s`, so it exports only role, status and provider. **To be able to find a task in Phoenix, give its record an `id`** (letters, digits and `. _ : -`, at most 64 characters, for example a task slug). `item` and `dispatch` are not exported.
 - **Time is export time.** The span ends when `ledger-span` ran and starts `duration_s` earlier. The time window in Phoenix therefore selects when you exported, not when the task ran.
@@ -480,7 +488,7 @@ Other senders (omp, Claude Code, Jev) use different span names and have no `cond
 | Observed signal | Interpretation | Next action |
 |---|---|---|
 | No `conductor-*` project, or the project has zero spans | Telemetry is not arriving, or nothing was exported. This says nothing about the task | Check `ps` and the health URL; re-run `ledger-span` and read `exported`; if sends failed, see `~/.conductor/otel.log`. Only senders on loopback `127.0.0.1:4318` work |
-| Spans only in `conductor-quarantine`, or an empty `conductor-<profile>` while quarantine has data | Profile missing, wrongly cased or not in `CONDUCTOR_KNOWN_PROFILES` | Fix `--profile` / `CONDUCTOR_PROFILE`, or add the profile to the Collector setting ([New profile](docs/observability.md#new-profile)). Records already marked sent are not re-sent; a deliberate re-export needs a separate `--state` file and may duplicate spans |
+| Spans only in `conductor-quarantine`, or an empty `conductor-<profile>` while quarantine has data | The profile was missing, wrongly cased or not in `CONDUCTOR_KNOWN_PROFILES` | Keep the quarantine rows as evidence. Fix the profile upstream for **future** records (see [A span cannot be moved](#send-recorded-tasks)). Do not copy or rewrite the production ledger to move rows, and do not trust `exported: 1` from a retry: the same source and record keeps its first row, so check both projects for the record's `id` |
 | The filter finds nothing but the project has ledger spans | The record has no `id`, or the filter used the flat key, or the window misses the export time | Check the record fields, use the nested filter, widen the window |
 | `conductor.ledger.status` = `accepted` / `send_back` / `failed` | The recorded outcome, as the conductor wrote it. It is not proof that the change is good | For quality, look at `report-check` output for the exact `HEAD_SHA` and the independent reviewer's verdict on that same SHA |
 | Green check on a span whose recorded outcome is `failed` or `send_back` | The span turns red only when the record has an `error` field or its `status` is `error` or `failed`. A record that uses `outcome` (as `bin/ledger-append` lines do) or a status such as `send_back` stays green | Trust `conductor.ledger.status`, not the span colour. Absence of red is not absence of failures |
@@ -491,39 +499,64 @@ Other senders (omp, Claude Code, Jev) use different span names and have no `cond
 
 ### A synthetic worked example
 
-All values here are invented. Run it only against a stack you own and that holds no real data: the two spans stay in the Phoenix volume until that volume is deleted. `--results` points at a path that matches nothing, so no real result files are read; the ledger and checkpoint live in a temporary directory. With the stack from the steps above running:
+All values here are invented. Run it only against a stack you own and that holds no real data: the two spans stay in the Phoenix volume until that volume is deleted. `--results` points at a path that matches nothing, so no real result files are read; the ledger and checkpoint live in a temporary directory.
+
+Two checks matter, and they are different. `/healthz` answers **Phoenix is up**. It says nothing about whether the Collector is up, whether a sender can reach it, or whether a span was kept. The proof that **ingestion works** is that the two synthetic records show up, with the expected status, in the intended project. The block therefore sends with an explicit `--endpoint http://127.0.0.1:4318/v1/traces` on every export, so a stray `OTEL_EXPORTER_OTLP_*` variable in your shell cannot redirect it, and then queries Phoenix for the two ids. Each run uses a fresh tag in the ids, so earlier runs cannot satisfy the check. With the stack from the steps above running:
 
 ```sh
 (
 set -eu
 D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT
-cat > "$D/ledger.jsonl" <<'EOF'
-{"id":"demo-task-1","role":"implement","status":"accepted","model":"demo/model-a","provider":"demo","duration_s":42,"usage":{"input":1200,"output":300},"cost_api_equiv_usd":0.05}
-{"id":"demo-task-2","role":"implement","status":"send_back","model":"demo/model-a","provider":"demo","duration_s":95,"usage":{"input":2600,"output":900},"cost_api_equiv_usd":0.12}
+EP=http://127.0.0.1:4318/v1/traces
+TAG="demo-$(date +%s)"
+echo "tag: $TAG"
+cat > "$D/ledger.jsonl" <<EOF
+{"id":"$TAG-1","role":"implement","status":"accepted","model":"demo/model-a","provider":"demo","duration_s":42,"usage":{"input":1200,"output":300},"cost_api_equiv_usd":0.05}
+{"id":"$TAG-2","role":"implement","status":"send_back","model":"demo/model-a","provider":"demo","duration_s":95,"usage":{"input":2600,"output":900},"cost_api_equiv_usd":0.12}
 EOF
-out="$(bin/ledger-span --ledger "$D/ledger.jsonl" --results "$D/none/*.json" --state "$D/state.json" --profile personal)"
+out="$(bin/ledger-span --endpoint "$EP" --ledger "$D/ledger.jsonl" --results "$D/none/*.json" --state "$D/state.json" --profile personal)"
 echo "$out"
 case "$out" in
-  *'"exported": 2'*) echo "PASS: both synthetic spans accepted" ;;
-  *) echo "FAIL: spans were not accepted; is the stack up on 127.0.0.1:4318?" >&2; exit 1 ;;
+  *'"exported": 2'*) echo "ok   Collector accepted 2 spans" ;;
+  *) echo "FAIL: Collector did not accept both spans; is the stack up on 127.0.0.1:4318?" >&2; exit 1 ;;
 esac
+python3 - "$TAG" <<'PY'
+import json, sys, time, urllib.error, urllib.request
+tag = sys.argv[1]
+url = "http://127.0.0.1:6006/v1/projects/conductor-personal/spans?limit=100"
+want = {tag + "-1": "accepted", tag + "-2": "send_back"}
+for _ in range(30):
+    try:
+        rows = json.load(urllib.request.urlopen(url))["data"]
+    except (urllib.error.URLError, ValueError):
+        rows = []  # on a fresh stack the project does not exist until the first span is processed
+    got = {r["attributes"].get("conductor.ledger.id"): r["attributes"].get("conductor.ledger.status") for r in rows}
+    if all(got.get(k) == v for k, v in want.items()):
+        print("PASS: both synthetic records are in project conductor-personal with the expected status")
+        sys.exit(0)
+    time.sleep(1)
+print("FAIL: records not found in conductor-personal; checked ids %s" % sorted(want), file=sys.stderr)
+sys.exit(1)
+PY
 )
 ```
 
-Expected: a JSON line with `"exported": 2` and `"failed": 0`, then `PASS: both synthetic spans accepted`, exit 0. If the Collector is down the block prints `FAIL: ...` and exits 1 (a failed send can also append a line to `~/.conductor/otel.log`).
+Expected: `tag: demo-<number>`, the sender's JSON with `"exported": 2` and `"failed": 0`, then `ok   Collector accepted 2 spans`, then `PASS: both synthetic records are in project conductor-personal with the expected status`, exit 0. If Phoenix is up but the Collector is not, the block stops at the first `FAIL` with exit 1, because `/healthz` would still say `OK`. If the Collector accepts spans but they land elsewhere (for example a profile that is not in `CONDUCTOR_KNOWN_PROFILES`), the second check fails with exit 1 after waiting up to 30 seconds. On a brand-new stack the project only appears once Phoenix has processed the first span, so the check keeps polling instead of failing at once. A failed send can also append a line to `~/.conductor/otel.log`.
 
-In the UI: project `conductor-personal`, a wide time window, **Spans** tab. What you should see, and how to read it:
+In the UI: project `conductor-personal`, a wide time window, **Spans** tab. The block prints its tag first (`demo-` plus a number); use it in the filters. What you should see, and how to read it:
 
 | What you see | Reading |
 |---|---|
-| Two rows named `conductor.ledger`, project stats **Total Traces** 2 | Two ledger records. Running the block again uses a new temporary directory, which changes each span's derived ID, so it adds two more rows with the same `id` values (measured: 2 rows became 4, still 2 distinct ids). Count distinct `id` values, not rows |
-| Filter `attributes['conductor']['ledger']['id'] == 'demo-task-2'` shows one row: `send_back`, 95 s, 2600 in / 900 out, estimate 0.12 | The conductor recorded a send-back. That is an outcome, not a verdict on the code. Next: read the reviewer's findings and re-run `report-check` with the same `BASE_SHA` at the fixed `HEAD_SHA` |
-| `demo-task-1`: `accepted`, 42 s, 1200 in / 300 out, estimate 0.05 | Recorded as accepted. Quality still rests on exact-SHA tests and independent review, which are not in Phoenix |
+| Two new rows named `conductor.ledger` (on a fresh stack, **Total Traces** 2) | Two ledger records. Total Traces counts every trace in the project, including earlier runs, so on a used stack read the rows whose id carries your tag |
+| Filter `attributes['conductor']['ledger']['id'] == '<tag>-2'` shows one row: `send_back`, 95 s, 2600 in / 900 out, estimate 0.12 | The conductor recorded a send-back. That is an outcome, not a verdict on the code. Next: read the reviewer's findings and re-run `report-check` with the same `BASE_SHA` at the fixed `HEAD_SHA` |
+| `<tag>-1`: `accepted`, 42 s, 1200 in / 300 out, estimate 0.05 | Recorded as accepted. Quality still rests on exact-SHA tests and independent review, which are not in Phoenix |
 | Stats show **Total Cost** `$0` although the attributes carry 0.05 and 0.12 | Phoenix prices tokens with its own table, which does not know `demo/model-a`. The `conductor.cost_api_equiv_usd` attribute is the estimate to read |
 | Task 2 took longer and used more tokens than task 1 | Two points, possibly different scope: not a like-for-like comparison and not a trend. Compare same role, same model, similar size, over more records |
 
-The checks behind this example were run on a throwaway, isolated Compose-equivalent pair of containers on non-default ports with synthetic data, not on a shared stack.
+Running the block again creates two more spans with a new tag, so the project then holds four rows for four distinct ids. Count distinct ids, not rows.
+
+The checks behind this example were run on a throwaway, isolated pair of containers with synthetic data and on non-default host ports, not on a shared stack.
 
 ### Stop without deleting data
 
