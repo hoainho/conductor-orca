@@ -357,7 +357,7 @@ PASS: in-scope change accepted, out-of-scope change refused
 
 - **Who acts:** operator or bot, running `bin/ledger-append record.json`.
 - **Input:** one record ([`tests/fixtures/ledger-record.json`](tests/fixtures/ledger-record.json)) with `outcome` (`accepted`, `send_back`, `failed`, ...), the requested and actual model, and the review result.
-- **You see:** the same record stamped with the schema version, the policy commit, the playbook version and a hash of the omp `modelRoles`, appended to the ledger file (`ORCA_LEDGER`, default under `~/.conductor/`). Record the send-back rounds as well as the final acceptance so you can later measure them. Exporting these records to a local Phoenix is a separate, manual, optional step ([`docs/observability.md`](docs/observability.md)).
+- **You see:** the same record stamped with the schema version, the policy commit, the playbook version and a hash of the omp `modelRoles`, appended to the ledger file (`ORCA_LEDGER`, default under `~/.conductor/`). Record the send-back rounds as well as the final acceptance so you can later measure them. Give the record an `id` if you want to find the task later in Phoenix (see [Observability](#observability-optional)). Exporting these records to a local Phoenix is a separate, manual, optional step ([`docs/observability.md`](docs/observability.md)).
 
 ## Real use: credentials stay in your login system
 
@@ -394,7 +394,145 @@ Each rule comes from a way this workflow actually goes wrong.
 
 ## Observability (optional)
 
-Ledger records and Jev calls can send metadata (never content) to a Collector running in Docker on loopback, viewable in a local Phoenix. This is **optional**: without it all gates still work. Conceptually, the ledger is a local JSONL file and Phoenix keeps its data in SQLite on a Docker volume on your machine. Which sources are ingested (omp, Jev, ledger) and which are not (`judge.log`, `events.log`), the filtering policy and the run instructions are in [`docs/observability.md`](docs/observability.md) (see also [Run it](docs/observability.md#run-it) and [Ledger export](docs/observability.md#ledger-export-binledger-span)). `bin/ledger-span` must be run by hand; nothing schedules it. When it runs it writes a checkpoint file and a lock file (next to the checkpoint) and sends spans to the loopback Collector; a failed send appends a line to a log under `~/.conductor/`.
+Nothing in this section is needed by the gates or by the [offline quickstart](#offline-quickstart). It shows how to look at recorded task metadata in a local Phoenix UI. Everything stays on your machine: the Collector and Phoenix listen on loopback only, spans carry metadata (never prompts, replies or file contents), and Phoenix keeps its data in one Docker volume. The full ingestion policy, every retained attribute and the privacy rules are in [`docs/observability.md`](docs/observability.md) (see also [Run it](docs/observability.md#run-it) and [Ledger export](docs/observability.md#ledger-export-binledger-span)).
+
+### Open Phoenix locally
+
+**Prerequisites:** Docker with Compose v2 (`docker compose version`; tested with v2.6.0, not with the old `docker-compose` v1), network access once to pull two pinned images, and free local ports 4317, 4318 and 6006. Run every command from the repository root.
+
+1. **Check whether a stack is already running.** The Compose project is named `conductor-observability` (set by `name:` in `ops/observability/docker-compose.yml`; do not override it with `-p`, which would create a second project with its own empty data volume).
+
+   ```sh
+   docker compose -f ops/observability/docker-compose.yml ps --status running --services
+   ```
+
+   If it prints `otel-collector` and `phoenix`, a stack is already up: skip step 2 and use it. If another project already holds those ports, do not start a second stack; use the existing one.
+
+2. **Start it** (first run pulls the images):
+
+   ```sh
+   docker compose -f ops/observability/docker-compose.yml up -d
+   docker compose -f ops/observability/docker-compose.yml ps
+   ```
+
+   Expected: two services, `otel-collector` and `phoenix`, both `running`, with only `127.0.0.1` ports published.
+
+3. **Check that Phoenix answers** (works the same on macOS, Linux and Windows wherever Python 3 is installed; use `python` if `python3` is not on your path):
+
+   ```sh
+   python3 -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:6006/healthz').read().decode())"
+   ```
+
+   Expected: `OK`. A connection error means Phoenix is still starting (retry after about 15 seconds) or not running.
+
+4. **Open the UI** at `http://127.0.0.1:6006` in any browser (paste it, or use `open` on macOS, `xdg-open` on most Linux desktops, `Start-Process` in Windows PowerShell). No sign-in was requested in the setup used to check this README. The ports are loopback only, so the page is not reachable from another machine.
+
+| Port | Purpose | Used by this toolkit |
+|---|---|---|
+| `127.0.0.1:6006` | Phoenix UI, REST API | you, in the browser |
+| `127.0.0.1:4318` | Collector OTLP/HTTP (`/v1/traces`) | yes: `ledger-span`, `jev-ask` and other senders |
+| `127.0.0.1:4317` | Collector OTLP/gRPC | no |
+
+An empty UI is normal at this point. Spans arrive only when something sends them.
+
+### Send recorded tasks
+
+`bin/ledger-span` is the manual, optional step that turns ledger records into spans (one span per ledger record). Nothing runs it on a schedule.
+
+- **It sends your real ledger.** Defaults: `~/.conductor/orca-ledger.jsonl` plus every `~/.conductor/ledger/*/result.json`. Run it for real only when you mean to send those records' metadata to your local Phoenix: `CONDUCTOR_PROFILE=<profile> bin/ledger-span`. To send something else, pass `--ledger`, `--results` (a glob; point it at a path that matches nothing to skip the default result files), `--state` and `--profile`.
+- **Output** is one JSON object: `exported`, `skipped`, `failed`, `state_saved`, `error`. **Exit 0 does not mean delivered.** A down Collector gives exit 0 with `failed` above 0; read `exported`.
+- **Checkpoint.** After a span is accepted, its record is marked sent in `~/.conductor/ledger-span-state.json` (next to it, a `.lock` file serializes runs). A re-run reports those records under `skipped`. Delivery is at-least-once: a crash between send and save can re-send a record, so counts can contain duplicates.
+- **Profile decides the Phoenix project.** The project is `conductor-<profile>`. The profile comes from `--profile`, else a `profile` field in the record, else `CONDUCTOR_PROFILE`, else `personal`. A line written by `bin/ledger-append` has a `company` field, which is **not** used for routing. The Collector accepts only profiles listed in `CONDUCTOR_KNOWN_PROFILES` (default `personal`); anything else lands in `conductor-quarantine`.
+- **Only some record fields become attributes.** Missing fields give missing attributes, not zeros:
+
+  | Phoenix attribute | Taken from record field |
+  |---|---|
+  | `conductor.ledger.id` | `id` (else `task_id`, `run_id`) |
+  | `conductor.ledger.role` | `role` |
+  | `conductor.ledger.status` | `status` (else `outcome`) |
+  | `gen_ai.request.model` | `model` (else first of `resolved_models` / `models`) |
+  | `gen_ai.provider.name` | `provider` (else `provider_slot`) |
+  | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | `usage.input` / `usage.output` (or `input_tokens` / `output_tokens`) |
+  | `conductor.duration_s` | `duration_s` (else `latency_s`) |
+  | `conductor.cost_api_equiv_usd` | `cost_api_equiv_usd` |
+
+  The fixture record `tests/fixtures/ledger-record.json` has no `id`, `model`, `usage` or `duration_s`, so it exports only role, status and provider. **To be able to find a task in Phoenix, give its record an `id`** (letters, digits and `. _ : -`, at most 64 characters, for example a task slug). `item` and `dispatch` are not exported.
+- **Time is export time.** The span ends when `ledger-span` ran and starts `duration_s` earlier. The time window in Phoenix therefore selects when you exported, not when the task ran.
+
+Other senders (omp, Claude Code, Jev) use different span names and have no `conductor.ledger.*` attributes; they are not tied to a task id, so do not count them as tasks.
+
+### Evaluate one task
+
+1. **Pick the project.** Open **Projects** and choose `conductor-<profile>` (for example `conductor-personal`). `conductor-quarantine` holds spans whose profile was missing or unknown. Phoenix may also show a `default` project of its own.
+2. **Set the time window** at the top right (the default is the last 7 days). Make it cover the moment you ran `ledger-span`.
+3. **Find the task.** On the **Spans** tab, type a filter such as the one below. In the version checked (Phoenix 15.10.0) the nested form matches and the flat form `attributes['conductor.ledger.id']` returns nothing.
+
+   ```text
+   attributes['conductor']['ledger']['id'] == 'my-task-slug'
+   ```
+
+   Ledger spans are root spans; each is its own trace.
+4. **Read the span.** Status, duration, and under attributes: `conductor.ledger.status`, role, model, provider, token counts, `conductor.duration_s`, `conductor.cost_api_equiv_usd`.
+5. **Separate three things:** what was recorded (the attributes), what is absent (no attribute, or no span at all), and what was never checked here (code quality). Use the rubric below.
+
+**Rubric.** Read it top to bottom; stop at the first row that applies.
+
+| Observed signal | Interpretation | Next action |
+|---|---|---|
+| No `conductor-*` project, or the project has zero spans | Telemetry is not arriving, or nothing was exported. This says nothing about the task | Check `ps` and the health URL; re-run `ledger-span` and read `exported`; if sends failed, see `~/.conductor/otel.log`. Only senders on loopback `127.0.0.1:4318` work |
+| Spans only in `conductor-quarantine`, or an empty `conductor-<profile>` while quarantine has data | Profile missing, wrongly cased or not in `CONDUCTOR_KNOWN_PROFILES` | Fix `--profile` / `CONDUCTOR_PROFILE`, or add the profile to the Collector setting ([New profile](docs/observability.md#new-profile)). Records already marked sent are not re-sent; a deliberate re-export needs a separate `--state` file and may duplicate spans |
+| The filter finds nothing but the project has ledger spans | The record has no `id`, or the filter used the flat key, or the window misses the export time | Check the record fields, use the nested filter, widen the window |
+| `conductor.ledger.status` = `accepted` / `send_back` / `failed` | The recorded outcome, as the conductor wrote it. It is not proof that the change is good | For quality, look at `report-check` output for the exact `HEAD_SHA` and the independent reviewer's verdict on that same SHA |
+| Green check on a span whose recorded outcome is `failed` or `send_back` | The span turns red only when the record has an `error` field or its `status` is `error` or `failed`. A record that uses `outcome` (as `bin/ledger-append` lines do) or a status such as `send_back` stays green | Trust `conductor.ledger.status`, not the span colour. Absence of red is not absence of failures |
+| An attribute such as model, tokens, duration or cost is absent | The record did not carry that field. Missing is not zero | Add the field at the source (see the table above) before drawing conclusions |
+| Latency | Phoenix latency equals `conductor.duration_s` for these spans (the span is built from it). It is the recorded task duration, not queue time or review time | Compare only tasks with the same role, model and comparable scope |
+| Token counts and cost | Tokens are as recorded. `conductor.cost_api_equiv_usd` is an API-price estimate, not a bill. Phoenix's own **Total Cost** is computed from its model price table and can read `$0` for these spans | Use tokens for relative size; take real spend from your provider's own usage view |
+| Span count versus task count | One span is one ledger record, not one task: send-back rounds, retries and at-least-once re-sends add spans, and other senders add unrelated spans | Count distinct `conductor.ledger.id` values over like-for-like records, not rows |
+
+### A synthetic worked example
+
+All values here are invented. Run it only against a stack you own and that holds no real data: the two spans stay in the Phoenix volume until that volume is deleted. `--results` points at a path that matches nothing, so no real result files are read; the ledger and checkpoint live in a temporary directory. With the stack from the steps above running:
+
+```sh
+(
+set -eu
+D="$(mktemp -d)"
+trap 'rm -rf "$D"' EXIT
+cat > "$D/ledger.jsonl" <<'EOF'
+{"id":"demo-task-1","role":"implement","status":"accepted","model":"demo/model-a","provider":"demo","duration_s":42,"usage":{"input":1200,"output":300},"cost_api_equiv_usd":0.05}
+{"id":"demo-task-2","role":"implement","status":"send_back","model":"demo/model-a","provider":"demo","duration_s":95,"usage":{"input":2600,"output":900},"cost_api_equiv_usd":0.12}
+EOF
+out="$(bin/ledger-span --ledger "$D/ledger.jsonl" --results "$D/none/*.json" --state "$D/state.json" --profile personal)"
+echo "$out"
+case "$out" in
+  *'"exported": 2'*) echo "PASS: both synthetic spans accepted" ;;
+  *) echo "FAIL: spans were not accepted; is the stack up on 127.0.0.1:4318?" >&2; exit 1 ;;
+esac
+)
+```
+
+Expected: a JSON line with `"exported": 2` and `"failed": 0`, then `PASS: both synthetic spans accepted`, exit 0. If the Collector is down the block prints `FAIL: ...` and exits 1 (a failed send can also append a line to `~/.conductor/otel.log`).
+
+In the UI: project `conductor-personal`, a wide time window, **Spans** tab. What you should see, and how to read it:
+
+| What you see | Reading |
+|---|---|
+| Two rows named `conductor.ledger`, project stats **Total Traces** 2 | Two ledger records. Running the block again uses a new temporary directory, which changes each span's derived ID, so it adds two more rows with the same `id` values (measured: 2 rows became 4, still 2 distinct ids). Count distinct `id` values, not rows |
+| Filter `attributes['conductor']['ledger']['id'] == 'demo-task-2'` shows one row: `send_back`, 95 s, 2600 in / 900 out, estimate 0.12 | The conductor recorded a send-back. That is an outcome, not a verdict on the code. Next: read the reviewer's findings and re-run `report-check` with the same `BASE_SHA` at the fixed `HEAD_SHA` |
+| `demo-task-1`: `accepted`, 42 s, 1200 in / 300 out, estimate 0.05 | Recorded as accepted. Quality still rests on exact-SHA tests and independent review, which are not in Phoenix |
+| Stats show **Total Cost** `$0` although the attributes carry 0.05 and 0.12 | Phoenix prices tokens with its own table, which does not know `demo/model-a`. The `conductor.cost_api_equiv_usd` attribute is the estimate to read |
+| Task 2 took longer and used more tokens than task 1 | Two points, possibly different scope: not a like-for-like comparison and not a trend. Compare same role, same model, similar size, over more records |
+
+The checks behind this example were run on a throwaway, isolated Compose-equivalent pair of containers on non-default ports with synthetic data, not on a shared stack.
+
+### Stop without deleting data
+
+```sh
+docker compose -f ops/observability/docker-compose.yml stop     # keeps containers and the data volume
+docker compose -f ops/observability/docker-compose.yml start    # resume later
+```
+
+Only stop a stack you started. If `ps` showed it already running when you arrived, it may be shared: leave it alone. Do **not** use `down -v` (or `--volumes`): it permanently deletes the trace database, and Phoenix has no automatic expiry, so the volume grows until you remove it on purpose. Plain `down` removes the containers but keeps the volume.
 
 ## Tool reference
 
