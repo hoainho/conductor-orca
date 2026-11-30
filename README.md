@@ -464,7 +464,7 @@ An empty UI is normal at this point. Spans arrive only when something sends them
 
   **Model.** First the exporter picks a collection: `resolved_models` if it is truthy, otherwise `models`. If that pick is a non-empty list, the span takes **its first entry, whatever it is**. There is no fallback from that entry to a later one, to the other list, or to `model`: an empty-string first entry is stored as `other`, and a `null` first entry leaves the attribute absent. If the pick is not a non-empty list (neither field is set, or it is a string instead of a list), the span takes the plain `model` field. A truthy non-list `resolved_models` also wins the pick, so it hides a valid `models`. Checked in Phoenix: `resolved_models: []` with `models: ["a"]` gave `a`; `resolved_models: ["x"]` gave `x` even with `models` and `model` set; `resolved_models: "s"` with `models: ["a"]` and `model: "m"` gave `m`; `resolved_models: [""]` gave `other`; `resolved_models: [null, "second"]` gave no model; `models: []` with `model: "m"` gave `m`.
 
-  **Numbers** (tokens, duration, cost). Only these fields must be real numbers, and the check happens after the alternative is chosen. A string such as `"5"` or a boolean is dropped, and when that value was the truthy first choice the other alternative is **not** tried. A zero behaves in three different ways:
+  **Numbers** (tokens, duration, cost, `requests`, `exit`). Only these fields must be real numbers, and the check happens after the alternative is chosen. A string such as `"5"` or a boolean is dropped, and when that value was the truthy first choice the other alternative is **not** tried. A zero behaves in three different ways, depending on whether the field has an alternative:
 
   | Record | Phoenix shows |
   |---|---|
@@ -475,8 +475,9 @@ An empty UI is normal at this point. Spans arrive only when something sends them
   | `usage.input: "5"`, `usage.input_tokens: 111` | absent: the truthy string wins, is rejected, and the fallback is not tried |
   | `duration_s: 0`, `latency_s: 8` | `8`; `duration_s: 0` alone, or `duration_s: "9"` with `latency_s: 8`, is absent |
   | `cost_api_equiv_usd: 0` | `0`: cost has no alternative, so a zero is kept; the string `"0.05"` is absent |
+  | `requests: 0`; `exit: 0` | `0` for each: neither field has an alternative, so a zero is kept and an `exit` of `0` (success) stays visible; the strings `"3"` and `"0"` are absent |
 
-  Output tokens follow the same rules as input tokens. So for tokens and duration, **absent means one of: missing, a lone primary zero, or a non-number**. Open the ledger record to tell which; do not read absent as "no tokens used" or "free".
+  Output tokens follow the same rules as input tokens. So for tokens and duration, **absent means one of: missing, a lone primary zero, or a non-number**. For cost, `requests` and `exit`, which have no alternative, **absent means missing or a non-number**, and a recorded `0` is shown as `0`. Open the ledger record to tell which; do not read absent as "no tokens used", "free" or "exit succeeded".
 
   The fixture record `tests/fixtures/ledger-record.json` has no `id`, `model`, `usage` or `duration_s`, so it exports only role, status and provider. **To be able to find a task in Phoenix, give its record an `id`** (letters, digits and `. _ : -`, at most 64 characters, for example a task slug). `item` and `dispatch` are not exported.
 - **Time is export time.** The span ends when `ledger-span` ran and starts `duration_s` earlier. The time window in Phoenix therefore selects when you exported, not when the task ran.
@@ -515,7 +516,7 @@ Other senders (omp, Claude Code, Jev) use different span names and have no `cond
 
 All values here are invented. Run it only against a stack you own and that holds no real data: the two spans stay in the Phoenix volume until that volume is deleted. `--results` points at a path that matches nothing, so no real result files are read; the ledger and checkpoint live in a temporary directory.
 
-Two checks matter, and they are different. `/healthz` answers **Phoenix is up**. It says nothing about whether the Collector is up, whether a sender can reach it, or whether a span was kept. The proof that **ingestion works** is that the two synthetic records show up, with the expected status, in the intended project. The block therefore sends with an explicit `--endpoint http://127.0.0.1:4318/v1/traces` on every export, so a stray `OTEL_EXPORTER_OTLP_*` variable in your shell cannot redirect it, and then queries Phoenix for the two ids. Each run builds its ids from a random UUID (not from the clock), so two runs never share ids and earlier rows cannot satisfy the check; if a tag cannot be generated the block stops before sending anything. With the stack from the steps above running:
+Two checks matter, and they are different. `/healthz` answers **Phoenix is up**. It says nothing about whether the Collector is up, whether a sender can reach it, or whether a span was kept. The proof that **ingestion works** is that the two synthetic records show up, with the expected status, in the intended project. The block therefore sends with an explicit `--endpoint http://127.0.0.1:4318/v1/traces` on every export, so a stray `OTEL_EXPORTER_OTLP_*` variable in your shell cannot redirect it, and then queries Phoenix for the two ids. Each run builds its ids from a random UUID (not from the clock), so two runs do not share ids and earlier rows cannot satisfy the check. Freshness comes from `uuid4`; the block's own test is only a **format check** that the generator printed exactly 32 lowercase hex characters (a failing, short, overlong, uppercase or non-hex generator stops the block before anything is sent). With the stack from the steps above running:
 
 ```sh
 (
@@ -524,9 +525,8 @@ D="$(mktemp -d)"
 trap 'rm -rf "$D"' EXIT
 EP=http://127.0.0.1:4318/v1/traces
 U="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')" || U=
-case "$U" in
-  ""|*[!0-9a-f]*) echo "FAIL: could not generate a unique tag" >&2; exit 1 ;;
-esac
+case "$U" in *[!0-9a-f]*) U= ;; esac
+[ "${#U}" -eq 32 ] || { echo "FAIL: could not generate a 32-character lowercase hex tag" >&2; exit 1; }
 TAG="demo-$U"
 echo "tag: $TAG"
 cat > "$D/ledger.jsonl" <<EOF
