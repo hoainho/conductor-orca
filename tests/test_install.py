@@ -319,6 +319,15 @@ class InterruptionTest(Base):
         self.assertEqual(self.cli("install", "--target", self.proj)[1]["verdict"], "installed")
         self.assertEqual(self.cli("verify", "--target", self.proj)[0], 0)
 
+    def failing_materialize_at(self, rel_path):
+        real = install._materialize
+
+        def spy(target, ent):
+            if ent["path"] == rel_path:
+                raise OSError("injected failure")
+            return real(target, ent)
+        return mock.patch.object(install, "_materialize", spy)
+
     def test_interrupted_update_keeps_old_state_working_and_rerun_finishes(self):
         self.installed()
         other = os.path.join(self.d, "omp-other.yml")
@@ -337,9 +346,10 @@ class InterruptionTest(Base):
             self.assertEqual(json.load(f)["inputs"]["omp_config"], other)
 
     def test_interrupted_first_install_is_not_runnable_then_completes(self):
-        with self.failing_materialize(5):
+        with self.failing_materialize_at(".conductor-orca/bin/alias-guard"):  # two wrappers exist, config.json does not
             code, out = self.inproc("install", "--target", self.proj, "--with-omp-rules")
         self.assertEqual((code, out["verdict"]), (5, "interrupted"), out)
+        self.assertTrue(os.path.exists(os.path.join(self.proj, ".conductor-orca", "bin", "policy-check")))
         r = self.gate("policy-check", "--json", POLICY_DIR=None)
         self.assertNotEqual(r.returncode, 0)  # refuses instead of guessing half-installed inputs
         code, out = self.cli("install", "--target", self.proj, "--with-omp-rules")
@@ -370,9 +380,10 @@ class ClaimsTest(Base):
 
     def test_installed_routing_task_with_declared_dependencies(self):
         self.installed()
-        code, out = self.cli("verify", "--target", self.proj, "--require-routing", "--profile", "personal", **FAKE_DEPS)
+        code, out = self.cli("verify", "--target", self.proj, "--require-routing", "--profile", "personal", "--rehearsal", **FAKE_DEPS)
         self.assertEqual((code, out["verdict"]), (0, "pass"), out)
-        self.assertTrue(out["routing"]["ready"])
+        self.assertFalse(out["routing"]["ready"])  # fixture stand-ins validate decision logic only
+        self.assertTrue(out["routing"]["rehearsal_passed"])
         self.assertIn("routing:installed-pick", {c["name"] for c in out["checks"]})
         r = self.gate("pick", "personal", "implement", "--json", **FAKE_DEPS)
         self.assertEqual(json.loads(r.stdout)["selector"], "anthropic/claude-sonnet-5-5:high", r.stderr)
@@ -400,7 +411,7 @@ class ClaimsTest(Base):
         def fake_run(cmd, cwd=None, env=None, timeout=20):
             if cmd[0] == "git":
                 return real_run(cmd, cwd=cwd, env=env, timeout=timeout)
-            key = " ".join(cmd[:3])
+            key = " ".join([os.path.basename(cmd[0])] + list(cmd[1:3]))
             for prefix, reply in responses.items():
                 if key.startswith(prefix):
                     return reply
@@ -423,11 +434,20 @@ class ClaimsTest(Base):
         status = {"ok": True, "result": {"runtime": {"reachable": True}}}
         return {"orca --version": (0, "1.0"), "omp --version": (0, "1.0"),
                 "orca status --json": (0, json.dumps(status)),
-                "orca worktree current": (0, json.dumps({"ok": True})),
+                "orca worktree current": (0, json.dumps({"ok": True, "result": {"worktree": {"path": self.proj}}})),
                 "orca orchestration worker-list": (0, json.dumps({"ok": True, "result": {"workers": []}})),
                 "orca orchestration worker-show": (0, json.dumps(dict(worker, ok=True))),
                 "omp ttsr list": (0, "[]"),
                 "docker compose -f": (0, "a\nb\n")}
+
+    # E. a null worktree does not count as registered
+    def test_null_worktree_does_not_satisfy_worktree_registered(self):
+        responses = self.responses()
+        responses["orca worktree current"] = (0, json.dumps({"ok": True, "result": {"worktree": None}}))
+        comps = self.run_detect(responses, dispatch=True)
+        rows = {r["check"]: r for r in comps["orca"]["checks"]}
+        self.assertFalse(rows["worktree_registered"]["ok"], rows["worktree_registered"])
+        self.assertNotEqual(comps["orca"]["level"], "proven")
 
     def test_dispatch_for_another_worktree_or_a_failed_run_does_not_prove_orca(self):
         for label, kw in (("other worktree", {"worktree": os.path.join(self.d, "elsewhere")}), ("failed", {"state": "failed"})):
@@ -442,6 +462,200 @@ class ClaimsTest(Base):
         self.assertEqual(comps["phoenix"]["level"], "usable")
         listed = [c for c in comps["phoenix"]["checks"] if c["check"] == "project_listed"][0]
         self.assertTrue(listed["info"] and listed["level"] == "usable")
+
+
+class RereviewFindingsTest(Base):
+    """Regression tests for the second independent review. Every filesystem fixture is disposable and benign."""
+
+    def forge(self, entry, under="entries"):
+        def edit(m):
+            if under == "next":
+                m["status"] = "pending"
+                m["next"] = {k: m[k] for k in ("toolkit", "inputs", "options")}
+                m["next"]["entries"] = m["entries"] + [entry]
+            else:
+                m["entries"].append(entry)
+        self.edit_manifest(edit)
+
+    # A. ownership of removable links and directories comes from toolkit ground truth, not from the manifest
+    def test_forged_manifest_cannot_remove_a_user_owned_rule_link(self):
+        self.installed("--with-omp-rules")
+        mine = os.path.join(self.proj, ".omp", "rules", "mine.md")
+        user_target = os.path.join(self.d, "elsewhere", "mine.md")  # same basename: the old check accepted this
+        os.symlink(user_target, mine)
+        for under in ("entries", "next"):
+            with self.subTest(under=under):
+                self.forge({"path": ".omp/rules/mine.md", "kind": "symlink", "target": user_target, "created": True}, under)
+                code, out = self.cli("uninstall", "--target", self.proj)
+                self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+                self.assertTrue(os.path.islink(mine))
+        # reset the forged manifest by reinstalling a pristine tree
+        self.cli("uninstall", "--target", self.proj)
+
+    def test_rule_link_must_point_at_an_existing_toolkit_rule(self):
+        self.installed("--with-omp-rules")
+        for target in (os.path.join(ROOT, "rules", "ttsr", "absent-rule.md"), os.path.join(self.d, "elsewhere", "test-guard.md"),
+                       os.path.join(ROOT, "rules", "ttsr", "..", "ttsr", "test-guard.md")):
+            with self.subTest(target=target):
+                self.forge({"path": ".omp/rules/test-guard.md", "kind": "symlink", "target": target, "created": True})
+                code, out = self.cli("uninstall", "--target", self.proj)
+                self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+                self.edit_manifest(lambda m: m["entries"].pop())
+
+    def test_forged_created_flag_cannot_remove_user_owned_empty_directories(self):
+        os.makedirs(os.path.join(self.proj, ".omp", "rules"))  # user's own, empty, pre-existing
+        self.installed()  # without rules: .omp is never part of this install
+        self.forge({"path": ".omp/rules", "kind": "dir", "created": True})
+        self.forge({"path": ".omp", "kind": "dir", "created": True})
+        for verb in ("uninstall",):
+            code, out = self.cli(verb, "--target", self.proj)
+            self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+        self.assertTrue(os.path.isdir(os.path.join(self.proj, ".omp", "rules")))
+
+    def test_preexisting_empty_omp_directories_survive_a_rules_install_and_uninstall(self):
+        os.makedirs(os.path.join(self.proj, ".omp", "rules"))
+        self.installed("--with-omp-rules")
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "uninstalled"), out)
+        self.assertTrue(os.path.isdir(os.path.join(self.proj, ".omp", "rules")))
+        self.assertEqual(os.listdir(os.path.join(self.proj, ".omp", "rules")), [])
+
+    def test_installer_created_omp_directories_are_removed_with_proof(self):
+        self.installed("--with-omp-rules")
+        self.assertEqual(self.cli("uninstall", "--target", self.proj)[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".omp")))
+        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+
+    # B. fixture stand-ins are never reported as real routing
+    def routing(self, **env):
+        self.installed()
+        return self.cli("verify", "--target", self.proj, "--require-routing", "--profile", "personal", **env)
+
+    def test_fixture_dependencies_are_marked_and_never_reported_ready(self):
+        code, out = self.routing(**FAKE_DEPS)
+        self.assertFalse(out["routing"]["ready"], out["routing"])
+        self.assertEqual(out["routing"]["mode"], "rehearsal")
+        for name in ("conductor.py", "orca", "omp"):
+            dep = out["routing"]["dependencies"][name]
+            self.assertTrue(dep["overridden"] and dep["fixture"], dep)
+            self.assertTrue(os.path.isabs(dep["path"]))
+        self.assertEqual(code, 1)
+
+    def test_rehearsal_flag_allows_fixture_run_but_stays_labelled_not_real(self):
+        self.installed()
+        code, out = self.cli("verify", "--target", self.proj, "--require-routing", "--profile", "personal", "--rehearsal", **FAKE_DEPS)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((out["routing"]["mode"], out["routing"]["ready"]), ("rehearsal", False))
+        self.assertEqual(out["routing"]["task"], "ran")
+        self.assertTrue(out["routing"]["rehearsal_passed"])
+
+    def test_environment_override_outside_fixtures_is_flagged_and_not_ready_without_rehearsal(self):
+        decoy = os.path.join(self.d, "decoy-orca")
+        shutil.copy(FAKE_DEPS["ORCA"], decoy)
+        os.chmod(decoy, 0o755)
+        code, out = self.routing(CONDUCTOR=FAKE_DEPS["CONDUCTOR"], ORCA=decoy, OMP=FAKE_DEPS["OMP"])
+        self.assertTrue(out["routing"]["dependencies"]["orca"]["overridden"])
+        self.assertFalse(out["routing"]["ready"])
+        self.assertEqual(out["routing"]["mode"], "rehearsal")
+
+    def test_detect_never_reports_usable_routing_or_orca_from_overrides(self):
+        self.installed()
+        code, out = self.cli("detect", "--probe", "--target", self.proj, "--profile", "personal", **FAKE_DEPS)
+        routing = out["components"]["routing"]
+        self.assertNotIn(routing["level"], ("usable", "proven"), routing)
+        rows = {r["check"]: r for r in routing["checks"]}
+        self.assertTrue(rows["routing:conductor.py"]["override"])
+        self.assertTrue(rows["routing:conductor.py"]["fixture"])
+        self.assertTrue(os.path.isabs(rows["routing:conductor.py"]["path"]))
+        self.assertIn("rehearsal", " ".join(r["detail"] for r in routing["checks"]).lower())
+
+    def test_detect_orca_component_uses_the_same_resolution_as_routing(self):
+        self.installed()
+        code, out = self.cli("detect", "--probe", "--target", self.proj, "--profile", "personal", ORCA=FAKE_DEPS["ORCA"])
+        orca = out["components"]["orca"]
+        row = [r for r in orca["checks"] if r["check"] == "cli"][0]
+        self.assertTrue(row["override"] and row["fixture"], row)
+        self.assertEqual(orca["level"], "available")  # rehearsal binary: never configured or above
+
+    def test_real_resolution_has_no_override_marker(self):
+        bindir = os.path.join(self.d, "realbin")
+        os.makedirs(bindir)
+        for name in ("orca", "omp"):
+            os.symlink(FAKE_DEPS["OMP"], os.path.join(bindir, name))
+        self.installed()
+        code, out = self.cli("verify", "--target", self.proj, "--require-routing", "--profile", "personal",
+                             PATH=self.bindir + os.pathsep + bindir, CONDUCTOR=None)
+        dep = out["routing"]["dependencies"]["orca"]
+        self.assertFalse(dep["overridden"], dep)
+        self.assertEqual(os.path.realpath(dep["path"]), os.path.realpath(FAKE_DEPS["OMP"]))
+
+    def test_agents_guidance_does_not_imply_real_routing_from_fixtures(self):
+        with open(os.path.join(ROOT, "AGENTS.md")) as f:
+            text = f.read()
+        self.assertIn("rehearsal", text)
+        self.assertIn("mode", text)
+
+    # C. a redirected state/ directory must not redirect gate writes
+    def test_state_symlink_does_not_redirect_gate_writes(self):
+        self.installed()
+        outside = os.path.join(self.d, "outside")
+        os.makedirs(outside)
+        os.symlink(outside, os.path.join(self.proj, ".conductor-orca", "state"))
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(os.listdir(outside), [])
+        self.assertIn("state", r.stderr)
+
+    def test_state_directory_is_created_privately_inside_the_install(self):
+        self.installed()
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        state = os.path.join(self.proj, ".conductor-orca", "state")
+        self.assertTrue(os.path.isdir(state) and not os.path.islink(state))
+
+    # D. protected directory refusal on case-insensitive filesystems
+    def test_protected_home_directories_are_matched_case_insensitively(self):
+        for i, name in enumerate((".SSH", ".Gnupg", ".OMP", "library")):
+            with self.subTest(name=name):
+                target = os.path.join(self.home, name, "proj%d" % i)
+                os.makedirs(target)
+                subprocess.run(["git", "init", "-q", target], check=True)
+                code, out = self.cli("plan", "--target", target)
+                self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+
+    # F. messages that name what actually happened
+    def test_failure_before_any_write_is_not_reported_as_pending(self):
+        with mock.patch.object(install, "_write_manifest", side_effect=OSError("injected")):
+            code, out = self.inproc("install", "--target", self.proj)
+        self.assertEqual(code, 5, out)
+        self.assertNotIn("pending", out["recovery"].lower())
+        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+
+    def test_plan_reports_the_manifest_write_and_the_count_it_documents(self):
+        code, out = self.cli("plan", "--target", self.proj, "--with-omp-rules")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out["actions"]), 19)
+        self.assertEqual(out["manifest_write"], ".conductor-orca/manifest.json")
+        with open(os.path.join(ROOT, "docs", "install.md")) as f:
+            self.assertIn("19 file/link/directory entries plus the manifest", f.read())
+
+
+class DefaultsTest(Base):
+    def test_public_sources_carry_no_owner_specific_home_paths(self):
+        offenders = []
+        for rel in ("conductor_orca/install.py", "conductor_orca/launch.py", "docs/install.md", "AGENTS.md"):
+            with open(os.path.join(ROOT, rel)) as f:
+                text = f.read()
+            for needle in ("bots/nho", "Document/Personal"):
+                if needle in text:
+                    offenders.append((rel, needle))
+        self.assertEqual(offenders, [])
+
+    def test_legacy_default_locations_still_resolve_unchanged_when_no_variable_is_set(self):
+        from conductor_orca import common
+        with mock.patch.dict(os.environ, {"HOME": "/home/x"}, clear=True), mock.patch.object(common, "HOME", "/home/x"):
+            self.assertEqual(common.policy_dir(), "/home/x/.orca/bots/nho/policy")
+            self.assertEqual(common.conductor_path(), "/home/x/Document/Personal/conductor/scripts/conductor.py")
 
 
 class DefaultEnvironmentSideEffectsTest(Base):

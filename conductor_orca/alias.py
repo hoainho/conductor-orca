@@ -6,7 +6,8 @@ import shlex
 import subprocess
 import sys
 
-DEFAULT_ALIASES = os.path.expanduser("~/.orca/bots/nho/policy/aliases.json")
+from .common import default_policy_dir
+
 ZERO = "0" * 40
 
 
@@ -15,7 +16,7 @@ class ConfigError(Exception):
 
 
 def aliases_path():
-    return os.environ.get("ALIASES_JSON") or DEFAULT_ALIASES
+    return os.environ.get("ALIASES_JSON") or os.path.join(default_policy_dir(), "aliases.json")
 
 
 def git(args, cwd=None, check=False):

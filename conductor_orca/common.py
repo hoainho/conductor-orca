@@ -6,8 +6,22 @@ import re
 HOME = os.path.expanduser("~")
 
 
+# The one place a local default lives. The owner's layout is the default so existing local behavior is unchanged;
+# every location is overridable by the variable named next to it, and docs refer to the variable, not the path.
+POLICY_SUBPATH = ".orca/bots/nho/policy"                                   # POLICY_DIR
+CONDUCTOR_SUBPATH = "Document/Personal/conductor/scripts/conductor.py"    # CONDUCTOR
+
+
+def default_policy_dir():
+    return os.path.join(HOME, POLICY_SUBPATH)
+
+
+def default_conductor():
+    return os.path.join(HOME, CONDUCTOR_SUBPATH)
+
+
 def policy_dir():
-    return os.environ.get("POLICY_DIR") or os.path.join(HOME, ".orca/bots/nho/policy")
+    return os.environ.get("POLICY_DIR") or default_policy_dir()
 
 
 def omp_config_path():
@@ -15,7 +29,7 @@ def omp_config_path():
 
 
 def conductor_path():
-    return os.environ.get("CONDUCTOR") or os.path.join(HOME, "Document/Personal/conductor/scripts/conductor.py")
+    return os.environ.get("CONDUCTOR") or default_conductor()
 
 
 def ledger_path():

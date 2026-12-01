@@ -6,7 +6,8 @@ Entrypoint for agents: [`AGENTS.md`](../AGENTS.md). Tool: `bin/conductor-install
 
 - **Paths and manifests are data, never code.** Installed wrappers are fixed text with no embedded path. Input locations live in `.conductor-orca/config.json` and are read by `launch.py` as JSON. Spaces, quotes, `$(...)` and backticks in a path stay literal. The pre-push hook writer (`install-pre-push`) quotes its values the same way.
 - **The project directory is untrusted until proven.** `verify` and `detect` run an installed wrapper only when the manifest is complete, every recorded entry is intact, each wrapper has the hash of the text *this toolkit* generates (a recorded hash alone is attacker-writable), `config.json` is valid and `.conductor-orca/toolkit` resolves to this toolkit. Otherwise they report the failure and execute nothing.
-- **The manifest never widens ownership.** It may name only the fixed set of installer paths (directories `.conductor-orca`, `.conductor-orca/bin`, `.omp`, `.omp/rules`; the seven wrappers; `config.json`; the `toolkit` link; `.omp/rules/<name>.md` links into this toolkit). Any other path, a missing hash, a traversal or a status/pending mismatch is refused (exit 2) before anything is read or deleted. `uninstall` deletes a file or link only if its current content equals a hash/target the installer recorded.
+- **The manifest never widens ownership.** What the installer may own is derived from this toolkit, not from the manifest: the seven wrappers, `config.json`, the `toolkit` link, the four directories `.conductor-orca`, `.conductor-orca/bin`, `.omp`, `.omp/rules`, and one link `.omp/rules/<name>.md` per rule this toolkit ships, whose target must be exactly `<toolkit>/rules/ttsr/<name>.md`. A user symlink in `.omp/rules` with any other target, a name the toolkit does not ship, a missing hash, a traversal, or a created directory without installer identity is refused (exit 2) before anything is deleted. `uninstall` deletes a file or link only if its current content equals a hash/target the installer recorded **and** the path passes the toolkit-derived check.
+- **Directories are removed only with proof.** A directory is installer-created only if the install made it, recorded its device:inode, and that identity still matches at removal; it must also be empty. A pre-existing `.omp` or `.omp/rules` (even empty) is never recorded as created and is never removed. After a crash that left a directory without a recorded identity, it is treated as pre-existing and kept.
 - **Claims are separated from evidence.** See levels below.
 
 ## Components and data flow
@@ -30,7 +31,7 @@ Entrypoint for agents: [`AGENTS.md`](../AGENTS.md). Tool: `bin/conductor-install
 |---|---|---|---|
 | Toolkit | this repo; contracts in `schemas/` | wrappers, link, config, manifest | policy-check, alias-guard, report-check, ledger-append |
 | Policy | owner's policy dir | never | policy-check, pick, alias-guard, ledger-append |
-| Routing dependencies | `~/Document/Personal/conductor/scripts/conductor.py` (`CONDUCTOR`), `orca` and `omp` on PATH (`ORCA`, `OMP`) | never | `pick` (route selection for `implement`, `review`, ...) |
+| Routing dependencies | `conductor.py` (`$CONDUCTOR`), `orca` (`$ORCA`) and `omp` (`$OMP`) on PATH | never | `pick` (route selection for `implement`, `review`, ...) |
 | Orca/omp adapter | Orca app, omp config | only opt-in project rule links | dispatching workers; TTSR early warnings |
 | Phoenix | `docs/observability.md` | never | optional trace viewing |
 
@@ -44,8 +45,8 @@ Authority is unchanged: exit codes of `policy-check`, `pick`, `alias-guard`, `re
 |---|---|---|
 | Python >= 3.8 (tested 3.12) with PyYAML | `python3 -c 'import yaml'` | exit 3, nothing written |
 | git on PATH; toolkit is a git checkout | `git -C <toolkit> rev-parse HEAD` | exit 3 |
-| Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `POLICY_DIR` (default `~/.orca/bots/nho/policy`) | exit 3 |
-| omp config with a `modelRoles` object | `--omp-config` / `OMP_CONFIG` (default `~/.omp/agent/config.yml`) | exit 3 |
+| Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `$POLICY_DIR`; the toolkit default is `$HOME` plus `common.POLICY_SUBPATH` | exit 3 |
+| omp config with a `modelRoles` object | `--omp-config` / `$OMP_CONFIG` (default `$HOME/.omp/agent/config.yml`) | exit 3 |
 | Target: top level of an existing git work tree | you create it (`git init`) | exit 2 |
 | For routing only: conductor.py, `orca`, `omp` | `verify --require-routing` lists each | `routing:*` checks fail |
 
@@ -56,19 +57,21 @@ Nothing needs secrets, accounts or network. Rehearse with `--policy-dir tests/fi
 ```sh
 TK=/path/to/toolkit-checkout; P=/path/to/project-git-root
 export POLICY_DIR=$TK/tests/fixtures/policy OMP_CONFIG=$TK/tests/fixtures/omp.yml   # rehearsal inputs; omit for the real policy
-$TK/bin/conductor-install plan    --target $P --with-omp-rules   # 0; lists all 19 writes; writes nothing, not even bytecode
+$TK/bin/conductor-install plan    --target $P --with-omp-rules   # 0; 19 file/link/directory entries plus the manifest; writes nothing, not even bytecode
 $TK/bin/conductor-install install --target $P --with-omp-rules   # 0 installed|unchanged, 5 interrupted
 $TK/bin/conductor-install verify  --target $P                    # 0 = integrity + fixture smoke; says nothing about routing
 $TK/bin/conductor-install detect  --probe --target $P --require toolkit:usable
 $P/.conductor-orca/bin/policy-check --json                       # installed gate; POLICY_DIR in the environment still wins
 ```
 
-Synthetic routing task (benign, read-only, no worker started). It needs the real `conductor.py`, `orca` and `omp`; for a rehearsal without them, point `CONDUCTOR`, `ORCA` and `OMP` at `tests/fixtures/bin/fake-*`, which proves the decision logic only:
+Synthetic routing task (benign, read-only, no worker started). It needs the real `conductor.py`, `orca` and `omp`:
 
 ```sh
 $TK/bin/conductor-install verify --target $P --require-routing --profile personal
-# exit 0 and routing.ready=true only if conductor.py, orca and omp resolve AND the installed `pick personal implement` selected an allowed route
+# routing.mode "real", exit 0 and routing.ready=true only if all three resolve with no override AND the installed `pick personal implement` selected an allowed route
 ```
+
+Every dependency is reported with its resolved `path`, whether an environment variable `overridden` it, and whether it is a toolkit `fixture`. If any is a fixture (`tests/fixtures/...`) or an override nobody vouched for, `routing.mode` is `rehearsal`: `verify --require-routing` refuses (`routing:real-dependencies`, exit 1) unless you pass `--rehearsal`, and even then `routing.ready` stays `false` and only `routing.rehearsal_passed` can be `true`. To rehearse without the real services, point `CONDUCTOR`, `ORCA`, `OMP` at `tests/fixtures/bin/fake-*` and add `--rehearsal`. That proves decision logic only. `--trust-override` vouches that an override outside `tests/fixtures` is the real dependency (`routing.mode` `attested-override`); it never applies to a fixture.
 
 Exit codes (JSON on stdout, one object):
 
@@ -95,13 +98,13 @@ At `install` (all inside `<project>`; `plan` prints the same list):
 5. `.conductor-orca/manifest.json`: written `pending` before the first other file, `complete` last; atomic replace.
 6. Only with `--with-omp-rules`: `.omp/`, `.omp/rules/`, six symlinks `.omp/rules/<rule>.md` into `<toolkit>/rules/ttsr/`.
 
-At run time of an installed gate: `state/orca-ledger.jsonl` (`ledger-append`), `state/judge.log` (`jev-ask`), `state/otel.log`. The launcher sets `POLICY_DIR`, `ALIASES_JSON`, `OMP_CONFIG`, `ORCA_LEDGER`, `JEV_LOG`, `CONDUCTOR_OTEL_LOG` only when the caller has not (caller values win) and `PYTHONDONTWRITEBYTECODE=1`.
+At run time of an installed gate: `state/` is created mode 0700 if absent and refused (exit 3, nothing run) if it is a symlink or not a directory, so gate writes cannot leave the install. Then `state/orca-ledger.jsonl` (`ledger-append`), `state/judge.log` (`jev-ask`), `state/otel.log`. The launcher sets `POLICY_DIR`, `ALIASES_JSON`, `OMP_CONFIG`, `ORCA_LEDGER`, `JEV_LOG`, `CONDUCTOR_OTEL_LOG` only when the caller has not (caller values win) and `PYTHONDONTWRITEBYTECODE=1`.
 
 Nothing else. `plan`, `verify` and `detect` never write into the toolkit checkout (no bytecode; the dirty check uses `git --no-optional-locks`, so the index is untouched), the project or HOME. No write to `~/.omp`, `~/.orca`, `~/.conductor`, `~/.ssh`, git config or hooks (`install-pre-push` stays separate and explicit), no PATH edit, no package install, no sudo, no Orca/omp/Docker state change, no provider call, no telemetry enablement, no policy edit (`new-profile --apply` stays owner-approved). `jev-ask` and `context-pack` call Jev/NanoBrain when an agent runs them, and `jev-ask` emits a loopback-only metadata span when a Collector listens (existing toolkit behavior). Add `.conductor-orca/state/` to the project's ignore list if you do not want ledger lines committed; the installer does not edit `.gitignore`.
 
 Read-only probes by `detect --probe` / `verify --omp`: installed gates after an integrity pass, `omp ttsr list`, `orca status`, `orca worktree current`, `orca orchestration worker-list --limit 1`, `orca orchestration worker-show --dispatch <id>`, `docker compose ps -q`, GET `127.0.0.1:6006/healthz` and `/v1/projects`, TCP connect to `127.0.0.1:4318`. `omp` may create its own cache under its home on first use. No launch, stop, release, send or dispatch command is ever issued.
 
-Target refusals (exit 2, before any write): not an existing directory; filesystem root; HOME or an ancestor; inside `~/.ssh .gnupg .aws .omp .orca .claude .codex .conductor .nano-brain .config .local .cache Library`; inside `/System /usr /bin /sbin /etc /Library /Applications /opt`; overlaps the toolkit, the policy dir or the omp config; not the top level of a git work tree. Symlinks are resolved first. An existing file at an owned path whose content is not a recorded state refuses the whole install.
+Target refusals (exit 2, before any write): not an existing directory; filesystem root; HOME or an ancestor; inside `~/.ssh .gnupg .aws .omp .orca .claude .codex .conductor .nano-brain .config .local .cache Library` (compared ignoring case, because the default macOS filesystem is case-insensitive); inside `/System /usr /bin /sbin /etc /Library /Applications /opt`; overlaps the toolkit, the policy dir or the omp config; not the top level of a git work tree. Symlinks are resolved first. An existing file at an owned path whose content is not a recorded state refuses the whole install.
 
 ## Retry and rollback
 
@@ -122,7 +125,9 @@ Target refusals (exit 2, before any write): not an existing directory; filesyste
 | `usable` | a read-only call works | fixture smoke on a trusted install; installed `policy-check`; installed `pick <profile> implement` selects a route (routing); `orca worktree current` and `worker-list` return `ok`; `omp ttsr list` loads and finds installed rules; Phoenix `/healthz` 200 and Collector port open |
 | `proven` | independent causal evidence | **Orca only:** `worker-show --dispatch <id>` returns a worker whose worktree is this target and whose state is `succeeded` |
 
-Caps, deliberately: `omp_adapter` and `phoenix` never exceed `usable`. A dispatch's `effective.agent == omp` is shown as an informational row only (it does not show omp consulted the installed rules). A Phoenix project name is informational only (a name is not evidence of who sent spans, that any exist, or how recent). `toolkit` and `policy` have no `proven` level; run the real workflow and read its ledger. The `orca` `proven` check is a worker that succeeded in this worktree; it still does not show that this installation caused it. Treat `proven` as "Orca recorded a successful worker here", nothing more.
+Caps, deliberately: `omp_adapter` and `phoenix` never exceed `usable`. A dispatch's `effective.agent == omp` is shown as an informational row only (it does not show omp consulted the installed rules). A Phoenix project name is informational only. `toolkit` and `policy` have no `proven` level; run the real workflow and read its ledger. The `orca` `proven` check is a worker that succeeded in this worktree; it still does not show that this installation caused it. `worktree_registered` is true only when Orca returns this target's worktree; a null worktree fails it. Treat `proven` as "Orca recorded a successful worker here", nothing more.
+
+Rehearsal binaries: `detect` resolves `orca`, `omp` and `conductor.py` exactly as `verify` does (`$ORCA`, `$OMP`, `$CONDUCTOR`, else the default or PATH) and prints `path`, `override` and `fixture` on each row. A toolkit fixture or an unvouched override leaves `routing` at `available` and keeps `orca` and `omp_adapter` from probing past `available`, so a fake binary can never read as usable or configured. `--trust-override` vouches for an override outside `tests/fixtures`.
 
 Without `--probe`, `detect` runs no external command beyond version checks and, on a trusted install, the fixture smoke. `routing` is `usable` only through `--probe --profile <p>` with all dependencies present; otherwise it stays at most `available`.
 

@@ -39,6 +39,18 @@ def load_config(here):
     return data
 
 
+def ensure_state(here):
+    """Absolute path of `<here>/state`, created 0700 if absent. A symlink or non-directory there would redirect every
+    ledger and log write out of the install, so it is refused before any gate runs."""
+    state = os.path.join(here, "state")
+    if os.path.islink(state) or (os.path.lexists(state) and not os.path.isdir(state)):
+        raise ConfigError("%s is a symlink or not a directory; gate writes would leave the install" % state)
+    os.makedirs(state, mode=0o700, exist_ok=True)
+    if os.path.islink(state):  # raced between the check and the create
+        raise ConfigError("%s became a symlink" % state)
+    return state
+
+
 def defaults(here, config):
     policy = os.environ.get("POLICY_DIR") or config["policy_dir"]
     state = os.path.join(here, "state")
@@ -58,6 +70,11 @@ def main(argv=None):
         config = load_config(here)
     except ConfigError as exc:
         sys.stderr.write("conductor-orca: %s\nconductor-orca: the install is incomplete; run conductor-install verify\n" % exc)
+        return 3
+    try:
+        ensure_state(here)
+    except (ConfigError, OSError) as exc:
+        sys.stderr.write("conductor-orca: state directory refused: %s\n" % exc)
         return 3
     for key, value in defaults(here, config).items():
         if not os.environ.get(key):

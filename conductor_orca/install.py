@@ -81,6 +81,13 @@ def _within(path, base):
     return path == base or path.startswith(base.rstrip(os.sep) + os.sep)
 
 
+def _within_ci(path, base):
+    """Containment ignoring case: the default macOS and Windows filesystems are case-insensitive, and realpath does
+    not canonicalise the case of a path that exists under another spelling. Over-refusing on a case-sensitive
+    filesystem is the safe error."""
+    return _within(path.casefold(), base.casefold())
+
+
 def _sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -147,19 +154,19 @@ def resolve_target(path, inputs):
     if real == os.sep:
         raise Refused("target is the filesystem root")
     for home in homes:
-        if real == home or _within(home, real):
+        if real.casefold() == home.casefold() or _within_ci(home, real):
             raise Refused("target is HOME or one of its ancestors: %s" % real)
         for d in PROTECTED_HOME_DIRS:
-            if _within(real, os.path.join(home, d)):
+            if _within_ci(real, os.path.join(home, d)):
                 raise Refused("target is inside protected user directory ~/%s" % d)
     for base in PROTECTED_ABS:
-        if _within(real, base):
+        if _within_ci(real, base):
             raise Refused("target is inside system directory %s" % base)
-    if _within(real, ROOT) or _within(ROOT, real):
+    if _within_ci(real, ROOT) or _within_ci(ROOT, real):
         raise Refused("target overlaps the toolkit checkout %s" % ROOT)
     for key in ("policy_dir", "omp_config"):
         owned = os.path.realpath(inputs[key])
-        if _within(owned, real) or _within(real, owned):
+        if _within_ci(owned, real) or _within_ci(real, owned):
             raise Refused("target overlaps input %s (%s); installs never write into inputs" % (key, owned))
     rc, top = _run(["git", "-C", real, "rev-parse", "--show-toplevel"])
     if rc != 0 or os.path.realpath(top.strip()) != real:
@@ -220,21 +227,41 @@ def desired_entries(inputs, with_omp_rules):
     return ents
 
 
-def _namespace_ok(ent):
-    """The fixed set of paths the installer may ever own. The manifest never widens it."""
+def toolkit_rules():
+    """{rule file name: absolute path} of the rules this toolkit ships. Ground truth for what `.omp/rules` links may
+    be: a name the toolkit does not ship, or a target other than its exact path, is never ours."""
+    rules = os.path.join(ROOT, "rules", "ttsr")
+    return {n: os.path.join(rules, n) for n in sorted(os.listdir(rules)) if n.endswith(".md")}
+
+
+def _namespace_ok(ent, need_source=True):
+    """The fixed set of paths the installer may ever own, derived from this toolkit rather than from the manifest.
+    `need_source` additionally requires a rule's toolkit file to exist; removal passes False so a toolkit update that
+    dropped a rule cannot strand an installed link."""
     path, kind = ent["path"], ent["kind"]
     if kind == "dir":
         return path in DIRS
     if kind == "file":
         return path in WRAPPER_PATHS or path == CONFIG
-    return path == MARK + "/toolkit" or (bool(RULE_RE.match(path)) and os.path.basename(ent["target"]) == os.path.basename(path))
+    if path == MARK + "/toolkit":
+        return True
+    if not RULE_RE.match(path):
+        return False
+    name = os.path.basename(path)
+    expected = os.path.join(ROOT, "rules", "ttsr", name)
+    return ent["target"] == expected and (not need_source or os.path.isfile(expected))
+
+
+def _dir_identity(path):
+    st = os.lstat(path)
+    return "%d:%d" % (st.st_dev, st.st_ino)
 
 
 def _all_entries(manifest):
     return list(manifest["entries"]) + list((manifest.get("next") or {}).get("entries", []))
 
 
-def _read_manifest(target):
+def _read_manifest(target, for_removal=False):
     path = os.path.join(target, MANIFEST)
     if os.path.islink(path):
         raise Refused("manifest path is a symlink")
@@ -254,9 +281,13 @@ def _read_manifest(target):
         raise Refused("manifest is complete but carries a pending state")
     # status pending without `next` is the format an earlier toolkit left when interrupted: its `entries` are the
     # target state, and ownership is recognised by those hashes exactly as for `next`.
+    if value["status"] == "complete":
+        for ent in value["entries"]:
+            if ent["kind"] == "dir" and ent.get("created") and not ent.get("identity"):
+                raise Refused("manifest claims a created directory without installer identity: %r" % ent["path"])
     for ent in _all_entries(value):
-        if not _namespace_ok(ent):
-            raise Refused("manifest lists a path outside the installer namespace: %r" % ent["path"])
+        if not _namespace_ok(ent, need_source=not for_removal):
+            raise Refused("manifest lists a path or link target outside what this toolkit owns: %r" % ent["path"])
         _safe_join(target, ent["path"])
     return value
 
@@ -332,10 +363,21 @@ def plan_actions(target, desired, owned):
     return actions
 
 
-def _public(ent, created):
+def _public(ent, created, identity=None):
     out = {k: v for k, v in ent.items() if k != "data"}
     out["created"] = bool(created)
+    if ent["kind"] == "dir" and created and identity:
+        out["identity"] = identity
     return out
+
+
+def _stamp_identity(manifest, target, paths):
+    """Record device:inode for directories this run created. Removal later trusts `created` only together with an
+    identity that still matches, so a flag copied onto a user's own directory proves nothing."""
+    for ents in (manifest["entries"], (manifest.get("next") or {}).get("entries", [])):
+        for ent in ents:
+            if ent["kind"] == "dir" and ent["path"] in paths:
+                ent["identity"] = _dir_identity(_safe_join(target, ent["path"]))
 
 
 def _materialize(target, ent):
@@ -371,6 +413,8 @@ def _merge(*lists):
                 out.append(dict(ent))
             elif ent.get("created"):
                 twin["created"] = True
+                if ent.get("identity"):
+                    twin["identity"] = ent["identity"]
     return out
 
 
@@ -386,8 +430,19 @@ def cmd_install(args, dry_run):
     owned = _owned_map(old)
     actions = plan_actions(target, desired, owned)
     created_before = {p: any(r.get("created") for r in recs) for p, recs in owned.items()}
+    identity_before = {p: next((r["identity"] for r in recs if r.get("identity")), None) for p, recs in owned.items()}
     wanted = {e["path"] for e, _ in actions}
-    new_entries = [_public(e, a == "create" or created_before.get(e["path"], False)) for e, a in actions]
+    def created_flag(ent, action):
+        if action == "create":
+            return True
+        if ent["kind"] != "dir":
+            return created_before.get(ent["path"], False)
+        # An existing directory is ours only if an identity recorded earlier still matches it. A crash between creating
+        # a directory and recording its identity leaves no proof, so it is treated as pre-existing and never removed.
+        return bool(identity_before.get(ent["path"])) and \
+            identity_before[ent["path"]] == _dir_identity(_safe_join(target, ent["path"]))
+
+    new_entries = [_public(e, created_flag(e, a), identity_before.get(e["path"])) for e, a in actions]
     carried = [e for e in (_all_entries(old) if old else []) if e["path"] not in wanted]  # options are additive
     state = {"toolkit": toolkit, "inputs": inputs, "options": {"with_omp_rules": with_rules},
              "entries": _merge(new_entries, carried)}
@@ -396,22 +451,43 @@ def cmd_install(args, dry_run):
         any(old[k] != complete[k] for k in ("toolkit", "inputs", "options", "entries"))
     report = {"schema_version": 1, "command": "plan" if dry_run else "install", "target": target,
               "actions": [{"path": e["path"], "kind": e["kind"], "action": a} for e, a in actions],
-              "manifest": os.path.join(target, MANIFEST)}
+              "manifest": os.path.join(target, MANIFEST), "manifest_write": MANIFEST}
     if dry_run or not changed:
         report["verdict"] = "planned" if changed else "unchanged"
         return report, 0
     # Pending manifest first: `entries` keeps the old descriptors and `next` records the new ones, so a crash at any
     # point leaves every file this installer may have written recognisable as its own and the old install running.
     pending = dict(complete, status="pending", entries=_merge(_all_entries(old) if old else []), next=state)
+    mark_dir = os.path.join(target, MARK)
+    had_mark = os.path.lexists(mark_dir)
+    wrote_pending = False
     try:
         _write_manifest(target, pending)
-        for ent, action in actions:
-            if action != "ok":
+        wrote_pending = True
+        todo = [(e, a) for e, a in actions if a != "ok"]
+        made = {e["path"] for e, a in todo if e["kind"] == "dir" and a == "create"}
+        for ent, action in todo:
+            if ent["kind"] == "dir":
+                _materialize(target, ent)
+        if made:  # identity is recorded as soon as the directories exist, before any file depends on them
+            for m in (pending, complete):
+                _stamp_identity(m, target, made)
+            _write_manifest(target, pending)
+        for ent, action in todo:
+            if ent["kind"] != "dir":
                 _materialize(target, ent)
         _write_manifest(target, complete)
     except Exception as exc:
-        report.update(verdict="interrupted", error="%s: %s" % (type(exc).__name__, exc),
-                      recovery="manifest is pending; rerun install to finish, or uninstall to roll back")
+        if wrote_pending:
+            recovery = "manifest is pending; rerun install to finish, or uninstall to roll back"
+        else:
+            recovery = "nothing was installed; fix the cause and rerun install"
+            if not had_mark:
+                try:
+                    os.rmdir(mark_dir)  # only the empty directory a failed first manifest write may have created
+                except OSError:
+                    pass
+        report.update(verdict="interrupted", error="%s: %s" % (type(exc).__name__, exc), recovery=recovery)
         return report, 5
     report["verdict"] = "installed"
     return report, 0
@@ -420,7 +496,7 @@ def cmd_install(args, dry_run):
 def cmd_uninstall(args):
     inputs = _inputs(args)
     target = resolve_target(args.target, inputs)
-    manifest = _read_manifest(target)
+    manifest = _read_manifest(target, for_removal=True)
     report = {"schema_version": 1, "command": "uninstall", "target": target, "removed": [], "kept": []}
     if manifest is None:
         report["verdict"] = "not_installed"
@@ -444,7 +520,13 @@ def cmd_uninstall(args):
     dirs = [(p, recs) for p, recs in owned.items() if recs[0]["kind"] == "dir"]
     for path, recs in sorted(dirs, key=lambda item: -item[0].count("/")):
         real = _safe_join(target, path)
-        if not any(r.get("created") for r in recs) or not os.path.isdir(real) or os.path.islink(real):
+        if not os.path.isdir(real) or os.path.islink(real):
+            continue
+        proven = any(r.get("created") and r.get("identity") == _dir_identity(real) for r in recs)
+        ours = any(p.startswith(path + "/") for p in owned)  # a recorded installer entry lives below it
+        if not (proven and ours):
+            if any(r.get("created") for r in recs):
+                report["kept"].append({"path": path + "/", "reason": "no matching installer identity; left in place"})
             continue
         try:
             os.rmdir(real)
@@ -536,13 +618,48 @@ def smoke(bin_dir):
     return out
 
 
-def routing_dependencies():
-    """What `pick` needs at run time (conductor_orca/picker.py live_inputs), resolved the way picker resolves them."""
-    conductor = conductor_path()
-    orca, omp = os.environ.get("ORCA", "orca"), os.environ.get("OMP", "omp")
-    return [("routing:conductor.py", os.path.isfile(conductor), "conductor.py at %s (CONDUCTOR overrides)" % conductor),
-            ("routing:orca", shutil.which(orca) is not None, "`%s` on PATH (ORCA overrides)" % orca),
-            ("routing:omp", shutil.which(omp) is not None, "`%s` on PATH (OMP overrides)" % omp)]
+FIXTURES = os.path.join(ROOT, "tests", "fixtures")
+
+
+def resolve_dependency(name):
+    """Provenance of one routing dependency, resolved the way `pick` resolves it (picker.live_inputs): `CONDUCTOR`,
+    `ORCA`, `OMP` override, otherwise the default location or PATH. `fixture` is true for anything inside this
+    toolkit's tests/fixtures; `overridden` is true whenever the environment variable decided the path."""
+    if name == "conductor.py":
+        var, value = "CONDUCTOR", os.environ.get("CONDUCTOR")
+        overridden, path = bool(value), conductor_path()
+        found = os.path.isfile(path)
+    else:
+        var = "ORCA" if name == "orca" else "OMP"
+        overridden = var in os.environ
+        path = shutil.which(os.environ.get(var, name))
+        found = path is not None
+    real = os.path.realpath(path) if found else None
+    return {"name": name, "env": var, "path": real, "found": found, "overridden": overridden,
+            "fixture": bool(real) and _within(real, os.path.realpath(FIXTURES))}
+
+
+def routing_mode(deps, trusted_overrides=False):
+    """`real`: nothing overridden. `attested-override`: overrides the caller vouched for with --trust-override (never
+    a toolkit fixture). `rehearsal`: any fixture, or any override nobody vouched for. Only the first two may be ready."""
+    if any(d["fixture"] for d in deps):
+        return "rehearsal"
+    if any(d["overridden"] for d in deps):
+        return "attested-override" if trusted_overrides else "rehearsal"
+    return "real"
+
+
+def _dep_detail(d):
+    where = d["path"] if d["found"] else "not found"
+    note = " [fixture stand-in]" if d["fixture"] else (" [override via %s]" % d["env"] if d["overridden"] else "")
+    return "%s resolved to %s%s" % (d["name"], where, note)
+
+
+def routing_dependencies(deps=None):
+    """[(check name, ok, detail, provenance)] for the three things `pick` needs at run time."""
+    deps = deps or [resolve_dependency(n) for n in ("conductor.py", "orca", "omp")]
+    return [("routing:%s" % d["name"], d["found"], _dep_detail(d),
+             {"path": d["path"], "override": d["overridden"], "fixture": d["fixture"]}) for d in deps]
 
 
 def routing_task(bin_dir, profile):
@@ -559,8 +676,10 @@ def cmd_verify(args):
     target = resolve_target(args.target, inputs)
     manifest, checks, trusted = integrity(target)
     bin_dir = os.path.join(target, MARK, "bin")
-    deps = routing_dependencies()
-    routing = {"ready": False, "dependencies": {n.split(":", 1)[1]: ok for n, ok, _ in deps}, "task": "not requested"}
+    resolved = [resolve_dependency(n) for n in ("conductor.py", "orca", "omp")]
+    mode = routing_mode(resolved, args.trust_override)
+    routing = {"ready": False, "mode": mode, "task": "not requested", "rehearsal_passed": False,
+               "dependencies": {d["name"]: {k: d[k] for k in ("path", "found", "overridden", "fixture")} for d in resolved}}
     if not trusted:
         checks.append(("fixture:smoke", False, "not run: no complete install, or its files failed integrity; nothing was executed"))
     else:
@@ -572,18 +691,28 @@ def cmd_verify(args):
                 rc, _ = _run([os.path.join(bin_dir, "alias-guard"), args.profile, target])
                 checks.append(("live:alias-guard", rc == 0, "exit %s for %s" % (rc, target)))
         if args.require_routing:
-            checks += list(deps)
-            if not all(ok for _, ok, _ in deps):
+            checks += [(n, ok, d) for n, ok, d, _ in routing_dependencies(resolved)]
+            if not all(d["found"] for d in resolved):
                 routing["task"] = "skipped: dependencies missing"
-            elif not args.profile:
-                checks.append(("routing:installed-pick", False, "needs --profile to run the benign routing task"))
-                routing["task"] = "needs --profile"
             else:
-                row = routing_task(bin_dir, args.profile)
-                checks.append(row)
-                routing.update(task="ran", ready=row[1])
+                if mode == "rehearsal":
+                    checks.append(("routing:real-dependencies", args.rehearsal,
+                                   "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); "
+                                   "pass --rehearsal to run it as a labelled rehearsal that never reports ready"))
+                if mode == "rehearsal" and not args.rehearsal:
+                    routing["task"] = "skipped: rehearsal not requested"
+                elif not args.profile:
+                    checks.append(("routing:installed-pick", False, "needs --profile to run the benign routing task"))
+                    routing["task"] = "needs --profile"
+                else:
+                    row = routing_task(bin_dir, args.profile)
+                    checks.append(row)
+                    routing["task"] = "ran"
+                    routing["rehearsal_passed"] = bool(row[1]) and mode == "rehearsal"
+                    routing["ready"] = bool(row[1]) and mode != "rehearsal"
         if manifest["options"]["with_omp_rules"] and args.omp:
-            rc, text = _run(["omp", "ttsr", "list", "--json"], cwd=target)
+            omp_dep = resolve_dependency("omp")
+            rc, text = _run([omp_dep["path"] or "omp", "ttsr", "list", "--json"], cwd=target)
             names = {r.get("name"): r.get("path") for r in (_json(text) or []) if isinstance(r, dict)}
             want = [e["path"] for e in manifest["entries"] if e["path"].startswith(".omp/rules/")]
             got = [p for p in want if names.get(os.path.basename(p)[:-3]) and
@@ -615,14 +744,17 @@ def _port_open(port):
         return False
 
 
-def _row(check, ok, detail, info=False):
-    return {"check": check, "ok": ok, "detail": detail, "info": info}
+def _row(check, ok, detail, info=False, prov=None):
+    row = {"check": check, "ok": ok, "detail": detail, "info": info}
+    if prov:
+        row.update(prov)
+    return row
 
 
-def _dispatch(dispatch):
+def _dispatch(dispatch, orca_bin="orca"):
     if not dispatch:
         return None
-    rc, text = _run(["orca", "orchestration", "worker-show", "--dispatch", dispatch, "--json", "--full"])
+    rc, text = _run([orca_bin, "orchestration", "worker-show", "--dispatch", dispatch, "--json", "--full"])
     return _json(text) if rc == 0 else None
 
 
@@ -700,38 +832,46 @@ def detect(args):
         pol["usable"] = [_row("installed-policy-check", None, skip if not probe else "skipped: install not trusted")]
     comp("policy", pol)
 
-    # routing: what `pick` needs beyond the toolkit. Fixtures in verify never stand in for these.
-    deps = routing_dependencies()
-    rt = {"available": [_row(n, ok, d) for n, ok, d in deps]}
-    if probe and trusted and args.profile and all(ok for _, ok, _ in deps):
+    # routing: what `pick` needs beyond the toolkit. Fixtures in verify never stand in for these, and a dependency
+    # that is a toolkit fixture or an unvouched override caps the component at `available` (rehearsal).
+    resolved = {n: resolve_dependency(n) for n in ("conductor.py", "orca", "omp")}
+    mode = routing_mode(list(resolved.values()), args.trust_override)
+    rt = {"available": [_row(n, ok, d, prov=pv) for n, ok, d, pv in routing_dependencies(list(resolved.values()))]}
+    rt["available"].append(_row("routing:mode", mode != "rehearsal", "mode=%s%s" % (
+        mode, "; rehearsal dependencies never reach usable. Use `verify --require-routing --rehearsal` to rehearse" if mode == "rehearsal" else "")))
+    if probe and trusted and args.profile and all(d["found"] for d in resolved.values()) and mode != "rehearsal":
         n, ok, d = routing_task(bindir, args.profile)
         rt["usable"] = [_row(n, ok, d)]
     else:
-        rt["usable"] = [_row("routing:installed-pick", None, "skipped: needs --probe, a trusted install, --profile and all dependencies")]
+        rt["usable"] = [_row("routing:installed-pick", None, "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode")]
     comp("routing", rt)
 
-    # orca
-    orca_bin = shutil.which("orca")
-    rc, ver = _run(["orca", "--version"]) if orca_bin else (None, "orca not on PATH")
+    # orca: resolved exactly like the routing dependency (ORCA override included). A fixture or unvouched override is
+    # reported but never configured or above.
+    orca_dep = resolved["orca"]
+    orca_trust = routing_mode([orca_dep], args.trust_override) != "rehearsal"
+    orca_bin = orca_dep["path"]
+    rc, ver = _run([orca_bin, "--version"]) if orca_bin else (None, "orca not on PATH")
     inside = bool(os.environ.get("ORCA_TERMINAL_HANDLE") or os.environ.get("ORCA_AGENT_SESSION_ID"))
-    orca = {"available": [_row("cli", rc == 0, ver.strip()[:80]),
+    orca = {"available": [_row("cli", rc == 0, "%s%s" % (ver.strip()[:80], "" if orca_trust or not orca_bin else " [rehearsal binary: " + _dep_detail(orca_dep) + "]"),
+                               prov={"path": orca_dep["path"], "override": orca_dep["overridden"], "fixture": orca_dep["fixture"]}),
                           _row("inside_orca_env", inside, "yes" if inside else "no", info=True)]}
     ds = None
-    if probe and rc == 0:
-        c, t = _run(["orca", "status", "--json"])
+    if probe and rc == 0 and orca_trust:
+        c, t = _run([orca_bin, "status", "--json"])
         status = _json(t) if c == 0 else None
         reach = bool(status and status.get("ok") and ((status.get("result") or {}).get("runtime") or {}).get("reachable"))
         orca["configured"] = [_row("runtime_reachable", reach, "orca status")]
         if reach and target:
-            c, t = _run(["orca", "worktree", "current", "--json"], cwd=target)
+            c, t = _run([orca_bin, "worktree", "current", "--json"], cwd=target)
             wt = _json(t) or {}
             path = ((wt.get("result") or {}).get("worktree") or {}).get("path")
-            c2, t2 = _run(["orca", "orchestration", "worker-list", "--limit", "1", "--json"])
+            c2, t2 = _run([orca_bin, "orchestration", "worker-list", "--limit", "1", "--json"])
             wl = _json(t2) or {}
-            orca["usable"] = [_row("worktree_registered", bool(wt.get("ok")) and path in (None, target), "orca worktree current for target"),
+            orca["usable"] = [_row("worktree_registered", bool(wt.get("ok")) and path == target, "orca worktree current returns this target (%s)" % ("a worktree" if path else "no worktree")),
                               _row("worker_api", bool(wl.get("ok")), "orchestration worker-list (read-only)")]
         if reach:
-            ds = _dispatch(args.dispatch)
+            ds = _dispatch(args.dispatch, orca_bin)
             if args.dispatch:
                 worker, problems = _bound(ds, target)
                 orca["proven"] = [_row("dispatch_bound_to_target", not problems, "worker-show %s: %s" % (
@@ -744,18 +884,21 @@ def detect(args):
 
     # omp adapter. Rules are discoverable and Orca may have launched omp, but nothing here shows omp consulted the
     # installed rules while doing work, so this component is capped at `usable`.
-    omp_bin = shutil.which("omp")
-    rc, ver = _run(["omp", "--version"]) if omp_bin else (None, "omp not on PATH")
+    omp_dep = resolved["omp"]
+    omp_trust = routing_mode([omp_dep], args.trust_override) != "rehearsal"
+    omp_bin = omp_dep["path"]
+    rc, ver = _run([omp_bin, "--version"]) if omp_bin else (None, "omp not on PATH")
     roles = {}
     if os.path.isfile(inputs["omp_config"]):
         try:
             roles = load_omp_config(inputs["omp_config"]).get("modelRoles") or {}
         except Exception:
             roles = {}
-    omp = {"available": [_row("cli", rc == 0, ver.strip()[:80])],
+    omp = {"available": [_row("cli", rc == 0, ver.strip()[:80],
+                              prov={"path": omp_dep["path"], "override": omp_dep["overridden"], "fixture": omp_dep["fixture"]})],
            "configured": [_row("modelRoles", isinstance(roles, dict) and "implement" in roles, "implement role %s" % ("set" if "implement" in roles else "missing"))]}
-    if probe and rc == 0:
-        c, t = _run(["omp", "ttsr", "list", "--json"], cwd=target if trusted else ROOT)
+    if probe and rc == 0 and omp_trust:
+        c, t = _run([omp_bin, "ttsr", "list", "--json"], cwd=target if trusted else ROOT)
         omp["usable"] = [_row("ttsr_list", c == 0, "omp loads its rule set")]
         if trusted and manifest["options"]["with_omp_rules"]:
             names = {r.get("name") for r in (_json(t) or []) if isinstance(r, dict)}
@@ -767,7 +910,7 @@ def detect(args):
             omp["usable"].append(_row("dispatch_agent", (eff.get("agent") == "omp") if not problems else None,
                                       "Orca records effective.agent=%r for the bound dispatch; that does not show omp loaded the installed rules" % eff.get("agent"), info=True))
     else:
-        omp["usable"] = [_row("ttsr_list", None, skip)]
+        omp["usable"] = [_row("ttsr_list", None, skip if not (probe and rc == 0) else "skipped: omp is a rehearsal binary")]
     comp("omp_adapter", omp)
 
     # phoenix (optional). Project names are listed for information only and never raise a level.
@@ -812,8 +955,8 @@ def main(argv=None):
 
     def common(sp, target_required=True):
         sp.add_argument("--target", required=target_required, help="git work-tree root to install into")
-        sp.add_argument("--policy-dir", help="policy directory (default POLICY_DIR or ~/.orca/bots/nho/policy)")
-        sp.add_argument("--omp-config", help="omp config.yml (default OMP_CONFIG or ~/.omp/agent/config.yml)")
+        sp.add_argument("--policy-dir", help="policy directory (default: $POLICY_DIR, else the toolkit default, see docs/install.md)")
+        sp.add_argument("--omp-config", help="omp config.yml (default: $OMP_CONFIG, else ~/.omp/agent/config.yml)")
 
     for name, help_ in (("plan", "dry run: list every write, change nothing"), ("install", "apply; idempotent")):
         sp = sub.add_parser(name, help=help_)
@@ -826,11 +969,17 @@ def main(argv=None):
     sp.add_argument("--profile")
     sp.add_argument("--require-routing", action="store_true",
                     help="also require conductor.py, orca and omp, and run one benign installed `pick <profile> implement` (needs --profile)")
+    sp.add_argument("--rehearsal", action="store_true",
+                    help="allow --require-routing to run with fixture or overridden dependencies; the result is labelled rehearsal and never ready")
+    sp.add_argument("--trust-override", action="store_true",
+                    help="vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency (mode attested-override)")
     sp.add_argument("--omp", action="store_true", help="also run `omp ttsr list` in the target (omp may populate its own cache under HOME and reads project config)")
     sp = sub.add_parser("detect", help="available/configured/usable/proven per component")
     common(sp, target_required=False)
     sp.add_argument("--probe", action="store_true", help="run read-only probes (installed gates after an integrity check, omp ttsr list, orca status/worktree/worker-list/worker-show, docker ps, loopback GETs)")
     sp.add_argument("--profile", help="profile for alias-guard and Phoenix project name (default personal)")
+    sp.add_argument("--trust-override", action="store_true",
+                    help="vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency")
     sp.add_argument("--dispatch", help="Orca dispatch id; counts as proof only if it is this target's worktree and succeeded")
     sp.add_argument("--require", action="append", default=[], metavar="COMPONENT:LEVEL")
     args = p.parse_args(argv)

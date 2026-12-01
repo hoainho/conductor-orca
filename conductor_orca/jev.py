@@ -5,10 +5,9 @@ import subprocess
 import sys
 import time
 
-from conductor_orca import otel
+from conductor_orca import common, otel
 from .schema import SCHEMA_VERSION
 
-DEFAULT_CONDUCTOR = os.path.expanduser("~/Document/Personal/conductor/scripts/conductor.py")
 DEFAULT_LOG = os.path.expanduser("~/.conductor/judge.log")
 
 
@@ -17,7 +16,7 @@ class JevError(Exception):
 
 
 def conductor_path():
-    return os.environ.get("CONDUCTOR") or DEFAULT_CONDUCTOR
+    return common.conductor_path()
 
 
 def log_path():

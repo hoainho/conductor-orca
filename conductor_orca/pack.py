@@ -7,7 +7,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-POLICY_DIR = os.path.expanduser("~/.orca/bots/nho/policy")
+from . import common
+
 MAX_CANDIDATES = 30
 KEEP_THRESHOLD = 0.5
 SCORE_LABELS = ["not relevant to the task", "somewhat relevant to the task", "highly relevant to the task"]
@@ -58,7 +59,7 @@ class NanoBrain:
 
 
 def load_profile(profile, repo, policy_dir=None):
-    path = os.path.join(policy_dir or os.environ.get("POLICY_DIR") or POLICY_DIR, "profiles", profile + ".json")
+    path = os.path.join(policy_dir or common.policy_dir(), "profiles", profile + ".json")
     try:
         prof = json.load(open(path))
     except (OSError, ValueError) as e:

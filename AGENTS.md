@@ -6,7 +6,7 @@ Task "install / verify / roll back conductor-orca for a project": use `bin/condu
 bin/conductor-install detect --probe --target <project> --profile <p>   # read-only: available/configured/usable/proven per component
 bin/conductor-install plan    --target <project> [--with-omp-rules]     # dry run: every write, nothing changed
 bin/conductor-install install --target <project> [--with-omp-rules]     # idempotent
-bin/conductor-install verify  --target <project> [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag
+bin/conductor-install verify  --target <project> [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag; see `routing.mode`
 bin/conductor-install uninstall --target <project>                      # removes only unmodified entries it wrote
 ```
 
@@ -18,4 +18,5 @@ Rules for you, the agent:
 - Inputs are read-only: policy dir (`POLICY_DIR` or `--policy-dir`) and omp config (`OMP_CONFIG` or `--omp-config`). Rehearse with `tests/fixtures/policy` and `tests/fixtures/omp.yml`; use the owner's real policy only when the owner asked.
 - Exit codes: 0 ok, 1 verify or `--require` failed, 2 refused (unsafe target, conflict, invalid manifest), 3 missing prerequisite, 4 partial uninstall, 5 install interrupted (rerun `install`, or `uninstall` to roll back), 64 usage. Output is JSON on stdout.
 - "Installed" is not "working", and a green `verify` is not "routing works": `pick` also needs conductor.py, `orca` and `omp`. Report the level `detect` returns per component (`available` < `configured` < `usable` < `proven`) and never a higher one. Only `orca` can reach `proven`, and only through a succeeded dispatch in this worktree.
+- Routing is real only when `routing.mode` is `real` (or `attested-override` after you vouched with `--trust-override`) and `routing.ready` is true. `routing.mode` `rehearsal` means a toolkit fixture or an unvouched `CONDUCTOR`/`ORCA`/`OMP` override was used: say "rehearsal", never "routing works". Rehearse only with `--rehearsal`.
 - Never push, merge, run `git config --local`, or add co-author trailers. `bin/alias-guard` and `rules/ttsr/` exist for that.
