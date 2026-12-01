@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -237,13 +238,20 @@ def main(argv=None):
 
 HOOK = """#!/bin/sh
 # installed by conductor-orca install-pre-push; do not edit
-PROFILE="${CONDUCTOR_PROFILE:-%(profile)s}"
+PROFILE_DEFAULT=%(profile)s
+PROFILE="${CONDUCTOR_PROFILE:-$PROFILE_DEFAULT}"
 if [ -z "$PROFILE" ]; then
   echo "pre-push: no CONDUCTOR_PROFILE set; refusing" >&2
   exit 3
 fi
-exec "%(guard)s" "$PROFILE" "%(wt)s" --pre-push "$@"
+exec %(guard)s "$PROFILE" %(wt)s --pre-push "$@"
 """
+
+
+def render_hook(profile, guard, worktree):
+    """Hook text with each caller value quoted as one shell word. Profile, guard and worktree are data: quotes,
+    spaces, `$(...)` or backticks in them must reach alias-guard unchanged and never run."""
+    return HOOK % {"profile": shlex.quote(profile), "guard": shlex.quote(guard), "wt": shlex.quote(worktree)}
 
 
 def install_main(argv=None):
@@ -265,7 +273,7 @@ def install_main(argv=None):
     guard = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "bin", "alias-guard")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write(HOOK % {"profile": a.profile, "guard": guard, "wt": wt})
+        f.write(render_hook(a.profile, guard, wt))
     os.chmod(path, 0o755)
     print(path)
     return 0
