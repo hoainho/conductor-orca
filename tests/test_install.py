@@ -569,6 +569,16 @@ class RereviewFindingsTest(Base):
         self.assertTrue(os.path.isabs(rows["routing:conductor.py"]["path"]))
         self.assertIn("rehearsal", " ".join(r["detail"] for r in routing["checks"]).lower())
 
+    def test_detect_fixture_omp_is_never_usable_and_never_executed_beyond_version(self):
+        self.installed()
+        code, out = self.cli("detect", "--probe", "--target", self.proj, "--profile", "personal", OMP=FAKE_DEPS["OMP"])
+        omp = out["components"]["omp_adapter"]
+        self.assertNotIn(omp["level"], ("usable", "proven"), omp)
+        row = [r for r in omp["checks"] if r["check"] == "cli"][0]
+        self.assertTrue(row["override"] and row["fixture"], row)
+        self.assertIn("ttsr_list", {r["check"] for r in omp["checks"]})
+        self.assertIsNone([r for r in omp["checks"] if r["check"] == "ttsr_list"][0]["ok"])
+
     def test_detect_orca_component_uses_the_same_resolution_as_routing(self):
         self.installed()
         code, out = self.cli("detect", "--probe", "--target", self.proj, "--profile", "personal", ORCA=FAKE_DEPS["ORCA"])
