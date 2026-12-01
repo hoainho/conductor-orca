@@ -824,5 +824,188 @@ class ThirdReviewTest(Base):
         self.assertEqual((code, out["verdict"], out["manifest_write"]), (0, "unchanged", None))
 
 
+class FinalRoundTest(Base):
+    """Config ownership, hard-linked state files, install-over-existing and lazy state. Every test builds its own
+    disposable target and uses real file operations; nothing is reused between tests."""
+
+    def config_path(self):
+        return os.path.join(self.proj, ".conductor-orca", "config.json")
+
+    def write_config(self, **values):
+        base = {"schema_version": 1, "policy_dir": os.path.join(FIX, "policy"), "omp_config": os.path.join(FIX, "omp.yml")}
+        base.update(values)
+        with open(self.config_path(), "w") as f:  # exactly the installer's serialisation: only the values differ
+            f.write(json.dumps(base, indent=2, sort_keys=True) + "\n")
+
+    def state(self, *parts):
+        return os.path.join(self.proj, ".conductor-orca", "state", *parts)
+
+    # 1. config removal needs equality with what the installer wrote, not with the file's own values
+    def test_user_edited_config_in_canonical_format_is_kept(self):
+        self.installed()
+        edited = os.path.join(self.d, "my-own-policy")
+        self.write_config(policy_dir=edited)
+        before = digest(self.config_path())
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (4, "partial"), out)
+        self.assertEqual(digest(self.config_path()), before)
+        kept = {k["path"]: k["reason"] for k in out["kept"]}
+        self.assertIn(".conductor-orca/config.json", kept)
+        self.assertIn("delete it by hand", kept[".conductor-orca/config.json"])
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".conductor-orca", "bin", "pick")))  # the rest is removed
+
+    def test_config_with_a_relative_input_is_kept_even_if_the_manifest_agrees(self):
+        self.installed()
+        self.write_config(policy_dir="relative/policy")
+        self.edit_manifest(lambda m: m["inputs"].update(policy_dir="relative/policy"))
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (4, "partial"), out)
+        self.assertTrue(os.path.exists(self.config_path()))
+
+    def test_config_with_a_non_string_input_is_kept(self):
+        self.installed()
+        self.write_config(omp_config=7)
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (4, "partial"), out)
+        self.assertTrue(os.path.exists(self.config_path()))
+
+    def test_unedited_config_is_removed(self):
+        self.installed()
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "uninstalled"), out)
+        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+
+    def test_config_written_by_an_interrupted_update_is_still_removable(self):
+        self.installed()
+        other = os.path.join(self.d, "omp-other.yml")
+        shutil.copy(os.path.join(FIX, "omp.yml"), other)
+        real, calls = install._write_manifest, []
+
+        def spy(target, manifest):
+            calls.append(manifest["status"])
+            if manifest["status"] == "complete":
+                raise OSError("injected failure")
+            return real(target, manifest)
+        with mock.patch.object(install, "_write_manifest", spy):
+            code, out = self.inproc("install", "--target", self.proj, "--omp-config", other)
+        self.assertEqual((code, out["verdict"]), (5, "interrupted"), out)
+        with open(self.config_path()) as f:
+            self.assertEqual(json.load(f)["omp_config"], other)  # the new inputs reached disk, the manifest is pending
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "uninstalled"), out)
+        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+
+    # 3. install over an existing file is judged by canonical content too
+    def test_a_noncanonical_wrapper_with_a_matching_manifest_digest_is_not_overwritten(self):
+        self.installed()
+        pick = os.path.join(self.proj, ".conductor-orca", "bin", "pick")
+        with open(pick, "w") as f:
+            f.write("# user revision\n")
+        mine = digest(pick)
+        self.edit_manifest(lambda m: [e.update(sha256=mine) for e in m["entries"] if e["path"].endswith("/bin/pick")])
+        for verb in ("plan", "install"):
+            code, out = self.cli(verb, "--target", self.proj)
+            self.assertEqual((code, out["verdict"]), (2, "refused"), (verb, out))
+        self.assertEqual(digest(pick), mine)
+
+    def test_a_user_edited_config_is_not_overwritten_by_install(self):
+        self.installed()
+        self.write_config(policy_dir=os.path.join(self.d, "my-own-policy"))
+        before = digest(self.config_path())
+        code, out = self.cli("install", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+        self.assertEqual(digest(self.config_path()), before)
+
+    def test_install_still_refreshes_a_toolkit_link_left_by_a_moved_checkout(self):
+        self.installed()
+        link = os.path.join(self.proj, ".conductor-orca", "toolkit")
+        old = os.path.join(self.d, "old-checkout-location")
+        os.unlink(link)
+        os.symlink(old, link)
+        self.edit_manifest(lambda m: [e.update(target=old) for e in m["entries"] if e["path"].endswith("/toolkit")])
+        self.assertEqual(self.cli("verify", "--target", self.proj)[0], 1)
+        code, out = self.cli("install", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "installed"), out)
+        self.assertEqual(os.readlink(link), ROOT)
+        self.assertEqual(self.cli("verify", "--target", self.proj)[0], 0)
+
+    # 2. default append targets that are not a single plain file are refused before the gate runs
+    def prepare_state(self):
+        self.installed()
+        os.makedirs(self.state(), mode=0o700)
+
+    def test_a_hard_linked_default_ledger_is_refused_and_the_other_name_is_unchanged(self):
+        self.prepare_state()
+        outside = os.path.join(self.d, "outside.jsonl")
+        with open(outside, "w") as f:
+            f.write("sentinel\n")
+        os.link(outside, self.state("orca-ledger.jsonl"))
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertEqual(r.returncode, 3, r.stderr)
+        with open(outside) as f:
+            self.assertEqual(f.read(), "sentinel\n")
+
+    def test_a_hard_linked_default_jev_log_is_refused_and_the_other_name_is_unchanged(self):
+        self.prepare_state()
+        outside = os.path.join(self.d, "outside.log")
+        with open(outside, "w") as f:
+            f.write("sentinel\n")
+        os.link(outside, self.state("judge.log"))
+        r = self.gate("jev-ask", "--questions", "{}")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        with open(outside) as f:
+            self.assertEqual(f.read(), "sentinel\n")
+
+    def test_a_fifo_default_ledger_is_still_refused(self):
+        self.prepare_state()
+        os.mkfifo(self.state("orca-ledger.jsonl"))
+        r = subprocess.run([os.path.join(self.proj, ".conductor-orca", "bin", "ledger-append"), os.path.join(FIX, "ledger-record.json")],
+                           env=self.env(), capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 3, r.stderr)
+
+    def test_a_symlinked_default_jev_log_is_still_refused(self):
+        self.prepare_state()
+        outside = os.path.join(self.d, "outside.log")
+        with open(outside, "w") as f:
+            f.write("sentinel\n")
+        os.symlink(outside, self.state("judge.log"))
+        r = self.gate("jev-ask", "--questions", "{}")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        with open(outside) as f:
+            self.assertEqual(f.read(), "sentinel\n")
+
+    def test_a_caller_redirected_ledger_ignores_an_unsafe_default(self):
+        self.prepare_state()
+        os.mkfifo(self.state("orca-ledger.jsonl"))
+        mine = os.path.join(self.d, "mine.jsonl")
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"), ORCA_LEDGER=mine)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.isfile(mine))
+
+    # 4. no state for invocations that write nothing; the state directory a real write creates is private
+    def test_help_creates_no_state(self):
+        self.installed()
+        for tool in ("ledger-append", "jev-ask", "context-pack"):
+            r = self.gate(tool, "--help")
+            self.assertEqual(r.returncode, 0, (tool, r.stderr))
+        self.assertFalse(os.path.exists(self.state()))
+
+    def test_a_rejected_ledger_record_creates_no_state(self):
+        self.installed()
+        bad = os.path.join(self.d, "bad.json")
+        with open(bad, "w") as f:
+            f.write("{}")
+        r = self.gate("ledger-append", bad)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(self.state()))
+
+    def test_state_created_by_a_real_append_is_private(self):
+        self.installed()
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(os.stat(self.state()).st_mode & 0o777, 0o700)
+        self.assertEqual(os.stat(self.state("orca-ledger.jsonl")).st_nlink, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

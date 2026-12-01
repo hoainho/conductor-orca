@@ -10,7 +10,7 @@ embedded input; their inputs live in config.json and are read as data by conduct
 `detect` execute an installed wrapper only after proving it is byte-identical to the canonical text this toolkit
 generates and that `.conductor-orca/toolkit` resolves to this toolkit. The manifest is a record, not an authority:
 uninstall removes a file or link only when it is recorded there *and* is exactly what this toolkit would write today
-(canonical wrappers and config.json, shipped rule links to their exact toolkit target). Directories under
+(canonical wrappers, config.json equal to what the recorded inputs generate, shipped rule links to their exact target). Directories under
 `.conductor-orca/` go only when empty; `.omp/` and `.omp/rules/` are shared with other tools and never removed.
 
 Exit codes: 0 ok, 1 verification/--require failed, 2 refused (unsafe target, conflict or invalid manifest; nothing
@@ -256,26 +256,38 @@ def _namespace_ok(ent, need_source=True):
     return ent["target"] == expected and (not need_source or os.path.isfile(expected))
 
 
-def _config_is_canonical(path):
-    """True when config.json is byte-identical to what this installer writes for the inputs it names."""
-    try:
-        with open(path, "rb") as f:
-            raw = f.read()
-        data = json.loads(raw)
-        return raw == _config({"policy_dir": data["policy_dir"], "omp_config": data["omp_config"]})
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+CONFIG_KEPT = ("config.json is not what the installer wrote for its recorded inputs (edited, or the inputs cannot be "
+               "established); delete it by hand to finish removing the install")
 
 
-def _ours(rel, have, path):
-    """True when what is on disk at `rel` is exactly something this toolkit writes today. Judged from toolkit code and
-    the file itself, never from manifest fields: a manifest can only add a path to the candidates, not make it ours."""
+def _authentic_configs(manifest):
+    """Hashes of the config.json bytes this installer wrote: regenerated from the inputs it recorded in the manifest
+    (the previous inputs and, while an update is pending, the new ones), never from the file on disk. Inputs that the
+    launcher would reject (not absolute path strings) yield nothing, so such a config is never treated as ours. The
+    manifest is still project data: whoever edits both config.json and the recorded inputs consistently is
+    indistinguishable from the installer (documented limit)."""
+    out = set()
+    if manifest:
+        for inputs in (manifest["inputs"], (manifest.get("next") or {}).get("inputs")):
+            try:
+                launch.validate_config({"schema_version": launch.CONFIG_VERSION, "policy_dir": inputs["policy_dir"],
+                                        "omp_config": inputs["omp_config"]}, CONFIG)
+            except (launch.ConfigError, KeyError, TypeError):
+                continue
+            out.add(_sha(_config(inputs)))
+    return out
+
+
+def _ours(rel, have, configs):
+    """True when what is on disk at `rel` is exactly something this toolkit writes today. Judged from toolkit code,
+    the inputs recorded for config.json and the file itself, never from a manifest's own descriptors: a manifest can
+    only add a path to the candidates, not make it ours."""
     if have is None:
         return False
     if rel in WRAPPER_PATHS:
         return have["kind"] == "file" and have["sha256"] == _sha(_wrapper(os.path.basename(rel)))
     if rel == CONFIG:
-        return have["kind"] == "file" and _config_is_canonical(path)
+        return have["kind"] == "file" and have["sha256"] in configs
     if rel == TOOLKIT_LINK:
         return have["kind"] == "symlink" and have["target"] == ROOT
     return have["kind"] == "symlink" and RULE_RE.match(rel) is not None and \
@@ -359,9 +371,10 @@ def _owned_map(manifest):
     return out
 
 
-def plan_actions(target, desired, owned):
-    """[(entry, action)] with action in create|ok|update; raises Refused listing every conflict. A file or link is
-    ours only if its current content equals a descriptor this installer recorded (old or pending)."""
+def plan_actions(target, desired, owned, configs):
+    """[(entry, action)] with action in create|ok|update; raises Refused listing every conflict. An existing file or
+    link is replaced only if this installer recorded the path and the content is what this toolkit writes (canonical
+    wrapper, config.json for recorded inputs, shipped rule link); the `toolkit` link may point at a moved checkout."""
     actions, conflicts = [], []
     for ent in desired:
         have = _state(_safe_join(target, ent["path"]))
@@ -375,8 +388,9 @@ def plan_actions(target, desired, owned):
                 actions.append((ent, "ok"))
         elif not recorded:
             conflicts.append("%s exists and was not written by conductor-install" % ent["path"])
-        elif not any(_same(have, r) for r in recorded):
-            conflicts.append("%s was modified since install" % ent["path"])
+        elif not (_ours(ent["path"], have, configs) or
+                  (ent["path"] == TOOLKIT_LINK and have["kind"] == "symlink" and any(_same(have, r) for r in recorded))):
+            conflicts.append("%s is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it" % ent["path"])
         else:
             actions.append((ent, "ok" if _same(have, ent) else "update"))
     if conflicts:
@@ -436,7 +450,7 @@ def cmd_install(args, dry_run):
     with_rules = args.with_omp_rules or any(m and m["options"]["with_omp_rules"] for m in previous)
     desired = desired_entries(inputs, with_rules)
     owned = _owned_map(old)
-    actions = plan_actions(target, desired, owned)
+    actions = plan_actions(target, desired, owned, _authentic_configs(old))
     created_before = {p: any(r.get("created") for r in recs) for p, recs in owned.items()}
     wanted = {e["path"] for e, _ in actions}
     new_entries = [_public(e, a == "create" or created_before.get(e["path"], False)) for e, a in actions]
@@ -454,7 +468,10 @@ def cmd_install(args, dry_run):
         return report, 0
     # Pending manifest first: `entries` keeps the old descriptors and `next` records the new ones, so a crash at any
     # point leaves every file this installer may have written recognisable as its own and the old install running.
-    pending = dict(complete, status="pending", entries=_merge(_all_entries(old) if old else []), next=state)
+    # Top-level inputs stay the previous ones while pending: config.json on disk is still the old one until the last
+    # step, and uninstall regenerates both candidates (this and `next`) from the manifest, not from the file.
+    pending = dict(complete, status="pending", entries=_merge(_all_entries(old) if old else []), next=state,
+                   inputs=old["inputs"] if old else inputs)
     mark_dir = os.path.join(target, MARK)
     had_mark = os.path.lexists(mark_dir)
     wrote_pending = False
@@ -494,6 +511,7 @@ def cmd_uninstall(args):
         report["verdict"] = "not_installed"
         return report, 0
     recorded = _owned_map(manifest)
+    configs = _authentic_configs(manifest)
     left = []  # recorded descriptors that stay on disk
     for rel, recs in reversed(list(recorded.items())):
         if recs[0]["kind"] == "dir":
@@ -502,12 +520,13 @@ def cmd_uninstall(args):
         have = _state(path)
         if have is None:
             report["removed"].append(rel + " (already absent)")
-        elif _ours(rel, have, path):
+        elif _ours(rel, have, configs):
             os.unlink(path)
             report["removed"].append(rel)
         else:
             left += recs
-            report["kept"].append({"path": rel, "reason": "not what this toolkit writes (modified or not ours); left in place"})
+            report["kept"].append({"path": rel, "reason": CONFIG_KEPT if rel == CONFIG else
+                                   "not what this toolkit writes (modified or not ours); left in place"})
     partial = bool(left)
     if not partial:
         os.unlink(os.path.join(target, MANIFEST))

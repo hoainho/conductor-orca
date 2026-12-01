@@ -17,8 +17,8 @@ CONFIG_VERSION = 1
 # Gates and logs only. install-pre-push (writes hooks), new-profile (writes policy) and ledger-span (telemetry
 # ingestion) stay explicit, separately approved actions and get no wrapper.
 TOOLS = ("policy-check", "pick", "alias-guard", "report-check", "context-pack", "jev-ask", "ledger-append")
-# Which default state files each gate can append to (context-pack calls Jev). Only these gates ever cause `state/` to
-# exist, and only for files the caller did not point elsewhere.
+# Which default state files each gate can append to (context-pack calls Jev). Only these gates are checked, and only
+# for files the caller did not point elsewhere; `state/` itself appears when one of them really writes.
 WRITERS = {"ledger-append": ("ORCA_LEDGER",), "jev-ask": ("JEV_LOG", "CONDUCTOR_OTEL_LOG"),
            "context-pack": ("JEV_LOG", "CONDUCTOR_OTEL_LOG")}
 STATE_FILES = {"ORCA_LEDGER": "orca-ledger.jsonl", "JEV_LOG": "judge.log", "CONDUCTOR_OTEL_LOG": "otel.log"}
@@ -36,6 +36,12 @@ def load_config(here):
             data = json.load(f)
     except (OSError, ValueError) as exc:
         raise ConfigError("cannot read %s: %s" % (path, exc))
+    return validate_config(data, path)
+
+
+def validate_config(data, path):
+    """`data` itself if it is a version-1 config whose inputs are absolute path strings, else ConfigError. The one
+    definition of a valid config: the launcher reads with it and the installer judges what it may write or remove."""
     if not isinstance(data, dict) or data.get("schema_version") != CONFIG_VERSION:
         raise ConfigError("%s is not a version %d config" % (path, CONFIG_VERSION))
     for key in ("policy_dir", "omp_config"):
@@ -46,29 +52,29 @@ def load_config(here):
 
 
 def _check_state_file(path):
-    """A default state file must be absent or a plain file: a symlink, FIFO or device there would send a gate's
-    appends somewhere else (or block it)."""
+    """A default state file must be absent or a plain file with one name: a symlink, FIFO or device there would send a
+    gate's appends somewhere else (or block it), and a second hard link would grow a file outside the install."""
     try:
-        mode = os.lstat(path).st_mode
+        info = os.lstat(path)
     except FileNotFoundError:
         return
-    if not stat.S_ISREG(mode):
+    if not stat.S_ISREG(info.st_mode):
         raise ConfigError("%s is a symlink or not a regular file; gate writes would leave the install" % path)
+    if info.st_nlink != 1:
+        raise ConfigError("%s has %d hard links; gate writes would also change the other name" % (path, info.st_nlink))
 
 
-def ensure_state(here, keys):
-    """Create `<here>/state` (0700) lazily and validate the default state files in `keys`. A symlink or non-directory
-    at `state`, or a non-regular file at a default state path, is refused before the gate runs. A directory swapped in
-    between this check and the gate's own open is not defended against (documented limit)."""
+def check_state(here, keys):
+    """Validate, without creating anything, `<here>/state` and the default state files in `keys` before a gate that
+    may append to them runs. The gate itself creates `state/` on its first real write, so help, rejected input and
+    gates that write nothing leave no trace. A symlink or non-directory at `state`, or a default state file that is a
+    symlink, not a regular file or multiply linked, is refused. Residual race: the check and the gate's own open are
+    separate steps, so a path swapped in between them is not defended against."""
     state = os.path.join(here, "state")
     if os.path.islink(state) or (os.path.lexists(state) and not os.path.isdir(state)):
         raise ConfigError("%s is a symlink or not a directory; gate writes would leave the install" % state)
-    os.makedirs(state, mode=0o700, exist_ok=True)
-    if os.path.islink(state):  # raced between the check and the create
-        raise ConfigError("%s became a symlink" % state)
     for key in keys:
         _check_state_file(os.path.join(state, STATE_FILES[key]))
-    return state
 
 
 def defaults(here, config):
@@ -95,10 +101,11 @@ def main(argv=None):
     keys = [k for k in WRITERS.get(tool, ()) if not os.environ.get(k)]
     if keys:
         try:
-            ensure_state(here, keys)
+            check_state(here, keys)
         except (ConfigError, OSError) as exc:
             sys.stderr.write("conductor-orca: state directory refused: %s\n" % exc)
             return 3
+        os.umask(0o077)  # a state directory or file the gate creates is private to the user
     for key, value in wanted.items():
         if not os.environ.get(key):
             os.environ[key] = value
