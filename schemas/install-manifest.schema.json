@@ -126,7 +126,7 @@
       }
     },
     "entry": {
-      "description": "Every descriptor carries what is needed to prove ownership: files a sha256, symlinks a target, created directories an identity. The path must also fall in the fixed namespace derived from the toolkit by conductor_orca/install.py (rule links: exact target under this toolkit's rules/ttsr); the manifest alone never authorises touching a path.",
+      "description": "Every descriptor carries what is needed to prove ownership: files a sha256, symlinks a target. The manifest is a record, not an authority: the path must fall in the fixed namespace derived from the toolkit by conductor_orca/install.py, and uninstall removes a path only if its current content is exactly what this toolkit would write (rule links: exact target under this toolkit's rules/ttsr). `.omp` and `.omp/rules` are never removed.",
       "oneOf": [
         {
           "type": "object",
@@ -150,7 +150,7 @@
             "identity": {
               "type": "string",
               "pattern": "^[0-9]+:[0-9]+$",
-              "description": "device:inode of a directory this installer created. Removal requires it to match; a complete manifest must carry it for every created directory."
+              "description": "Informational device:inode written by toolkit versions up to 04dd628. Never read as proof of ownership; absent from new manifests."
             }
           }
         },

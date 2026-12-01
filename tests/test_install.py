@@ -145,7 +145,7 @@ class LifecycleTest(Base):
         self.assertTrue(os.path.exists(wrapper))
         os.unlink(wrapper)
         self.assertEqual(self.cli("uninstall", "--target", self.proj)[0], 0)
-        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+        self.assertEqual(set(tree(self.proj)), {"notes.txt", ".omp", ".omp/rules"})  # shared dirs are never removed
 
     def test_installed_wrapper_runs_a_synthetic_task_end_to_end(self):
         self.installed()
@@ -363,7 +363,7 @@ class InterruptionTest(Base):
             f.write("!")
         code, out = self.cli("uninstall", "--target", self.proj)
         self.assertEqual((code, out["verdict"]), (0, "uninstalled"), out)
-        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+        self.assertEqual(set(tree(self.proj)), {"notes.txt", ".omp", ".omp/rules"})
 
 
 class ClaimsTest(Base):
@@ -505,12 +505,12 @@ class RereviewFindingsTest(Base):
     def test_forged_created_flag_cannot_remove_user_owned_empty_directories(self):
         os.makedirs(os.path.join(self.proj, ".omp", "rules"))  # user's own, empty, pre-existing
         self.installed()  # without rules: .omp is never part of this install
-        self.forge({"path": ".omp/rules", "kind": "dir", "created": True})
+        self.forge({"path": ".omp/rules", "kind": "dir", "created": True, "identity": "1:1"})
         self.forge({"path": ".omp", "kind": "dir", "created": True})
-        for verb in ("uninstall",):
-            code, out = self.cli(verb, "--target", self.proj)
-            self.assertEqual((code, out["verdict"]), (2, "refused"), out)
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual(code, 0, out)
         self.assertTrue(os.path.isdir(os.path.join(self.proj, ".omp", "rules")))
+        self.assertTrue(os.path.isdir(os.path.join(self.proj, ".omp")))
 
     def test_preexisting_empty_omp_directories_survive_a_rules_install_and_uninstall(self):
         os.makedirs(os.path.join(self.proj, ".omp", "rules"))
@@ -520,11 +520,13 @@ class RereviewFindingsTest(Base):
         self.assertTrue(os.path.isdir(os.path.join(self.proj, ".omp", "rules")))
         self.assertEqual(os.listdir(os.path.join(self.proj, ".omp", "rules")), [])
 
-    def test_installer_created_omp_directories_are_removed_with_proof(self):
+    def test_shared_omp_directories_are_reported_kept_even_when_the_installer_made_them(self):
         self.installed("--with-omp-rules")
-        self.assertEqual(self.cli("uninstall", "--target", self.proj)[0], 0)
-        self.assertFalse(os.path.exists(os.path.join(self.proj, ".omp")))
-        self.assertEqual(set(tree(self.proj)), {"notes.txt"})
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual(code, 0, out)
+        self.assertEqual({k["path"] for k in out["kept"]}, {".omp/", ".omp/rules/"})
+        self.assertEqual(os.listdir(os.path.join(self.proj, ".omp", "rules")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".conductor-orca")))
 
     # B. fixture stand-ins are never reported as real routing
     def routing(self, **env):
@@ -702,6 +704,124 @@ class DefaultEnvironmentSideEffectsTest(Base):
         found = [os.path.join(b, f) for b, _, fs in os.walk(self.tk) for f in fs if f.endswith(".pyc")]
         self.assertEqual(found, [])
         self.assertEqual(os.listdir(self.home), [])
+
+
+
+
+class ThirdReviewTest(Base):
+    """Uninstall authority, read-only verbs, fixture spelling and legacy installs. Disposable, benign filesystem fixtures."""
+
+    def snapshot(self):
+        return tree(self.proj, skip=()), tree(self.home)
+
+    def forge_entry(self, entry):
+        self.edit_manifest(lambda m: m["entries"].append(entry))
+
+    def test_manifest_hash_of_a_user_revision_of_a_reserved_path_does_not_authorise_removal(self):
+        self.installed()
+        pick = os.path.join(self.proj, ".conductor-orca", "bin", "pick")
+        with open(pick, "w") as f:
+            f.write("# user revision\n")
+        digest_user = digest(pick)
+        self.edit_manifest(lambda m: [e.update(sha256=digest_user) for e in m["entries"] if e["path"].endswith("/bin/pick")])
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (4, "partial"), out)
+        with open(pick) as f:
+            self.assertEqual(f.read(), "# user revision\n")
+
+    def test_nonshipped_rule_link_named_in_the_manifest_is_kept(self):
+        self.installed("--with-omp-rules")
+        mine = os.path.join(self.proj, ".omp", "rules", "mine.md")
+        target = os.path.join(ROOT, "rules", "ttsr", "mine.md")  # the spelling a removal would expect
+        os.symlink(target, mine)
+        self.forge_entry({"path": ".omp/rules/mine.md", "kind": "symlink", "target": target, "created": True})
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (4, "partial"), out)
+        self.assertTrue(os.path.islink(mine))
+        self.assertEqual(os.readlink(mine), target)
+
+    def test_a_user_edited_config_json_is_kept(self):
+        self.installed()
+        cfg = os.path.join(self.proj, ".conductor-orca", "config.json")
+        with open(cfg, "a") as f:
+            f.write("\n")
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual(code, 4, out)
+        self.assertTrue(os.path.exists(cfg))
+
+    def test_cold_verify_and_detect_leave_the_target_untouched(self):
+        self.installed()
+        before = self.snapshot()
+        for args in (("verify",), ("verify", "--live", "--profile", "personal"), ("detect", "--probe", "--profile", "personal")):
+            with self.subTest(args=args):
+                self.cli(*args, "--target", self.proj)
+                self.assertEqual(self.snapshot(), before)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".conductor-orca", "state")))
+        r = self.gate("policy-check", "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".conductor-orca", "state")))
+
+    def test_state_is_created_only_by_a_gate_that_writes_it(self):
+        self.installed()
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(os.listdir(os.path.join(self.proj, ".conductor-orca", "state")), ["orca-ledger.jsonl"])
+
+    def test_a_symlinked_default_ledger_leaf_is_refused_and_the_target_file_is_unchanged(self):
+        self.installed()
+        state = os.path.join(self.proj, ".conductor-orca", "state")
+        os.makedirs(state)
+        outside = os.path.join(self.d, "outside.jsonl")
+        with open(outside, "w") as f:
+            f.write("sentinel\n")
+        os.symlink(outside, os.path.join(state, "orca-ledger.jsonl"))
+        r = self.gate("ledger-append", os.path.join(FIX, "ledger-record.json"))
+        self.assertEqual(r.returncode, 3, r.stderr)
+        with open(outside) as f:
+            self.assertEqual(f.read(), "sentinel\n")
+
+    def test_a_fixture_executable_under_another_name_is_still_a_fixture(self):
+        alias = os.path.join(self.d, "innocent-name")
+        os.link(FAKE_DEPS["OMP"], alias)  # same file, no path in common with tests/fixtures
+        self.assertTrue(install.resolve_dependency.__globals__["_is_fixture"](os.path.realpath(alias)))
+        self.installed("--with-omp-rules")
+        code, out = self.cli("verify", "--target", self.proj, "--omp", "--trust-override", OMP=alias)
+        names = {c["name"]: c for c in out["checks"]}
+        self.assertFalse(names["omp:rules"]["ok"], out)
+        self.assertIn("not run", names["omp:rules"]["detail"])
+
+    def test_verify_omp_does_not_run_a_fixture_omp_or_substitute_another(self):
+        self.installed("--with-omp-rules")
+        code, out = self.cli("verify", "--target", self.proj, "--omp", OMP=os.path.join(self.d, "missing-omp"))
+        names = {c["name"]: c for c in out["checks"]}
+        self.assertFalse(names["omp:rules"]["ok"], out)
+        self.assertIn("not run", names["omp:rules"]["detail"])
+        code, out = self.cli("verify", "--target", self.proj, "--omp", OMP=FAKE_DEPS["OMP"])
+        self.assertFalse({c["name"]: c for c in out["checks"]}["omp:rules"]["ok"], out)
+
+    def test_case_variant_spelling_of_a_fixture_is_a_fixture_on_a_case_insensitive_filesystem(self):
+        variant = FAKE_DEPS["OMP"].replace("/fixtures/", "/FIXTURES/")
+        if not os.path.exists(variant):
+            self.skipTest("case-sensitive filesystem")
+        self.assertTrue(install._is_fixture(variant))
+
+    def test_install_made_by_the_previous_toolkit_without_directory_identity_still_verifies_and_uninstalls(self):
+        self.installed("--with-omp-rules")
+
+        def legacy(m):
+            for e in m["entries"]:
+                e.pop("identity", None)
+        self.edit_manifest(legacy)
+        self.assertEqual(self.cli("verify", "--target", self.proj)[0], 0)
+        self.assertEqual(self.cli("install", "--target", self.proj, "--with-omp-rules")[1]["verdict"], "unchanged")
+        code, out = self.cli("uninstall", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "uninstalled"), out)
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ".conductor-orca")))
+
+    def test_an_unchanged_plan_reports_no_manifest_write(self):
+        self.installed()
+        code, out = self.cli("plan", "--target", self.proj)
+        self.assertEqual((code, out["verdict"], out["manifest_write"]), (0, "unchanged", None))
 
 
 if __name__ == "__main__":

@@ -7,13 +7,13 @@ bin/conductor-install detect --probe --target <project> --profile <p>   # read-o
 bin/conductor-install plan    --target <project> [--with-omp-rules]     # dry run: every write, nothing changed
 bin/conductor-install install --target <project> [--with-omp-rules]     # idempotent
 bin/conductor-install verify  --target <project> [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag; see `routing.mode`
-bin/conductor-install uninstall --target <project>                      # removes only unmodified entries it wrote
+bin/conductor-install uninstall --target <project>                      # removes only what this toolkit would write today; keeps .omp dirs
 ```
 
 Rules for you, the agent:
 
 - `<project>` must be the top level of an existing git work tree that is not HOME or an ancestor, not under `~/.ssh ~/.omp ~/.orca ~/.config ~/Library ...`, not this toolkit and not a policy or omp-config directory. Otherwise exit 2 and nothing is written.
-- Writes happen only under `<project>/.conductor-orca/` (fixed-text wrappers, a `toolkit` link, `config.json`, `manifest.json`) and, with `--with-omp-rules`, `<project>/.omp/rules/*.md` (symlinks into this checkout). Never HOME, global omp config, git config or hooks, accounts, PATH, or telemetry settings. `plan`, `verify` and `detect` write nothing, not even bytecode.
+- Writes happen only under `<project>/.conductor-orca/` (fixed-text wrappers, a `toolkit` link, `config.json`, `manifest.json`) and, with `--with-omp-rules`, `<project>/.omp/rules/*.md` (symlinks into this checkout). Never HOME, global omp config, git config or hooks, accounts, PATH, or telemetry settings. `plan`, `verify` and `detect` write nothing, not even bytecode, and not even `state/`. Only `ledger-append`, `jev-ask` and `context-pack` create `<project>/.conductor-orca/state/`, lazily.
 - Paths and the manifest are data. `verify` and `detect` execute an installed wrapper only after integrity passes; a failed check means nothing was run.
 - Inputs are read-only: policy dir (`POLICY_DIR` or `--policy-dir`) and omp config (`OMP_CONFIG` or `--omp-config`). Rehearse with `tests/fixtures/policy` and `tests/fixtures/omp.yml`; use the owner's real policy only when the owner asked.
 - Exit codes: 0 ok, 1 verify or `--require` failed, 2 refused (unsafe target, conflict, invalid manifest), 3 missing prerequisite, 4 partial uninstall, 5 install interrupted (rerun `install`, or `uninstall` to roll back), 64 usage. Output is JSON on stdout.

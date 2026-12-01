@@ -8,6 +8,7 @@ Nothing in the config is ever interpreted by a shell.
 import json
 import os
 import runpy
+import stat
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -16,6 +17,11 @@ CONFIG_VERSION = 1
 # Gates and logs only. install-pre-push (writes hooks), new-profile (writes policy) and ledger-span (telemetry
 # ingestion) stay explicit, separately approved actions and get no wrapper.
 TOOLS = ("policy-check", "pick", "alias-guard", "report-check", "context-pack", "jev-ask", "ledger-append")
+# Which default state files each gate can append to (context-pack calls Jev). Only these gates ever cause `state/` to
+# exist, and only for files the caller did not point elsewhere.
+WRITERS = {"ledger-append": ("ORCA_LEDGER",), "jev-ask": ("JEV_LOG", "CONDUCTOR_OTEL_LOG"),
+           "context-pack": ("JEV_LOG", "CONDUCTOR_OTEL_LOG")}
+STATE_FILES = {"ORCA_LEDGER": "orca-ledger.jsonl", "JEV_LOG": "judge.log", "CONDUCTOR_OTEL_LOG": "otel.log"}
 
 
 class ConfigError(Exception):
@@ -39,25 +45,39 @@ def load_config(here):
     return data
 
 
-def ensure_state(here):
-    """Absolute path of `<here>/state`, created 0700 if absent. A symlink or non-directory there would redirect every
-    ledger and log write out of the install, so it is refused before any gate runs."""
+def _check_state_file(path):
+    """A default state file must be absent or a plain file: a symlink, FIFO or device there would send a gate's
+    appends somewhere else (or block it)."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(mode):
+        raise ConfigError("%s is a symlink or not a regular file; gate writes would leave the install" % path)
+
+
+def ensure_state(here, keys):
+    """Create `<here>/state` (0700) lazily and validate the default state files in `keys`. A symlink or non-directory
+    at `state`, or a non-regular file at a default state path, is refused before the gate runs. A directory swapped in
+    between this check and the gate's own open is not defended against (documented limit)."""
     state = os.path.join(here, "state")
     if os.path.islink(state) or (os.path.lexists(state) and not os.path.isdir(state)):
         raise ConfigError("%s is a symlink or not a directory; gate writes would leave the install" % state)
     os.makedirs(state, mode=0o700, exist_ok=True)
     if os.path.islink(state):  # raced between the check and the create
         raise ConfigError("%s became a symlink" % state)
+    for key in keys:
+        _check_state_file(os.path.join(state, STATE_FILES[key]))
     return state
 
 
 def defaults(here, config):
     policy = os.environ.get("POLICY_DIR") or config["policy_dir"]
     state = os.path.join(here, "state")
-    return {"POLICY_DIR": config["policy_dir"], "ALIASES_JSON": os.path.join(policy, "aliases.json"),
-            "OMP_CONFIG": config["omp_config"], "ORCA_LEDGER": os.path.join(state, "orca-ledger.jsonl"),
-            "JEV_LOG": os.path.join(state, "judge.log"), "CONDUCTOR_OTEL_LOG": os.path.join(state, "otel.log"),
-            "PYTHONDONTWRITEBYTECODE": "1"}
+    out = {"POLICY_DIR": config["policy_dir"], "ALIASES_JSON": os.path.join(policy, "aliases.json"),
+           "OMP_CONFIG": config["omp_config"], "PYTHONDONTWRITEBYTECODE": "1"}
+    out.update({key: os.path.join(state, name) for key, name in STATE_FILES.items()})
+    return out
 
 
 def main(argv=None):
@@ -71,12 +91,15 @@ def main(argv=None):
     except ConfigError as exc:
         sys.stderr.write("conductor-orca: %s\nconductor-orca: the install is incomplete; run conductor-install verify\n" % exc)
         return 3
-    try:
-        ensure_state(here)
-    except (ConfigError, OSError) as exc:
-        sys.stderr.write("conductor-orca: state directory refused: %s\n" % exc)
-        return 3
-    for key, value in defaults(here, config).items():
+    wanted = defaults(here, config)
+    keys = [k for k in WRITERS.get(tool, ()) if not os.environ.get(k)]
+    if keys:
+        try:
+            ensure_state(here, keys)
+        except (ConfigError, OSError) as exc:
+            sys.stderr.write("conductor-orca: state directory refused: %s\n" % exc)
+            return 3
+    for key, value in wanted.items():
         if not os.environ.get(key):
             os.environ[key] = value
     sys.dont_write_bytecode = True

@@ -8,8 +8,10 @@ config/hooks, accounts, PATH or telemetry settings. Every path it owns is record
 Trust model: the project directory and its manifest are data, never code. Installed wrappers are fixed text with no
 embedded input; their inputs live in config.json and are read as data by conductor_orca/launch.py. `verify` and
 `detect` execute an installed wrapper only after proving it is byte-identical to the canonical text this toolkit
-generates and that `.conductor-orca/toolkit` resolves to this toolkit. The manifest never authorises touching a path
-outside a fixed namespace, and uninstall removes only paths whose current content matches a recorded hash.
+generates and that `.conductor-orca/toolkit` resolves to this toolkit. The manifest is a record, not an authority:
+uninstall removes a file or link only when it is recorded there *and* is exactly what this toolkit would write today
+(canonical wrappers and config.json, shipped rule links to their exact toolkit target). Directories under
+`.conductor-orca/` go only when empty; `.omp/` and `.omp/rules/` are shared with other tools and never removed.
 
 Exit codes: 0 ok, 1 verification/--require failed, 2 refused (unsafe target, conflict or invalid manifest; nothing
 written), 3 missing prerequisite or unreadable input, 4 partial uninstall (modified entries kept), 5 install
@@ -38,6 +40,8 @@ MANIFEST = MARK + "/manifest.json"
 TOOLS = launch.TOOLS
 CONFIG = MARK + "/" + launch.CONFIG
 RULE_RE = re.compile(r"^\.omp/rules/[A-Za-z0-9][A-Za-z0-9._-]*\.md$")
+TOOLKIT_LINK = MARK + "/toolkit"
+SHARED_DIRS = (".omp", ".omp/rules")
 PROTECTED_HOME_DIRS = (".ssh", ".gnupg", ".aws", ".omp", ".orca", ".claude", ".codex", ".conductor",
                        ".nano-brain", ".config", ".local", ".cache", "Library")
 PROTECTED_ABS = ("/System", "/usr", "/bin", "/sbin", "/etc", "/private/etc", "/Library", "/Applications", "/opt")
@@ -252,9 +256,30 @@ def _namespace_ok(ent, need_source=True):
     return ent["target"] == expected and (not need_source or os.path.isfile(expected))
 
 
-def _dir_identity(path):
-    st = os.lstat(path)
-    return "%d:%d" % (st.st_dev, st.st_ino)
+def _config_is_canonical(path):
+    """True when config.json is byte-identical to what this installer writes for the inputs it names."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        data = json.loads(raw)
+        return raw == _config({"policy_dir": data["policy_dir"], "omp_config": data["omp_config"]})
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _ours(rel, have, path):
+    """True when what is on disk at `rel` is exactly something this toolkit writes today. Judged from toolkit code and
+    the file itself, never from manifest fields: a manifest can only add a path to the candidates, not make it ours."""
+    if have is None:
+        return False
+    if rel in WRAPPER_PATHS:
+        return have["kind"] == "file" and have["sha256"] == _sha(_wrapper(os.path.basename(rel)))
+    if rel == CONFIG:
+        return have["kind"] == "file" and _config_is_canonical(path)
+    if rel == TOOLKIT_LINK:
+        return have["kind"] == "symlink" and have["target"] == ROOT
+    return have["kind"] == "symlink" and RULE_RE.match(rel) is not None and \
+        toolkit_rules().get(os.path.basename(rel)) == have["target"]
 
 
 def _all_entries(manifest):
@@ -281,10 +306,6 @@ def _read_manifest(target, for_removal=False):
         raise Refused("manifest is complete but carries a pending state")
     # status pending without `next` is the format an earlier toolkit left when interrupted: its `entries` are the
     # target state, and ownership is recognised by those hashes exactly as for `next`.
-    if value["status"] == "complete":
-        for ent in value["entries"]:
-            if ent["kind"] == "dir" and ent.get("created") and not ent.get("identity"):
-                raise Refused("manifest claims a created directory without installer identity: %r" % ent["path"])
     for ent in _all_entries(value):
         if not _namespace_ok(ent, need_source=not for_removal):
             raise Refused("manifest lists a path or link target outside what this toolkit owns: %r" % ent["path"])
@@ -363,21 +384,10 @@ def plan_actions(target, desired, owned):
     return actions
 
 
-def _public(ent, created, identity=None):
+def _public(ent, created):
     out = {k: v for k, v in ent.items() if k != "data"}
     out["created"] = bool(created)
-    if ent["kind"] == "dir" and created and identity:
-        out["identity"] = identity
     return out
-
-
-def _stamp_identity(manifest, target, paths):
-    """Record device:inode for directories this run created. Removal later trusts `created` only together with an
-    identity that still matches, so a flag copied onto a user's own directory proves nothing."""
-    for ents in (manifest["entries"], (manifest.get("next") or {}).get("entries", [])):
-        for ent in ents:
-            if ent["kind"] == "dir" and ent["path"] in paths:
-                ent["identity"] = _dir_identity(_safe_join(target, ent["path"]))
 
 
 def _materialize(target, ent):
@@ -413,8 +423,6 @@ def _merge(*lists):
                 out.append(dict(ent))
             elif ent.get("created"):
                 twin["created"] = True
-                if ent.get("identity"):
-                    twin["identity"] = ent["identity"]
     return out
 
 
@@ -430,19 +438,8 @@ def cmd_install(args, dry_run):
     owned = _owned_map(old)
     actions = plan_actions(target, desired, owned)
     created_before = {p: any(r.get("created") for r in recs) for p, recs in owned.items()}
-    identity_before = {p: next((r["identity"] for r in recs if r.get("identity")), None) for p, recs in owned.items()}
     wanted = {e["path"] for e, _ in actions}
-    def created_flag(ent, action):
-        if action == "create":
-            return True
-        if ent["kind"] != "dir":
-            return created_before.get(ent["path"], False)
-        # An existing directory is ours only if an identity recorded earlier still matches it. A crash between creating
-        # a directory and recording its identity leaves no proof, so it is treated as pre-existing and never removed.
-        return bool(identity_before.get(ent["path"])) and \
-            identity_before[ent["path"]] == _dir_identity(_safe_join(target, ent["path"]))
-
-    new_entries = [_public(e, created_flag(e, a), identity_before.get(e["path"])) for e, a in actions]
+    new_entries = [_public(e, a == "create" or created_before.get(e["path"], False)) for e, a in actions]
     carried = [e for e in (_all_entries(old) if old else []) if e["path"] not in wanted]  # options are additive
     state = {"toolkit": toolkit, "inputs": inputs, "options": {"with_omp_rules": with_rules},
              "entries": _merge(new_entries, carried)}
@@ -451,7 +448,7 @@ def cmd_install(args, dry_run):
         any(old[k] != complete[k] for k in ("toolkit", "inputs", "options", "entries"))
     report = {"schema_version": 1, "command": "plan" if dry_run else "install", "target": target,
               "actions": [{"path": e["path"], "kind": e["kind"], "action": a} for e, a in actions],
-              "manifest": os.path.join(target, MANIFEST), "manifest_write": MANIFEST}
+              "manifest": os.path.join(target, MANIFEST), "manifest_write": MANIFEST if changed else None}
     if dry_run or not changed:
         report["verdict"] = "planned" if changed else "unchanged"
         return report, 0
@@ -465,14 +462,9 @@ def cmd_install(args, dry_run):
         _write_manifest(target, pending)
         wrote_pending = True
         todo = [(e, a) for e, a in actions if a != "ok"]
-        made = {e["path"] for e, a in todo if e["kind"] == "dir" and a == "create"}
         for ent, action in todo:
             if ent["kind"] == "dir":
                 _materialize(target, ent)
-        if made:  # identity is recorded as soon as the directories exist, before any file depends on them
-            for m in (pending, complete):
-                _stamp_identity(m, target, made)
-            _write_manifest(target, pending)
         for ent, action in todo:
             if ent["kind"] != "dir":
                 _materialize(target, ent)
@@ -501,42 +493,41 @@ def cmd_uninstall(args):
     if manifest is None:
         report["verdict"] = "not_installed"
         return report, 0
-    owned = _owned_map(manifest)
-    modified = []
-    for path, recorded in reversed(list(owned.items())):
-        if recorded[0]["kind"] == "dir":
+    recorded = _owned_map(manifest)
+    left = []  # recorded descriptors that stay on disk
+    for rel, recs in reversed(list(recorded.items())):
+        if recs[0]["kind"] == "dir":
             continue
-        have = _state(_safe_join(target, path))
+        path = _safe_join(target, rel)
+        have = _state(path)
         if have is None:
-            report["removed"].append(path + " (already absent)")
-        elif any(_same(have, r) for r in recorded):
-            os.unlink(_safe_join(target, path))
-            report["removed"].append(path)
+            report["removed"].append(rel + " (already absent)")
+        elif _ours(rel, have, path):
+            os.unlink(path)
+            report["removed"].append(rel)
         else:
-            modified.append(recorded[0])
-            report["kept"].append({"path": path, "reason": "modified since install"})
-    if not modified:
+            left += recs
+            report["kept"].append({"path": rel, "reason": "not what this toolkit writes (modified or not ours); left in place"})
+    partial = bool(left)
+    if not partial:
         os.unlink(os.path.join(target, MANIFEST))
-    dirs = [(p, recs) for p, recs in owned.items() if recs[0]["kind"] == "dir"]
-    for path, recs in sorted(dirs, key=lambda item: -item[0].count("/")):
-        real = _safe_join(target, path)
-        if not os.path.isdir(real) or os.path.islink(real):
+    for rel in sorted((p for p, recs in recorded.items() if recs[0]["kind"] == "dir"), key=lambda p: -p.count("/")):
+        path = _safe_join(target, rel)
+        if not os.path.isdir(path) or os.path.islink(path):
             continue
-        proven = any(r.get("created") and r.get("identity") == _dir_identity(real) for r in recs)
-        ours = any(p.startswith(path + "/") for p in owned)  # a recorded installer entry lives below it
-        if not (proven and ours):
-            if any(r.get("created") for r in recs):
-                report["kept"].append({"path": path + "/", "reason": "no matching installer identity; left in place"})
+        if rel in SHARED_DIRS:
+            left += recorded[rel]
+            report["kept"].append({"path": rel + "/", "reason": "shared with other tools; never removed automatically (rmdir it if empty)"})
             continue
         try:
-            os.rmdir(real)
-            report["removed"].append(path + "/")
+            os.rmdir(path)  # non-recursive: only an empty directory goes
+            report["removed"].append(rel + "/")
         except OSError:
-            report["kept"].append({"path": path + "/", "reason": "not empty (user or state files)"})
-    if modified:
-        keep = _merge(modified, [r for p, recs in dirs for r in recs if os.path.isdir(_safe_join(target, p))])
+            left += recorded[rel]
+            report["kept"].append({"path": rel + "/", "reason": "not empty (user or state files)"})
+    if partial:
         rest = {k: manifest[k] for k in ("schema_version", "toolkit", "target", "inputs", "options")}
-        _write_manifest(target, dict(rest, status="complete", entries=keep))
+        _write_manifest(target, dict(rest, status="complete", entries=_merge(left)))
         report["verdict"] = "partial"
         return report, 4
     report["verdict"] = "uninstalled"
@@ -636,7 +627,27 @@ def resolve_dependency(name):
         found = path is not None
     real = os.path.realpath(path) if found else None
     return {"name": name, "env": var, "path": real, "found": found, "overridden": overridden,
-            "fixture": bool(real) and _within(real, os.path.realpath(FIXTURES))}
+            "fixture": bool(real) and _is_fixture(real)}
+
+
+def _is_fixture(real):
+    """True for anything bundled in tests/fixtures however it is spelled: ignoring case (the default macOS filesystem is
+    case-insensitive and realpath keeps the spelling it was given) and by file identity (hard links, other names)."""
+    base = os.path.realpath(FIXTURES)
+    if _within_ci(real, base):
+        return True
+    try:
+        have = os.stat(real)
+    except OSError:
+        return False
+    for dirpath, _, names in os.walk(base):
+        for name in names:
+            try:
+                if os.path.samestat(have, os.stat(os.path.join(dirpath, name))):
+                    return True
+            except OSError:
+                continue
+    return False
 
 
 def routing_mode(deps, trusted_overrides=False):
@@ -712,12 +723,18 @@ def cmd_verify(args):
                     routing["ready"] = bool(row[1]) and mode != "rehearsal"
         if manifest["options"]["with_omp_rules"] and args.omp:
             omp_dep = resolve_dependency("omp")
-            rc, text = _run([omp_dep["path"] or "omp", "ttsr", "list", "--json"], cwd=target)
-            names = {r.get("name"): r.get("path") for r in (_json(text) or []) if isinstance(r, dict)}
-            want = [e["path"] for e in manifest["entries"] if e["path"].startswith(".omp/rules/")]
-            got = [p for p in want if names.get(os.path.basename(p)[:-3]) and
-                   os.path.realpath(names[os.path.basename(p)[:-3]]) == os.path.realpath(os.path.join(ROOT, "rules", "ttsr", os.path.basename(p)))]
-            checks.append(("omp:rules", rc == 0 and len(got) == len(want) > 0, "%d/%d project rules discovered by omp" % (len(got), len(want))))
+            if not omp_dep["found"]:
+                checks.append(("omp:rules", False, "not run: " + _dep_detail(omp_dep)))
+            elif routing_mode([omp_dep], args.trust_override) == "rehearsal":
+                checks.append(("omp:rules", False, "not run: omp is a toolkit fixture or an unvouched override (%s); "
+                               "--trust-override vouches for one outside tests/fixtures" % _dep_detail(omp_dep)))
+            else:
+                rc, text = _run([omp_dep["path"], "ttsr", "list", "--json"], cwd=target)
+                names = {r.get("name"): r.get("path") for r in (_json(text) or []) if isinstance(r, dict)}
+                want = [e["path"] for e in manifest["entries"] if e["path"].startswith(".omp/rules/")]
+                got = [p for p in want if names.get(os.path.basename(p)[:-3]) and
+                       os.path.realpath(names[os.path.basename(p)[:-3]]) == os.path.realpath(os.path.join(ROOT, "rules", "ttsr", os.path.basename(p)))]
+                checks.append(("omp:rules", rc == 0 and len(got) == len(want) > 0, "%d/%d project rules discovered by omp" % (len(got), len(want))))
     ok = all(c[1] for c in checks)
     report = {"schema_version": 1, "command": "verify", "target": target, "verdict": "pass" if ok else "fail",
               "routing": routing, "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks]}
