@@ -2,7 +2,7 @@
 
 A small set of command-line gates that sit around AI coding workers started through Orca (the multi-agent workspace). The walk-through uses OMP, one agent Orca can start, as its example. `alias-guard` and `report-check` work on Git and JSON whichever agent ran; `policy-check` and `pick` read OMP's model-role config and quota. A person or a bot (the *conductor*) runs these commands before handing a task to a worker and again when the worker says it is done. Each command answers "may this proceed?" with an exit code you can script against. Models propose work and evidence; exit codes decide.
 
-> **Installing the toolkit into a project?** Start with the install guide, [`docs/install.md`](docs/install.md) (the installer is `bin/conductor-install`; its `plan` step writes nothing). **The toolkit must be a Git clone.** A downloaded source archive (zip or tarball) has no Git metadata, so the installer exits 3 before writing anything. The [offline quickstart](#offline-quickstart) below is a **rehearsal, not an installation**: it runs the gates on fixtures and leaves nothing behind in any project.
+> **Installing the toolkit into a project?** Start with the install guide, [`docs/install.md`](docs/install.md) (full recipe), and [`AGENTS.md`](AGENTS.md) (the short entry point for agents). The installer is `bin/conductor-install`; its `plan` step writes nothing. **The toolkit must be its own Git clone** (`git clone` into its own directory). A downloaded source archive (zip or tarball) extracted on its own has no Git metadata, so the installer exits 3 before writing anything. Do not extract an archive inside another Git work tree either: the installer does not detect that and would record the outer repository's commit. The [offline quickstart](#offline-quickstart) below is a **rehearsal, not an installation**: it runs the gates on fixtures and leaves nothing behind in any project.
 
 ## What this repo does, and does not do
 
@@ -20,7 +20,7 @@ A small set of command-line gates that sit around AI coding workers started thro
 |---|---|
 | `bin/ledger-append` | appends one line to the ledger file (`ORCA_LEDGER`), creating its parent directory; reads the policy Git commit |
 | `bin/new-profile --apply` | writes a new profile file, rewrites `aliases.json` with a null identity entry, and creates the profile's root directory (without `--apply` it only prints) |
-| `bin/install-pre-push` | writes one `pre-push` hook file in the repository's hooks directory |
+| `bin/install-pre-push` | writes one `pre-push` hook file at the path Git resolves for `hooks/pre-push` (normally the repository's hooks directory; a `core.hooksPath` setting or a symlink there redirects the write; details in the [`alias-guard` section](#binalias-guard-profile-worktree---pre-push)) |
 | `bin/jev-ask` | calls `conductor.py judge` (a real Jev call), appends to the judge log, and sends a best-effort metadata span to the loopback collector |
 | `bin/context-pack` | queries the local nano-brain over HTTP and asks Jev to score hits, so it also appends to the judge log and sends spans like `jev-ask` |
 | `bin/ledger-span` | reads the ledger, sends spans to the loopback collector, and writes a checkpoint file plus a lock file next to it |
@@ -32,14 +32,14 @@ This table is a summary; each command's section in the [tool reference](#tool-re
 
 **Where to start:**
 
-1. To install the toolkit into a project, follow [`docs/install.md`](docs/install.md) (from a Git clone). To try the gates first without installing anything, run the [offline quickstart](#offline-quickstart): a rehearsal that takes a few seconds and needs no account.
+1. To install the toolkit into a project, follow [`docs/install.md`](docs/install.md) (and [`AGENTS.md`](AGENTS.md) if you are an agent), from the toolkit's own Git clone. To try the gates first without installing anything, run the [offline quickstart](#offline-quickstart): a rehearsal that takes a few seconds and needs no account.
 2. Read [the architecture picture](#architecture) and then the [worked example](#worked-example-from-request-to-accepted-change).
 3. Before real use, read [Real use: credentials stay in your login system](#real-use-credentials-stay-in-your-login-system) and [Best practices](#best-practices).
 4. For the data contracts, see [`docs/architecture.md`](docs/architecture.md) and [`schemas/`](schemas/).
 
 ## Offline quickstart
 
-**This is a rehearsal, not an installation.** It does not install the toolkit into a project and it writes no wrappers, links or hooks, and it does not touch your policy. To install, follow [`docs/install.md`](docs/install.md). Both need a Git clone: the installer exits 3 for an archive, and the last step below (`ledger-append`) also reads a commit from Git, so the block fails (exit 1) without one.
+**This is a rehearsal, not an installation.** It does not install the toolkit into a project and it writes no wrappers, links or hooks, and it does not touch your policy. To install, follow [`docs/install.md`](docs/install.md). Both want a clone of the toolkit: for a standalone archive the installer exits 3, and the last step below (`ledger-append`) reads a commit from Git, so the block fails (exit 1) when there is no Git repository above the toolkit directory.
 
 **Run from:** the root of your clone of this repository.
 
@@ -610,7 +610,7 @@ Deterministic identity check against `aliases.json` (`ALIASES_JSON` overrides). 
 
 A profile whose fields are `null` refuses everything. It runs read-only Git commands only. `--pre-push` is the Git hook mode: it reads Git's ref lines on stdin and checks only the commits being pushed plus the push URL.
 
-`bin/install-pre-push <worktree> [--profile P] [--force]` writes `<hooks>/pre-push`, which runs `alias-guard "${CONDUCTOR_PROFILE:-P}" <worktree> --pre-push "$@"` (and fails closed if there is no profile). It never edits Git config and refuses to overwrite an existing hook. This repo does **not** install the hook anywhere; it is tested on scratch repositories only.
+`bin/install-pre-push <worktree> [--profile P] [--force]` writes `<hooks>/pre-push`, which runs `alias-guard "${CONDUCTOR_PROFILE:-P}" <worktree> --pre-push "$@"` (and fails closed if there is no profile). It never edits Git config. It refuses (exit 2) when a file already exists at the hook path, unless you pass `--force`, but it **follows symlinks and `core.hooksPath`**: a dangling symlink at `hooks/pre-push` is written through even without `--force`, `--force` overwrites the file a symlink points to (and sets its mode to 755), and a `core.hooksPath` in the repository sends the hook to that directory. Do not run it in a repository whose hooks directory or Git configuration you do not control. This repo does **not** install the hook anywhere; it is tested on scratch repositories only.
 
 ### `bin/jev-ask`: a Jev call with a log
 
