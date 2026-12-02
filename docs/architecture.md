@@ -25,7 +25,7 @@ Contract version 1 consists of eight JSON Schemas in `schemas/` (the eighth, `in
 - `worker-report`: the worker-to-bot JSON contract: result, per-criterion evidence, changed files, test counts, risks and NanoBrain use.
 - `ledger-line`: one settled-subtask record plus immutable policy/model provenance.
 - `judge-log-line`: one Jev observation, including failures.
-- `install-manifest`: what `bin/conductor-install` wrote into one project and the hashes needed to undo exactly that.
+- `install-manifest`: what `bin/conductor-install` recorded writing into one project. It is a record, not an authority: `uninstall` removes a path only when its current content passes the canonical-content check (what this toolkit would write today); see `docs/install.md`.
 
 Every record carries `schema_version`. Contract readers reject versions they do not implement. `report-check` adds semantic checks that JSON Schema cannot express: every specified criterion appears once and is met; unit criteria show a non-zero red run and a zero green run; reported and actual Git changes stay within scope; no test is removed; and an optional read-only worktree inspection covers committed, staged, unstaged and untracked files for removed assertions, deleted tests or new skip/only markers.
 
