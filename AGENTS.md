@@ -1,6 +1,6 @@
 # AGENTS.md: installing conductor-orca (start here)
 
-Task "install / verify / roll back conductor-orca for a project": use `bin/conductor-install`. Full recipe, side-effect list and architecture: [`docs/install.md`](docs/install.md). The toolkit must be a `git clone`; a GitHub source archive has no Git metadata and the installer exits 3. Do not start from the README; it documents each gate, not installation.
+Task "install / verify / roll back conductor-orca for a project": use `bin/conductor-install`. Full recipe, side-effect list and architecture: [`docs/install.md`](docs/install.md). The toolkit must be its own `git clone`. A standalone GitHub source archive has no Git metadata and the installer exits 3, but an archive extracted inside another git work tree is not detected and records that outer repository's commit: never use one. Do not start from the README; it documents each gate, not installation.
 
 ```sh
 TK="/path/to/toolkit-clone"; P="/path/to/project"   # paths may contain spaces: keep every double quote below

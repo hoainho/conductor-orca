@@ -44,13 +44,13 @@ Authority is unchanged: exit codes of `policy-check`, `pick`, `alias-guard`, `re
 | Need | Check | Missing means |
 |---|---|---|
 | Python >= 3.8 (tested 3.12) with PyYAML | `python3 -c 'import yaml'` | exit 3, nothing written |
-| git on PATH; the toolkit is a `git clone` of the repository | `git -C "$TK" rev-parse HEAD` | exit 3 (`toolkit ... is not a git checkout`), nothing written |
+| git on PATH; the toolkit is its own `git clone` of the repository | `git -C "$TK" rev-parse --show-toplevel` prints the toolkit path itself | exit 3 (`toolkit ... is not a git checkout`) when there is no Git metadata above it, nothing written |
 | Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `$POLICY_DIR`; the toolkit default is `$HOME` plus `common.POLICY_SUBPATH` | exit 3 |
 | omp config with a `modelRoles` object | `--omp-config` / `$OMP_CONFIG` (default `$HOME/.omp/agent/config.yml`) | exit 3 |
 | Target: top level of an existing git work tree | you create it (`git init`) | exit 2 |
 | For routing only: conductor.py, `orca`, `omp` | `verify --require-routing` lists each | `routing:*` checks fail |
 
-Obtain the toolkit with `git clone`. A GitHub source archive (zip or tarball) has no Git metadata, so the installer cannot record the toolkit commit and exits 3; there is no archive-only install. Nothing needs secrets, accounts or network. Rehearse with `--policy-dir tests/fixtures/policy --omp-config tests/fixtures/omp.yml`.
+Obtain the toolkit with `git clone` into its own directory. A GitHub source archive (zip or tarball) extracted on its own has no Git metadata, so the installer cannot record the toolkit commit and exits 3; there is no archive-only install. The installer does not detect an archive extracted inside another git work tree: it accepts it and records that outer repository's commit, which says nothing about the toolkit. Never use the toolkit as an archive extracted inside another repository. Nothing needs secrets, accounts or network. Rehearse with `--policy-dir tests/fixtures/policy --omp-config tests/fixtures/omp.yml`.
 
 ## Recipe
 
