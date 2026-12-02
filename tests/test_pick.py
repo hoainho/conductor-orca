@@ -67,5 +67,46 @@ class PickTest(unittest.TestCase):
         self.assertEqual(picker.vendor_of("devin/gpt-6-2-sol:high"), "openai")
 
 
+class ZeroLimitsTest(unittest.TestCase):
+    """0 is the supported "no count cap" value; positive caps still refuse; anything malformed is refused, not coerced."""
+
+    choose = PickTest.choose
+
+    def with_limits(self, **limits):
+        providers = clone(PROVIDERS)
+        providers["limits"] = limits
+        return providers
+
+    def test_zero_caps_disable_both_count_comparisons(self):
+        busy = [{"status": "running", "provider": "devin"}] * 9
+        got = self.choose(providers=self.with_limits(max_workers_total=0, max_workers_per_provider=0), workers=busy,
+                          conductor_running=[{"provider": "devin"}] * 3,
+                          quota=usage(("devin", .9, 1000), ("openai-codex", .5, 3000), ("anthropic", .5, 2000)))
+        self.assertEqual(got["selector"], "devin/claude-sonnet-5-5:high")  # 12 busy devin workers, still chosen
+
+    def test_a_missing_cap_keeps_reading_as_unlimited(self):
+        got = self.choose(providers=self.with_limits(), workers=[{"status": "running", "provider": "devin"}] * 9)
+        self.assertTrue(got["allowed"])
+
+    def test_a_positive_total_cap_still_refuses_when_reached(self):
+        with self.assertRaises(picker.CapacityError):
+            self.choose(providers=self.with_limits(max_workers_total=2, max_workers_per_provider=0),
+                        workers=[{"status": "running", "provider": "devin"}] * 2)
+
+    def test_a_positive_per_provider_cap_still_refuses_when_reached_for_every_candidate(self):
+        with self.assertRaises(picker.CapacityError):
+            self.choose(providers=self.with_limits(max_workers_total=0, max_workers_per_provider=1),
+                        profile=dict(PROFILE, providers_allowed=["devin"]),
+                        workers=[{"status": "running", "provider": "devin"}])
+
+    def test_malformed_or_negative_caps_are_refused_not_coerced(self):
+        for key in ("max_workers_total", "max_workers_per_provider"):
+            for bad in (-1, True, False, 1.5, "2", None, [1]):
+                with self.subTest(key=key, value=bad), self.assertRaisesRegex(picker.NoChoiceError, key):
+                    other = {k: 0 for k in ("max_workers_total", "max_workers_per_provider")}
+                    other[key] = bad
+                    self.choose(providers=self.with_limits(**other))
+
+
 if __name__ == "__main__":
     unittest.main()

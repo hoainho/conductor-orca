@@ -14,6 +14,7 @@ import json
 import os
 import time
 
+from conductor_orca.common import exclusive_temp
 from conductor_orca.otel import emit_span
 
 
@@ -42,17 +43,21 @@ def _load_state(path):
 def _save_state(path, sent):
     directory = os.path.dirname(path) or "."
     os.makedirs(directory, exist_ok=True)
-    temporary = "%s.%d.tmp" % (path, os.getpid())
+    temporary = None
     try:
-        with open(temporary, "w", encoding="utf-8") as handle:
+        # exclusive create under an unpredictable name: a link planted at a guessable name cannot redirect the write.
+        # 0o666 keeps the mode a plain open(..., "w") gave the file (the umask applies).
+        fd, temporary = exclusive_temp(directory, os.path.basename(path) + ".", 0o666)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump({"version": 1, "sent": sorted(sent)}, handle, indent=2)
             handle.write("\n")
         os.replace(temporary, path)
     except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
         raise
 
 

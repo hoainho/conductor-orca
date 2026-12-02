@@ -2,12 +2,27 @@
 import json
 import os
 import re
+import secrets
 
 HOME = os.path.expanduser("~")
 
 
+# The one place a local default lives. The owner's layout is the default so existing local behavior is unchanged;
+# every location is overridable by the variable named next to it, and docs refer to the variable, not the path.
+POLICY_SUBPATH = ".orca/bots/nho/policy"                                   # POLICY_DIR
+CONDUCTOR_SUBPATH = "Document/Personal/conductor/scripts/conductor.py"    # CONDUCTOR
+
+
+def default_policy_dir():
+    return os.path.join(HOME, POLICY_SUBPATH)
+
+
+def default_conductor():
+    return os.path.join(HOME, CONDUCTOR_SUBPATH)
+
+
 def policy_dir():
-    return os.environ.get("POLICY_DIR") or os.path.join(HOME, ".orca/bots/nho/policy")
+    return os.environ.get("POLICY_DIR") or default_policy_dir()
 
 
 def omp_config_path():
@@ -15,11 +30,37 @@ def omp_config_path():
 
 
 def conductor_path():
-    return os.environ.get("CONDUCTOR") or os.path.join(HOME, "Document/Personal/conductor/scripts/conductor.py")
+    return os.environ.get("CONDUCTOR") or default_conductor()
 
 
 def ledger_path():
     return os.environ.get("ORCA_LEDGER") or os.path.join(HOME, ".conductor/orca-ledger.jsonl")
+
+
+def exclusive_temp(directory, prefix, mode=0o600):
+    """(fd, path) of a new file created with O_EXCL under an unpredictable name in `directory`. The create fails rather
+    than follow or reuse anything already at that name, so a symlink planted in the directory cannot redirect the write
+    or a later fchmod outside it. `mode` is the creation mode (the umask still applies; fchmod the fd to be exact)."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    for _ in range(100):
+        path = os.path.join(directory, "%s%s.tmp" % (prefix, secrets.token_hex(8)))
+        try:
+            return os.open(path, flags, mode), path
+        except FileExistsError:
+            continue
+    raise FileExistsError("no free temporary name in %s" % directory)
+
+
+def exclusive_symlink(directory, prefix, target):
+    """Path of a new symlink to `target` under an unpredictable name in `directory`; never replaces an existing entry."""
+    for _ in range(100):
+        path = os.path.join(directory, "%s%s.tmp" % (prefix, secrets.token_hex(8)))
+        try:
+            os.symlink(target, path)
+            return path
+        except FileExistsError:
+            continue
+    raise FileExistsError("no free temporary name in %s" % directory)
 
 
 def load_json(path):

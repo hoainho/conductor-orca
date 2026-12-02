@@ -27,6 +27,30 @@ class PolicyCheckTest(unittest.TestCase):
     def test_valid_policy_passes(self):
         self.assertEqual(self.errors(), [])
 
+    def limits(self, **limits):
+        providers = clone(PROVIDERS)
+        providers["limits"] = limits
+        self.write("providers.json", providers)
+        return self.errors()
+
+    def test_zero_limits_are_the_supported_unlimited_setting(self):
+        self.assertEqual(self.limits(max_workers_total=0, max_workers_per_provider=0), [])
+        self.assertEqual(self.limits(max_workers_total=0, max_workers_per_provider=2), [])
+        self.assertEqual(self.limits(max_workers_total=4, max_workers_per_provider=0), [])
+
+    def test_negative_or_malformed_limits_are_a_schema_error(self):
+        for bad in (-1, True, 1.5, "0", None):
+            for key in ("max_workers_total", "max_workers_per_provider"):
+                with self.subTest(key=key, value=bad):
+                    other = {"max_workers_total": 0, "max_workers_per_provider": 0}
+                    other[key] = bad
+                    errors = self.limits(**other)
+                    self.assertTrue(any(e["code"] == "schema" and key in e["message"] for e in errors), errors)
+
+    def test_missing_limits_stay_a_schema_error(self):
+        errors = self.limits(max_workers_total=0)
+        self.assertTrue(any(e["code"] == "schema" and "max_workers_per_provider" in e["message"] for e in errors), errors)
+
     def test_alias_owned_by_two_profiles_fails(self):
         aliases = clone(ALIASES)
         aliases["profiles"]["other"] = clone(aliases["profiles"]["personal"])

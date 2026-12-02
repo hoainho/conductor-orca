@@ -21,6 +21,16 @@ class CapacityError(PickError):
     exit_code = 3
 
 
+def _limit(limits, key):
+    """Count cap: a non-negative JSON integer; 0 disables that one comparison; a missing key keeps the old 0 reading.
+    Anything else (bool, negative, float, string) is refused instead of coerced, so a bad edit never silently opens or
+    shuts a gate."""
+    value = limits.get(key, 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise NoChoiceError("provider policy limits.%s must be a non-negative integer, got %r" % (key, value))
+    return value
+
+
 def _fallbacks(selector, omp_config):
     base = selector.split(":", 1)[0]
     chains = ((omp_config.get("retry") or {}).get("fallbackChains") or {})
@@ -130,7 +140,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
-    max_total = int(limits.get("max_workers_total", 0))
+    max_total = _limit(limits, "max_workers_total")
     if max_total and total >= max_total:
         raise CapacityError("worker capacity reached: %d/%d total" % (total, max_total))
 
@@ -141,7 +151,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     quotas = _quota_by_provider(usage)
     considered, eligible = [], []
     capacity_rejected = False
-    max_per_provider = int(limits.get("max_workers_per_provider", 0))
+    max_per_provider = _limit(limits, "max_workers_per_provider")
     for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
         access_provider = provider_of(selector)
         vendor = vendor_of(selector, extra_rules)
