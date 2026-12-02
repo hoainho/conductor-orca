@@ -44,7 +44,7 @@ Authority is unchanged: exit codes of `policy-check`, `pick`, `alias-guard`, `re
 | Need | Check | Missing means |
 |---|---|---|
 | Python >= 3.8 (tested 3.12) with PyYAML | `python3 -c 'import yaml'` | exit 3, nothing written |
-| git on PATH; the toolkit is a `git clone` of the repository | `git -C <toolkit> rev-parse HEAD` | exit 3 (`toolkit ... is not a git checkout`), nothing written |
+| git on PATH; the toolkit is a `git clone` of the repository | `git -C "$TK" rev-parse HEAD` | exit 3 (`toolkit ... is not a git checkout`), nothing written |
 | Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `$POLICY_DIR`; the toolkit default is `$HOME` plus `common.POLICY_SUBPATH` | exit 3 |
 | omp config with a `modelRoles` object | `--omp-config` / `$OMP_CONFIG` (default `$HOME/.omp/agent/config.yml`) | exit 3 |
 | Target: top level of an existing git work tree | you create it (`git init`) | exit 2 |
@@ -55,19 +55,21 @@ Obtain the toolkit with `git clone`. A GitHub source archive (zip or tarball) ha
 ## Recipe
 
 ```sh
-TK=/path/to/toolkit-checkout; P=/path/to/project-git-root
-export POLICY_DIR=$TK/tests/fixtures/policy OMP_CONFIG=$TK/tests/fixtures/omp.yml   # rehearsal inputs; omit for the real policy
-$TK/bin/conductor-install plan    --target $P --with-omp-rules   # 0; 19 file/link/directory entries plus the manifest; writes nothing, not even bytecode
-$TK/bin/conductor-install install --target $P --with-omp-rules   # 0 installed|unchanged, 5 interrupted (see Retry and rollback; do not rely on `recovery`)
-$TK/bin/conductor-install verify  --target $P                    # 0 = integrity + fixture smoke; says nothing about routing
-$TK/bin/conductor-install detect  --probe --target $P --require toolkit:usable
-$P/.conductor-orca/bin/policy-check --json                       # installed gate; POLICY_DIR in the environment still wins
+# Paths may contain spaces: keep every double quote below.
+TK="/path/to/toolkit-checkout"; P="/path/to/project-git-root"
+export POLICY_DIR="$TK/tests/fixtures/policy" OMP_CONFIG="$TK/tests/fixtures/omp.yml"   # rehearsal inputs; omit for the real policy
+"$TK/bin/conductor-install" plan    --target "$P" --with-omp-rules   # 0; 19 file/link/directory entries plus the manifest; writes nothing, not even bytecode
+"$TK/bin/conductor-install" install --target "$P" --with-omp-rules   # 0 installed|unchanged, 5 interrupted (see Retry and rollback; do not rely on `recovery`)
+"$TK/bin/conductor-install" verify  --target "$P"                    # 0 = integrity + fixture smoke; says nothing about routing
+"$TK/bin/conductor-install" detect  --probe --target "$P" --require toolkit:usable
+"$P/.conductor-orca/bin/policy-check" --json                         # installed gate; POLICY_DIR in the environment still wins
+"$TK/bin/conductor-install" uninstall --target "$P"                  # to remove: see "The `kept` rule" before deleting anything it reports
 ```
 
 Synthetic routing task (benign, read-only, no worker started). It needs the real `conductor.py`, `orca` and `omp`:
 
 ```sh
-$TK/bin/conductor-install verify --target $P --require-routing --profile personal
+"$TK/bin/conductor-install" verify --target "$P" --require-routing --profile personal
 # routing.mode "real", exit 0 and routing.ready=true only if all three resolve with no override AND the installed `pick personal implement` selected an allowed route
 ```
 
@@ -134,7 +136,7 @@ Rehearsal binaries: `detect` resolves `orca`, `omp` and `conductor.py` exactly a
 
 Without `--probe`, `detect` runs no external command beyond version checks and, on a trusted install, the fixture smoke. `routing` is `usable` only through `--probe --profile <p>` with all dependencies present; otherwise it stays at most `available`.
 
-Typical gate: `detect --probe --target $P --profile personal --dispatch $ID --require toolkit:usable --require routing:usable --require orca:proven`; exit 1 lists `requirements_unmet`.
+Typical gate: `detect --probe --target "$P" --profile personal --dispatch "$ID" --require toolkit:usable --require routing:usable --require orca:proven`; exit 1 lists `requirements_unmet`.
 
 ## Known limits
 

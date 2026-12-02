@@ -3,11 +3,12 @@
 Task "install / verify / roll back conductor-orca for a project": use `bin/conductor-install`. Full recipe, side-effect list and architecture: [`docs/install.md`](docs/install.md). The toolkit must be a `git clone`; a GitHub source archive has no Git metadata and the installer exits 3. Do not start from the README; it documents each gate, not installation.
 
 ```sh
-bin/conductor-install detect --probe --target <project> --profile <p>   # read-only: available/configured/usable/proven per component
-bin/conductor-install plan    --target <project> [--with-omp-rules]     # dry run: every write, nothing changed
-bin/conductor-install install --target <project> [--with-omp-rules]     # idempotent only for an intact, completed install with identical inputs
-bin/conductor-install verify  --target <project> [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag; see `routing.mode`
-bin/conductor-install uninstall --target <project>                      # removes only what this toolkit would write today; keeps .omp dirs. Moving the toolkit checkout: run this from the ORIGINAL checkout BEFORE moving it, then install from the new one
+TK="/path/to/toolkit-clone"; P="/path/to/project"   # paths may contain spaces: keep every double quote below
+"$TK/bin/conductor-install" detect --probe --target "$P" --profile <p>   # read-only: available/configured/usable/proven per component
+"$TK/bin/conductor-install" plan    --target "$P" [--with-omp-rules]     # dry run: every write, nothing changed
+"$TK/bin/conductor-install" install --target "$P" [--with-omp-rules]     # idempotent only for an intact, completed install with identical inputs
+"$TK/bin/conductor-install" verify  --target "$P" [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag; see `routing.mode`
+"$TK/bin/conductor-install" uninstall --target "$P"                      # removes only what this toolkit would write today; keeps .omp dirs. Moving the toolkit checkout: run this from the ORIGINAL checkout BEFORE moving it, then install from the new one
 ```
 
 Rules for you, the agent:
