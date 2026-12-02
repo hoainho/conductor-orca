@@ -2,6 +2,8 @@
 
 A small set of command-line gates that sit around AI coding workers started through Orca (the multi-agent workspace). The walk-through uses OMP, one agent Orca can start, as its example. `alias-guard` and `report-check` work on Git and JSON whichever agent ran; `policy-check` and `pick` read OMP's model-role config and quota. A person or a bot (the *conductor*) runs these commands before handing a task to a worker and again when the worker says it is done. Each command answers "may this proceed?" with an exit code you can script against. Models propose work and evidence; exit codes decide.
 
+> **Installing the toolkit into a project?** Start with the install guide, [`docs/install.md`](docs/install.md) (the installer is `bin/conductor-install`; its `plan` step writes nothing). **The toolkit must be a Git clone.** A downloaded source archive (zip or tarball) has no Git metadata, so the installer exits 3 before writing anything. The [offline quickstart](#offline-quickstart) below is a **rehearsal, not an installation**: it runs the gates on fixtures and leaves nothing behind in any project.
+
 ## What this repo does, and does not do
 
 | This repo does | This repo does not |
@@ -24,22 +26,24 @@ A small set of command-line gates that sit around AI coding workers started thro
 | `bin/ledger-span` | reads the ledger, sends spans to the loopback collector, and writes a checkpoint file plus a lock file next to it |
 | any span sender | a failed send appends a line to the telemetry log under `~/.conductor/` |
 
-This table is a summary; each command's section in the [tool reference](#tool-reference) has the details. The offline quickstart and the replayable steps in the worked example run only the gates against fixtures, with all writes confined to a temporary directory. The commands in the table, and `pick` against live state, act on your real files and services.
+This table is a summary; each command's section in the [tool reference](#tool-reference) has the details. The installer, `bin/conductor-install`, is not in this table: its complete list of writes is in [`docs/install.md`](docs/install.md#owned-writes-and-side-effects-complete-list). The offline quickstart and the replayable steps in the worked example run only the gates against fixtures, with all writes confined to a temporary directory. The commands in the table, and `pick` against live state, act on your real files and services.
 
 **Who it is for:** operators (or their bots) who run several AI workers across separate profiles, for example personal and company work, and need hard boundaries between them.
 
 **Where to start:**
 
-1. Run the [offline quickstart](#offline-quickstart). It takes a few seconds and needs no account.
+1. To install the toolkit into a project, follow [`docs/install.md`](docs/install.md) (from a Git clone). To try the gates first without installing anything, run the [offline quickstart](#offline-quickstart): a rehearsal that takes a few seconds and needs no account.
 2. Read [the architecture picture](#architecture) and then the [worked example](#worked-example-from-request-to-accepted-change).
 3. Before real use, read [Real use: credentials stay in your login system](#real-use-credentials-stay-in-your-login-system) and [Best practices](#best-practices).
 4. For the data contracts, see [`docs/architecture.md`](docs/architecture.md) and [`schemas/`](schemas/).
 
 ## Offline quickstart
 
+**This is a rehearsal, not an installation.** It does not install the toolkit into a project and it writes no wrappers, links or hooks, and it does not touch your policy. To install, follow [`docs/install.md`](docs/install.md). Both need a Git clone: the installer exits 3 for an archive, and the last step below (`ledger-append`) also reads a commit from Git, so the block fails (exit 1) without one.
+
 **Run from:** the root of your clone of this repository.
 
-**Prerequisites:** Python 3 (tested with 3.12), Git, PyYAML (`pip install pyyaml`), and bash, zsh or dash. No account, key, network, Orca, omp or Docker is needed.
+**Prerequisites:** Python 3 (tested with 3.12), Git with the toolkit obtained by `git clone` (not a downloaded archive), PyYAML (`pip install pyyaml`), and bash, zsh or dash. No account, key, network, Orca, omp or Docker is needed.
 
 **Input:** only the files under [`tests/fixtures/`](tests/fixtures/). The "tools" it talks to are the stand-ins `tests/fixtures/bin/fake-conductor`, `fake-orca` and `fake-omp`, which print fixed JSON. No model is called and no worker is dispatched.
 
@@ -689,7 +693,8 @@ A context pack costs about 3 Jev calls (about 1 s total) plus about 1.5 s of nan
 
 ## Related documents
 
+- [`docs/install.md`](docs/install.md): installing the toolkit into a project (`bin/conductor-install`): prerequisites, trust model, owned writes, retry and rollback.
 - [`docs/architecture.md`](docs/architecture.md): layers, versioned contracts, model selection, extension points, change process.
 - [`docs/observability.md`](docs/observability.md): Collector, Phoenix, metadata filtering policy, ledger export.
-- [`schemas/`](schemas/): the seven JSON Schemas of contract version 1.
+- [`schemas/`](schemas/): the eight JSON Schemas of contract version 1 (the eighth, `install-manifest`, belongs to [`docs/install.md`](docs/install.md)).
 - [`tests/fixtures/`](tests/fixtures/): the sample policy, omp config, task spec, report and ledger record used above.
