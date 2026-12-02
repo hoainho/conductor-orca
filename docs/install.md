@@ -44,13 +44,13 @@ Authority is unchanged: exit codes of `policy-check`, `pick`, `alias-guard`, `re
 | Need | Check | Missing means |
 |---|---|---|
 | Python >= 3.8 (tested 3.12) with PyYAML | `python3 -c 'import yaml'` | exit 3, nothing written |
-| git on PATH; toolkit is a git checkout | `git -C <toolkit> rev-parse HEAD` | exit 3 |
+| git on PATH; the toolkit is a `git clone` of the repository | `git -C <toolkit> rev-parse HEAD` | exit 3 (`toolkit ... is not a git checkout`), nothing written |
 | Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `$POLICY_DIR`; the toolkit default is `$HOME` plus `common.POLICY_SUBPATH` | exit 3 |
 | omp config with a `modelRoles` object | `--omp-config` / `$OMP_CONFIG` (default `$HOME/.omp/agent/config.yml`) | exit 3 |
 | Target: top level of an existing git work tree | you create it (`git init`) | exit 2 |
 | For routing only: conductor.py, `orca`, `omp` | `verify --require-routing` lists each | `routing:*` checks fail |
 
-Nothing needs secrets, accounts or network. Rehearse with `--policy-dir tests/fixtures/policy --omp-config tests/fixtures/omp.yml`.
+Obtain the toolkit with `git clone`. A GitHub source archive (zip or tarball) has no Git metadata, so the installer cannot record the toolkit commit and exits 3; there is no archive-only install. Nothing needs secrets, accounts or network. Rehearse with `--policy-dir tests/fixtures/policy --omp-config tests/fixtures/omp.yml`.
 
 ## Recipe
 
@@ -92,7 +92,7 @@ Exit codes (JSON on stdout, one object):
 At `install` (all inside `<project>`; `plan` prints the same list):
 
 1. `.conductor-orca/`, `.conductor-orca/bin/` directories.
-2. `.conductor-orca/bin/{policy-check,pick,alias-guard,report-check,context-pack,jev-ask,ledger-append}`: fixed-text `sh` wrappers, mode 0755, running `python3 -B <install>/toolkit/conductor_orca/launch.py`.
+2. `.conductor-orca/bin/{policy-check,pick,alias-guard,report-check,context-pack,jev-ask,ledger-append}`: fixed-text `sh` wrappers, mode 0755 (every file and link is first written to a temporary entry created exclusively under an unpredictable name in its destination directory, its mode set on the open descriptor, then atomically renamed into place, so a link planted in `.conductor-orca/bin/` cannot redirect the write or the mode change outside the install), running `python3 -B <install>/toolkit/conductor_orca/launch.py`.
 3. `.conductor-orca/toolkit`: symlink to the toolkit checkout.
 4. `.conductor-orca/config.json`: `{policy_dir, omp_config}` absolute paths, written last.
 5. `.conductor-orca/manifest.json`: written `pending` before the first other file, `complete` last; atomic replace.

@@ -30,7 +30,7 @@ import tempfile
 import urllib.request
 
 from . import launch
-from .common import conductor_path, load_omp_config, omp_config_path, policy_dir
+from .common import conductor_path, exclusive_symlink, exclusive_temp, load_omp_config, omp_config_path, policy_dir
 from .policy import check_policy
 from .schema import SCHEMA_VERSION, validate
 
@@ -409,19 +409,23 @@ def _materialize(target, ent):
     if ent["kind"] == "dir":
         os.makedirs(path, exist_ok=True)
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = os.path.join(os.path.dirname(path), ".tmp-%d-%s" % (os.getpid(), os.path.basename(path)))
+    parent = os.path.dirname(path)
+    os.makedirs(parent, exist_ok=True)
+    # The temporary entry is created exclusively under an unpredictable name, so nothing planted in the directory can
+    # redirect the write or the mode change; the mode is set on the open descriptor, never on a path.
+    tmp = None
     try:
         if ent["kind"] == "symlink":
-            os.symlink(ent["target"], tmp)
+            tmp = exclusive_symlink(parent, ".tmp-", ent["target"])
         else:
-            with open(tmp, "wb") as f:
+            fd, tmp = exclusive_temp(parent, ".tmp-", 0o700)
+            with os.fdopen(fd, "wb") as f:
+                os.fchmod(f.fileno(), 0o755)
                 f.write(ent["data"])
-            os.chmod(tmp, 0o755)
         os.replace(tmp, path)
     except BaseException:
-        if os.path.lexists(tmp):
-            os.unlink(tmp)
+        if tmp is not None and os.path.lexists(tmp):
+            os.unlink(tmp)  # the entry this call created; unlink never follows a link
         raise
 
 

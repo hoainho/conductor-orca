@@ -1007,5 +1007,97 @@ class FinalRoundTest(Base):
         self.assertEqual(os.stat(self.state("orca-ledger.jsonl")).st_nlink, 1)
 
 
+class TempWriteBoundaryTest(Base):
+    """The install writes wrappers and links through a temporary file in the destination directory. A symlink planted at
+    the old, predictable temporary name must never redirect that write (or its chmod) outside the install. Every path
+    is a disposable synthetic fixture; the 'outside' files are scratch files this test creates."""
+
+    def entry(self, kind="file"):
+        if kind == "file":
+            return {"path": ".conductor-orca/bin/pick", "kind": "file", "data": b"#!/bin/sh\n# synthetic\n"}
+        return {"path": ".conductor-orca/toolkit", "kind": "symlink", "target": ROOT}
+
+    def prepare(self, entry):
+        parent = os.path.join(self.proj, os.path.dirname(entry["path"]))
+        os.makedirs(parent)
+        self.outside = os.path.join(self.d, "outside", "victim.txt")
+        os.makedirs(os.path.dirname(self.outside))
+        with open(self.outside, "w") as f:
+            f.write("outside data\n")
+        os.chmod(self.outside, 0o600)
+        # the name the previous implementation used: .tmp-<pid>-<basename>
+        self.planted = os.path.join(parent, ".tmp-%d-%s" % (os.getpid(), os.path.basename(entry["path"])))
+
+    def outside_state(self):
+        with open(self.outside) as f:
+            return f.read(), os.stat(self.outside).st_mode & 0o777
+
+    def test_a_symlink_planted_at_the_old_temporary_name_does_not_redirect_a_file_write_or_chmod(self):
+        ent = self.entry()
+        self.prepare(ent)
+        os.symlink(self.outside, self.planted)
+        install._materialize(self.proj, ent)
+        self.assertEqual(self.outside_state(), ("outside data\n", 0o600))
+        final = os.path.join(self.proj, ent["path"])
+        with open(final, "rb") as f:
+            self.assertEqual(f.read(), ent["data"])
+        self.assertEqual(os.stat(final).st_mode & 0o777, 0o755)
+        self.assertEqual(os.readlink(self.planted), self.outside)  # not ours: left exactly as found
+
+    def test_a_dangling_symlink_planted_at_the_old_temporary_name_creates_nothing_outside(self):
+        ent = self.entry()
+        self.prepare(ent)
+        missing = os.path.join(self.d, "outside", "would-be-created.txt")
+        os.symlink(missing, self.planted)
+        install._materialize(self.proj, ent)
+        self.assertFalse(os.path.lexists(missing))
+        self.assertEqual(self.outside_state(), ("outside data\n", 0o600))
+
+    def test_a_link_entry_is_installed_even_when_the_old_temporary_name_is_occupied(self):
+        ent = self.entry("symlink")
+        self.prepare(ent)
+        os.symlink(self.outside, self.planted)
+        install._materialize(self.proj, ent)
+        self.assertEqual(os.readlink(os.path.join(self.proj, ent["path"])), ROOT)
+        self.assertEqual(self.outside_state(), ("outside data\n", 0o600))
+
+    def test_final_file_mode_does_not_depend_on_the_umask(self):
+        ent = self.entry()
+        self.prepare(ent)
+        old = os.umask(0o077)
+        try:
+            install._materialize(self.proj, ent)
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(os.path.join(self.proj, ent["path"])).st_mode & 0o777, 0o755)
+
+    def test_a_failed_replace_leaves_no_temporary_file_and_nothing_outside_changed(self):
+        ent = self.entry()
+        self.prepare(ent)
+        os.symlink(self.outside, self.planted)
+        before = set(os.listdir(os.path.dirname(self.planted)))
+        with mock.patch.object(install.os, "replace", side_effect=OSError("injected failure")):
+            with self.assertRaises(OSError):
+                install._materialize(self.proj, ent)
+        self.assertEqual(set(os.listdir(os.path.dirname(self.planted))), before)  # only the planted link remains
+        self.assertFalse(os.path.exists(os.path.join(self.proj, ent["path"])))
+        self.assertEqual(self.outside_state(), ("outside data\n", 0o600))
+
+    def test_a_full_install_with_a_planted_link_in_bin_writes_nothing_outside(self):
+        os.makedirs(os.path.join(self.proj, ".conductor-orca", "bin"))
+        outside = os.path.join(self.d, "outside-bin-victim")
+        with open(outside, "w") as f:
+            f.write("keep\n")
+        os.chmod(outside, 0o600)
+        for tool in install.TOOLS:  # same pid as the in-process install below
+            os.symlink(outside, os.path.join(self.proj, ".conductor-orca", "bin", ".tmp-%d-%s" % (os.getpid(), tool)))
+        code, out = self.inproc("install", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "installed"), out)
+        with open(outside) as f:
+            self.assertEqual(f.read(), "keep\n")
+        self.assertEqual(os.stat(outside).st_mode & 0o777, 0o600)
+        self.assertEqual(self.cli("verify", "--target", self.proj)[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

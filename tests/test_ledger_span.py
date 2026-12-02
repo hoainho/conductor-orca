@@ -9,6 +9,45 @@ from unittest import mock
 from conductor_orca import ledger_span
 
 
+class StateWriteBoundaryTest(unittest.TestCase):
+    """The exporter state file is replaced atomically through a temporary file. A symlink planted at the old,
+    predictable temporary name must not redirect the write. Disposable synthetic fixtures only."""
+
+    def setUp(self):
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.directory, ignore_errors=True)
+        self.outside = os.path.join(self.directory, "outside", "victim.txt")
+        os.makedirs(os.path.dirname(self.outside))
+        with open(self.outside, "w") as handle:
+            handle.write("outside data\n")
+        os.chmod(self.outside, 0o600)
+        self.path = os.path.join(self.directory, "state", "sent.json")
+        os.makedirs(os.path.dirname(self.path))
+
+    def test_a_planted_link_at_the_old_temporary_name_does_not_redirect_the_write(self):
+        os.symlink(self.outside, "%s.%d.tmp" % (self.path, os.getpid()))
+        ledger_span._save_state(self.path, {"a", "b"})
+        with open(self.outside) as handle:
+            self.assertEqual(handle.read(), "outside data\n")
+        self.assertEqual(os.stat(self.outside).st_mode & 0o777, 0o600)
+        with open(self.path) as handle:
+            self.assertEqual(json.load(handle)["sent"], ["a", "b"])
+
+    def test_the_state_file_keeps_the_mode_a_plain_open_gave_it(self):
+        old = os.umask(0o022)
+        try:
+            ledger_span._save_state(self.path, {"a"})
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o644)
+
+    def test_a_failed_replace_leaves_no_temporary_file(self):
+        with mock.patch.object(ledger_span.os, "replace", side_effect=OSError("injected failure")):
+            with self.assertRaises(OSError):
+                ledger_span._save_state(self.path, {"a"})
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), [])
+
+
 class LedgerSpanTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.mkdtemp()

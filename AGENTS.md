@@ -1,6 +1,6 @@
 # AGENTS.md: installing conductor-orca (start here)
 
-Task "install / verify / roll back conductor-orca for a project": use `bin/conductor-install`. Full recipe, side-effect list and architecture: [`docs/install.md`](docs/install.md). Do not start from the README; it documents each gate, not installation.
+Task "install / verify / roll back conductor-orca for a project": use `bin/conductor-install`. Full recipe, side-effect list and architecture: [`docs/install.md`](docs/install.md). The toolkit must be a `git clone`; a GitHub source archive has no Git metadata and the installer exits 3. Do not start from the README; it documents each gate, not installation.
 
 ```sh
 bin/conductor-install detect --probe --target <project> --profile <p>   # read-only: available/configured/usable/proven per component
