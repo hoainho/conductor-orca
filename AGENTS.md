@@ -5,7 +5,7 @@ Task "install / verify / roll back conductor-orca for a project": use `bin/condu
 ```sh
 bin/conductor-install detect --probe --target <project> --profile <p>   # read-only: available/configured/usable/proven per component
 bin/conductor-install plan    --target <project> [--with-omp-rules]     # dry run: every write, nothing changed
-bin/conductor-install install --target <project> [--with-omp-rules]     # idempotent
+bin/conductor-install install --target <project> [--with-omp-rules]     # idempotent rerun with identical inputs
 bin/conductor-install verify  --target <project> [--require-routing --profile <p>]   # integrity + fixture smoke; routing only with the flag; see `routing.mode`
 bin/conductor-install uninstall --target <project>                      # removes only what this toolkit would write today; keeps .omp dirs
 ```
@@ -16,7 +16,8 @@ Rules for you, the agent:
 - Writes happen only under `<project>/.conductor-orca/` (fixed-text wrappers, a `toolkit` link, `config.json`, `manifest.json`) and, with `--with-omp-rules`, `<project>/.omp/rules/*.md` (symlinks into this checkout). Never HOME, global omp config, git config or hooks, accounts, PATH, or telemetry settings. `plan`, `verify` and `detect` write nothing, not even bytecode, and not even `state/`. Only a `ledger-append`, `jev-ask` or `context-pack` call that really writes creates `<project>/.conductor-orca/state/`; `--help` and rejected input do not.
 - Paths and the manifest are data. `verify` and `detect` execute an installed wrapper only after integrity passes; a failed check means nothing was run.
 - Inputs are read-only: policy dir (`POLICY_DIR` or `--policy-dir`) and omp config (`OMP_CONFIG` or `--omp-config`). Rehearse with `tests/fixtures/policy` and `tests/fixtures/omp.yml`; use the owner's real policy only when the owner asked.
-- Exit codes: 0 ok, 1 verify or `--require` failed, 2 refused (unsafe target, conflict, invalid manifest), 3 missing prerequisite, 4 partial uninstall, 5 install interrupted (rerun `install`, or `uninstall` to roll back), 64 usage. Output is JSON on stdout.
+- Exit codes: 0 ok, 1 verify or `--require` failed, 2 refused (unsafe target, conflict, invalid manifest), 3 missing prerequisite, 4 partial uninstall, 5 install interrupted (a pending record may remain; the supported recovery is `uninstall`, then `install` again), 64 usage. Output is JSON on stdout.
 - "Installed" is not "working", and a green `verify` is not "routing works": `pick` also needs conductor.py, `orca` and `omp`. Report the level `detect` returns per component (`available` < `configured` < `usable` < `proven`) and never a higher one. Only `orca` can reach `proven`, and only through a succeeded dispatch in this worktree.
 - Routing is real only when `routing.mode` is `real` (or `attested-override` after you vouched with `--trust-override`) and `routing.ready` is true. `routing.mode` `rehearsal` means a toolkit fixture or an unvouched `CONDUCTOR`/`ORCA`/`OMP` override was used: say "rehearsal", never "routing works". Rehearse only with `--rehearsal`.
+- If `install` or an update is interrupted or `verify` fails, run `uninstall` (if it exits 4, delete the paths it names under `kept` by hand), then `install` again. Moving or replacing the toolkit checkout needs the same `uninstall` then `install`. In-place repair is not supported.
 - Never push, merge, run `git config --local`, or add co-author trailers. `bin/alias-guard` and `rules/ttsr/` exist for that.
