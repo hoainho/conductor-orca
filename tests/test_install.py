@@ -1099,5 +1099,40 @@ class TempWriteBoundaryTest(Base):
         self.assertEqual(self.cli("verify", "--target", self.proj)[0], 0)
 
 
+class ZeroLimitsInstalledTest(Base):
+    """A policy that sets both worker limits to 0 (the supported unlimited setting) must pass the installed gate."""
+
+    def zero_policy(self):
+        policy = os.path.join(self.d, "zero-policy")
+        shutil.copytree(os.path.join(FIX, "policy"), policy)
+        path = os.path.join(policy, "providers.json")
+        with open(path) as f:
+            providers = json.load(f)
+        providers["limits"] = {"max_workers_total": 0, "max_workers_per_provider": 0}
+        with open(path, "w") as f:
+            json.dump(providers, f)
+        return policy
+
+    def test_installed_policy_check_accepts_zero_limits(self):
+        policy = self.zero_policy()
+        code, out = self.cli("install", "--target", self.proj, "--policy-dir", policy)
+        self.assertEqual((code, out["verdict"]), (0, "installed"), out)
+        r = self.gate("policy-check", "--json", POLICY_DIR=None)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout)["verdict"], "pass")
+
+    def test_installed_policy_check_still_rejects_a_negative_limit(self):
+        policy = self.zero_policy()
+        path = os.path.join(policy, "providers.json")
+        with open(path) as f:
+            providers = json.load(f)
+        providers["limits"]["max_workers_total"] = -1
+        with open(path, "w") as f:
+            json.dump(providers, f)
+        self.assertEqual(self.cli("install", "--target", self.proj, "--policy-dir", policy)[0], 0)
+        r = self.gate("policy-check", "--json", POLICY_DIR=None)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
