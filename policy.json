@@ -1,0 +1,88 @@
+{
+  "_comment": "Conductor policy. Models live in ~/.omp/agent/config.yml (modelRoles); this file names ROLES (and fallback selectors for quota switching). limits, worker_timeout, worker_max_cost_usd, worktree, independence.alternate_roles and quota are read by scripts/conductor.py; the rest is instruction for the coordinator (the Devin Bot).",
+  "limits": {
+    "max_workers": 0,
+    "per_provider": 0,
+    "max_attempts_per_task": 3
+  },
+  "roles": {
+    "plan": [
+      "plan"
+    ],
+    "implement": [
+      "implement",
+      "slow"
+    ],
+    "mechanical": [
+      "mechanical"
+    ],
+    "debug": [
+      "debug",
+      "slow"
+    ],
+    "research": [
+      "research"
+    ],
+    "verify": [
+      "verify"
+    ],
+    "review": [
+      "review"
+    ],
+    "security": [
+      "security"
+    ]
+  },
+  "independence": {
+    "verify_vs_implement": "different_provider",
+    "review_vs_implement": "different_provider",
+    "alternate_roles": [
+      "review",
+      "slow",
+      "verify",
+      "security",
+      "implement"
+    ],
+    "_note": "run --against <implementer id> enforces this: if the role resolves to an implementer provider, the first alternate (then quota.switch_to) with a different provider is used and recorded."
+  },
+  "quota": {
+    "on_usage_limit": "switch_now",
+    "wait_for_reset": false,
+    "auto_switch": true,
+    "max_switches": 2,
+    "switch_to": [
+      "openai-codex/gpt-6.1-sol:high",
+      "devin/claude-sonnet-5-5:high",
+      "anthropic/claude-sonnet-5-5:high"
+    ],
+    "_note": "Tried in order, skipping the provider that hit the limit, blocked providers and (with --against) the implementer's provider. anthropic is last by preference."
+  },
+  "worker_flags": [],
+  "worker_flags_note": "Measured: skills/rules/context-files/extensions off saved ~6% input tokens on one trivial run (n=1), so they stay on.",
+  "worker_timeout": "30m",
+  "high_risk": [
+    "auth / authorization",
+    "security / audit logging",
+    "data migration, schema change, deletion",
+    "external providers, payments",
+    "removing or weakening tests/validation",
+    "deploy, publish, release",
+    "force-push, history rewrite",
+    "credentials, accounts, ~/.omp/agent/config.yml",
+    "merging into the default branch (for now: open PR, report ready to merge)"
+  ],
+  "git": {
+    "identity": "global gitconfig only",
+    "co_author": "never",
+    "branch_prefix": "conductor/",
+    "auto_merge": false,
+    "message": "1-2 lines, plain and human, e.g. 'Fix duplicate toast when retrying an upload'"
+  },
+  "worktree": {
+    "link_untracked": [
+      "node_modules"
+    ],
+    "_note": "Ignored dependency dirs symlinked from the source checkout into each worker worktree (globs relative to the repo root). Sparse checkouts are replicated: same patterns plus every file the source has materialized."
+  },
+  "worker_max_cost_usd": null
+}
