@@ -1,64 +1,32 @@
 import json
 from pathlib import Path
 import subprocess
-import tempfile
+import sys
 import unittest
 
 from tests.fakes import commit_as, sh
-from tests.test_jobs_cli import EMAIL, PROFILE_NAMES, SELECTOR, JobFixture
+from tests.test_jobs_cli import PROFILE_NAMES, SELECTOR, JobFixture, job_fixture_directory
 from tests.test_o2_cli import ROOT
 
 
 class ItemJobTest(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        temp = job_fixture_directory()
         self.addCleanup(temp.cleanup)
         self.f = JobFixture(Path(temp.name).resolve())
         self.a, self.b, self.foreign = PROFILE_NAMES
         self.first, self.second = "134", "133"
         self.local = self.f.worktrees[self.a]
         sh(["git", "remote", "remove", "origin"], self.local)
-        self.items, self.targets = {}, {}
-        self.document = {"schema_version": 2, "author_slots": {"shared": {
-            "company": "company-a", "profiles": [self.a, self.b],
-            "git_author": {"name": "T", "email": EMAIL}
-        }}, "jobs": {}}
-        for number, name in ((self.first, self.a), (self.second, self.b)):
-            uid = "c0000000-0000-4000-8000-%012d" % int(number)
-            bot_id = "b0000000-0000-4000-8000-%012d" % int(number)
-            chat_id = "d0000000-0000-4000-8000-%012d" % int(number)
-            grant = dict(self.f.grants[name], sender="orca_session_id:" + chat_id)
-            if name == self.a:
-                del grant["origin"]
-                grant["local_only"] = True
-            self.document["jobs"][number] = {
-                "author_slot": "shared", "selector": SELECTOR,
-                "item_ref": {"uid": uid, "bot_id": bot_id, "chat_id": chat_id},
-                "grants": {name: grant}
-            }
-            self.items[uid] = {"uid": uid, "number": int(number),
-                               "owner": {"botId": bot_id, "name": grant["bot"]}, "chat": {"id": chat_id}}
-            target = grant["orca_worktree"]
-            self.targets[target] = {"id": target[3:], "repoId": target[3:].split("::", 1)[0],
-                                    "path": grant["worktree"], "environment": {"id": "local"}, "isBare": False}
-        runtime = self.f.root / "orca"
-        runtime.write_text("#!/usr/bin/env python3\nimport json, os, sys\n"
-                           "data=json.load(open(os.environ['SYNTHETIC_RUNTIME']))\n"
-                           "args=sys.argv[1:]\n"
-                           "if args[:3] == ['bot','item','show'] and args[4:] == ['--environment','local','--json']:\n"
-                           "  reply={'item':data['items'][args[3]]}\n"
-                           "elif args[:5] == ['worktree','show','--environment','local','--worktree'] and args[6:] == ['--json']:\n"
-                           "  reply={'worktree':data['targets'][args[5]]}\n"
-                           "else: sys.exit(1)\n"
-                           "print(json.dumps({'ok':True,'result':reply}))\n")
-        runtime.chmod(0o700)
-        self.f.env["PATH"] = str(self.f.root) + ":" + self.f.env["PATH"]
-        self.f.env["SYNTHETIC_RUNTIME"] = str(self.f.root / "runtime.json")
+        self.items, self.targets = self.f.items, self.f.targets
+        self.document = self.f.document
+        grant = self.document["jobs"][self.first]["grants"][self.a]
+        del grant["origin"]
+        grant["local_only"] = True
         self.write()
 
     def write(self):
-        self.f.write("jobs.json", self.document)
-        Path(self.f.env["SYNTHETIC_RUNTIME"]).write_text(json.dumps({"items": self.items, "targets": self.targets}))
+        self.f.write_jobs()
 
     def args(self, item=None, bot=None, sender=None, *, grant=None):
         grant = grant or self.document["jobs"][self.first]["grants"][self.a]
@@ -151,6 +119,98 @@ class ItemJobTest(unittest.TestCase):
         sh(["git", "remote", "set-url", "origin", "git@synthetic-1:invented/other.git"], self.f.worktrees[self.b])
         result = self.guard(profile=self.b, path=self.f.worktrees[self.b], item=self.second, grant=grant)
         self.assertIn("origin does not match", self.check(result, 2)["error"])
+
+    def test_history_rejects_foreign_committers_for_both_repository_modes(self):
+        for item, name in ((self.first, self.a), (self.second, self.b)):
+            with self.subTest(item=item):
+                grant = self.document["jobs"][item]["grants"][name]
+                wt = self.f.worktrees[name]
+                sh(["git", "commit", "-q", "--allow-empty", "-m", "invented committer case"], wt,
+                   env={"GIT_COMMITTER_EMAIL": "other@example.invalid"})
+                receipt = self.check(self.guard(profile=name, path=wt, item=item, grant=grant), 2)
+                self.assertIn("commit_committer", {row["check"] for row in receipt["violations"]})
+
+    def test_local_only_refuses_legacy_remote_descriptors(self):
+        directory = self.local / ".git" / "remotes"
+        directory.mkdir()
+        (directory / "invented").write_text("URL: git@synthetic-0:invented/project.git\n")
+        self.assertEqual(sh(["git", "remote"], self.local), "")
+        self.assertIn("zero remotes", self.check(self.guard(), 2)["error"])
+
+    def test_policy_rejects_a_second_item_on_the_same_worktree(self):
+        first = self.document["jobs"][self.first]
+        self.document["jobs"]["136"] = dict(first, item_ref=dict(
+            first["item_ref"], uid="c0000000-0000-4000-8000-000000000136"))
+        self.write()
+        self.check(self.f.run("policy-check", "--json"), 2)
+
+    def test_v2_rejects_legacy_unbound_numeric_item(self):
+        self.document["jobs"][self.first] = self.f.legacy_job
+        self.write()
+        self.check(self.f.run("policy-check", "--json"), 2)
+
+    def test_job_picker_requires_measured_quota(self):
+        quota = self.f.root / "unknown-quota"
+        quota.write_text("#!/bin/sh\nprintf '%s\\n' '{\"reports\":[{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true}}]}'\n")
+        quota.chmod(0o700)
+        self.f.env["OMP"] = str(quota)
+        self.assertIn("quota", self.check(self.pick(), 2)["error"])
+
+    def test_authority_uses_the_pin_and_refuses_a_digest_mismatch(self):
+        fake_path = self.f.root / "orca"
+        fake_path.write_text("#!/bin/sh\nexit 99\n")
+        fake_path.chmod(0o700)
+        self.f.env["PATH"] = str(self.f.root) + ":" + self.f.env["PATH"]
+        self.f.env["ORCA"] = str(fake_path)
+        self.check(self.guard(), 0)
+        self.check(self.pick(), 0)
+        self.document["orca_runtime"]["sha256"] = "0" * 64
+        self.write()
+        self.assertIn("digest", self.check(self.guard(), 2)["error"])
+        self.assertIn("digest", self.check(self.pick(), 2)["error"])
+
+    def test_policy_rejects_duplicate_json_and_overlapping_authority(self):
+        self.document["coordinator_root"] = str(self.f.root)
+        self.write()
+        errors = self.check(self.f.run("policy-check", "--json"), 2)["errors"]
+        self.assertIn("overlaps coordinator authority", errors[0]["message"])
+        self.document["coordinator_root"] = str(self.f.policy)
+        document = json.dumps(self.document)
+        (self.f.policy / "jobs.json").write_text('{"schema_version":2,' + document[1:])
+        self.assertIn("duplicate", self.check(self.f.run("policy-check", "--json"), 3)["error"])
+
+    def test_picker_rechecks_the_target_after_observations(self):
+        legacy = self.local / ".git" / "remotes"
+        quota = self.f.root / "quota-with-marker"
+        quota.write_text(f"#!{sys.executable}\nfrom pathlib import Path\n"
+                         f"p=Path({str(legacy)!r})\np.mkdir()\n(p/'invented').touch()\n"
+                         """print('{"reports":[{"provider":"openai-codex","limits":[{"amount":{"remainingFraction":0.8}}]}]}')\n""")
+        quota.chmod(0o700)
+        self.f.env["OMP"] = str(quota)
+        self.assertIn("zero remotes", self.check(self.pick(), 2)["error"])
+
+    def test_normal_launch_has_no_input_file_socket_or_subprocess_activity(self):
+        script = """
+import argparse
+import sys
+from conductor_orca.native_job import main
+# Warm argparse's lazy standard-library imports before watching command activity.
+argparse.ArgumentParser()
+class NoInput:
+    def read(self, *args):
+        raise AssertionError('stdin read on ordinary launch')
+def audit(event, args):
+    if event == 'open' or event.startswith(('subprocess.', 'socket.')):
+        raise AssertionError(event)
+sys.stdin = NoInput()
+sys.addaudithook(audit)
+raise SystemExit(main(['invented', '--policy', '/unused-policy', '--settings', '/unused-settings']))
+"""
+        run = subprocess.run([sys.executable, "-B", "-c", script], cwd=ROOT, env=self.f.env, text=True,
+                             capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+        receipt = self.check(run, 2)
+        self.assertEqual(receipt["launch_gate"], "authenticated_orca_request_unavailable")
+        self.assertFalse(receipt["target_verified"])
 
     def test_native_dry_run_is_metadata_only_and_valid_flags_cannot_authenticate(self):
         args = (*self.args(), "--policy", self.f.policy, "--worktree", self.local,

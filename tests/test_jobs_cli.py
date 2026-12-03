@@ -1,8 +1,11 @@
+import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -10,22 +13,32 @@ from tests.fakes import make_repo, sh
 from tests.test_o2_cli import FIXTURES, ROOT
 
 
-ITEM = "synthetic-135"
+ITEM = "134"
 EMAIL = "canonical@example.invalid"
-SENDER = "orca_session_id:synthetic-coordinator"
 SELECTOR = "openai-codex/gpt-6.1-sol"
 PROFILE_NAMES = ("company-a-one", "company-a-two", "company-b")
 
 
+def job_fixture_directory():
+    return tempfile.TemporaryDirectory(prefix="conductor-job-test-", dir=pwd.getpwuid(os.getuid()).pw_dir)
+
+
 class JobFixture:
-    def __init__(self, root):
+    def __init__(self, root, policy_root=None):
         self.root = root
-        self.policy = root / "policy"
+        self.policy = policy_root or root / "policy"
         shutil.copytree(Path(FIXTURES) / "policy", self.policy)
+        self.policy.chmod(0o700)
         self.aliases = self.read("aliases.json")
         self.profiles = {}
         self.worktrees = {}
         self.grants = {}
+        self.items, self.targets = {}, {}
+        self.numbers = dict(zip(PROFILE_NAMES, ("134", "133", "132")))
+        author = {"name": "T", "email": EMAIL}
+        self.document = {"schema_version": 2, "coordinator_root": str(self.policy),
+                         "author_slots": {"shared": {"company": "company-a", "profiles": list(PROFILE_NAMES[:2]),
+                                                      "git_author": author}}, "jobs": {}}
         for i, name in enumerate(PROFILE_NAMES):
             company = "company-a" if i < 2 else "company-b"
             bot = "Invented Bot %d" % i
@@ -52,17 +65,42 @@ class JobFixture:
                 "ssh_aliases": ["synthetic-%d" % i], "remote_prefixes": [],
                 "gh_account": "synthetic-%d" % i,
             }
+            number = self.numbers[name]
+            uid = "c0000000-0000-4000-8000-%012d" % int(number)
+            bot_id = "b0000000-0000-4000-8000-%012d" % int(number)
+            chat_id = "d0000000-0000-4000-8000-%012d" % int(number)
             self.grants[name] = {
-                "bot": bot, "sender": SENDER, "repo": name, "origin": remote,
+                "bot": bot, "sender": "orca_session_id:" + chat_id, "repo": name, "origin": remote,
                 "worktree": str(wt), "orca_worktree": "id:" + repo_id + "::" + str(wt),
                 "git_dir": str(wt / ".git"), "git_common_dir": str(wt / ".git"),
             }
+            self.items[uid] = {"uid": uid, "number": int(number), "owner": {"botId": bot_id, "name": bot},
+                               "chat": {"id": chat_id}}
+            self.bind_target(self.grants[name])
+            if i < 2:
+                self.document["jobs"][number] = {"author_slot": "shared", "selector": SELECTOR,
+                    "item_ref": {"uid": uid, "bot_id": bot_id, "chat_id": chat_id},
+                    "grants": {name: self.grants[name]}}
         self.write("aliases.json", self.aliases)
-        self.job = {
-            "git_author": {"name": "T", "email": EMAIL},
-            "selector": SELECTOR,
-            "grants": {name: self.grants[name] for name in PROFILE_NAMES[:2]},
-        }
+        self.job = self.document["jobs"][ITEM]
+        self.legacy_job = {"git_author": author, "selector": SELECTOR,
+                           "grants": {name: dict(self.grants[name]) for name in PROFILE_NAMES[:2]}}
+        self.runtime = self.policy / "pinned-orca"
+        self.runtime_data = self.policy / "invented-orca-response.json"
+        self.runtime.write_text(f"#!{sys.executable}\nimport json, pathlib, sys\n"
+            f"data=json.loads(pathlib.Path({str(self.runtime_data)!r}).read_text())\n"
+            "args=sys.argv[1:]\n"
+            "if args[:3] == ['bot','item','show'] and args[4:] == ['--environment','local','--json']:\n"
+            "    reply={'item':data['items'][args[3]]}\n"
+            "elif args[:5] == ['worktree','show','--environment','local','--worktree'] and args[6:] == ['--json']:\n"
+            "    reply={'worktree':data['targets'][args[5]]}\n"
+            "elif args[:2] == ['orchestration','worker-list'] and args[-1] == '--json':\n"
+            "    reply={'workers':[]}\n"
+            "else: sys.exit(1)\n"
+            "print(json.dumps({'ok':True,'result':reply}))\n")
+        self.runtime.chmod(0o700)
+        self.document["orca_runtime"] = {"executable": str(self.runtime),
+                                         "sha256": hashlib.sha256(self.runtime.read_bytes()).hexdigest()}
         self.write_jobs()
         fixture_bin = Path(FIXTURES) / "bin"
         self.env = dict(os.environ, POLICY_DIR=str(self.policy), ALIASES_JSON=str(self.policy / "aliases.json"),
@@ -78,10 +116,18 @@ class JobFixture:
         (self.policy / path).write_text(json.dumps(value))
 
     def write_jobs(self):
-        self.write("jobs.json", {"schema_version": 1, "jobs": {ITEM: self.job}})
+        self.write("jobs.json", self.document)
+        self.runtime_data.write_text(json.dumps({"items": self.items, "targets": self.targets}))
 
-    def args(self, name, *, item=ITEM, sender=SENDER, bot=None):
-        return ("--job", item, "--sender", sender, "--bot", bot or self.grants[name]["bot"])
+    def bind_target(self, grant):
+        target = grant["orca_worktree"]
+        self.targets[target] = {"id": target[3:], "repoId": target[3:].split("::", 1)[0],
+                                "path": grant["worktree"], "environment": {"id": "local"}, "isBare": False}
+
+    def args(self, name, *, item=None, sender=None, bot=None):
+        grant = self.grants[name]
+        return ("--job", item or self.numbers[name], "--sender", sender or grant["sender"],
+                "--bot", bot or grant["bot"])
 
     def run(self, command, *args):
         return subprocess.run([str(Path(ROOT) / "bin" / command), *map(str, args)], env=self.env,
@@ -97,7 +143,7 @@ class JobFixture:
 
 class JobCliTest(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
+        temp = job_fixture_directory()
         self.addCleanup(temp.cleanup)
         self.f = JobFixture(Path(temp.name).resolve())
 
@@ -151,13 +197,12 @@ class JobCliTest(unittest.TestCase):
         self.f.write("profiles/" + third + ".json", self.f.profiles[third])
         for bad in (third, "absent"):
             with self.subTest(bad=bad):
-                self.f.job["grants"] = {first: self.f.grants[first], bad: self.f.grants[third]}
+                self.f.document["author_slots"]["shared"]["profiles"] = [first, second, bad]
                 self.f.write_jobs()
                 errors = self.result(self.f.run("policy-check", "--json"), 2)["errors"]
-                if bad == third:
-                    self.assertTrue(any("within one company" in e["message"] for e in errors))
+                self.assertTrue(any("same-company" in e["message"] for e in errors))
                 self.result(self.f.pick(), 2)
-        self.f.job["grants"] = {n: self.f.grants[n] for n in (first, second)}
+        self.f.document["author_slots"]["shared"]["profiles"] = [first, second]
         self.f.job["selector"] = "devin/gpt-6.1-sol"
         self.f.write_jobs()
         self.result(self.f.run("policy-check", "--json"), 2)
@@ -216,6 +261,7 @@ class JobCliTest(unittest.TestCase):
         grant = self.f.grants[name]
         grant.update(worktree=str(linked), git_dir=sh(["git", "rev-parse", "--absolute-git-dir"], linked),
                      orca_worktree=grant["orca_worktree"].split("::")[0] + "::" + str(linked))
+        self.f.bind_target(grant)
         self.f.write_jobs()
         self.result(self.f.guard(name, linked), 0)
         self.result(self.f.pick(name, linked), 0)

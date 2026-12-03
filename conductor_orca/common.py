@@ -63,9 +63,18 @@ def exclusive_symlink(directory, prefix, target):
     raise FileExistsError("no free temporary name in %s" % directory)
 
 
-def load_json(path):
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("job authority contains duplicate JSON keys")
+        result[key] = value
+    return result
+
+
+def load_json(path, *, strict=False):
     with open(path) as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=_unique_object if strict else None)
 
 
 def load_yaml(path):
@@ -88,6 +97,8 @@ def load_policy(pdir=None):
     has_jobs = os.path.lexists(jobs_path)
     prof_dir = os.path.join(pdir, "profiles")
     if has_jobs:
+        from .jobs import private_coordinator_root
+
         # Job authority must come from this policy directory, never a symlinked file or profile.
         for path in (pdir, prof_dir, jobs_path, os.path.join(pdir, "providers.json"),
                      os.path.join(pdir, "aliases.json")):
@@ -96,15 +107,26 @@ def load_policy(pdir=None):
         if not all(os.path.isfile(path) for path in
                    (jobs_path, os.path.join(pdir, "providers.json"), os.path.join(pdir, "aliases.json"))):
             raise ValueError("job policy requires regular documents")
-    out = {"dir": pdir, "providers": load_json(os.path.join(pdir, "providers.json")),
-           "aliases": load_json(os.path.join(pdir, "aliases.json")), "profiles": {}, "playbook": None,
-           "jobs": load_json(jobs_path) if has_jobs else {"schema_version": 1, "jobs": {}}}
+        if not private_coordinator_root(os.path.abspath(pdir)):
+            raise ValueError("job policy directory must be private and outside shared temp")
+        for path in (jobs_path, os.path.join(pdir, "providers.json"), os.path.join(pdir, "aliases.json"), prof_dir):
+            info = os.stat(path)
+            if info.st_uid != os.getuid() or info.st_mode & 0o022:
+                raise ValueError("job policy inputs must be coordinator-owned and protected")
+    out = {"dir": pdir, "providers": load_json(os.path.join(pdir, "providers.json"), strict=has_jobs),
+           "aliases": load_json(os.path.join(pdir, "aliases.json"), strict=has_jobs),
+           "profiles": {}, "playbook": None,
+           "jobs": load_json(jobs_path, strict=True) if has_jobs else {"schema_version": 1, "jobs": {}}}
     for f in sorted(os.listdir(prof_dir)) if os.path.isdir(prof_dir) else []:
         if f.endswith(".json"):
             path = os.path.join(prof_dir, f)
             if has_jobs and (os.path.islink(path) or not os.path.isfile(path)):
                 raise ValueError("job policy profile is not a regular file")
-            out["profiles"][f[:-5]] = load_json(path)
+            if has_jobs:
+                info = os.stat(path)
+                if info.st_uid != os.getuid() or info.st_mode & 0o022:
+                    raise ValueError("job policy profile must be coordinator-owned and protected")
+            out["profiles"][f[:-5]] = load_json(path, strict=has_jobs)
     pb = os.path.join(pdir, "playbook.md")
     if os.path.isfile(pb) and not (has_jobs and os.path.islink(pb)):
         with open(pb) as f:

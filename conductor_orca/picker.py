@@ -8,7 +8,8 @@ import sys
 from .common import (conductor_path, load_omp_config, load_policy, policy_dir,
                      provider_of, selectors_of, vendor_of)
 from . import alias
-from .jobs import AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, LAUNCH, PROVIDER, add_arguments
+from .jobs import (AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, LAUNCH, PROVIDER, add_arguments,
+                   metadata_receipt, orca_metadata)
 
 
 class PickError(Exception):
@@ -61,33 +62,50 @@ def _candidate_selectors(role, providers, omp_config):
     return out
 
 
-def _quota_by_provider(raw):
+def _quota_by_provider(raw, *, measured=False):
     """Provider -> (remaining fraction or None, soonest reset or None). Multiple credentials use the best one."""
+    if measured and (not isinstance(raw, dict) or not isinstance(raw.get("reports"), list)):
+        return {}
     grouped = {}
     for entry in (raw or {}).get("reports") or []:
+        if measured and not isinstance(entry, dict):
+            return {}
         provider = entry.get("provider")
         if not provider:
             continue
         fractions, resets = [], []
-        for limit in entry.get("limits") or []:
+        windows = entry.get("limits") or []
+        metadata = entry.get("metadata") or {}
+        if measured and (not isinstance(windows, list) or not isinstance(metadata, dict)
+                         or any(not isinstance(window, dict) or
+                                any(window.get(key) is not None and not isinstance(window[key], dict)
+                                    for key in ("amount", "window")) for window in windows)):
+            return {}
+        for limit in windows:
             fraction = (limit.get("amount") or {}).get("remainingFraction")
-            if isinstance(fraction, (int, float)) and not isinstance(fraction, bool):
+            if (isinstance(fraction, (int, float)) and not isinstance(fraction, bool)
+                    and (not measured or 0 <= fraction <= 1)):
                 fractions.append(float(fraction))
             reset = (limit.get("window") or {}).get("resetsAt")
-            if isinstance(reset, (int, float)) and not isinstance(reset, bool):
+            if (isinstance(reset, (int, float)) and not isinstance(reset, bool)
+                    and (not measured or abs(reset) <= sys.float_info.max)):
                 resets.append(float(reset))
-        metadata = entry.get("metadata") or {}
-        if fractions:
+        if measured and (metadata.get("limitReached") is True or metadata.get("allowed") is False):
+            remaining = 0.0
+        elif fractions and (not measured or len(fractions) == len(windows)):
             remaining = min(fractions)
         elif metadata.get("limitReached") is True or metadata.get("allowed") is False:
             remaining = 0.0
-        elif metadata.get("allowed") is True:
+        elif not measured and metadata.get("allowed") is True:
             remaining = 1.0
         else:
             remaining = None
         grouped.setdefault(provider, []).append((remaining, min(resets) if resets else None))
     out = {}
     for provider, reports in grouped.items():
+        if measured and len(reports) != 1:
+            out[provider] = (None, None)
+            continue
         known = [item for item in reports if item[0] is not None]
         if not known:
             out[provider] = (None, None)
@@ -153,7 +171,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     capabilities = providers.get("providers") or {}
     blocked = {item.get("provider") for item in (status or {}).get("blocked") or []
                if item.get("provider") and not item.get("expired")}
-    quotas = _quota_by_provider(usage)
+    quotas = _quota_by_provider(usage, measured=job_selector is not None)
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = _limit(limits, "max_workers_per_provider")
@@ -180,6 +198,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         remaining, reset = quotas.get(access_provider, (None, None))
         if reason is None and remaining is not None and remaining <= 0:
             reason = "provider quota is exhausted"
+        elif reason is None and job_selector and remaining is None:
+            reason = "provider quota is unverified"
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
         considered.append(item)
@@ -231,13 +251,19 @@ def _orca_workers(raw):
     return result.get("workers") or []
 
 
-def live_inputs(job=False):
+def live_inputs(job_runtime=None):
+    job = job_runtime is not None
     conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status", redact=job)
     orca = os.environ.get("ORCA", "orca")
     omp = os.environ.get("OMP", "omp")
-    workers = _orca_workers(_run_json(
-        [orca, "orchestration", "worker-list", "--terminal-state", "active", "--limit", "100", "--json"],
-        "orca worker-list", redact=job))
+    worker_args = ["orchestration", "worker-list", "--terminal-state", "active", "--limit", "100"]
+    if job:
+        observed = orca_metadata(job_runtime, *worker_args)
+        workers = observed.get("workers")
+        if not isinstance(workers, list) or observed.get("truncated") is True:
+            raise NoChoiceError("Orca worker count is unverified")
+    else:
+        workers = _orca_workers(_run_json([orca, *worker_args, "--json"], "orca worker-list"))
     quota_args = [omp, "usage", "--json"]
     if job:
         quota_args.extend(["--provider", PROVIDER, "--no-extensions", "--redact"])
@@ -259,7 +285,7 @@ def main(argv=None):
         if args.profile not in policy["profiles"]:
             raise NoChoiceError("unknown profile %r" % args.profile)
         profile = policy["profiles"][args.profile]
-        selector = None
+        selector = job_runtime = None
         if any(value is not None for value in (args.job, args.bot, args.sender, args.worktree)):
             if args.role != "implement":
                 raise NoChoiceError("job route is limited to implement")
@@ -267,16 +293,25 @@ def main(argv=None):
             if checked["verdict"] != "pass":
                 raise NoChoiceError("job worktree identity refused by alias-guard")
             selector = job["selector"]
+            job_runtime = job["orca_runtime"]
         elif args.role == "implement" and profile.get("implement_job_required") is True:
             raise NoChoiceError("implement selection requires an explicit matching job grant")
         _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
-        conductor, workers, quota = live_inputs(job=bool(selector))
+        conductor, workers, quota = live_inputs(job_runtime)
         result = choose(profile, args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
                         workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
                         job_selector=selector)
         if selector:
-            result.update(job=args.job, launch=LAUNCH, launch_ready=False,
+            current_policy = load_policy(policy_dir())
+            if current_policy != policy:
+                raise NoChoiceError("job policy changed during route observation")
+            _, _, checked = alias.check_job(current_policy, args.profile, args.job, args.bot,
+                                            args.sender, args.worktree)
+            if checked["verdict"] != "pass":
+                raise NoChoiceError("job worktree identity changed during route observation")
+            result.update(metadata_receipt(args.job, job, grant))
+            result.update(launch=LAUNCH, launch_ready=False,
                           launch_gate=AUTHENTICATED_REQUEST_UNAVAILABLE)
             if grant.get("local_only"):
                 result.update(repository_mode="local_only", push_allowed=False, deploy_allowed=False)

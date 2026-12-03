@@ -10,6 +10,7 @@ from .common import load_policy, policy_dir
 from .jobs import JobError, add_arguments, authorize
 
 ZERO = "0" * 40
+JOB_HISTORY_FORMAT = "--format=%H%x00%an <%ae>%x00%cn <%ce>"
 
 
 class ConfigError(Exception):
@@ -125,18 +126,24 @@ def branch_commit_emails(wt, identity=False):
     rc, base = git(["merge-base", "HEAD", ref], wt)
     if rc != 0 or not base:
         raise ConfigError("no merge-base between HEAD and %s" % ref)
-    rc, out = git(["log", "--format=%H %an <%ae>" if identity else "--format=%H %ae", "%s..HEAD" % base], wt)
-    if identity and rc:
-        raise ConfigError("cannot inspect job commit authors")
+    revision = "%s..HEAD" % base
+    if identity:
+        return job_history(wt, [revision]), ref
+    rc, out = git(["log", "--format=%H %ae", revision], wt)
     return [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()], ref
+
+
+def job_history(wt, revision):
+    rc, out = git(["--no-replace-objects", "log", JOB_HISTORY_FORMAT, *revision], wt)
+    rows = [tuple(line.split("\x00")) for line in out.splitlines() if line]
+    if rc or any(len(row) != 3 for row in rows):
+        raise ConfigError("cannot inspect job commit author and committer identities")
+    return rows
 
 
 def local_commit_authors(wt):
     if git(["rev-parse", "--verify", "--quiet", "HEAD"], wt)[0] == 0:
-        rc, out = git(["--no-replace-objects", "log", "--format=%H %an <%ae>", "HEAD"], wt)
-        if rc != 0:
-            raise ConfigError("cannot inspect local job commit authors")
-        return [tuple(line.split(" ", 1)) for line in out.splitlines() if line.strip()], "local HEAD history"
+        return job_history(wt, ["HEAD"]), "local HEAD history"
     rc, branch = git(["symbolic-ref", "--quiet", "HEAD"], wt)
     refs_rc, refs = git(["for-each-ref", "--count=1", "--format=%(refname)"], wt)
     if rc == 0 and branch.startswith("refs/heads/") and refs_rc == 0 and not refs:
@@ -153,10 +160,11 @@ def pushed_commit_emails(wt, stdin_text, identity=False):
             continue
         lsha, rsha = parts[1], parts[3]
         rng = [lsha, "--not", "--remotes"] if rsha == ZERO else ["%s..%s" % (rsha, lsha)]
-        rc, out = git(["log", "--format=%H %an <%ae>" if identity else "--format=%H %ae"] + rng, wt)
-        if identity and rc:
-            raise ConfigError("cannot inspect job push commit authors")
-        found += [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()]
+        if identity:
+            found.extend(job_history(wt, rng))
+        else:
+            rc, out = git(["log", "--format=%H %ae"] + rng, wt)
+            found += [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()]
     return found
 
 
@@ -231,22 +239,23 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
         base = "pushed commits"
     else:
         commits, base = branch_commit_emails(wt, bool(canonical_author))
-    seen = set()
-    cbad = 0
-    for sha, em in commits:
-        if (em == canonical_author if canonical_author else em.lower() in allowed_emails):
-            continue
-        cbad += 1
-        if em.lower() in seen:
-            continue
-        seen.add(em.lower())
-        if canonical_author:
-            refuse("commit_author", None, "commit %s does not have the canonical job author" % sha[:9])
-            continue
-        owner = other_owner_of_email(em, profile_name, data)
-        refuse("commit_author", em, ("commit %s authored with an email of profile %s, not %s" % (sha[:9], owner, profile_name)) if owner
-               else "commit %s authored with %s, not one of %s's git_emails" % (sha[:9], em, profile_name), owner)
-    result["checks"]["commit_authors"] = {"ok": cbad == 0, "commits": len(commits), "base": base}
+    if canonical_author:
+        for role, index in (("author", 1), ("committer", 2)):
+            bad_commit = next((row[0] for row in commits if row[index] != canonical_author), None)
+            result["checks"]["commit_" + role + "s"] = {"ok": bad_commit is None, "commits": len(commits),
+                                                       "base": base}
+            if bad_commit:
+                refuse("commit_" + role, None, "commit %s has a noncanonical %s" % (bad_commit[:9], role))
+    else:
+        seen = set()
+        for sha, em in commits:
+            if em.lower() in allowed_emails or em.lower() in seen:
+                continue
+            seen.add(em.lower())
+            owner = other_owner_of_email(em, profile_name, data)
+            refuse("commit_author", em, ("commit %s authored with an email of profile %s, not %s" % (sha[:9], owner, profile_name)) if owner
+                   else "commit %s authored with %s, not one of %s's git_emails" % (sha[:9], em, profile_name), owner)
+        result["checks"]["commit_authors"] = {"ok": not seen, "commits": len(commits), "base": base}
 
     result["verdict"] = "refused" if violations else "pass"
     result["violations"] = violations

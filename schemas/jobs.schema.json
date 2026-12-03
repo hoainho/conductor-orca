@@ -7,6 +7,16 @@
   "required": ["schema_version", "jobs"],
   "properties": {
     "schema_version": {"type": "integer", "enum": [1, 2]},
+    "coordinator_root": {"type": "string", "pattern": "^/"},
+    "orca_runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executable", "sha256"],
+      "properties": {
+        "executable": {"type": "string", "pattern": "^/"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
     "author_slots": {
       "type": "object",
       "additionalProperties": {
@@ -28,13 +38,8 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["selector", "grants"],
-        "oneOf": [
-          {"required": ["git_author"]},
-          {"required": ["author_slot", "item_ref"]}
-        ],
+        "required": ["author_slot", "item_ref", "selector", "grants"],
         "properties": {
-          "git_author": {"$ref": "#/definitions/git_author"},
           "author_slot": {"type": "string", "minLength": 1},
           "item_ref": {
             "type": "object",

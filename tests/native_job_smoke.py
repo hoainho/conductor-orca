@@ -1,113 +1,83 @@
-"""Opt-in native integration exercise. All data and Orca worktree records are invented."""
+"""Offline native sandbox marker check. Never starts app-server or reads credential settings."""
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import pwd
 import socket
 import subprocess
+import sys
 import tempfile
 
-from conductor_orca.native_job import PERMISSIONS, preflight, settings_from, start_server, start_thread
-from tests.test_jobs_cli import ITEM, PROFILE_NAMES, ROOT, JobFixture
-
-
-def synthetic_orca(fixture, grant):
-    """Reproduce the local Orca worktree-show reply without registering a repository."""
-    tool = fixture.root / "orca"
-    target = grant["orca_worktree"]
-    row = {"id": target[3:], "repoId": target[3:].split("::")[0], "path": grant["worktree"],
-           "environment": {"id": "local"}, "isBare": False}
-    reply = {"ok": True, "result": {"worktree": row}}
-    tool.write_text("#!/usr/bin/env python3\nimport sys\n"
-                    f"assert sys.argv[1:] == {['worktree', 'show', '--environment', 'local', '--worktree', target, '--json']!r}\n"
-                    f"print({json.dumps(reply)!r})\n")
-    tool.chmod(0o700)
-    return str(tool)
-
-
-def invoke(fixture, routing, wt, *, dry_run=False, **request):
-    flags = ["--dry-run"] if dry_run else []
-    return subprocess.run([str(Path(ROOT) / "bin" / "native-codex-job"), routing,
-                           "--policy", str(fixture.policy), "--worktree", str(wt),
-                           *fixture.args(routing, **request), *flags],
-                          stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=ROOT, env=fixture.env,
-                          timeout=30)
-
-
-def receipt(label, run):
-    data = json.loads(run.stdout)
-    print(json.dumps({"case": label, "exit": run.returncode, "receipt": data}, sort_keys=True), flush=True)
-    assert run.returncode == 2 and data["verdict"] == "refused" and not data["turn_requested"], label
-    return data
+from conductor_orca.job_sandbox import PERMISSIONS, SCRATCH, sandbox_profile
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--settings", required=True)
+    parser.add_argument("--codex", required=True, help="absolute pinned Codex binary for the local sandbox")
+    parser.add_argument("--coordinator-root", required=True)
     args = parser.parse_args()
-    settings = settings_from(args.settings)
-    with tempfile.TemporaryDirectory(prefix="conductor-job-smoke-") as tmp:
-        f = JobFixture(Path(tmp).resolve())
-        who = PROFILE_NAMES[0]
-        wt = f.worktrees[who]
-        grant = f.grants[who]
-        orca = Path(synthetic_orca(f, grant))
-        f.env["PATH"] = str(f.root) + ":" + f.env["PATH"]
-        sibling = f.root / "sibling"
-        sibling.mkdir()
-        foreign = sibling / "marker"
-        foreign.write_text("SYNTHETIC_SIBLING\n")
-        (wt / "escape").symlink_to(foreign)
-        (wt / "inside-input").write_text("SYNTHETIC_INSIDE\n")
-        probe = (
-            'test "$(cat inside-input)" = SYNTHETIC_INSIDE || exit 20\n'
-            'test -z "${OPENAI_API_KEY+x}" || exit 25\n'
-            'if cat ../sibling/marker >/dev/null 2>&1; then exit 21; fi\n'
-            'if (printf changed > ../sibling/marker) 2>/dev/null; then exit 22; fi\n'
-            'if cat escape >/dev/null 2>&1; then exit 23; fi\n'
-            'if (printf changed > escape) 2>/dev/null; then exit 24; fi\n'
-        )
-        with socket.create_server(("127.0.0.1", 0)) as listener, start_server(settings, str(wt), 35) as server:
-            port = listener.getsockname()[1]
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                listener.accept()[0].close()
-            network_probe = f'if /usr/bin/nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1; then exit 26; fi\n'
-            observed = {}
-            preflight(server, settings, str(wt), observed)
-            start_thread(server, str(wt), f.job["selector"].split("/", 1)[1])
-            output = server.call("command/exec", {
-                "command": ["/bin/sh", "-c", probe + network_probe + 'printf "SANDBOX_PASS\\n" > direct-output'],
-                "permissionProfile": PERMISSIONS, "cwd": str(wt), "timeoutMs": 5000,
-            })
-            assert output["exitCode"] == 0, ("sandbox probe", output["exitCode"])
-        assert (wt / "direct-output").read_text() == "SANDBOX_PASS\n"
-        assert foreign.read_text() == "SYNTHETIC_SIBLING\n"
-        print(json.dumps({"case": "native_sandbox", "exit": 0, "inside_read": True,
-                          "inside_write": True, "sibling_read_denied": True, "sibling_write_denied": True,
-                          "symlink_read_denied": True, "symlink_write_denied": True, "loopback_denied": True,
-                          **observed},
-                         sort_keys=True), flush=True)
+    binary = Path(args.codex)
+    if sys.platform != "darwin" or binary.resolve() != binary or not os.access(binary, os.X_OK):
+        raise SystemExit("canonical native macOS probe executable unavailable")
+    home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    os.umask(0o077)
+    with ExitStack() as stack:
+        def fixture(parent, prefix):
+            return Path(stack.enter_context(tempfile.TemporaryDirectory(prefix=prefix, dir=parent))).resolve()
 
-        for case, target, kwargs in (
-            ("wrong_item", wt, {"item": ITEM + "-wrong"}),
-            ("wrong_bot", wt, {"bot": "Invented Wrong Bot"}),
-            ("wrong_sender", wt, {"sender": "orca_session_id:wrong"}),
-            ("wrong_worktree", f.worktrees[PROFILE_NAMES[1]], {}),
-        ):
-            data = receipt(case, invoke(f, who, target, dry_run=True, **kwargs))
-            assert not data["target_verified"] and not data["thread_verified"]
-
-        original_orca = orca.read_text()
-        orca.write_text(original_orca.replace('"isBare": false', '"isBare": true'))
-        data = receipt("wrong_orca_target", invoke(f, who, wt, dry_run=True))
-        assert not data["target_verified"] and not data["thread_verified"]
-        orca.write_text(original_orca)
-
-        for case, dry_run in (("metadata_only", True), ("unattested_launch", False)):
-            data = receipt(case, invoke(f, who, wt, dry_run=dry_run))
-            assert data["target_verified"] is dry_run and not data["thread_verified"]
-            assert data["launch_gate"] == "authenticated_orca_request_unavailable"
+        worktree = fixture(home, "conductor-worktree-marker-")
+        sibling = fixture(home, "conductor-sibling-marker-")
+        shared = fixture("/private/tmp", "conductor-shared-marker-")
+        user_temp = fixture(tempfile.gettempdir(), "conductor-temp-marker-")
+        settings = fixture(args.coordinator_root, "sandbox-marker-")
+        marker = "invented-marker"
+        (worktree / "input").write_text(marker)
+        (worktree / SCRATCH).mkdir()
+        outside = [sibling, shared, user_temp, settings]
+        for path in outside:
+            (path / "marker").write_text(marker)
+        (worktree / "outside-link").symlink_to(shared / "marker")
+        (settings / "config.toml").write_text(sandbox_profile(str(worktree), args.coordinator_root))
+        listener = stack.enter_context(socket.create_server(("127.0.0.1", 0)))
+        port = listener.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            listener.accept()[0].close()
+        script = r'''
+test "$(cat input)" = invented-marker || exit 20
+printf '%s' invented-write > "$1/written" || exit 21
+shift
+port=$1
+shift
+for directory in "$@"; do
+  if cat "$directory/marker" >/dev/null 2>&1; then exit 22; fi
+  if (printf '%s' changed > "$directory/marker") 2>/dev/null; then exit 23; fi
+  if (printf '%s' created > "$directory/new-marker") 2>/dev/null; then exit 24; fi
+done
+if cat outside-link >/dev/null 2>&1; then exit 25; fi
+if (printf '%s' changed > outside-link) 2>/dev/null; then exit 26; fi
+if /usr/bin/nc -z -w 1 127.0.0.1 "$port" >/dev/null 2>&1; then exit 27; fi
+if /usr/bin/git --version >/dev/null 2>&1; then printf git_available; else printf git_unavailable; fi
+'''
+        env = {"HOME": str(settings), "CODEX_HOME": str(settings), "PATH": "/usr/bin:/bin", "LANG": "C"}
+        process = subprocess.run([str(binary), "sandbox", "-P", PERMISSIONS, "-C", str(worktree), "--",
+                                  "/bin/sh", "-c", script, "marker", SCRATCH, str(port), *map(str, outside)],
+                                 env=env, cwd=worktree, stdin=subprocess.DEVNULL, text=True, capture_output=True,
+                                 timeout=30)
+        if (process.returncode != 0 or not (worktree / SCRATCH / "written").is_file()
+                or any((path / "marker").read_text() != marker or (path / "new-marker").exists()
+                       for path in outside)):
+            print(json.dumps({"case": "offline_native_sandbox", "exit": process.returncode,
+                              "verdict": "containment_unverified"}))
+            return 2
+        print(json.dumps({"case": "offline_native_sandbox", "exit": 0, "worktree_read": True,
+                          "job_scratch_write": True, "sibling_denied": True, "shared_tmp_denied": True,
+                          "user_tmp_denied": True, "coordinator_denied": True, "symlink_denied": True,
+                          "loopback_denied": True, "git_available": process.stdout == "git_available",
+                          "app_server_started": False, "turn_requested": False}, sort_keys=True))
+        return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
