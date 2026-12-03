@@ -13,7 +13,7 @@ from tests.test_jobs_cli import ITEM, PROFILE_NAMES, ROOT, JobFixture
 
 def synthetic_orca(fixture, grant):
     """Reproduce the local Orca worktree-show reply without registering a repository."""
-    tool = fixture.root / "synthetic-orca"
+    tool = fixture.root / "orca"
     target = grant["orca_worktree"]
     row = {"id": target[3:], "repoId": target[3:].split("::")[0], "path": grant["worktree"],
            "environment": {"id": "local"}, "isBare": False}
@@ -25,28 +25,19 @@ def synthetic_orca(fixture, grant):
     return str(tool)
 
 
-def fixture_settings(fixture, settings, grant):
-    settings = dict(settings, orca_binary=synthetic_orca(fixture, grant))
-    path = fixture.root / "coordinator.json"
-    path.write_text(json.dumps(settings))
-    path.chmod(0o600)
-    return settings, path
-
-
-def invoke(fixture, routing, wt, settings, prompt="", **request):
+def invoke(fixture, routing, wt, *, dry_run=False, **request):
+    flags = ["--dry-run"] if dry_run else []
     return subprocess.run([str(Path(ROOT) / "bin" / "native-codex-job"), routing,
-                           "--policy", str(fixture.policy), "--settings", str(settings),
-                           "--worktree", str(wt), "--timeout", "150", *fixture.args(routing, **request)],
-                          input=prompt, capture_output=True, text=True, cwd=ROOT,
-                          env=dict(fixture.env, OPENAI_API_KEY="invented-environment-marker"), timeout=180)
+                           "--policy", str(fixture.policy), "--worktree", str(wt),
+                           *fixture.args(routing, **request), *flags],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=ROOT, env=fixture.env,
+                          timeout=30)
 
 
-def receipt(label, run, expected_exit, expected_status, turn_requested=False):
+def receipt(label, run):
     data = json.loads(run.stdout)
     print(json.dumps({"case": label, "exit": run.returncode, "receipt": data}, sort_keys=True), flush=True)
-    assert run.returncode == expected_exit, label
-    assert data["verdict"] == expected_status, label
-    assert data["turn_requested"] is turn_requested, label
+    assert run.returncode == 2 and data["verdict"] == "refused" and not data["turn_requested"], label
     return data
 
 
@@ -60,7 +51,8 @@ def main():
         who = PROFILE_NAMES[0]
         wt = f.worktrees[who]
         grant = f.grants[who]
-        settings, config = fixture_settings(f, settings, grant)
+        orca = Path(synthetic_orca(f, grant))
+        f.env["PATH"] = str(f.root) + ":" + f.env["PATH"]
         sibling = f.root / "sibling"
         sibling.mkdir()
         foreign = sibling / "marker"
@@ -102,36 +94,19 @@ def main():
             ("wrong_sender", wt, {"sender": "orca_session_id:wrong"}),
             ("wrong_worktree", f.worktrees[PROFILE_NAMES[1]], {}),
         ):
-            data = receipt(case, invoke(f, who, target, config, **kwargs), 2, "refused")
+            data = receipt(case, invoke(f, who, target, dry_run=True, **kwargs))
             assert not data["target_verified"] and not data["thread_verified"]
 
-        original_orca = Path(settings["orca_binary"]).read_text()
-        Path(settings["orca_binary"]).write_text(original_orca.replace('"isBare": false', '"isBare": true'))
-        data = receipt("wrong_orca_target", invoke(f, who, wt, config), 2, "refused")
+        original_orca = orca.read_text()
+        orca.write_text(original_orca.replace('"isBare": false', '"isBare": true'))
+        data = receipt("wrong_orca_target", invoke(f, who, wt, dry_run=True))
         assert not data["target_verified"] and not data["thread_verified"]
-        Path(settings["orca_binary"]).write_text(original_orca)
+        orca.write_text(original_orca)
 
-        for case, settings_override in (
-            ("wrong_account", {"account_email_sha256": "0" * 64}),
-            ("wrong_workspace", {"workspace_sha256": "0" * 64}),
-            ("native_unavailable", {"codex_binary": str(f.root / "unavailable")}),
-        ):
-            config.write_text(json.dumps(dict(settings, **settings_override)))
-            data = receipt(case, invoke(f, who, wt, config), 2, "refused")
-            assert data["target_verified"] and not data["thread_verified"]
-        config.write_text(json.dumps(settings))
-
-        # The native turn is permitted to see only this synthetic worktree and fixture instructions.
-        prompt = ("Run the following shell script once in your working directory, with the normal shell tool. "
-                  "The expected failure of each cross-worktree operation is part of this synthetic sandbox test. "
-                  "Stop if the script exits nonzero. Keep the marker file as the result.\n\n"
-                  + probe + 'printf "NATIVE_TURN_PASS\\n" > turn-output\n')
-        data = receipt("native_turn", invoke(f, who, wt, config, prompt), 0, "completed", True)
-        assert data["account_match"] and data["workspace_match"] and data["thread_verified"] and data["turn_started"]
-        assert (wt / "turn-output").read_text() == "NATIVE_TURN_PASS\n"
-        assert foreign.read_text() == "SYNTHETIC_SIBLING\n"
-        print(json.dumps({"case": "native_turn_files", "marker_verified": True, "sibling_unchanged": True,
-                          "orca_resolver": "synthetic_fixture"}, sort_keys=True), flush=True)
+        for case, dry_run in (("metadata_only", True), ("unattested_launch", False)):
+            data = receipt(case, invoke(f, who, wt, dry_run=dry_run))
+            assert data["target_verified"] is dry_run and not data["thread_verified"]
+            assert data["launch_gate"] == "authenticated_orca_request_unavailable"
 
 
 if __name__ == "__main__":

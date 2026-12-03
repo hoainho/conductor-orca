@@ -17,7 +17,8 @@ import time
 
 from .alias import ConfigError, check_job
 from .common import load_json, load_policy
-from .jobs import JobError, add_arguments, canonical
+from .jobs import (AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, add_arguments, canonical,
+                   verify_orca_worktree)
 
 PERMISSIONS = "conductor_job"
 PROVIDER = "openai"
@@ -125,16 +126,7 @@ def settings_from(path):
 
 def verify_orca(orca, grant):
     require(executable(orca), "pinned Orca executable unavailable")
-    result = subprocess.run([orca, "worktree", "show", "--environment", "local",
-                             "--worktree", grant["orca_worktree"], "--json"], cwd=grant["worktree"],
-                            capture_output=True, text=True, timeout=15)
-    response = json.loads(result.stdout) if result.returncode == 0 else {}
-    wt = (response.get("result") or {}).get("worktree") or {}
-    repo_id = grant["orca_worktree"][3:].split("::", 1)[0]
-    require(response.get("ok") is True and wt.get("id") == grant["orca_worktree"][3:]
-            and wt.get("repoId") == repo_id and wt.get("path") == grant["worktree"]
-            and (wt.get("environment") or {}).get("id") == "local" and wt.get("isBare") is False,
-            "Orca worktree or repository did not match the grant")
+    verify_orca_worktree(grant, orca)
 
 
 def session_config(worktree, state, auth_file):
@@ -248,11 +240,31 @@ def start_thread(server, worktree, model):
     return thread["thread"]["id"]
 
 
+def require_authenticated_request(receipt):
+    # Item ownership, host sign-in, and worktree metadata do not prove which live request invoked this process.
+    # Keep this boundary closed until Orca can supply a runtime-verified request bound to the process and target.
+    receipt["launch_gate"] = AUTHENTICATED_REQUEST_UNAVAILABLE
+    raise LaunchError("Orca does not supply a verified current request binding for this launch")
+
+
 def run(args, prompt, receipt):
+    if args.dry_run:
+        job, grant, checked = check_job(load_policy(args.policy), args.profile, args.job, args.bot,
+                                        args.sender, args.worktree)
+        require(checked["verdict"] == "pass", "job Git identity was refused")
+        if "item_ref" not in job:
+            verify_orca_worktree(grant)
+        receipt["target_verified"] = True
+    request = require_authenticated_request(receipt)
+    if args.dry_run:
+        return "preflight_pass"
+
     settings = settings_from(args.settings)
     policy = load_policy(args.policy)
-    job, grant, checked = check_job(policy, args.profile, args.job, args.bot, args.sender, args.worktree)
+    job, grant, checked = check_job(policy, request.profile, request.item, request.bot, request.sender,
+                                    request.worktree)
     require(checked["verdict"] == "pass", "job Git identity was refused")
+    require("item_ref" in job, "native launch requires a pinned Orca item")
     worktree = grant["worktree"]
     for protected in (args.settings, args.policy, settings["auth_file"], settings["codex_binary"],
                       settings["orca_binary"]):
@@ -268,11 +280,9 @@ def run(args, prompt, receipt):
         thread_id = start_thread(server, worktree, model)
         receipt["thread_verified"] = True
         # Recheck target binding before consuming the coordinator's prompt.
-        _, _, checked = check_job(policy, args.profile, args.job, args.bot, args.sender, worktree)
+        _, _, checked = check_job(policy, request.profile, request.item, request.bot, request.sender, worktree)
         require(checked["verdict"] == "pass", "job Git identity changed during preflight")
         verify_orca(settings["orca_binary"], grant)
-        if args.preflight_only:
-            return "preflight_pass"
         message = prompt.read(1024 * 1024 + 1)
         require(message.strip() and len(message) <= 1024 * 1024, "missing or oversized coordinator prompt")
         receipt["turn_requested"] = True
@@ -283,12 +293,13 @@ def run(args, prompt, receipt):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Run a granted native Codex job. Reads prompt text on stdin.")
+    parser = argparse.ArgumentParser(description="Check a native Codex job and require an authenticated Orca launch.")
     parser.add_argument("profile")
     parser.add_argument("--policy", required=True, help="coordinator-owned canonical policy directory")
-    parser.add_argument("--settings", required=True, help="coordinator-owned private settings JSON")
+    parser.add_argument("--settings", help="coordinator-owned private settings JSON for an authenticated launch")
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--dry-run", "--preflight-only", action="store_true",
+                        help="verify policy and target metadata only, without starting Codex or reading stdin")
     add_arguments(parser, worktree=True)
     args = parser.parse_args(argv)
     receipt = {"schema_version": 1, "verdict": "refused", "account_match": False, "workspace_match": False,

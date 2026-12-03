@@ -1,37 +1,61 @@
 # Native Codex implementation jobs
 
-The coordinator runs these gates from the personal toolkit checkout. Use the trusted policy checkout and the bot, sender, item, and target from the authenticated request envelope. The CLI accepts these fields from the coordinator process. Values copied from a task description do not authenticate a sender.
-
 ## Versioned policy
 
-1. Keep each company's ordinary aliases and permissions in its own profile. Register each task repo in the matching profile's `repos` and set `implement_job_required` to `true` for the two task profiles. Each needs its own `openai-codex` provider permission and the provider policy must permit `implement`. Keep the canonical job email out of ordinary aliases, including the resolved `global` alias.
-2. Add `jobs.json` to the policy checkout using schema version 1. The keys under `grants` are profile filenames without `.json`. A record needs exactly two active profiles from the same company as declared in their policy files. Each grant binds its own bot, authenticated sender, declared repo, origin, canonical worktree, and Git metadata directories. The selector is one native Codex model.
-3. Record canonical paths from `git -C "$WORKTREE" rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir`. Get the exact origin using `git -C "$WORKTREE" remote get-url --all origin` and the local Orca worktree record using `orca worktree show --worktree "path:$WORKTREE" --environment local --json`. Use the returned worktree ID prefixed with `id:`. For linked worktrees, preserve the separate Git directory and common directory.
-4. Verify the policy and both grants before recording an approved configuration revision. Keep ordinary SSH, remote, GitHub, connector, memory, file, and provider grants in their existing authority. The job author applies only to effective author and committer identity and the branch or pushed commit authors under an explicit grant.
+Set `implement_job_required` for a task profile whose implementation must use its named Orca item. Each profile needs its own active alias and profile record, declared repo, and permission to use `openai-codex` for implementation. A job selector pins one native Codex model. The normal policy checks still apply to version 1 records and profiles without the job requirement.
 
-An invented record looks like this.
+Use `jobs.json` version 2 for each new Orca item. An author slot lists the profiles with independent approval to use the named Git author. Every listed profile must belong to the declared company. Each item adds exactly one grant for an approved profile. Multiple distinct items can reference the same slot. Keep the canonical email out of ordinary aliases, including any resolved `global` alias. The author slot supplies author and committer identity only.
+
+Pin the Orca item UID, owner bot ID, and chat ID from `orca bot item show "$ITEM_UID" --environment local --json`. Pin the exact item number as the job key and the corresponding `orca_session_id:<chat-id>` as the grant's sender claim. Cross-check the declared repo with `orca worktree show --worktree "path:$WORKTREE" --environment local --json` and prefix its worktree ID with `id:`. Record canonical paths from `git -C "$WORKTREE" rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir`.
+
+For a remote-backed grant, record the exact configured `origin` from `git -C "$WORKTREE" remote get-url --all origin`. The existing profile remote checks continue to apply. For a local-only grant, declare `"local_only": true` and omit `origin`. Any configured remote refuses the job. The grant carries no push or deployment permission. In a local-only repository the alias guard checks every commit reachable from HEAD, or zero commits for an unborn repository with no refs.
+
+This example uses two invented items, one grant per item, and a shared Git author.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "author_slots": {
+    "company-a-author": {
+      "company": "company-a",
+      "profiles": ["company-a-one", "company-a-two"],
+      "git_author": {"name": "Invented Author", "email": "canonical@example.invalid"}
+    }
+  },
   "jobs": {
-    "synthetic-135": {
-      "git_author": {"name": "Invented Author", "email": "canonical@example.invalid"},
+    "41": {
+      "author_slot": "company-a-author",
       "selector": "openai-codex/gpt-6.1-sol",
+      "item_ref": {
+        "uid": "a0000000-0000-4000-8000-000000000041",
+        "bot_id": "b0000000-0000-4000-8000-000000000041",
+        "chat_id": "c0000000-0000-4000-8000-000000000041"
+      },
       "grants": {
         "company-a-one": {
           "bot": "Invented Bot One",
-          "sender": "orca_session_id:synthetic-coordinator",
+          "sender": "orca_session_id:c0000000-0000-4000-8000-000000000041",
           "repo": "invented-one",
-          "origin": "git@invented-one:company-a/example.git",
+          "local_only": true,
           "worktree": "/absolute/synthetic-one",
           "orca_worktree": "id:repo-one::/absolute/synthetic-one",
           "git_dir": "/absolute/synthetic-one/.git",
           "git_common_dir": "/absolute/synthetic-one/.git"
-        },
+        }
+      }
+    },
+    "42": {
+      "author_slot": "company-a-author",
+      "selector": "openai-codex/gpt-6.1-sol",
+      "item_ref": {
+        "uid": "a0000000-0000-4000-8000-000000000042",
+        "bot_id": "b0000000-0000-4000-8000-000000000042",
+        "chat_id": "c0000000-0000-4000-8000-000000000042"
+      },
+      "grants": {
         "company-a-two": {
           "bot": "Invented Bot Two",
-          "sender": "orca_session_id:synthetic-coordinator",
+          "sender": "orca_session_id:c0000000-0000-4000-8000-000000000042",
           "repo": "invented-two",
           "origin": "git@invented-two:company-a/example.git",
           "worktree": "/absolute/synthetic-two",
@@ -45,6 +69,10 @@ An invented record looks like this.
 }
 ```
 
+## Staging checks
+
+Point `POLICY` at the private staging directory. The bot and sender flags are claims for comparison with policy and live metadata. The checks verify the item owner and chat and the exact registered repository and worktree. Review the redacted results before any promotion.
+
 ```sh
 POLICY_DIR="$POLICY" "$TOOLKIT/bin/policy-check" --json
 POLICY_DIR="$POLICY" "$TOOLKIT/bin/alias-guard" "$PROFILE" "$WORKTREE" \
@@ -53,28 +81,23 @@ POLICY_DIR="$POLICY" "$TOOLKIT/bin/pick" "$PROFILE" implement --json \
   --job "$ITEM" --bot "$BOT" --sender "$SENDER" --worktree "$WORKTREE"
 ```
 
-Use coordinator-owned observation commands and an approved personal OMP config for `pick`. It requires the existing Conductor and Orca capacity observations and limits its quota lookup to `openai-codex`. Proceed only on a selected receipt with the matching item and `launch: "native-codex-stdio"`. The ordinary implement route remains available to profiles that do not require a job grant.
+The picker still applies Conductor and Orca capacity observations and its native Codex quota check. In a rehearsal use synthetic observations and retain the real item and target metadata checks. A selected job reports `launch_ready: false` until the authenticated launch interface is available.
 
-## Coordinator launch
-
-Create a private local settings file outside the worktree. Its keys are `schema_version` (1), `codex_binary`, `orca_binary`, `auth_file`, `account_email_sha256`, `workspace_sha256`, and `plan` (`"pro"`). Use canonical absolute paths to the approved native binaries and the approved personal ChatGPT login store. Set file mode `0600`. Pin the SHA-256 of the approved Orca account email (strip whitespace, case-fold, then encode as UTF-8) and the SHA-256 of its workspace account ID (UTF-8, unchanged). Obtain both from the approved Orca account record independently of the launcher response. Keep the settings file, fingerprints, and login store local.
+## Coordinator dry run
 
 ```sh
-"$TOOLKIT/bin/native-codex-job" "$PROFILE" \
-  --policy "$POLICY" --settings "$SETTINGS" \
-  --job "$ITEM" --bot "$BOT" --sender "$SENDER" --worktree "$WORKTREE" \
-  < "$COORDINATOR_PROMPT"
+"$TOOLKIT/bin/native-codex-job" "$PROFILE" --dry-run \
+  --policy "$POLICY" --job "$ITEM" --bot "$BOT" --sender "$SENDER" --worktree "$WORKTREE"
 ```
 
-The launcher starts one owned `codex app-server --listen stdio:// --strict-config -c 'forced_login_method="chatgpt"' -c 'model_provider="openai"'`. It matches the account and workspace, confirms included subscription usage, checks the effective provider and login settings, and starts an ephemeral thread with the exact job model and filesystem permission profile. It validates the Orca and Git target again before reading stdin. Add `--preflight-only` to verify through thread start without reading stdin or dispatching a model turn.
+When policy and target checks pass, the command reports `target_verified: true`, `launch_gate: "authenticated_orca_request_unavailable"`, and exits 2. It uses no credential settings, app-server, or prompt input. The normal launch command refuses at the same gate before loading settings or reading stdin.
 
-The isolated Codex home exposes the approved credential store only to the native app-server reader. Model shell processes receive a minimal environment. The named macOS sandbox profile grants minimal system reads, writes within the exact canonical worktree, and disabled network access. Apps, plugins, browser, computer tools, and several other optional tool surfaces are disabled. Its standard output carries a redacted receipt. On refusal or ambiguous delivery, stop the coordinator dispatch and inspect the receipt before any retry.
+To enable dispatch, Orca must supply a verifiable, invocation-bound current request through a trusted runtime channel. It must identify the authenticated coordinator, item UID and number, owner bot, current chat and turn, and the independently approved profile and exact local worktree. The launcher needs to verify freshness and replay protection, join the request to live Orca item and worktree records and the coordinator-owned policy, and recheck the canonical Git target before consuming the prompt. Host sign-in and stored item ownership can be checked today. The available metadata commands do not supply the invocation-bound request.
 
-## Synthetic verification
+## Tests
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_jobs_cli
-PYTHONDONTWRITEBYTECODE=1 python3 -m tests.native_job_smoke --settings "$SETTINGS"
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_item_jobs_cli tests.test_jobs_cli
 ```
 
-The first command runs the real alias, policy, and picker CLIs against invented policy and observation fixtures. The second uses the installed native macOS sandbox and the approved personal subscription for a synthetic model turn. It creates disposable Git worktrees and resolves their local Orca records through a fixture. See [the redacted smoke receipts](examples/native-codex-job-smoke.jsonl). A live coordinator dispatch, real job configuration, and independent promotion review are separate integration steps.
+The tests exercise the actual CLI entry points with invented policy and runtime records. The launch refusal test holds stdin open without sending bytes. The optional macOS component smoke in `tests.native_job_smoke` checks a native sandbox and the CLI refusal without requesting a model turn. The [historical synthetic receipts](examples/native-codex-job-smoke.jsonl) record the transport exercise on `7d1797186` before the authenticated launch gate was added.

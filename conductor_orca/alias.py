@@ -131,6 +131,19 @@ def branch_commit_emails(wt, identity=False):
     return [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()], ref
 
 
+def local_commit_authors(wt):
+    if git(["rev-parse", "--verify", "--quiet", "HEAD"], wt)[0] == 0:
+        rc, out = git(["--no-replace-objects", "log", "--format=%H %an <%ae>", "HEAD"], wt)
+        if rc != 0:
+            raise ConfigError("cannot inspect local job commit authors")
+        return [tuple(line.split(" ", 1)) for line in out.splitlines() if line.strip()], "local HEAD history"
+    rc, branch = git(["symbolic-ref", "--quiet", "HEAD"], wt)
+    refs_rc, refs = git(["for-each-ref", "--count=1", "--format=%(refname)"], wt)
+    if rc == 0 and branch.startswith("refs/heads/") and refs_rc == 0 and not refs:
+        return [], "unborn local repository"
+    raise ConfigError("cannot establish local job commit history")
+
+
 def pushed_commit_emails(wt, stdin_text, identity=False):
     """Author emails of commits a push would send (pre-push hook stdin: lref lsha rref rsha)."""
     found = []
@@ -147,7 +160,8 @@ def pushed_commit_emails(wt, stdin_text, identity=False):
     return found
 
 
-def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases=None, job_author=None):
+def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases=None, job_author=None,
+          local_only=False):
     data = aliases if aliases is not None else load_aliases()
     if profile_name not in data["profiles"]:
         raise ConfigError("unknown profile %r (known: %s)" % (profile_name, ", ".join(data["profiles"])))
@@ -171,6 +185,8 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
     canonical_author = ("%s <%s>" % (job_author["name"], job_author["email"])) if job_author else None
     # (a) remotes
     urls = remotes(wt)
+    if local_only and urls:
+        raise JobError("local-only job requires zero remotes")
     if pre_push and len(push_args) >= 2 and (None, push_args[1]) not in urls:
         urls.append((push_args[0], push_args[1]))
     bad = 0
@@ -208,7 +224,9 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
         result["checks"]["author_email"] = {"ok": bool(eff) and eff.lower() in allowed_emails, "value": eff or None}
 
     # (c) commit authors
-    if pre_push:
+    if local_only:
+        commits, base = local_commit_authors(wt)
+    elif pre_push:
         commits = pushed_commit_emails(wt, stdin_text, bool(canonical_author))
         base = "pushed commits"
     else:
@@ -237,7 +255,10 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
 
 def check_job(policy, profile, item, bot, sender, worktree, **options):
     job, grant = authorize(policy, profile, item, bot, sender, worktree)
-    checked = check(profile, worktree, aliases=policy["aliases"], job_author=job["git_author"], **options)
+    if grant.get("local_only") and options.get("pre_push"):
+        raise JobError("local-only job does not authorize pushes")
+    checked = check(profile, worktree, aliases=policy["aliases"], job_author=job["git_author"],
+                    local_only=grant.get("local_only", False), **options)
     return job, grant, checked
 
 

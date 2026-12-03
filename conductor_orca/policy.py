@@ -124,7 +124,7 @@ def check_policy(path=None, omp_config=None):
         jobs = validate_jobs(data)
         for item, job in jobs.items():
             for name, grant in job["grants"].items():
-                if not url_owner(grant["origin"], name, aliases["profiles"][name]):
+                if "origin" in grant and not url_owner(grant["origin"], name, aliases["profiles"][name]):
                     _error(errors, "job_origin", "job origin must belong to the granted profile",
                            source="jobs.json", job=item, profile=name)
     except JobError as exc:

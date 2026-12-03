@@ -8,7 +8,7 @@ import sys
 from .common import (conductor_path, load_omp_config, load_policy, policy_dir,
                      provider_of, selectors_of, vendor_of)
 from . import alias
-from .jobs import JobError, LAUNCH, PROVIDER, add_arguments
+from .jobs import AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, LAUNCH, PROVIDER, add_arguments
 
 
 class PickError(Exception):
@@ -263,7 +263,7 @@ def main(argv=None):
         if any(value is not None for value in (args.job, args.bot, args.sender, args.worktree)):
             if args.role != "implement":
                 raise NoChoiceError("job route is limited to implement")
-            job, _, checked = alias.check_job(policy, args.profile, args.job, args.bot, args.sender, args.worktree)
+            job, grant, checked = alias.check_job(policy, args.profile, args.job, args.bot, args.sender, args.worktree)
             if checked["verdict"] != "pass":
                 raise NoChoiceError("job worktree identity refused by alias-guard")
             selector = job["selector"]
@@ -276,7 +276,10 @@ def main(argv=None):
                         workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
                         job_selector=selector)
         if selector:
-            result.update(job=args.job, launch=LAUNCH)
+            result.update(job=args.job, launch=LAUNCH, launch_ready=False,
+                          launch_gate=AUTHENTICATED_REQUEST_UNAVAILABLE)
+            if grant.get("local_only"):
+                result.update(repository_mode="local_only", push_allowed=False, deploy_allowed=False)
     except (OSError, ValueError, JobError, alias.ConfigError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}

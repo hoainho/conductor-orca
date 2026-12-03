@@ -1,26 +1,49 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "conductor-orca/jobs/1",
+  "$id": "conductor-orca/jobs",
   "title": "Coordinator job authority (policy/jobs.json)",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "jobs"],
   "properties": {
-    "schema_version": {"type": "integer", "const": 1},
+    "schema_version": {"type": "integer", "enum": [1, 2]},
+    "author_slots": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["company", "profiles", "git_author"],
+        "properties": {
+          "company": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+          "profiles": {
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
+          "git_author": {"$ref": "#/definitions/git_author"}
+        }
+      }
+    },
     "jobs": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["git_author", "selector", "grants"],
+        "required": ["selector", "grants"],
+        "oneOf": [
+          {"required": ["git_author"]},
+          {"required": ["author_slot", "item_ref"]}
+        ],
         "properties": {
-          "git_author": {
+          "git_author": {"$ref": "#/definitions/git_author"},
+          "author_slot": {"type": "string", "minLength": 1},
+          "item_ref": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "email"],
+            "required": ["uid", "bot_id", "chat_id"],
             "properties": {
-              "name": {"type": "string", "pattern": "^[^<>\\r\\n]+$"},
-              "email": {"type": "string", "pattern": "^[^@<>\\s]+@[^@<>\\s]+$"}
+              "uid": {"$ref": "#/definitions/uuid"},
+              "bot_id": {"$ref": "#/definitions/uuid"},
+              "chat_id": {"$ref": "#/definitions/uuid"}
             }
           },
           "selector": {"type": "string", "pattern": "^openai-codex/[A-Za-z0-9][A-Za-z0-9._-]*$"},
@@ -29,12 +52,17 @@
             "additionalProperties": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["bot", "sender", "repo", "origin", "worktree", "orca_worktree", "git_dir", "git_common_dir"],
+              "required": ["bot", "sender", "repo", "worktree", "orca_worktree", "git_dir", "git_common_dir"],
+              "oneOf": [
+                {"required": ["origin"]},
+                {"required": ["local_only"]}
+              ],
               "properties": {
                 "bot": {"type": "string", "minLength": 1},
                 "sender": {"type": "string", "pattern": "^orca_session_id:[A-Za-z0-9_-]+$"},
                 "repo": {"type": "string", "minLength": 1},
                 "origin": {"type": "string", "minLength": 1},
+                "local_only": {"type": "boolean", "const": true},
                 "worktree": {"type": "string", "pattern": "^/"},
                 "orca_worktree": {"type": "string", "pattern": "^id:"},
                 "git_dir": {"type": "string", "pattern": "^/"},
@@ -43,6 +71,18 @@
             }
           }
         }
+      }
+    }
+  },
+  "definitions": {
+    "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "git_author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "email"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[^<>\\r\\n]+$"},
+        "email": {"type": "string", "pattern": "^[^@<>\\s]+@[^@<>\\s]+$"}
       }
     }
   }
