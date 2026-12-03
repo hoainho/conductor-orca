@@ -7,6 +7,8 @@ import sys
 
 from .common import (conductor_path, load_omp_config, load_policy, policy_dir,
                      provider_of, selectors_of, vendor_of)
+from . import alias
+from .jobs import JobError, LAUNCH, PROVIDER, add_arguments
 
 
 class PickError(Exception):
@@ -135,7 +137,10 @@ def _actual_implementer_vendor(role, against, extra_rules):
     return vendor
 
 
-def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage):
+def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
+           job_selector=None):
+    if role == "implement" and profile.get("implement_job_required") is True and not job_selector:
+        raise NoChoiceError("implement selection requires an explicit matching job grant")
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     limits = providers.get("limits") or {}
@@ -152,7 +157,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     considered, eligible = [], []
     capacity_rejected = False
     max_per_provider = _limit(limits, "max_workers_per_provider")
-    for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
+    selectors = [job_selector] if job_selector else _candidate_selectors(role, providers, omp_config)
+    for order, selector in enumerate(selectors):
         access_provider = provider_of(selector)
         vendor = vendor_of(selector, extra_rules)
         reason = None
@@ -189,7 +195,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     selected = sorted(eligible, key=lambda row: row[:3])[0][3]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
-    reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
+    reasons = (["implement selector pinned by the job grant"] if job_selector else
+               ["role %s resolved from omp modelRoles and fallbacks" % role])
     if against_vendor:
         reasons.append("model vendor %s is independent from %s" % (selected["vendor"], against_vendor))
     reasons.append("selected %s with remaining=%s reset=%s; running=%d/%s, provider=%d/%s" % (
@@ -199,17 +206,18 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
                 capacity={"total": total, "per_provider": per_provider})
 
 
-def _run_json(command, what):
+def _run_json(command, what, *, redact=False):
     try:
         result = subprocess.run(command, capture_output=True, text=True)
     except OSError as exc:
-        raise NoChoiceError("%s failed: %s" % (what, exc))
+        raise NoChoiceError("%s unavailable" % what if redact else "%s failed: %s" % (what, exc))
     if result.returncode:
-        raise NoChoiceError("%s failed: %s" % (what, (result.stderr or result.stdout).strip()[:300]))
+        detail = "exit %d" % result.returncode if redact else (result.stderr or result.stdout).strip()[:300]
+        raise NoChoiceError("%s failed: %s" % (what, detail))
     try:
         return json.loads(result.stdout)
     except ValueError as exc:
-        raise NoChoiceError("%s returned invalid JSON: %s" % (what, exc))
+        raise NoChoiceError("%s returned invalid JSON" % what if redact else "%s returned invalid JSON: %s" % (what, exc))
 
 
 def _orca_workers(raw):
@@ -223,14 +231,17 @@ def _orca_workers(raw):
     return result.get("workers") or []
 
 
-def live_inputs():
-    conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
+def live_inputs(job=False):
+    conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status", redact=job)
     orca = os.environ.get("ORCA", "orca")
     omp = os.environ.get("OMP", "omp")
     workers = _orca_workers(_run_json(
         [orca, "orchestration", "worker-list", "--terminal-state", "active", "--limit", "100", "--json"],
-        "orca worker-list"))
-    quota = _run_json([omp, "usage", "--json"], "omp usage")
+        "orca worker-list", redact=job))
+    quota_args = [omp, "usage", "--json"]
+    if job:
+        quota_args.extend(["--provider", PROVIDER, "--no-extensions", "--redact"])
+    quota = _run_json(quota_args, "omp usage", redact=job)
     return conductor, workers, quota
 
 
@@ -239,6 +250,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="pick", description="Choose a policy-, independence-, capacity- and quota-safe model selector.")
     parser.add_argument("profile")
     parser.add_argument("role")
+    add_arguments(parser, worktree=True)
     parser.add_argument("--against", help="provider/model selector the implementer actually ran")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
@@ -246,12 +258,26 @@ def main(argv=None):
         policy = load_policy(policy_dir())
         if args.profile not in policy["profiles"]:
             raise NoChoiceError("unknown profile %r" % args.profile)
+        profile = policy["profiles"][args.profile]
+        selector = None
+        if any(value is not None for value in (args.job, args.bot, args.sender, args.worktree)):
+            if args.role != "implement":
+                raise NoChoiceError("job route is limited to implement")
+            job, _, checked = alias.check_job(policy, args.profile, args.job, args.bot, args.sender, args.worktree)
+            if checked["verdict"] != "pass":
+                raise NoChoiceError("job worktree identity refused by alias-guard")
+            selector = job["selector"]
+        elif args.role == "implement" and profile.get("implement_job_required") is True:
+            raise NoChoiceError("implement selection requires an explicit matching job grant")
         _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
-        conductor, workers, quota = live_inputs()
-        result = choose(policy["profiles"][args.profile], args.role, args.against,
+        conductor, workers, quota = live_inputs(job=bool(selector))
+        result = choose(profile, args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
-                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota)
-    except (OSError, ValueError) as exc:
+                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
+                        job_selector=selector)
+        if selector:
+            result.update(job=args.job, launch=LAUNCH)
+    except (OSError, ValueError, JobError, alias.ConfigError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
         print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)

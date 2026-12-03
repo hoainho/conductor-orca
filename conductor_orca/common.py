@@ -84,14 +84,29 @@ def load_omp_config(path=None):
 def load_policy(pdir=None):
     """{'providers','aliases','profiles':{name:obj},'playbook':str|None} read from the policy directory."""
     pdir = pdir or policy_dir()
-    out = {"dir": pdir, "providers": load_json(os.path.join(pdir, "providers.json")),
-           "aliases": load_json(os.path.join(pdir, "aliases.json")), "profiles": {}, "playbook": None}
+    jobs_path = os.path.join(pdir, "jobs.json")
+    has_jobs = os.path.lexists(jobs_path)
     prof_dir = os.path.join(pdir, "profiles")
+    if has_jobs:
+        # Job authority must come from this policy directory, never a symlinked file or profile.
+        for path in (pdir, prof_dir, jobs_path, os.path.join(pdir, "providers.json"),
+                     os.path.join(pdir, "aliases.json")):
+            if os.path.realpath(path) != os.path.abspath(path):
+                raise ValueError("job policy path is not canonical")
+        if not all(os.path.isfile(path) for path in
+                   (jobs_path, os.path.join(pdir, "providers.json"), os.path.join(pdir, "aliases.json"))):
+            raise ValueError("job policy requires regular documents")
+    out = {"dir": pdir, "providers": load_json(os.path.join(pdir, "providers.json")),
+           "aliases": load_json(os.path.join(pdir, "aliases.json")), "profiles": {}, "playbook": None,
+           "jobs": load_json(jobs_path) if has_jobs else {"schema_version": 1, "jobs": {}}}
     for f in sorted(os.listdir(prof_dir)) if os.path.isdir(prof_dir) else []:
         if f.endswith(".json"):
-            out["profiles"][f[:-5]] = load_json(os.path.join(prof_dir, f))
+            path = os.path.join(prof_dir, f)
+            if has_jobs and (os.path.islink(path) or not os.path.isfile(path)):
+                raise ValueError("job policy profile is not a regular file")
+            out["profiles"][f[:-5]] = load_json(path)
     pb = os.path.join(pdir, "playbook.md")
-    if os.path.isfile(pb):
+    if os.path.isfile(pb) and not (has_jobs and os.path.islink(pb)):
         with open(pb) as f:
             out["playbook"] = f.read()
     return out

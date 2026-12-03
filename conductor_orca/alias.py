@@ -6,7 +6,8 @@ import shlex
 import subprocess
 import sys
 
-from .common import default_policy_dir
+from .common import load_policy, policy_dir
+from .jobs import JobError, add_arguments, authorize
 
 ZERO = "0" * 40
 
@@ -16,7 +17,7 @@ class ConfigError(Exception):
 
 
 def aliases_path():
-    return os.environ.get("ALIASES_JSON") or os.path.join(default_policy_dir(), "aliases.json")
+    return os.environ.get("ALIASES_JSON") or os.path.join(policy_dir(), "aliases.json")
 
 
 def git(args, cwd=None, check=False):
@@ -28,7 +29,8 @@ def git(args, cwd=None, check=False):
 def load_aliases(path=None):
     path = path or aliases_path()
     try:
-        data = json.load(open(path))
+        with open(path) as handle:
+            data = json.load(handle)
     except (OSError, ValueError) as e:
         raise ConfigError("cannot read aliases.json (%s): %s" % (path, e))
     if not isinstance(data.get("profiles"), dict):
@@ -116,18 +118,20 @@ def default_branch_ref(wt):
     return None
 
 
-def branch_commit_emails(wt):
+def branch_commit_emails(wt, identity=False):
     ref = default_branch_ref(wt)
     if not ref:
         raise ConfigError("cannot determine default branch (no origin/HEAD, main or master)")
     rc, base = git(["merge-base", "HEAD", ref], wt)
     if rc != 0 or not base:
         raise ConfigError("no merge-base between HEAD and %s" % ref)
-    rc, out = git(["log", "--format=%H %ae", "%s..HEAD" % base], wt)
+    rc, out = git(["log", "--format=%H %an <%ae>" if identity else "--format=%H %ae", "%s..HEAD" % base], wt)
+    if identity and rc:
+        raise ConfigError("cannot inspect job commit authors")
     return [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()], ref
 
 
-def pushed_commit_emails(wt, stdin_text):
+def pushed_commit_emails(wt, stdin_text, identity=False):
     """Author emails of commits a push would send (pre-push hook stdin: lref lsha rref rsha)."""
     found = []
     for line in stdin_text.splitlines():
@@ -136,12 +140,14 @@ def pushed_commit_emails(wt, stdin_text):
             continue
         lsha, rsha = parts[1], parts[3]
         rng = [lsha, "--not", "--remotes"] if rsha == ZERO else ["%s..%s" % (rsha, lsha)]
-        rc, out = git(["log", "--format=%H %ae"] + rng, wt)
+        rc, out = git(["log", "--format=%H %an <%ae>" if identity else "--format=%H %ae"] + rng, wt)
+        if identity and rc:
+            raise ConfigError("cannot inspect job push commit authors")
         found += [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()]
     return found
 
 
-def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases=None):
+def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases=None, job_author=None):
     data = aliases if aliases is not None else load_aliases()
     if profile_name not in data["profiles"]:
         raise ConfigError("unknown profile %r (known: %s)" % (profile_name, ", ".join(data["profiles"])))
@@ -162,6 +168,7 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
         return result
 
     allowed_emails = resolved_emails(prof)
+    canonical_author = ("%s <%s>" % (job_author["name"], job_author["email"])) if job_author else None
     # (a) remotes
     urls = remotes(wt)
     if pre_push and len(push_args) >= 2 and (None, push_args[1]) not in urls:
@@ -182,31 +189,42 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
     result["checks"]["remotes"] = {"ok": bad == 0, "count": len(urls)}
 
     # (b) effective author email
-    rc, eff = git(["config", "user.email"], wt)
-    eff = eff if rc == 0 else ""
-    if not eff:
-        refuse("author_email", None, "no effective user.email is configured")
-    elif eff.lower() not in allowed_emails:
-        owner = other_owner_of_email(eff, profile_name, data)
-        refuse("author_email", eff, ("email belongs to profile %s, not %s" % (owner, profile_name)) if owner
-               else "email is not one of %s's git_emails" % profile_name, owner)
-    result["checks"]["author_email"] = {"ok": bool(eff) and eff.lower() in allowed_emails, "value": eff or None}
+    if canonical_author:
+        for check_name, var in (("author_ident", "GIT_AUTHOR_IDENT"), ("committer_ident", "GIT_COMMITTER_IDENT")):
+            rc, ident = git(["var", var], wt)
+            ok = rc == 0 and ident.rsplit(" ", 2)[0] == canonical_author
+            result["checks"][check_name] = {"ok": ok}
+            if not ok:
+                refuse(check_name, None, "effective Git identity does not match the canonical job author")
+    else:
+        rc, eff = git(["config", "user.email"], wt)
+        eff = eff if rc == 0 else ""
+        if not eff:
+            refuse("author_email", None, "no effective user.email is configured")
+        elif eff.lower() not in allowed_emails:
+            owner = other_owner_of_email(eff, profile_name, data)
+            refuse("author_email", eff, ("email belongs to profile %s, not %s" % (owner, profile_name)) if owner
+                   else "email is not one of %s's git_emails" % profile_name, owner)
+        result["checks"]["author_email"] = {"ok": bool(eff) and eff.lower() in allowed_emails, "value": eff or None}
 
     # (c) commit authors
     if pre_push:
-        commits = pushed_commit_emails(wt, stdin_text)
+        commits = pushed_commit_emails(wt, stdin_text, bool(canonical_author))
         base = "pushed commits"
     else:
-        commits, base = branch_commit_emails(wt)
+        commits, base = branch_commit_emails(wt, bool(canonical_author))
     seen = set()
     cbad = 0
     for sha, em in commits:
-        if em.lower() in allowed_emails:
+        if (em == canonical_author if canonical_author else em.lower() in allowed_emails):
             continue
         cbad += 1
         if em.lower() in seen:
             continue
         seen.add(em.lower())
+        if canonical_author:
+            refuse("commit_author", None, "commit %s does not have the canonical job author" % sha[:9])
+            continue
         owner = other_owner_of_email(em, profile_name, data)
         refuse("commit_author", em, ("commit %s authored with an email of profile %s, not %s" % (sha[:9], owner, profile_name)) if owner
                else "commit %s authored with %s, not one of %s's git_emails" % (sha[:9], em, profile_name), owner)
@@ -217,11 +235,18 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
     return result
 
 
+def check_job(policy, profile, item, bot, sender, worktree, **options):
+    job, grant = authorize(policy, profile, item, bot, sender, worktree)
+    checked = check(profile, worktree, aliases=policy["aliases"], job_author=job["git_author"], **options)
+    return job, grant, checked
+
+
 def main(argv=None):
     import argparse
     p = argparse.ArgumentParser(prog="alias-guard", description="Check a worktree uses only its profile's identity. Exit 0 pass, 2 refused, 3 config error.")
     p.add_argument("profile")
     p.add_argument("worktree")
+    add_arguments(p)
     p.add_argument("--pre-push", action="store_true", help="git pre-push mode: reads ref lines on stdin; extra args are remote name and URL")
     p.add_argument("push_args", nargs="*")
     a = p.parse_intermixed_args(argv)
@@ -229,8 +254,15 @@ def main(argv=None):
     if a.pre_push and not sys.stdin.isatty():
         stdin_text = sys.stdin.read()
     try:
-        res = check(a.profile, a.worktree, a.pre_push, a.push_args, stdin_text)
-    except ConfigError as e:
+        if a.job is not None or a.bot is not None or a.sender is not None:
+            _, _, res = check_job(load_policy(), a.profile, a.job, a.bot, a.sender, a.worktree,
+                                  pre_push=a.pre_push, push_args=a.push_args, stdin_text=stdin_text)
+        else:
+            res = check(a.profile, a.worktree, a.pre_push, a.push_args, stdin_text)
+    except JobError as e:
+        print(json.dumps({"verdict": "refused", "error": str(e)}, indent=2))
+        return 2
+    except (ConfigError, OSError, ValueError) as e:
         print(json.dumps({"verdict": "config_error", "error": str(e)}, indent=2))
         return 3
     print(json.dumps(res, indent=2))

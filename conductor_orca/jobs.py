@@ -1,0 +1,131 @@
+"""Authority and target binding for explicitly granted implementation jobs."""
+import os
+import re
+import subprocess
+
+from .schema import validate
+
+PROVIDER = "openai-codex"
+LAUNCH = "native-codex-stdio"
+GIT_LOCATION_OVERRIDES = {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                          "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_CONFIG"}
+GIT_CONFIG_FILES = {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}
+
+
+class JobError(Exception):
+    pass
+
+
+def canonical(path):
+    return (isinstance(path, str) and os.path.isabs(path)
+            and path == os.path.normpath(path) == os.path.realpath(path))
+
+
+def validate_jobs(policy):
+    """Validate grants against the versioned profiles, never client company strings."""
+    document = policy["jobs"]
+    if validate(document, "jobs"):
+        raise JobError("jobs.json does not match schema version 1")
+    profiles = policy["profiles"]
+    aliases = policy["aliases"].get("profiles") or {}
+    providers = policy["providers"].get("providers") or {}
+    if document["jobs"] and (validate(policy["aliases"], "aliases") or validate(policy["providers"], "providers")):
+        raise JobError("job authority requires valid alias and provider policies")
+    ordinary_emails = ({value.casefold() for row in aliases.values() for value in row.get("git_emails") or []}
+                       if document["jobs"] else set())
+    if "global" in ordinary_emails:
+        result = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True)
+        if result.returncode == 0:
+            ordinary_emails.add(result.stdout.strip().casefold())
+    email_owners = {}
+    covered = set()
+    for item, job in document["jobs"].items():
+        grants = job["grants"]
+        email = job["git_author"]["email"].casefold()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", item) or len(grants) != 2:
+            raise JobError("job must declare an item key and two explicit grants")
+        author = job["git_author"]
+        ownership = (author["name"], author["email"], frozenset(grants))
+        if email_owners.setdefault(email, ownership) != ownership or email in ordinary_emails:
+            raise JobError("canonical job email already belongs to a different grant or ordinary profile")
+        if (not re.fullmatch(r"openai-codex/[A-Za-z0-9][A-Za-z0-9._-]*", job["selector"])
+                or author["name"] != author["name"].strip() or "\n" in author["name"]
+                or author["email"] != author["email"].strip()):
+            raise JobError("job requires one native selector and a canonical Git name")
+        if "implement" not in (providers.get(PROVIDER, {}).get("allowed_roles") or []):
+            raise JobError("native Codex is not allowed to implement by provider policy")
+        companies = set()
+        for name, grant in grants.items():
+            profile, alias = profiles.get(name), aliases.get(name)
+            if (not profile or not alias or validate(profile, "profile")
+                    or profile.get("status") != "active" or alias.get("status") != "active"
+                    or profile.get("implement_job_required") is not True
+                    or not profile.get("providers_allowed") or PROVIDER not in profile["providers_allowed"]
+                    or any(alias.get(key) is None for key in ("git_emails", "ssh_aliases", "remote_prefixes"))
+                    or profile["bot"] != grant["bot"] or alias.get("bot") != grant["bot"]):
+                raise JobError("job grant requires an active, independently authorized profile and bot")
+            companies.add(profile["company"])
+            covered.add(name)
+            repo = [repo for repo in profile["repos"] if repo["name"] == grant["repo"]]
+            if (len(repo) != 1 or grant["orca_worktree"] != repo[0]["orca_repo"] + "::" + grant["worktree"]
+                    or not all(canonical(grant[key]) for key in ("worktree", "git_dir", "git_common_dir"))
+                    or not canonical(profile["workspace_root"])
+                    or os.path.commonpath([profile["workspace_root"], grant["worktree"]]) != profile["workspace_root"]):
+                raise JobError("job grant requires a canonical worktree and Git binding for a declared profile repo")
+        if len(companies) != 1:
+            raise JobError("canonical author sharing requires grants within one company")
+    if any(p.get("implement_job_required") is True and name not in covered for name, p in profiles.items()):
+        raise JobError("job-required implement profile has no grant")
+    return document["jobs"]
+
+
+def _pointer(path, base, prefix):
+    if not canonical(path) or not os.path.isfile(path):
+        raise JobError("Git metadata pointer is missing or non-canonical")
+    with open(path, encoding="utf-8") as pointer:
+        value = pointer.read(4097).rstrip("\r\n")
+    if not value.startswith(prefix) or len(value) > 4096 or "\n" in value or "\x00" in value:
+        raise JobError("Git metadata pointer has unexpected content")
+    return os.path.abspath(os.path.join(base, value[len(prefix):]))
+
+
+def authorize(policy, profile, item, bot, sender, worktree):
+    job = validate_jobs(policy).get(item)
+    grant = job and job["grants"].get(profile)
+    if not grant or bot != grant["bot"] or sender != grant["sender"]:
+        raise JobError("no matching item, profile, bot and sender grant")
+    if worktree != grant["worktree"] or not canonical(worktree):
+        raise JobError("worktree does not match the canonical job grant")
+
+    # Do not let caller-controlled git location/config variables redirect the lookup.
+    if any(key in GIT_LOCATION_OVERRIDES or
+           (key.startswith(("GIT_CONFIG_", "GIT_TRACE")) and key not in GIT_CONFIG_FILES) for key in os.environ):
+        raise JobError("Git location or command config override refused")
+    # Check the pointer chain before calling Git, so a stale .git cannot send Git into a sibling.
+    dotgit = os.path.join(worktree, ".git")
+    git_dir = dotgit if canonical(dotgit) and os.path.isdir(dotgit) else _pointer(dotgit, worktree, "gitdir: ")
+    if git_dir != grant["git_dir"] or not os.path.isdir(git_dir):
+        raise JobError("Git directory does not match the job grant")
+    common_pointer = os.path.join(git_dir, "commondir")
+    common_dir = _pointer(common_pointer, git_dir, "") if os.path.lexists(common_pointer) else git_dir
+    if common_dir != grant["git_common_dir"] or not os.path.isdir(common_dir):
+        raise JobError("Git common directory does not match the job grant")
+    result = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--show-toplevel",
+                             "--absolute-git-dir", "--git-common-dir"],
+                            cwd=worktree, capture_output=True, text=True)
+    expected = [worktree, grant["git_dir"], grant["git_common_dir"]]
+    if result.returncode or result.stdout.splitlines() != expected:
+        raise JobError("Git worktree, gitdir or common directory does not match the job grant")
+    result = subprocess.run(["git", "remote", "get-url", "--all", "origin"], cwd=worktree,
+                            capture_output=True, text=True)
+    if result.returncode or result.stdout.splitlines() != [grant["origin"]]:
+        raise JobError("origin does not match the job grant")
+    return job, grant
+
+
+def add_arguments(parser, *, worktree=False):
+    parser.add_argument("--job", help="coordinator-authorized job/item key")
+    parser.add_argument("--bot", help="bot from the trusted request envelope")
+    parser.add_argument("--sender", help="sender from the trusted request envelope")
+    if worktree:
+        parser.add_argument("--worktree", help="canonical job worktree")

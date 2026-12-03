@@ -15,6 +15,7 @@ SCHEMAS = {
     "profile": "profile.schema.json",
     "providers": "providers.schema.json",
     "aliases": "aliases.schema.json",
+    "jobs": "jobs.schema.json",
     "task-spec": "task-spec.schema.json",
     "worker-report": "worker-report.schema.json",
     "ledger-line": "ledger-line.schema.json",

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "conductor-orca/jobs/1",
+  "title": "Coordinator job authority (policy/jobs.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "jobs"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "jobs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["git_author", "selector", "grants"],
+        "properties": {
+          "git_author": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "email"],
+            "properties": {
+              "name": {"type": "string", "pattern": "^[^<>\\r\\n]+$"},
+              "email": {"type": "string", "pattern": "^[^@<>\\s]+@[^@<>\\s]+$"}
+            }
+          },
+          "selector": {"type": "string", "pattern": "^openai-codex/[A-Za-z0-9][A-Za-z0-9._-]*$"},
+          "grants": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bot", "sender", "repo", "origin", "worktree", "orca_worktree", "git_dir", "git_common_dir"],
+              "properties": {
+                "bot": {"type": "string", "minLength": 1},
+                "sender": {"type": "string", "pattern": "^orca_session_id:[A-Za-z0-9_-]+$"},
+                "repo": {"type": "string", "minLength": 1},
+                "origin": {"type": "string", "minLength": 1},
+                "worktree": {"type": "string", "pattern": "^/"},
+                "orca_worktree": {"type": "string", "pattern": "^id:"},
+                "git_dir": {"type": "string", "pattern": "^/"},
+                "git_common_dir": {"type": "string", "pattern": "^/"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

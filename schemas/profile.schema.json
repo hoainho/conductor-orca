@@ -12,6 +12,7 @@
     "workspace_root": {"type": "string", "minLength": 1},
     "providers_allowed": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
     "roles_needed": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "implement_job_required": {"type": "boolean"},
     "nano_brain_tags": {"type": "array", "items": {"type": "string"}},
     "nano_brain_workspace": {"type": "string"},
     "nano_brain_default_workspace": {"type": "string"},

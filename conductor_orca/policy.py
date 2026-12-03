@@ -4,6 +4,8 @@ import os
 import sys
 
 from .common import load_omp_config, load_policy, policy_dir, provider_of, selectors_of
+from .jobs import JobError, validate_jobs
+from .alias import url_owner
 from .schema import validate
 
 
@@ -57,6 +59,8 @@ def _role_routes(profile_name, profile, providers, omp_config, errors):
     roles = omp_config.get("modelRoles") or {}
     capabilities = providers.get("providers") or {}
     for role in needed:
+        if role == "implement" and profile.get("implement_job_required") is True:
+            continue  # validate_jobs checks this profile's sole native route.
         route = roles.get(role)
         if not route:
             _error(errors, "role_unmapped", "profile %s needs role %s but omp modelRoles has no selector" %
@@ -116,6 +120,15 @@ def check_policy(path=None, omp_config=None):
     for name, profile in sorted(data["profiles"].items()):
         _schema_errors("profile", profile, errors, "profiles/%s.json" % name)
     _alias_owners(aliases, errors)
+    try:
+        jobs = validate_jobs(data)
+        for item, job in jobs.items():
+            for name, grant in job["grants"].items():
+                if not url_owner(grant["origin"], name, aliases["profiles"][name]):
+                    _error(errors, "job_origin", "job origin must belong to the granted profile",
+                           source="jobs.json", job=item, profile=name)
+    except JobError as exc:
+        _error(errors, "job_grant", str(exc), source="jobs.json")
     omp_config = omp_config if omp_config is not None else load_omp_config()
     _minimax_policy(providers, omp_config, errors)
     for name, profile in sorted(data["profiles"].items()):
