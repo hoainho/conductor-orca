@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from .common import load_policy, policy_dir
-from .jobs import JobError, add_arguments, authorize
+from .jobs import JobError, add_arguments, compare_job
 
 ZERO = "0" * 40
 JOB_HISTORY_FORMAT = "--format=%H%x00%an <%ae>%x00%cn <%ce>"
@@ -263,11 +263,12 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
 
 
 def check_job(policy, profile, item, bot, sender, worktree, **options):
-    job, grant = authorize(policy, profile, item, bot, sender, worktree)
+    job, grant = compare_job(policy, profile, item, bot, sender, worktree)
     if grant.get("local_only") and options.get("pre_push"):
         raise JobError("local-only job does not authorize pushes")
     checked = check(profile, worktree, aliases=policy["aliases"], job_author=job["git_author"],
                     local_only=grant.get("local_only", False), **options)
+    checked.update(evidence_kind="synthetic_metadata_comparison", authenticated=False)
     return job, grant, checked
 
 

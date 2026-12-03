@@ -8,8 +8,7 @@ import sys
 from .common import (conductor_path, load_omp_config, load_policy, policy_dir,
                      provider_of, selectors_of, vendor_of)
 from . import alias
-from .jobs import (AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, LAUNCH, PROVIDER, add_arguments,
-                   metadata_receipt, orca_metadata)
+from .jobs import AUTHENTICATED_REQUEST_UNAVAILABLE, JobError, LAUNCH, add_arguments, metadata_receipt
 
 
 class PickError(Exception):
@@ -226,48 +225,73 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
                 capacity={"total": total, "per_provider": per_provider})
 
 
-def _run_json(command, what, *, redact=False):
+def _run_json(command, what):
     try:
-        result = subprocess.run(command, capture_output=True, text=True)
-    except OSError as exc:
-        raise NoChoiceError("%s unavailable" % what if redact else "%s failed: %s" % (what, exc))
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise NoChoiceError("%s failed: %s" % (what, exc))
     if result.returncode:
-        detail = "exit %d" % result.returncode if redact else (result.stderr or result.stdout).strip()[:300]
-        raise NoChoiceError("%s failed: %s" % (what, detail))
+        raise NoChoiceError("%s failed: %s" % (what, (result.stderr or result.stdout).strip()[:300]))
     try:
         return json.loads(result.stdout)
     except ValueError as exc:
-        raise NoChoiceError("%s returned invalid JSON" % what if redact else "%s returned invalid JSON: %s" % (what, exc))
+        raise NoChoiceError("%s returned invalid JSON: %s" % (what, exc))
 
 
-def _orca_workers(raw):
-    if isinstance(raw, list):
-        return raw
-    if not isinstance(raw, dict):
-        return []
-    if isinstance(raw.get("workers"), list):
-        return raw["workers"]
-    result = raw.get("result") or {}
-    return result.get("workers") or []
+def complete_worker_pages(fetch):
+    """Use worker counts only after exhausting the complete cursor chain."""
+    cursor = None
+    visited = set()
+    workers = []
+    while cursor not in visited:
+        visited.add(cursor)
+        page = fetch(cursor)
+        if not isinstance(page, dict) or "nextCursor" not in page:
+            break
+        rows = page.get("workers")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            break
+        workers.extend(rows)
+        cursor = page["nextCursor"]
+        if cursor is None:
+            if page.get("truncated", False) is False and page.get("hasMore", False) is False:
+                return workers
+            break
+        if not isinstance(cursor, str) or not cursor.strip() or "\x00" in cursor:
+            break
+    raise NoChoiceError("Orca worker-list pagination is incomplete or invalid")
 
 
-def live_inputs(job_runtime=None):
-    job = job_runtime is not None
-    conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status", redact=job)
+def fixture_inputs(fixture):
+    pages = fixture["worker_pages"]
+    seen = set()
+
+    def fetch(cursor):
+        key = "" if cursor is None else cursor
+        seen.add(key)
+        return pages.get(key)
+
+    workers = complete_worker_pages(fetch)
+    if seen != pages.keys():
+        raise NoChoiceError("Orca worker-list fixture contains pages outside the cursor chain")
+    return fixture["conductor"], workers, fixture["quota"]
+
+
+def live_inputs():
+    conductor = _run_json([sys.executable, conductor_path(), "status", "--json"], "conductor status")
     orca = os.environ.get("ORCA", "orca")
     omp = os.environ.get("OMP", "omp")
     worker_args = ["orchestration", "worker-list", "--terminal-state", "active", "--limit", "100"]
-    if job:
-        observed = orca_metadata(job_runtime, *worker_args)
-        workers = observed.get("workers")
-        if not isinstance(workers, list) or observed.get("truncated") is True:
-            raise NoChoiceError("Orca worker count is unverified")
-    else:
-        workers = _orca_workers(_run_json([orca, *worker_args, "--json"], "orca worker-list"))
-    quota_args = [omp, "usage", "--json"]
-    if job:
-        quota_args.extend(["--provider", PROVIDER, "--no-extensions", "--redact"])
-    quota = _run_json(quota_args, "omp usage", redact=job)
+
+    def fetch(cursor):
+        flags = [] if cursor is None else ["--cursor", cursor]
+        raw = _run_json([orca, *worker_args, *flags, "--json"], "orca worker-list")
+        if isinstance(raw, dict) and raw.get("ok") is True:
+            return raw.get("result")
+        return None
+
+    workers = complete_worker_pages(fetch)
+    quota = _run_json([omp, "usage", "--json"], "omp usage")
     return conductor, workers, quota
 
 
@@ -285,7 +309,7 @@ def main(argv=None):
         if args.profile not in policy["profiles"]:
             raise NoChoiceError("unknown profile %r" % args.profile)
         profile = policy["profiles"][args.profile]
-        selector = job_runtime = None
+        selector = fixture = None
         if any(value is not None for value in (args.job, args.bot, args.sender, args.worktree)):
             if args.role != "implement":
                 raise NoChoiceError("job route is limited to implement")
@@ -293,11 +317,11 @@ def main(argv=None):
             if checked["verdict"] != "pass":
                 raise NoChoiceError("job worktree identity refused by alias-guard")
             selector = job["selector"]
-            job_runtime = job["orca_runtime"]
+            fixture = job["metadata_fixture"]
         elif args.role == "implement" and profile.get("implement_job_required") is True:
             raise NoChoiceError("implement selection requires an explicit matching job grant")
         _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
-        conductor, workers, quota = live_inputs(job_runtime)
+        conductor, workers, quota = fixture_inputs(fixture) if fixture is not None else live_inputs()
         result = choose(profile, args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
                         workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
@@ -306,10 +330,10 @@ def main(argv=None):
             current_policy = load_policy(policy_dir())
             if current_policy != policy:
                 raise NoChoiceError("job policy changed during route observation")
-            _, _, checked = alias.check_job(current_policy, args.profile, args.job, args.bot,
-                                            args.sender, args.worktree)
-            if checked["verdict"] != "pass":
-                raise NoChoiceError("job worktree identity changed during route observation")
+            latest_job, _, checked = alias.check_job(current_policy, args.profile, args.job, args.bot,
+                                                      args.sender, args.worktree)
+            if checked["verdict"] != "pass" or latest_job["metadata_fixture"] != fixture:
+                raise NoChoiceError("job worktree identity or metadata fixture changed during route observation")
             result.update(metadata_receipt(args.job, job, grant))
             result.update(launch=LAUNCH, launch_ready=False,
                           launch_gate=AUTHENTICATED_REQUEST_UNAVAILABLE)
@@ -325,7 +349,8 @@ def main(argv=None):
         print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
         return exc.exit_code
     if args.json:
-        print(json.dumps(dict({"schema_version": 1, "verdict": "selected"}, **result), indent=2))
+        verdict = "compared" if fixture is not None else "selected"
+        print(json.dumps(dict({"schema_version": 1, "verdict": verdict}, **result), indent=2))
     else:
         print(result["selector"])
         for reason in result["reasons"]:

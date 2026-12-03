@@ -10,7 +10,8 @@ import subprocess
 import sys
 import tempfile
 
-from conductor_orca.job_sandbox import PERMISSIONS, SCRATCH, sandbox_profile
+from conductor_orca.job_paths import SCRATCH
+from conductor_orca.job_sandbox import PERMISSIONS, sandbox_profile
 
 
 def main():

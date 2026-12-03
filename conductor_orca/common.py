@@ -97,18 +97,17 @@ def load_policy(pdir=None):
     has_jobs = os.path.lexists(jobs_path)
     prof_dir = os.path.join(pdir, "profiles")
     if has_jobs:
-        from .jobs import private_coordinator_root
+        from .job_paths import canonical, coordinator_identity
 
         # Job authority must come from this policy directory, never a symlinked file or profile.
         for path in (pdir, prof_dir, jobs_path, os.path.join(pdir, "providers.json"),
                      os.path.join(pdir, "aliases.json")):
-            if os.path.realpath(path) != os.path.abspath(path):
+            if not canonical(os.path.abspath(path)):
                 raise ValueError("job policy path is not canonical")
         if not all(os.path.isfile(path) for path in
                    (jobs_path, os.path.join(pdir, "providers.json"), os.path.join(pdir, "aliases.json"))):
             raise ValueError("job policy requires regular documents")
-        if not private_coordinator_root(os.path.abspath(pdir)):
-            raise ValueError("job policy directory must be private and outside shared temp")
+        coordinator_identity(os.path.abspath(pdir))
         for path in (jobs_path, os.path.join(pdir, "providers.json"), os.path.join(pdir, "aliases.json"), prof_dir):
             info = os.stat(path)
             if info.st_uid != os.getuid() or info.st_mode & 0o022:

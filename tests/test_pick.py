@@ -4,6 +4,34 @@ from conductor_orca import picker
 from tests.o2_fixtures import OMP_CONFIG, PROFILE, PROVIDERS, clone, usage
 
 
+class WorkerPageTest(unittest.TestCase):
+    def test_multiple_cursors_are_consumed_in_order(self):
+        pages = {
+            None: {"workers": [{"provider": "first"}], "nextCursor": "opaque /+=="},
+            "opaque /+==": {"workers": [{"provider": "second"}], "nextCursor": None},
+        }
+        requested = []
+
+        def fetch(cursor):
+            requested.append(cursor)
+            return pages.get(cursor)
+
+        self.assertEqual([row["provider"] for row in picker.complete_worker_pages(fetch)], ["first", "second"])
+        self.assertEqual(requested, [None, "opaque /+=="])
+
+    def test_missing_repeated_and_ambiguous_pages_refuse(self):
+        for pages in (
+            {None: {"workers": []}},
+            {None: {"workers": [], "nextCursor": "missing"}},
+            {None: {"workers": [], "nextCursor": "same"}, "same": {"workers": [], "nextCursor": "same"}},
+            {None: {"workers": [], "nextCursor": None, "truncated": True}},
+            {None: {"workers": [], "nextCursor": False}},
+            {None: {"workers": [], "nextCursor": None, "hasMore": True}},
+        ):
+            with self.subTest(pages=pages), self.assertRaisesRegex(picker.NoChoiceError, "pagination"):
+                picker.complete_worker_pages(pages.get)
+
+
 class PickTest(unittest.TestCase):
     def choose(self, role="implement", against=None, status=None, workers=None, conductor_running=None, quota=None,
                profile=None, providers=None, omp=None):

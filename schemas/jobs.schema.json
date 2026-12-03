@@ -8,6 +8,15 @@
   "properties": {
     "schema_version": {"type": "integer", "enum": [1, 2]},
     "coordinator_root": {"type": "string", "pattern": "^/"},
+    "metadata_fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^/"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
     "orca_runtime": {
       "type": "object",
       "additionalProperties": false,

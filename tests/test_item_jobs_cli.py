@@ -150,24 +150,24 @@ class ItemJobTest(unittest.TestCase):
         self.check(self.f.run("policy-check", "--json"), 2)
 
     def test_job_picker_requires_measured_quota(self):
-        quota = self.f.root / "unknown-quota"
-        quota.write_text("#!/bin/sh\nprintf '%s\\n' '{\"reports\":[{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true}}]}'\n")
-        quota.chmod(0o700)
-        self.f.env["OMP"] = str(quota)
+        self.f.fixture["quota"] = {"reports": [{"provider": "openai-codex", "metadata": {"allowed": True}}]}
+        self.write()
         self.assertIn("quota", self.check(self.pick(), 2)["error"])
 
-    def test_authority_uses_the_pin_and_refuses_a_digest_mismatch(self):
-        fake_path = self.f.root / "orca"
-        fake_path.write_text("#!/bin/sh\nexit 99\n")
-        fake_path.chmod(0o700)
-        self.f.env["PATH"] = str(self.f.root) + ":" + self.f.env["PATH"]
-        self.f.env["ORCA"] = str(fake_path)
+    def test_fixture_digest_and_unsupported_runtime_refuse(self):
         self.check(self.guard(), 0)
-        self.check(self.pick(), 0)
-        self.document["orca_runtime"]["sha256"] = "0" * 64
-        self.write()
+        self.document["metadata_fixture"]["sha256"] = "0" * 64
+        self.f.write("jobs.json", self.document)
         self.assertIn("digest", self.check(self.guard(), 2)["error"])
         self.assertIn("digest", self.check(self.pick(), 2)["error"])
+        del self.document["metadata_fixture"]
+        self.document["orca_runtime"] = {"executable": "/invented-wrapper", "sha256": "0" * 64}
+        self.f.write("jobs.json", self.document)
+        self.assertIn("runtime chain unavailable", self.check(self.guard(), 2)["error"])
+        self.assertIn("runtime chain unavailable", self.check(self.pick(), 2)["error"])
+        args = (*self.args(), "--policy", self.f.policy, "--worktree", self.local, "--dry-run")
+        self.assertEqual(self.check(self.f.run("native-codex-job", self.a, *args), 2)["metadata_gate"],
+                         "trusted_orca_runtime_unavailable")
 
     def test_policy_rejects_duplicate_json_and_overlapping_authority(self):
         self.document["coordinator_root"] = str(self.f.root)
@@ -179,15 +179,25 @@ class ItemJobTest(unittest.TestCase):
         (self.f.policy / "jobs.json").write_text('{"schema_version":2,' + document[1:])
         self.assertIn("duplicate", self.check(self.f.run("policy-check", "--json"), 3)["error"])
 
-    def test_picker_rechecks_the_target_after_observations(self):
-        legacy = self.local / ".git" / "remotes"
-        quota = self.f.root / "quota-with-marker"
-        quota.write_text(f"#!{sys.executable}\nfrom pathlib import Path\n"
-                         f"p=Path({str(legacy)!r})\np.mkdir()\n(p/'invented').touch()\n"
-                         """print('{"reports":[{"provider":"openai-codex","limits":[{"amount":{"remainingFraction":0.8}}]}]}')\n""")
-        quota.chmod(0o700)
-        self.f.env["OMP"] = str(quota)
-        self.assertIn("zero remotes", self.check(self.pick(), 2)["error"])
+    def test_picker_uses_all_pages_and_fixture_observations_only(self):
+        for key in ("ORCA", "OMP", "CONDUCTOR"):
+            self.f.env[key] = "/invented-not-executable"
+        worker = {"provider": "openai-codex", "status": "running"}
+        self.f.fixture["worker_pages"] = {
+            "": {"workers": [worker], "nextCursor": "continued"},
+            "continued": {"workers": [], "nextCursor": None},
+        }
+        self.write()
+        picked = self.check(self.pick(), 0)
+        self.assertEqual(picked["capacity"]["total"], 1)
+        self.assertEqual(picked["verdict"], "compared")
+        self.assertFalse(picked["authenticated"])
+        self.f.fixture["worker_pages"]["continued"]["workers"] = [worker]
+        self.write()
+        self.assertIn("capacity", self.check(self.pick(), 3)["error"])
+        del self.f.fixture["worker_pages"]["continued"]
+        self.write()
+        self.assertIn("pagination", self.check(self.pick(), 2)["error"])
 
     def test_normal_launch_has_no_input_file_socket_or_subprocess_activity(self):
         script = """
@@ -215,7 +225,7 @@ raise SystemExit(main(['invented', '--policy', '/unused-policy', '--settings', '
     def test_native_dry_run_is_metadata_only_and_valid_flags_cannot_authenticate(self):
         args = (*self.args(), "--policy", self.f.policy, "--worktree", self.local,
                 "--settings", self.f.root / "settings-do-not-read.json")
-        for extra, target_verified in ((("--dry-run",), True), ((), False)):
+        for extra, target_compared in ((("--dry-run",), True), ((), False)):
             with self.subTest(extra=extra):
                 command = [str(Path(ROOT) / "bin" / "native-codex-job"), self.a, *map(str, args), *extra]
                 with subprocess.Popen(command, env=self.f.env, cwd=ROOT, text=True, stdin=subprocess.PIPE,
@@ -228,6 +238,8 @@ raise SystemExit(main(['invented', '--policy', '/unused-policy', '--settings', '
                         if process.poll() is None:
                             process.kill()
                 self.assertEqual(receipt.get("launch_gate"), "authenticated_orca_request_unavailable")
-                self.assertIs(receipt["target_verified"], target_verified)
+                self.assertIs(receipt["target_compared"], target_compared)
+                self.assertFalse(receipt["target_verified"])
+                self.assertFalse(receipt["authenticated"])
                 self.assertFalse(receipt["thread_verified"])
                 self.assertFalse(receipt["turn_requested"])

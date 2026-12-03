@@ -6,11 +6,11 @@ Set `implement_job_required` for a task profile whose implementation must use it
 
 Use `jobs.json` version 2 for each Orca item. An author slot lists the profiles with independent approval to use the named Git author. Every listed profile must belong to the declared company. Each item adds exactly one grant for an approved profile and reserves a separate worktree scope and Git directory. Multiple distinct items can reference the same slot. Keep the canonical email out of ordinary aliases, including any resolved `global` alias. The author slot supplies author and committer identity only.
 
-Keep job authority in a canonical, coordinator-owned private directory outside shared temp. Set `coordinator_root` to its canonical absolute path and put the policy directory beneath it. Both directories must be mode `0700`. Keep the authority outside every job worktree and Git metadata directory. Stage a fresh copy for review and leave any existing deployment untouched. The offline containment profile explicitly denies the coordinator root.
+Keep job metadata in a canonical, coordinator-owned private directory outside shared temp. Set `coordinator_root` to its canonical absolute path and put the policy directory beneath it. Both directories must be mode `0700`. The policy and offline profile use the same filesystem-identity checks for the worktree and its existing `.job-tmp` directory. Shared and per-user temp, coordinator overlap, and unavailable identities refuse the scope even when paths have different spellings. Git metadata must also stay outside coordinator storage and protected temp.
 
-Set `orca_runtime.executable` to the canonical path of the trusted Orca executable and `orca_runtime.sha256` to its verified SHA-256 digest. Keep the binary outside job-writable scope and shared temp. The item, worktree, and job capacity queries check the pin before executing it with a minimal environment. A missing or stale pin refuses job authority. Have the coordinator review the binary and its digest after upgrades.
+Job checks accept only a synthetic metadata file under `coordinator_root`, referenced by `metadata_fixture.path` and its SHA-256 digest. The loader compares item and worktree records from the file and never executes a runtime or calls a provider for a job comparison. A policy with `orca_runtime` refuses live verification. On the examined macOS installation the Orca launcher selects a packaged helper or Electron to run packaged JavaScript. The launcher digest cannot establish the trusted identity of the selected executable and its loaded code.
 
-Pin the Orca item UID, owner bot ID, and chat ID from `orca bot item show "$ITEM_UID" --environment local --json`. Pin the exact item number as the job key and the corresponding `orca_session_id:<chat-id>` as the grant's sender claim. Cross-check the declared repo with `orca worktree show --worktree "path:$WORKTREE" --environment local --json` and prefix its worktree ID with `id:`. Record canonical paths from `git -C "$WORKTREE" rev-parse --path-format=absolute --show-toplevel --absolute-git-dir --git-common-dir`.
+The invented fixture stores `kind: "synthetic_metadata"`, `items` keyed by UID, `worktrees` keyed by the worktree selector, and `conductor`, `quota`, and `worker_pages` observations. Use an empty key for the first worker page and each returned `nextCursor` verbatim for subsequent pages. Every page includes `workers` and `nextCursor`. An explicit null cursor ends the chain. Missing, malformed or repeated continuations and truncated terminal responses refuse capacity.
 
 For a remote-backed grant, record the exact configured `origin` from `git -C "$WORKTREE" remote get-url --all origin`. The existing profile remote checks continue to apply. For a local-only grant, declare `"local_only": true` and omit `origin`. Configured remotes and legacy Git remote descriptors refuse the job. The alias guard checks both author and committer in the job's history. Local-only scope covers all of HEAD's history and accepts an unborn repository with zero refs.
 
@@ -22,8 +22,8 @@ This example uses two invented items, one grant per item, and a shared Git autho
 {
   "schema_version": 2,
   "coordinator_root": "/coordinator/private",
-  "orca_runtime": {
-    "executable": "/coordinator/bin/orca",
+  "metadata_fixture": {
+    "path": "/coordinator/private/invented-metadata.json",
     "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
   },
   "author_slots": {
@@ -82,7 +82,7 @@ This example uses two invented items, one grant per item, and a shared Git autho
 
 ## Staging checks
 
-Point `POLICY` at the private staging directory. The bot and sender flags are claims for comparison with policy and live metadata. The checks verify the item owner and chat and the exact registered repository and worktree. Review the redacted results before any promotion.
+Point `POLICY` at the private synthetic staging directory. The bot and sender flags are claims for comparison with policy and invented metadata. A fixture match does not verify a live item, worktree or caller.
 
 ```sh
 POLICY_DIR="$POLICY" "$TOOLKIT/bin/policy-check" --json
@@ -92,7 +92,7 @@ POLICY_DIR="$POLICY" "$TOOLKIT/bin/pick" "$PROFILE" implement --json \
   --job "$ITEM" --bot "$BOT" --sender "$SENDER" --worktree "$WORKTREE"
 ```
 
-The picker applies Conductor and pinned Orca capacity observations. A positive native quota observation requires exactly one provider report with measured finite fractions. Unknown or ambiguous quota refuses selection. The picker rechecks policy, Orca target, and Git identity after its observations. A selected job is a metadata receipt with the item, selector, target fingerprint, observation time, and `launch_ready: false`. Quota observation gives no session-specific subscription or billing assurance.
+The picker consumes the complete worker cursor chain before using capacity. A positive native quota fixture requires exactly one provider report with measured finite fractions. Unknown or ambiguous quota refuses selection. The picker rechecks policy, fixture integrity, and Git identity after its comparisons. The result carries the item, selector, target fingerprint, observation time, `authenticated: false` and `launch_ready: false`. The ordinary non-job route also requires complete capacity pagination.
 
 ## Coordinator dry run
 
@@ -101,9 +101,9 @@ The picker applies Conductor and pinned Orca capacity observations. A positive n
   --policy "$POLICY" --job "$ITEM" --bot "$BOT" --sender "$SENDER" --worktree "$WORKTREE"
 ```
 
-When policy and target checks pass, the command reports `target_verified: true`, `launch_gate: "authenticated_orca_request_unavailable"`, and exits 2. The normal invocation refuses before settings, policy, credentials, stdin, subprocesses, or networking. This revision contains no app-server or credential launch path.
+When a synthetic comparison passes, the command reports `target_compared: true`, `target_verified: false`, `authenticated: false`, and exits 2. A live runtime reference reports `trusted_orca_runtime_unavailable` before an Orca query. The normal invocation refuses before settings, policy, credentials, stdin, subprocesses, or networking. This revision contains no app-server or credential launch path.
 
-To enable dispatch, Orca must supply a verifiable, invocation-bound current request through a trusted runtime channel. It must identify the authenticated coordinator, item UID and number, owner bot, current chat and turn, and the independently approved profile and exact local worktree. The launcher needs to verify freshness and replay protection, join the request to live Orca records and approved policy, and recheck the canonical target before reading stdin. Host sign-in and stored item ownership can be checked today. The available metadata commands do not supply the invocation-bound request.
+Platform ownership needs two supported interfaces before dispatch. The first must verify the complete Orca execution chain from a coordinator-controlled installation, including the selected executable, interpreter or helper, loaded code and runtime endpoint. The second must supply an invocation-bound current request identifying the authenticated coordinator, item UID and number, owner bot, current chat and turn, and the independently approved profile and exact worktree. The launcher needs to verify freshness and replay protection, join the request to live records and approved policy, and recheck the canonical target before reading stdin. Stored item ownership and a launcher digest do not supply these interfaces.
 
 The native model-tool runtime must also enforce confinement on every tool path, including the authorized worktree and its job-owned scratch, coordinator storage, all external temp paths, symlinks, network, and Git metadata. It needs a supported Git execution path within those limits. A future transport needs pinned provider, model, service tier and effort, continuous included-usage and reroute handling, a post-turn target and identity recheck, and a receipt bound to toolkit revision, item, target, model, session and time.
 
@@ -113,14 +113,14 @@ The native model-tool runtime must also enforce confinement on every tool path, 
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tests.test_item_jobs_cli tests.test_jobs_cli
 ```
 
-The tracked CLI tests use invented policy and runtime records. The launch refusal test holds stdin open without sending bytes and audits a normal refusal for file reads, subprocesses and sockets.
+The tracked CLI tests use invented policy and metadata records. Pure path tests cover equivalence, missing identity, scratch containment, and shared temp. Pagination fixtures cover complete chains, later-page capacity, missing and repeated cursors, and ambiguous termination. The launch refusal test holds stdin open without sending bytes and audits a normal refusal for file reads, subprocesses and sockets.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m tests.native_job_smoke \
   --codex "$PINNED_CODEX" --coordinator-root "$PRIVATE_COORDINATOR_ROOT"
 ```
 
-The offline macOS canary uses `codex sandbox` with a disposable configuration. It exercises read and write permissions using only invented files. Its named profile allows minimal system reads and writes in the worktree, places scratch there, and explicitly denies shared and per-user temp, coordinator storage, and network access. The canary starts no app-server and uses no login. Its evidence covers the local command runner. Full model-tool containment remains unverified, and Git startup failed under the tested profile.
+The optional offline macOS canary uses `codex sandbox` with a disposable configuration and invented files. Its named profile allows minimal system reads and writes in the worktree and denies temp roots, coordinator storage, and networking. The earlier `d42e2db` runner evidence applies to that revision. This corrective round uses pure profile-construction tests and launches no native sandbox. Full model-tool containment and confined Git remain release prerequisites.
 
 The [historical synthetic receipts](examples/native-codex-job-smoke.jsonl) apply to commit `7d1797186`. Use current offline and metadata-only receipts for this revision.
 
@@ -135,7 +135,7 @@ The [historical synthetic receipts](examples/native-codex-job-smoke.jsonl) apply
 | G5 | The job check and receipt deny local-only push/deploy authority. Existing ordinary hooks are untouched. Actual enforcement on all model tool paths remains a release prerequisite. |
 | G6 | Missing or ambiguous native quota evidence refuses job selection. |
 | L1 | New authority staging is private and outside shared temp. Explicit denies passed an offline native probe. Full model-tool containment remains a blocker. |
-| L2 | Every job Orca query checks the coordinator executable pin, including worker counts. |
+| L2 | Live job verification is refused. Synthetic comparisons load only digest-checked data. Platform ownership must supply a verifiable execution chain and invocation-bound runtime authorization. |
 | L3, L4 | The unreachable app-server transport was removed. Future launch must verify effective sandbox, provider, billing, reroute and post-turn state. |
 | L5 | Current receipts are metadata-only. Coordinator evidence records the reviewed revision and tree separately. A real turn receipt requires a verified runtime session. |
 | L6 | Historical turn receipts are kept separate from the offline probe. |

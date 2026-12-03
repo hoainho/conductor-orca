@@ -3,66 +3,59 @@ import hashlib
 import hmac
 import json
 import os
-import pwd
 import re
 import stat
 import subprocess
 from datetime import datetime, timezone
 
+from .common import _unique_object
+from .job_paths import canonical, check_outside_temp, contains, coordinator_identity, identify, overlaps, worktree_identity
 from .schema import validate
 
 PROVIDER = "openai-codex"
 LAUNCH = "native-codex-stdio"
 AUTHENTICATED_REQUEST_UNAVAILABLE = "authenticated_orca_request_unavailable"
+ORCA_TRUST_UNAVAILABLE = "trusted_orca_runtime_unavailable"
 GIT_LOCATION_OVERRIDES = {"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
                           "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_INDEX_FILE", "GIT_NAMESPACE", "GIT_CONFIG"}
 GIT_CONFIG_FILES = {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM"}
-SHARED_ROOTS = ("/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", "/Users/Shared")
 
 
 class JobError(Exception):
     pass
 
 
-def canonical(path):
-    return (isinstance(path, str) and os.path.isabs(path)
-            and path == os.path.normpath(path) == os.path.realpath(path))
+class OrcaTrustError(JobError):
+    pass
 
 
-def overlaps(left, right):
-    return os.path.commonpath([left, right]) in (left, right)
-
-
-def private_coordinator_root(root):
-    if not canonical(root) or any(overlaps(root, shared) for shared in SHARED_ROOTS):
-        return False
+def load_metadata_fixture(reference, coordinator):
     try:
-        info = os.stat(root)
-    except OSError:
-        return False
-    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700
+        identity = identify(reference["path"])
+        check_outside_temp(identity)
+        if (not contains(coordinator, identity) or not stat.S_ISREG(identity.stat.st_mode)
+                or identity.stat.st_uid != os.getuid() or identity.stat.st_mode & 0o022
+                or identity.stat.st_nlink != 1):
+            raise JobError("metadata fixture must be a protected file inside coordinator storage")
+        def open_fixture(path, flags):
+            return os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
 
-
-def pinned_orca(pin):
-    if not pin or not canonical(pin["executable"]):
-        raise JobError("pinned Orca executable unavailable")
-    binary = pin["executable"]
-    if any(overlaps(binary, shared) for shared in SHARED_ROOTS):
-        raise JobError("pinned Orca executable must be outside shared temp")
-    try:
-        info = os.stat(binary)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, os.getuid())
-                or info.st_mode & 0o022 or not os.access(binary, os.X_OK)):
-            raise JobError("pinned Orca executable unavailable")
-        with open(binary, "rb") as source:
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                digest.update(chunk)
-    except OSError:
-        raise JobError("pinned Orca executable unavailable") from None
-    if not hmac.compare_digest(digest.hexdigest(), pin["sha256"]):
-        raise JobError("pinned Orca executable digest did not match")
-    return binary
+        with open(identity.path, "rb", opener=open_fixture) as source:
+            opened = os.fstat(source.fileno())
+            if ((opened.st_dev, opened.st_ino) != identity.key or not stat.S_ISREG(opened.st_mode)
+                    or opened.st_uid != os.getuid() or opened.st_mode & 0o022 or opened.st_nlink != 1):
+                raise JobError("metadata fixture identity changed before read")
+            data = source.read()
+        if not hmac.compare_digest(hashlib.sha256(data).hexdigest(), reference["sha256"]):
+            raise JobError("metadata fixture digest did not match")
+        fixture = json.loads(data, object_pairs_hook=_unique_object)
+    except (OSError, ValueError) as exc:
+        raise JobError("metadata fixture unavailable or invalid") from exc
+    if (not isinstance(fixture, dict) or fixture.get("kind") != "synthetic_metadata"
+            or any(not isinstance(fixture.get(key), dict)
+                   for key in ("items", "worktrees", "worker_pages", "conductor", "quota"))):
+        raise JobError("only synthetic metadata fixtures are supported")
+    return fixture
 
 
 def _canonical_author(author):
@@ -95,13 +88,19 @@ def validate_jobs(policy):
     aliases = policy["aliases"].get("profiles") or {}
     providers = policy["providers"].get("providers") or {}
     has_authority = bool(document["jobs"] or document.get("author_slots"))
-    root = document.get("coordinator_root")
-    pin = document.get("orca_runtime")
+    coordinator = fixture = None
     if has_authority:
-        policy_path = os.path.abspath(policy["dir"])
-        if version != 2 or not private_coordinator_root(root) or os.path.commonpath([policy_path, root]) != root:
+        try:
+            coordinator = coordinator_identity(document.get("coordinator_root"))
+            policy_path = identify(os.path.abspath(policy["dir"]))
+        except ValueError as exc:
+            raise JobError(str(exc)) from exc
+        if version != 2 or not contains(coordinator, policy_path):
             raise JobError("job authority requires version 2 and a private coordinator policy root")
-        pinned_orca(pin)
+        reference = document.get("metadata_fixture")
+        if "orca_runtime" in document or not reference:
+            raise OrcaTrustError("trusted Orca runtime chain unavailable; live metadata verification is disabled")
+        fixture = load_metadata_fixture(reference, coordinator)
     if has_authority and (validate(policy["aliases"], "aliases") or validate(policy["providers"], "providers")):
         raise JobError("job authority requires valid alias and provider policies")
     ordinary_emails = ({value.casefold() for row in aliases.values() for value in row.get("git_emails") or []}
@@ -142,45 +141,32 @@ def validate_jobs(policy):
                 raise JobError("job sender claim must match the pinned Orca item chat")
             covered.add(name)
             repo = [repo for repo in profile["repos"] if repo["name"] == grant["repo"]]
-            if (len(repo) != 1 or grant["orca_worktree"] != repo[0]["orca_repo"] + "::" + grant["worktree"]
-                    or not all(canonical(grant[key]) for key in ("worktree", "git_dir", "git_common_dir"))
-                    or not canonical(profile["workspace_root"])
-                    or os.path.commonpath([profile["workspace_root"], grant["worktree"]]) != profile["workspace_root"]):
+            if len(repo) != 1 or grant["orca_worktree"] != repo[0]["orca_repo"] + "::" + grant["worktree"]:
                 raise JobError("job grant requires a canonical worktree and Git binding for a declared profile repo")
-            if any(overlaps(root, grant[key]) for key in ("worktree", "git_dir", "git_common_dir")):
-                raise JobError("job worktree or Git metadata overlaps coordinator authority")
-            if any(overlaps(pin["executable"], grant[key]) for key in ("worktree", "git_dir", "git_common_dir")):
-                raise JobError("job scope overlaps the pinned Orca executable")
-            if (any(overlaps(grant["worktree"], other) for other in worktrees)
-                    or grant["git_dir"] in gitdirs):
+            try:
+                worktree = worktree_identity(grant["worktree"], coordinator)
+                workspace = identify(profile["workspace_root"])
+                git_dir, common_dir = (identify(grant[key]) for key in ("git_dir", "git_common_dir"))
+                for directory in (git_dir, common_dir):
+                    check_outside_temp(directory)
+                    if not stat.S_ISDIR(directory.stat.st_mode) or overlaps(coordinator, directory):
+                        raise ValueError("job Git metadata overlaps coordinator authority or is not a directory")
+                if not contains(workspace, worktree):
+                    raise ValueError("job worktree is outside the profile workspace")
+            except ValueError as exc:
+                raise JobError(str(exc)) from exc
+            if any(overlaps(worktree, other) for other in worktrees) or git_dir.key in gitdirs:
                 raise JobError("Orca item jobs require separate worktree scopes and Git directories")
-            worktrees.add(grant["worktree"])
-            gitdirs.add(grant["git_dir"])
-        resolved[item] = dict(job, git_author=author, orca_runtime=pin)
+            worktrees.add(worktree)
+            gitdirs.add(git_dir.key)
+        resolved[item] = dict(job, git_author=author, metadata_fixture=fixture)
     if any(p.get("implement_job_required") is True and name not in covered for name, p in profiles.items()):
         raise JobError("job-required implement profile has no grant")
     return resolved
 
 
-def orca_metadata(pin, *args):
-    orca = pinned_orca(pin)
-    try:
-        environment = {"HOME": pwd.getpwuid(os.getuid()).pw_dir, "PATH": "/usr/bin:/bin", "LANG": "C"}
-        result = subprocess.run([orca, *args, "--json"], capture_output=True, text=True, timeout=15,
-                                stdin=subprocess.DEVNULL, env=environment)
-        response = json.loads(result.stdout) if result.returncode == 0 else {}
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        raise JobError("Orca metadata unavailable") from None
-    if (not isinstance(response, dict) or response.get("ok") is not True
-            or not isinstance(response.get("result"), dict)):
-        raise JobError("Orca metadata unavailable")
-    return response["result"]
-
-
-def verify_orca_worktree(grant, pin):
-    result = orca_metadata(pin, "worktree", "show", "--environment", "local",
-                           "--worktree", grant["orca_worktree"])
-    wt = result.get("worktree") or {}
+def compare_orca_worktree(grant, fixture):
+    wt = fixture["worktrees"].get(grant["orca_worktree"])
     repo_id = grant["orca_worktree"][3:].split("::", 1)[0]
     if not isinstance(wt, dict):
         raise JobError("Orca worktree or repository did not match the grant")
@@ -191,9 +177,8 @@ def verify_orca_worktree(grant, pin):
         raise JobError("Orca worktree or repository did not match the grant")
 
 
-def _verify_orca_item(item, item_ref, grant, pin):
-    result = orca_metadata(pin, "bot", "item", "show", item_ref["uid"], "--environment", "local")
-    row = result.get("item") or {}
+def _compare_orca_item(item, item_ref, grant, fixture):
+    row = fixture["items"].get(item_ref["uid"])
     if not isinstance(row, dict):
         raise JobError("Orca item, owner or chat did not match the grant")
     owner, chat = row.get("owner"), row.get("chat")
@@ -225,7 +210,7 @@ def _legacy_remotes(git_dirs):
     return False
 
 
-def authorize(policy, profile, item, bot, sender, worktree):
+def compare_job(policy, profile, item, bot, sender, worktree):
     job = validate_jobs(policy).get(item)
     grant = job and job["grants"].get(profile)
     if not grant or bot != grant["bot"] or sender != grant["sender"]:
@@ -261,14 +246,15 @@ def authorize(policy, profile, item, bot, sender, worktree):
                                 capture_output=True, text=True)
         if result.returncode or result.stdout.splitlines() != [grant["origin"]]:
             raise JobError("origin does not match the job grant")
-    _verify_orca_item(item, job["item_ref"], grant, job["orca_runtime"])
-    verify_orca_worktree(grant, job["orca_runtime"])
+    _compare_orca_item(item, job["item_ref"], grant, job["metadata_fixture"])
+    compare_orca_worktree(grant, job["metadata_fixture"])
     return job, grant
 
 
 def metadata_receipt(item, job, grant):
     target = json.dumps([grant[key] for key in ("orca_worktree", "worktree", "git_dir", "git_common_dir")])
-    return {"evidence_kind": "metadata_only", "job": item, "selector": job["selector"],
+    return {"evidence_kind": "synthetic_metadata_comparison", "authenticated": False,
+            "job": item, "selector": job["selector"],
             "target_sha256": hashlib.sha256(target.encode()).hexdigest(),
             "observed_at": datetime.now(timezone.utc).isoformat()}
 

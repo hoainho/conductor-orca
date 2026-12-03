@@ -5,11 +5,12 @@ from pathlib import Path
 import pwd
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
+from conductor_orca.job_paths import SCRATCH
 from tests.fakes import make_repo, sh
+from tests.o2_fixtures import usage
 from tests.test_o2_cli import FIXTURES, ROOT
 
 
@@ -47,6 +48,7 @@ class JobFixture:
             wt = Path(make_repo(str(root), EMAIL, remote, name)).resolve()
             sh(["git", "switch", "-qc", "synthetic-job"], wt)
             sh(["git", "commit", "-q", "--allow-empty", "-m", "synthetic branch author"], wt)
+            (wt / SCRATCH).mkdir()
             self.worktrees[name] = wt
             profile = {
                 "schema_version": 1, "company": company, "bot": bot,
@@ -85,22 +87,10 @@ class JobFixture:
         self.job = self.document["jobs"][ITEM]
         self.legacy_job = {"git_author": author, "selector": SELECTOR,
                            "grants": {name: dict(self.grants[name]) for name in PROFILE_NAMES[:2]}}
-        self.runtime = self.policy / "pinned-orca"
-        self.runtime_data = self.policy / "invented-orca-response.json"
-        self.runtime.write_text(f"#!{sys.executable}\nimport json, pathlib, sys\n"
-            f"data=json.loads(pathlib.Path({str(self.runtime_data)!r}).read_text())\n"
-            "args=sys.argv[1:]\n"
-            "if args[:3] == ['bot','item','show'] and args[4:] == ['--environment','local','--json']:\n"
-            "    reply={'item':data['items'][args[3]]}\n"
-            "elif args[:5] == ['worktree','show','--environment','local','--worktree'] and args[6:] == ['--json']:\n"
-            "    reply={'worktree':data['targets'][args[5]]}\n"
-            "elif args[:2] == ['orchestration','worker-list'] and args[-1] == '--json':\n"
-            "    reply={'workers':[]}\n"
-            "else: sys.exit(1)\n"
-            "print(json.dumps({'ok':True,'result':reply}))\n")
-        self.runtime.chmod(0o700)
-        self.document["orca_runtime"] = {"executable": str(self.runtime),
-                                         "sha256": hashlib.sha256(self.runtime.read_bytes()).hexdigest()}
+        self.fixture_path = self.policy / "invented-metadata.json"
+        self.fixture = {"kind": "synthetic_metadata", "items": self.items, "worktrees": self.targets,
+                        "worker_pages": {"": {"workers": [], "nextCursor": None}},
+                        "conductor": {"blocked": [], "running": []}, "quota": usage(("openai-codex", .8, 3000))}
         self.write_jobs()
         fixture_bin = Path(FIXTURES) / "bin"
         self.env = dict(os.environ, POLICY_DIR=str(self.policy), ALIASES_JSON=str(self.policy / "aliases.json"),
@@ -116,8 +106,11 @@ class JobFixture:
         (self.policy / path).write_text(json.dumps(value))
 
     def write_jobs(self):
+        data = json.dumps(self.fixture).encode()
+        self.fixture_path.write_bytes(data)
+        self.document["metadata_fixture"] = {"path": str(self.fixture_path),
+                                             "sha256": hashlib.sha256(data).hexdigest()}
         self.write("jobs.json", self.document)
-        self.runtime_data.write_text(json.dumps({"items": self.items, "targets": self.targets}))
 
     def bind_target(self, grant):
         target = grant["orca_worktree"]
@@ -188,7 +181,8 @@ class JobCliTest(unittest.TestCase):
         self.f.env["GIT_AUTHOR_EMAIL"] = "foreign@example.invalid"
         self.result(self.f.guard(), 2)
         del self.f.env["GIT_AUTHOR_EMAIL"]
-        self.f.env["CONDUCTOR"] = str(self.f.root / "unavailable")
+        self.f.fixture["quota"] = {"reports": []}
+        self.f.write_jobs()
         self.result(self.f.pick(), 2)
 
     def test_authority_rejects_foreign_or_unlisted_profile_and_disallowed_provider(self):
@@ -218,18 +212,12 @@ class JobCliTest(unittest.TestCase):
         self.result(self.f.pick(), 2)
 
     def test_existing_provider_block_or_quota_refuses_without_fallback(self):
-        conductor = self.f.root / "blocked-conductor.py"
-        conductor.write_text('print(\'{"blocked":[{"provider":"openai-codex"}],"running":[]}\')\n')
-        old_conductor = self.f.env["CONDUCTOR"]
-        self.f.env["CONDUCTOR"] = str(conductor)
+        self.f.fixture["conductor"]["blocked"] = [{"provider": "openai-codex"}]
+        self.f.write_jobs()
         self.assertIn("blocked by conductor status", self.result(self.f.pick(), 2)["error"])
-        self.f.env["CONDUCTOR"] = old_conductor
-        omp = self.f.root / "quota"
-        omp.write_text("#!/usr/bin/env python3\nimport sys\n"
-                       "assert sys.argv[1:] == ['usage', '--json', '--provider', 'openai-codex', '--no-extensions', '--redact']\n"
-                       """print('{"reports":[{"provider":"openai-codex","metadata":{"allowed":false}},{"provider":"anthropic","metadata":{"allowed":true}}]}')\n""")
-        omp.chmod(0o700)
-        self.f.env["OMP"] = str(omp)
+        self.f.fixture["conductor"]["blocked"] = []
+        self.f.fixture["quota"] = usage(("openai-codex", 0, 1000), ("anthropic", 1, 1000))
+        self.f.write_jobs()
         self.assertIn("quota is exhausted", self.result(self.f.pick(), 2)["error"])
 
     def test_wrong_author_name_and_author_slot_overlap_are_refused(self):
@@ -258,6 +246,7 @@ class JobCliTest(unittest.TestCase):
         source = self.f.worktrees[name]
         linked = self.f.root / "linked worktree"
         sh(["git", "worktree", "add", "-qb", "linked-job", str(linked)], source)
+        (linked / SCRATCH).mkdir()
         grant = self.f.grants[name]
         grant.update(worktree=str(linked), git_dir=sh(["git", "rev-parse", "--absolute-git-dir"], linked),
                      orca_worktree=grant["orca_worktree"].split("::")[0] + "::" + str(linked))

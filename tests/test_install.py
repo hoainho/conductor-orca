@@ -435,7 +435,8 @@ class ClaimsTest(Base):
         return {"orca --version": (0, "1.0"), "omp --version": (0, "1.0"),
                 "orca status --json": (0, json.dumps(status)),
                 "orca worktree current": (0, json.dumps({"ok": True, "result": {"worktree": {"path": self.proj}}})),
-                "orca orchestration worker-list": (0, json.dumps({"ok": True, "result": {"workers": []}})),
+                "orca orchestration worker-list": (0, json.dumps({"ok": True, "result": {
+                    "workers": [], "nextCursor": None}})),
                 "orca orchestration worker-show": (0, json.dumps(dict(worker, ok=True))),
                 "omp ttsr list": (0, "[]"),
                 "docker compose -f": (0, "a\nb\n")}
