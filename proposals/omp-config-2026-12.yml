@@ -30,6 +30,7 @@ retry:
     openai-codex/gpt-6.2-sol: [devin/gpt-6-2-sol:high]
     openai-codex/gpt-6.2-astra: [devin/gpt-6-2-astra:high]
     openai-codex/gpt-6.1-terra: [devin/gpt-6-1-terra:high]
+    openai-codex/gpt-6-luna: [devin/gpt-6-luna:high]
     anthropic/claude-fable-5-2: [devin/claude-fable-5-2:high]
     anthropic/claude-opus-5-5: [devin/claude-opus-5-5:high]
     anthropic/claude-sonnet-5-5: [devin/claude-sonnet-5-5:high]

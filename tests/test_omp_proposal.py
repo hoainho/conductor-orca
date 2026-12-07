@@ -43,6 +43,23 @@ class OmpProposalTest(unittest.TestCase):
         self.assertEqual(merged["retry"]["usageReservePct"], 15)
         self.assertEqual(merge_mod.check(merged), [])
 
+    def test_memory_model_gets_a_same_model_fallback_without_changing_role(self):
+        primary = "openai-codex/gpt-6-luna"
+        self.config["modelRoles"]["memory"] = f"{primary}:high"
+        merged, _ = merge_mod.merge(self.config, fragment())
+        self.assertEqual(merged["modelRoles"]["memory"], f"{primary}:high")
+        self.assertEqual(merged["retry"]["fallbackChains"].get(primary), ["devin/gpt-6-luna:high"])
+        self.assertEqual(merge_mod.check(merged), [])
+
+    def test_memory_fallback_replaces_a_conflicting_effort_specific_chain(self):
+        chains = self.config["retry"]["fallbackChains"]
+        chains["openai-codex/gpt-6-luna:high"] = ["devin/gpt-6-sol:high"]
+        chains["openai-codex/gpt-5.4"] = ["devin/gpt-5-4:high"]
+        merged, _ = merge_mod.merge(self.config, fragment())
+        chains = merged["retry"]["fallbackChains"]
+        self.assertNotIn("openai-codex/gpt-6-luna:high", chains)
+        self.assertEqual(chains["openai-codex/gpt-5.4"], ["devin/gpt-5-4:high"])
+
     def test_update_auto_is_turned_off(self):
         merged, changes = merge_mod.merge(self.config, fragment())
         self.assertIs(merged["update"]["auto"], False)
