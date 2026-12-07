@@ -100,7 +100,8 @@
       "is_final_report",
       "verdict_parse",
       "ci_flaky",
-      "comment_needs_change"
+      "comment_needs_change",
+      "model_route"
     ],
     "never_decides": [
       "acceptance",
