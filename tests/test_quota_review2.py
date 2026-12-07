@@ -158,8 +158,9 @@ class ExhaustionTest(unittest.TestCase):             # item 4
         self.assertNotEqual(got["vendor"], "openai")
         self.assertFalse(any("openai is independent from openai" in r for r in got["reasons"]))
         low = usage(anthropic=(.1, .1, 4 * DAY), codex=((A, .12, 4 * DAY),), devin=(("d@x", .1, 4 * DAY),))
-        got = self.pick_review(True, low)
-        self.assertEqual(got["ledger_flags"], ["independence_waived_quota"])
+        got = self.pick_review(True, low)          # round 4 (owner): never a self-granted waiver, even when proven
+        self.assertEqual(got["ledger_flags"], [])
+        self.assertNotEqual(got["vendor"], "openai")
         self.assertTrue(got["tests_required"])
 
     def test_unknown_send_result_is_not_resent(self):

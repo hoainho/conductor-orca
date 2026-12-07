@@ -21,6 +21,15 @@ class CapacityError(PickError):
     exit_code = 3
 
 
+class EscalateError(PickError):
+    """No eligible reviewer/verifier of another model vendor: Nho decides (pick never waives independence itself)."""
+    exit_code = 4
+
+    def __init__(self, message, detail):
+        super().__init__(message)
+        self.detail = detail
+
+
 def _limit(limits, key):
     """Count cap: a non-negative JSON integer; 0 disables that one comparison; a missing key keeps the old 0 reading.
     Anything else (bool, negative, float, string) is refused instead of coerced, so a bad edit never silently opens or
@@ -137,18 +146,19 @@ def _actual_implementer_vendor(role, against, extra_rules):
 
 def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
            quota_mode=None, chain_order=False):
-    """quota_mode: the quota router state. The different-vendor rule is waived only when that state is in exhaustion
-    mode AND this call's fresh `usage` proves it against the accounts the state knows (no known account or pool
-    missing, none ambiguous, Anthropic, Codex and Devin pool quota all under 15%); the result then carries ledger flag
-    independence_waived_quota. Tests stay required.
+    """Review and verify are always another model vendor than --against: pick never waives that itself, in any quota
+    state. With no eligible reviewer/verifier of another vendor it raises EscalateError (exit 4, "needs Nho's
+    decision") with every candidate, its reason and its remaining quota.
+    quota_mode: the quota router state; it only sets the writer route's effective reserve.
     chain_order: rank like quota-gate: the omp chain order (native first, then its Devin fallback), skipping a provider
-    whose every account is under the effective weekly reserve (0 once exhaustion is proven) or over the 5h window."""
+    whose every account is under the effective weekly reserve (0 once exhaustion is proven on this reading against the
+    accounts the state knows) or over the 5h window."""
     from . import quota
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     rules = quota.load_rules()
     fresh = quota.parse_usage(usage, rules)
-    waive = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_proven(fresh, quota_mode, rules)
+    exhausted = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_proven(fresh, quota_mode, rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
@@ -175,7 +185,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "access provider %s allowed_roles excludes %s" % (access_provider, role)
         elif access_provider == "minimax-code" and role != "chore":
             reason = "MiniMax is allowed only for chore"
-        elif against_vendor and vendor == against_vendor and not waive:
+        elif against_vendor and vendor == against_vendor:
             reason = "same model vendor %s as --against" % vendor
         elif access_provider in blocked:
             reason = "provider is blocked by conductor status"
@@ -185,7 +195,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         remaining, reset = quotas.get(access_provider, (None, None))
         if reason is None and remaining is not None and remaining <= 0:
             reason = "provider quota is exhausted"
-        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=waive):
+        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=exhausted):
             reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
@@ -198,22 +208,25 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         if capacity_rejected:
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
+        if against_vendor:
+            raise EscalateError(
+                "no eligible %s of another model vendor than %s: needs Nho's decision (%s)" % (role, against_vendor,
+                                                                                              details),
+                {"needs": "nho_decision", "role": role, "against": against, "against_vendor": against_vendor,
+                 "exhaustion_mode": bool((quota_mode or {}).get("exhaustion_mode")),
+                 "exhaustion_proven": exhausted, "considered": considered})
         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
     selected = sorted(eligible, key=(lambda row: row[2]) if chain_order else (lambda row: row[:3]))[0][3]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
-    waived = bool(against_vendor) and selected["vendor"] == against_vendor
-    if waived:
-        reasons.append("independence waived: quota-exhaustion mode confirmed on this reading (tests still required)")
-    elif against_vendor:
+    if against_vendor:
         reasons.append("model vendor %s is independent from %s" % (selected["vendor"], against_vendor))
     reasons.append("selected %s with remaining=%s reset=%s; running=%d/%s, provider=%d/%s" % (
         selected["provider"], quota_text, selected["reset"], total, max_total or "unlimited",
         per_provider.get(selected["provider"], 0), max_per_provider or "unlimited"))
     return dict(selected, role=role, against=against, reasons=reasons, considered=considered,
-                capacity={"total": total, "per_provider": per_provider},
-                ledger_flags=["independence_waived_quota"] if waived else [], tests_required=True)
+                capacity={"total": total, "per_provider": per_provider}, ledger_flags=[], tests_required=True)
 
 
 def _run_json(command, what):
@@ -280,6 +293,11 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
+        print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
+        return exc.exit_code
+    except EscalateError as exc:
+        error = {"schema_version": 1, "verdict": "escalate_to_nho", "error": str(exc), "detail": exc.detail,
+                 "exit": exc.exit_code}
         print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
         return exc.exit_code
     except PickError as exc:

@@ -269,7 +269,7 @@ class RotationTest(unittest.TestCase):
         self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(0.1 / 3, 4))
         detail = LAST["detail"]
         self.assertEqual(detail["reserve"], 0.0)
-        self.assertEqual(detail["ledger_flags"], ["independence_waived_quota"])
+        self.assertEqual(detail["ledger_flags"], [])      # round 4 (owner): never a self-granted waiver
         self.assertTrue(detail["tests_required"])
         self.assertEqual([e["subject"] for e in events], ["Chế độ cạn quota"])
 

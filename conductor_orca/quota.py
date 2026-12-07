@@ -169,14 +169,17 @@ def parse_usage(raw, rules):
         source = cfg[name].get("bucket_of") or name
         if anonymous.get(source, 0) > 1:
             # Several credentials without a stable id: they cannot be told apart across readings (row order is not an
-            # identity), so only their provable aggregate is used: mean quota, the later reset (smaller daily budget)
-            # and a 5h block only when every credential is blocked.
+            # identity). One aggregate account carries the pool quota (mean, later reset = smaller daily budget) and
+            # every row's own (weekly, 5h) pair: hard limits are checked on each row, both windows together, before
+            # the aggregate may serve. `sig` (the number of rows) tells whether two readings are the same set.
             resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
             used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
             rows = [{"id": hashlib.sha256(("%s|aggregate" % source).encode()).hexdigest()[:12], "label": "?",
                      "aggregate": True, "left": sum(a["left"] for a in rows) / len(rows),
                      "reset_at": max(resets) if resets else None,
-                     "window_5h_used": min(used) if len(used) == len(rows) else None}]
+                     "window_5h_used": min(used) if len(used) == len(rows) else None,
+                     "rows": [{"left": a["left"], "window_5h_used": a["window_5h_used"]} for a in rows],
+                     "sig": len(rows)}]
         else:
             rows = _label(rows, cfg[name])
         resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
@@ -256,27 +259,31 @@ def _observe(state, pools, rules, now):
         for acc in pool["accounts"]:
             key = _key(name, acc)
             st = state["accounts"].get(key)
+            if st is not None and acc.get("aggregate") and st.get("sig") != acc.get("sig"):
+                # a different set of anonymous credentials: the difference of two means is not usage
+                st.update(consumed=None, last_left=acc["left"], reset_at=acc["reset_at"], sig=acc.get("sig"),
+                          seen=now)
+                continue
             if st is None or _new_period(st, acc):
                 st = state["accounts"][key] = {"pool": name, "label": acc["label"], "last_left": acc["left"],
                                                "reset_at": acc["reset_at"], "consumed": 0.0,
-                                               "vday_base": state["virtual_day"], "seen": now}
+                                               "vday_base": state["virtual_day"], "seen": now, "sig": acc.get("sig")}
                 st["budget"] = _budget(st, state, rules, now)
                 continue
-            st["consumed"] += max(0.0, st["last_left"] - acc["left"])
+            if st["consumed"] is not None:           # unknown stays unknown until the day ends
+                st["consumed"] += max(0.0, st["last_left"] - acc["left"])
             st.update(last_left=acc["left"], reset_at=acc["reset_at"], label=acc["label"], seen=now)
             if st["budget"] is None:
                 st["budget"] = _budget(st, state, rules, now)
     state["accounts"] = {k: v for k, v in state["accounts"].items() if v["seen"] >= now - KEEP_S}
 
 
-EXPECTED_SEEN_S = 2 * DAY   # an account seen this recently must be in the reading, or the pool's telemetry is incomplete
 
 
 def _expected(name, state):
-    """Accounts of a pool the state saw within EXPECTED_SEEN_S of its latest reading of that pool."""
-    rows = {k: st for k, st in (state or {}).get("accounts", {}).items() if st["pool"] == name}
-    latest = max((st["seen"] for st in rows.values()), default=0)
-    return {k for k, st in rows.items() if st["seen"] >= latest - EXPECTED_SEEN_S}
+    """Every account of the pool the state still knows. An account missing for a long time is unknown, not proof that
+    it left the pool (the state forgets an account only after KEEP_S without any reading)."""
+    return {k for k, st in (state or {}).get("accounts", {}).items() if st["pool"] == name}
 
 
 def _complete(name, pools, state, now=None):
@@ -373,12 +380,22 @@ def _roll(state, pools, now, rules, events):
     return state
 
 
-def _acc_hard(acc, state, rules):
-    if acc["window_5h_used"] is not None and acc["window_5h_used"] >= rules["pacing"]["window_5h_trigger"] - EPS:
+def _row_hard(row, state, rules):
+    if row["window_5h_used"] is not None and row["window_5h_used"] >= rules["pacing"]["window_5h_trigger"] - EPS:
         return "window_5h"
-    if acc["left"] < _reserve(state, rules) - EPS or acc["left"] <= EPS:
+    if row["left"] < _reserve(state, rules) - EPS or row["left"] <= EPS:
         return "weekly_reserve"
     return None
+
+
+def _acc_hard(acc, state, rules):
+    """Hard limit of an account. An anonymous aggregate is free only if ONE of its rows is free on both windows."""
+    if acc.get("rows"):
+        reasons = [_row_hard(row, state, rules) for row in acc["rows"]]
+        if None in reasons:
+            return None
+        return "weekly_reserve" if all(r == "weekly_reserve" for r in reasons) else "window_5h"
+    return _row_hard(acc, state, rules)
 
 
 def _acc_spent(acc, st, state, rules):
@@ -386,7 +403,7 @@ def _acc_spent(acc, st, state, rules):
     with daily budget left is NOT spent: rotation never skips those."""
     if acc["left"] < _reserve(state, rules) - EPS or acc["left"] <= EPS:
         return True
-    return st["budget"] is not None and st["consumed"] >= st["budget"] - EPS
+    return st["budget"] is not None and st["consumed"] is not None and st["consumed"] >= st["budget"] - EPS
 
 
 def _buckets(cand, rules):
@@ -429,6 +446,7 @@ def _cand_status(cand, pools, state, rules, blocked_429):
             first_hard = first_hard or hard
             continue
         soft = any(state["accounts"][_key(n, a)]["budget"] is not None and
+                   state["accounts"][_key(n, a)]["consumed"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
                    for n, a in rows)
         if soft:
@@ -513,7 +531,8 @@ def _sweep(state, pools, rules, now, family):
 
 
 def _route(ctx, state, pools, rules, sweep, cands):
-    """-> (candidate or None, reason, flags, account). `None` means the step cannot run now (wait)."""
+    """-> (candidate or None, reason, flags, account, funded). `None` means the step cannot run now (wait). `funded`:
+    the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day."""
     on_devin, boundary = ctx["on_devin"], ctx["boundary"]
     model = rules["models"][ctx["key"]]
     flags = []
@@ -541,24 +560,27 @@ def _route(ctx, state, pools, rules, sweep, cands):
     if on_devin and not boundary:            # mid-task on Devin: stay, or wait; never back to native mid-task
         if dev_c is None:
             flags.append("needs_split")
-            return None, "none", flags, None
+            return None, "none", flags, None, False
         if dev_st["hard"] or not dev_st["known"]:
-            return None, dev_st["trigger"] or "none", flags, None
+            return None, dev_st["trigger"] or "none", flags, None, False
         if dev_st["trigger"] and not sweep[0]:
-            return None, dev_st["trigger"], flags, None      # Devin over its own daily threshold: checkpoint, wait
-        return dev_c, "devin_sweep" if sweep[0] else "none", flags, sweep[1] or dev_st["account"]
+            return None, dev_st["trigger"], flags, None, False   # Devin over its own daily threshold: checkpoint, wait
+        return (dev_c, "devin_sweep" if sweep[0] else "none", flags, sweep[1] or dev_st["account"],
+                dev_st["trigger"] is None)
     if boundary and sweep[0] and dev_c and not dev_st["hard"]:
-        return dev_c, "devin_sweep", flags, sweep[1]
+        return dev_c, "devin_sweep", flags, sweep[1], dev_st["trigger"] is None
     if nat_ok:
-        return nat_ok[0], "none" if nat_ok[0] is native_c[0] else (nat_trigger or "none"), flags, nat_ok[1]["account"]
+        return (nat_ok[0], "none" if nat_ok[0] is native_c[0] else (nat_trigger or "none"), flags,
+                nat_ok[1]["account"], nat_ok[1]["known"])
     if not native_c:
-        return None, "none", flags, None
+        return None, "none", flags, None, False
     if dev_c and dev_st["known"] and dev_st["trigger"] is None:
-        return dev_c, nat_trigger, flags, dev_st["account"]
+        return dev_c, nat_trigger, flags, dev_st["account"], True
     soft = next(((c, st) for c, st in nat if not st["hard"]), None)
     if soft and not devin_c:
-        return soft[0], nat_trigger, flags, soft[1]["account"]   # too big for Devin: stay native (flagged) or split
-    return None, nat_trigger or "none", flags, None
+        # too big for Devin: stay native (flagged) or split; this runs on no budget, so it never justifies a new day
+        return soft[0], nat_trigger, flags, soft[1]["account"], False
+    return None, nat_trigger or "none", flags, None, False
 
 
 def _system_exhausted(pools, rules):
@@ -571,7 +593,8 @@ def _pool_view(name, pool, state):
     budgets = [r["budget"] for r in rows]
     return {"left": round(pool["left"], 4), "reset_at": iso(pool["reset_at"]),
             "daily_budget": None if None in budgets else round(sum(budgets) / len(budgets), 4),
-            "used_today": round(sum(r["consumed"] for r in rows) / len(rows), 4)}
+            "used_today": None if any(r["consumed"] is None for r in rows)
+            else round(sum(r["consumed"] for r in rows) / len(rows), 4)}
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
@@ -594,13 +617,16 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     if _rotation_due(cands, state, pools, rules, now):
         # Try the new virtual day with the waiting request itself (429, model error, boundary, context, sweep). Commit
         # it only if that request then runs; otherwise keep the baseline and create no notice.
+        # A new day must grant budget the waiting request can really use: an empty day (budget 0 at the reserve, or a
+        # run that would only happen on the stay-native-unfunded path) changes nothing and sends nothing.
         trial = _rotated(state, rules, now)
-        if _route(ctx, trial, pools, rules, _sweep(trial, pools, rules, now, family), cands)[0] is not None:
+        trial_route = _route(ctx, trial, pools, rules, _sweep(trial, pools, rules, now, family), cands)
+        if trial_route[0] is not None and trial_route[4]:
             state, rotated = trial, True
             subject, body = rotation_message(state, pools, now, rules)
             _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
     sweep = _sweep(state, pools, rules, now, family)
-    cand, reason, flags, account = _route(ctx, state, pools, rules, sweep, cands)
+    cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
@@ -627,7 +653,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 "pools": {name: _pool_view(name, p, state) for name, p in sorted(pools.items())},
                 "notify_nho": bool(events), "ts": iso(now)}
     detail = {"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
-              "ledger_flags": ["independence_waived_quota"] if state["exhaustion_mode"] else [],
+              "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
               "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
               "pool": cand["pool"] if cand else None, "account": account if cand and account != "?" else None}
@@ -662,7 +688,8 @@ def _pool_lines(state, pools, now):
         when = projected_exhaustion(pool, now)
         lines.append("- %s: còn %s, ngưỡng ngày %s, đã dùng hôm nay %s, Reset %s, Dự báo cạn %s" % (
             name, _pct(pool["left"]), _pct(sum(budgets) / len(budgets)) if budgets else "?",
-            _pct(sum(r["consumed"] for r in rows) / len(rows)) if rows else "?",
+            _pct(sum(r["consumed"] for r in rows) / len(rows))
+            if rows and all(r["consumed"] is not None for r in rows) else "không xác định",
             iso(pool["reset_at"], seconds=False) or "?",
             iso(when, seconds=False) if when else "không cạn trước reset"))
     return lines
@@ -679,9 +706,10 @@ def rotation_message(state, pools, now, rules=None):
 
 
 def exhaustion_message(state, pools, now, rules):
-    body = ["Anthropic, Codex và Devin đều dưới %s quota tuần: bật chế độ cạn quota. Dự phòng về 0; review khác hãng "
-            "được miễn (ledger flag independence_waived_quota); test vẫn bắt buộc. Chế độ tắt ngay khi một pool "
-            "quay lại từ %s trở lên." % (_pct(rules["pacing"]["reserve"]), _pct(rules["pacing"]["reserve"]))]
+    body = ["Anthropic, Codex và Devin đều dưới %s quota tuần: bật chế độ cạn quota. Dự phòng về 0 cho route của "
+            "writer; review khác hãng KHÔNG tự miễn: không có reviewer khác hãng thì pick dừng (exit 4) chờ Nho quyết; "
+            "test vẫn bắt buộc. Chế độ tắt ngay khi một pool quay lại từ %s trở lên." % (
+                _pct(rules["pacing"]["reserve"]), _pct(rules["pacing"]["reserve"]))]
     return "\n".join(body + _pool_lines(state, pools, now))
 
 
@@ -888,8 +916,8 @@ def alert_message(reading, previous, rules, now):
     if reading["unknown"]:
         lines.append("Không đọc được: %s (giữ nguyên cảnh báo cũ của các pool này)" % ", ".join(reading["unknown"]))
     if reading["all_low"]:
-        lines.append("Anthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0, miễn review khác hãng, "
-                     "test vẫn bắt buộc).")
+        lines.append("Anthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác "
+                     "hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).")
     return "\n".join(lines)
 
 
@@ -921,15 +949,15 @@ def run_alert(usage, rules, path=None, now=None, sender=None, send=False, print_
         if previous and isinstance(previous.get("seen"), dict):
             # Per window: a key without a new number in that window keeps its previous alert; it clears only when the
             # same account and window report a number that proves recovery.
-            unseen_all = set()
             for field in ("low", "window_5h_high"):
                 unseen = set(previous["seen"].get(field) or []) - set(reading["seen"][field])
-                unseen_all |= unseen
                 carried = [k for k in previous.get(field) or [] if k not in reading["seen"][field]]
                 reading[field] = sorted(set(reading[field]) | set(carried))
                 reading["seen"][field] = sorted(set(reading["seen"][field]) | unseen)
             reading["names"] = dict(previous.get("names") or {}, **reading["names"])
-            incomplete = {k.split(":")[0] for k in unseen_all} | set(reading["unknown"])
+            # weekly exhaustion is judged on weekly numbers only: a missing 5h number says nothing about it
+            weekly_unseen = set(previous["seen"].get("low") or []) - set(reading["seen"]["low"])
+            incomplete = {k.split(":")[0] for k in weekly_unseen} | set(reading["unknown"])
             if incomplete & set(rules["pacing"]["exhaustion_pools"]):
                 reading["all_low"] = bool(previous.get("all_low"))
         signature = {k: reading[k] for k in ALERT_KEYS}

@@ -214,9 +214,11 @@ class ExhaustionConsumerTest(unittest.TestCase):    # review item 4 (ledger flag
                              omp_config=OMP_CONFIG, status={"blocked": []}, workers=[], conductor_running=[],
                              usage=low, quota_mode=mode)
 
-    def test_independence_waiver_only_in_exhaustion_mode_and_tests_stay_required(self):
+    def test_pick_never_waives_independence_and_tests_stay_required(self):
+        # round 4 (owner): pick never waives cross-vendor review itself, not even in exhaustion mode
         got = self.choose({"exhaustion_mode": True})
-        self.assertEqual(got["ledger_flags"], ["independence_waived_quota"])
+        self.assertEqual(got["ledger_flags"], [])
+        self.assertNotEqual(got["vendor"], "openai")
         self.assertTrue(got["tests_required"])
         got = self.choose({"exhaustion_mode": False})
         self.assertEqual(got["ledger_flags"], [])
