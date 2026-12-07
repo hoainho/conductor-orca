@@ -85,7 +85,7 @@ class Sandbox:
 
     def run(self, event=None, payload=None):
         out, err = io.StringIO(), io.StringIO()
-        arg = {"PreToolUse": "pre", "PostToolUse": "post"}[event or self.payload["hook_event_name"]]
+        arg = {"PreToolUse": "pre", "PostToolUse": "post", "PostToolBatch": "post"}[event or self.payload["hook_event_name"]]
         code = conductor_guard.main([arg], io.StringIO(json.dumps(payload or self.payload)), out, err, self.env)
         return code, out.getvalue(), err.getvalue()
 
@@ -105,11 +105,31 @@ def _load_cases():
     return cases
 
 
+def _post_fixture(case, env=None):
+    """Post-only probes simulate an effect even when its original command would be stopped by Pre."""
+    repo = dict(case["repo"])
+    dirty = repo.pop("dirty", {})
+    box = Sandbox(dict(case, repo=repo))
+    if env is not None:
+        box.env = env
+        box.flags = env["CONDUCTOR_HOOK_FLAGS"]
+    pre = dict(box.payload, hook_event_name="PreToolUse", tool_input={"command": "pwd"})
+    code, out, err = box.run(payload=pre, event="PreToolUse")
+    if code != 0 or out:
+        raise AssertionError((code, out, err))
+    for rel, content in dirty.items():
+        if content is None:
+            os.remove(os.path.join(box.wt, rel))
+        else:
+            _write(box.wt, rel, content)
+    return box
+
+
 class FixtureRuleTest(unittest.TestCase):
     """One generated test per recorded payload fixture (see _make_fixture_test below)."""
 
     def check(self, name, case):
-        box = Sandbox(case)
+        box = _post_fixture(case) if case["event"] == "PostToolUse" else Sandbox(case)
         code, out, err = box.run()
         expect = case["expect"]
         lines = box.flag_lines()
@@ -331,14 +351,15 @@ class CliContractTest(unittest.TestCase):
 class PostDedupeTest(unittest.TestCase):
     def test_same_finding_is_reported_once_per_session(self):
         case = _load_cases()["post_bash_out_of_scope_change"]
-        box = Sandbox(case)
+        box = _post_fixture(case)
         code, out, err = box.run()
         self.assertEqual(json.loads(out)["decision"], "block")
         code2, out2, err2 = box.run()
         self.assertEqual((code2, out2.strip()), (0, ""))
         self.assertEqual(len(box.flag_lines()), 1)
-        other = dict(box.payload, session_id="sess-other")
-        code3, out3, _ = box.run(payload=other)
+        other = dict(case, payload=dict(case["payload"], session_id="sess-other"))
+        other_box = _post_fixture(other, box.env)
+        code3, out3, _ = other_box.run()
         self.assertEqual(json.loads(out3)["decision"], "block")
         self.assertEqual(len(box.flag_lines()), 2)
 
@@ -365,7 +386,8 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(result["path"], self.settings)
         self.assertTrue(result["changed"])
         hooks = result["after"]["hooks"]
-        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
+        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch"})
+        self.assertNotIn("matcher", hooks["PostToolBatch"][0])
         self.assertEqual(hooks["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
         cmd = hooks["PreToolUse"][0]["hooks"][0]["command"]
         self.assertIn(os.path.join(HOOKS, "conductor_guard.py"), cmd)
@@ -378,7 +400,7 @@ class InstallerTest(unittest.TestCase):
         install_claude_hooks.apply(self.wt, home=self.home)
         with open(self.settings) as f:
             data = json.load(f)
-        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
+        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch"})
         self.global_unchanged()
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude"))), ["settings.json"])
 

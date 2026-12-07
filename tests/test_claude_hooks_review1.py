@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.test_claude_hooks import HOOKS, ROOT, Sandbox, _git, _load_cases, _write  # noqa: F401
+from tests.test_claude_hooks import HOOKS, ROOT, Sandbox, _git, _load_cases, _post_fixture, _write  # noqa: F401
 
 import conductor_guard  # noqa: E402
 import flag_writer  # noqa: E402
@@ -250,25 +250,23 @@ class FlagConfinementTest(unittest.TestCase):
 
 
 def _post_box():
-    return Sandbox(_load_cases()["post_bash_out_of_scope_change"])
+    return _post_fixture(_load_cases()["post_bash_out_of_scope_change"])
 
 
 class LedgerFailureTest(unittest.TestCase):
     def test_post_warning_is_returned_when_the_ledger_is_broken_and_nothing_is_marked_seen(self):
         box = _post_box()
-        good = dict(box.env)
-        blocker = os.path.join(box.home, ".conductor")
-        with open(blocker, "w") as f:
-            f.write("x")
+        os.mkdir(box.flags)  # Break the ledger append without hiding the already-recorded Pre snapshot.
         code, out, err = box.run()
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["decision"], "block")
+        self.assertIn("package.json", json.loads(out)["reason"])
         self.assertIn("ledger", err.lower())
-        os.remove(blocker)
-        box.env = good
+        os.rmdir(box.flags)
         code, out, err = box.run()
         self.assertEqual(json.loads(out)["decision"], "block", "the finding must not have been swallowed by the failed write")
         self.assertEqual(len(box.flag_lines()), 1)
+        self.assertEqual(box.flag_lines()[0]["flag"], "file_out_of_scope")
 
     def test_flag_line_has_no_raw_command_text(self):
         box = Sandbox({"payload": {"session_id": "s", "cwd": "{WT}", "hook_event_name": "PreToolUse", "tool_name": "Bash",

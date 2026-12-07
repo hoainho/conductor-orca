@@ -8,6 +8,7 @@ This is a flag stream, not the Orca ledger (~/.conductor/orca-ledger.jsonl has a
 the handoff/ledger step folds these lines into the `flags` of the matching ledger line by task/dispatch id.
 The same confinement covers the small state files kept next to the flag file (PostToolUse de-duplication, baseline).
 """
+from contextlib import contextmanager
 import datetime
 import errno
 import fcntl
@@ -215,9 +216,11 @@ def load_state(name, env=None, path=None):
         os.close(dirfd)
 
 
-def save_state(name, data, env=None, path=None):
+@contextmanager
+def edit_state(name, env=None, path=None):
+    """Hold one lock across a state read, decision and replacement."""
     with _Locked(env, path, "." + name + ".json") as box:
-        _write_json(box.dirfd, box.name, data)
+        yield _read_json(box.dirfd, box.name), lambda data: _write_json(box.dirfd, box.name, data)
 
 
 def write_capture(name, data, env=None):
