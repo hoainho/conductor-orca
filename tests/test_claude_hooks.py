@@ -386,8 +386,10 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(result["path"], self.settings)
         self.assertTrue(result["changed"])
         hooks = result["after"]["hooks"]
-        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch"})
-        self.assertNotIn("matcher", hooks["PostToolBatch"][0])
+        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "UserPromptSubmit", "Stop"})
+        for event in ("PostToolBatch", "UserPromptSubmit", "Stop"):
+            self.assertNotIn("matcher", hooks[event][0])
+            self.assertTrue(hooks[event][0]["hooks"][0]["command"].endswith(" post"))
         self.assertEqual(hooks["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
         cmd = hooks["PreToolUse"][0]["hooks"][0]["command"]
         self.assertIn(os.path.join(HOOKS, "conductor_guard.py"), cmd)
@@ -400,7 +402,7 @@ class InstallerTest(unittest.TestCase):
         install_claude_hooks.apply(self.wt, home=self.home)
         with open(self.settings) as f:
             data = json.load(f)
-        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch"})
+        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "UserPromptSubmit", "Stop"})
         self.global_unchanged()
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude"))), ["settings.json"])
 

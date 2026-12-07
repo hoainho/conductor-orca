@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from tests.test_claude_hooks import Sandbox, _write
 
@@ -10,7 +11,7 @@ from tests.test_claude_hooks import Sandbox, _write
 class OverlapAttributionTest(unittest.TestCase):
     def setUp(self):
         self.box = Sandbox({
-            "repo": {"init_branch": "feature/work", "commit": {"README.md": "before\n", "src/a.ts": "before\n"}},
+            "repo": {"init_branch": "feature/work", "commit": {"README.md": "before\n", "package.json": "{}\n", "src/a.ts": "before\n"}},
             "env": {"CONDUCTOR_FILES_IN_SCOPE": "src/a.ts"},
             "payload": {"session_id": "sess-r4", "cwd": "{WT}", "tool_name": "Bash", "tool_input": {"command": "pwd"}},
         })
@@ -71,6 +72,97 @@ class OverlapAttributionTest(unittest.TestCase):
         self.assertIsNone(self.call("PostToolUse", "toolu_orphan"))
         note, = self.box.flag_lines()
         self.assertEqual((note["flag"], note["decision"], note["paths"]), ("unattributed_change", "note", ["README.md"]))
+
+    def turn_boundary(self, event, **fields):
+        payload = {"session_id": self.box.payload["session_id"], "cwd": self.box.wt, "hook_event_name": event, **fields}
+        self.assertEqual(self.box.run(event="PostToolUse", payload=payload), (0, "", ""))
+
+    def assert_writer_is_flagged(self, call_id, path):
+        writer = {"tool_input": {"command": "node tools/rewrite.js"}}
+        self.assertIsNone(self.call("PreToolUse", call_id, **writer))
+        _write(self.box.wt, path, "{\"changed\": true}\n")
+        finding = self.call("PostToolUse", call_id, **writer)
+        self.assertIsNotNone(finding, self.box.flag_lines())
+        self.assertEqual(finding["decision"], "block")
+        self.assertIn(path, finding["reason"])
+
+    def test_interrupted_call_is_retired_before_the_next_prompt(self):
+        self.call("PreToolUse", "toolu_interrupted", tool_input={"command": "node tools/interrupted.js"})
+        _write(self.box.wt, "src/a.ts", "partial result\n")
+        self.turn_boundary("UserPromptSubmit", prompt="continue")
+        self.turn_boundary("UserPromptSubmit", prompt="continue again")
+        self.assert_writer_is_flagged("toolu_readme", "README.md")
+        self.assert_writer_is_flagged("toolu_package", "package.json")
+        self.assertEqual([(r["hook_event"], r["flag"], r["decision"], r["paths"]) for r in self.box.flag_lines()], [
+            ("UserPromptSubmit", "unattributed_change", "note", ["src/a.ts"]),
+            ("PostToolUse", "file_out_of_scope", "flag", ["README.md"]),
+            ("PostToolUse", "file_out_of_scope", "flag", ["package.json"]),
+        ])
+
+    def test_stop_retires_denied_ask_even_if_the_batch_omits_it(self):
+        ask = self.call("PreToolUse", "toolu_ask_denied", tool_input={"command": "python3 -c 'import subprocess'"})
+        self.assertEqual(ask["hookSpecificOutput"]["permissionDecision"], "ask")
+        self.call("PostToolBatch", None, tool_calls=[])
+        _write(self.box.wt, "src/a.ts", "changed during the abandoned interval\n")
+        self.turn_boundary("Stop", stop_hook_active=False)
+        self.assert_writer_is_flagged("toolu_next", "README.md")
+        self.assertEqual([(r["hook_event"], r["flag"], r["decision"]) for r in self.box.flag_lines()], [
+            ("PreToolUse", "unverifiable_command", "ask"),
+            ("Stop", "unattributed_change", "note"),
+            ("PostToolUse", "file_out_of_scope", "flag"),
+        ])
+
+    def test_expired_call_does_not_poison_a_new_call_without_a_turn_hook(self):
+        with patch("conductor_guard.monotonic", return_value=1000, create=True):
+            self.call("PreToolUse", "toolu_abandoned")
+        _write(self.box.wt, "src/a.ts", "changed before the next call\n")
+        with patch("conductor_guard.monotonic", return_value=1900, create=True):
+            self.assert_writer_is_flagged("toolu_next", "README.md")
+        note, finding = self.box.flag_lines()
+        self.assertEqual((note["flag"], note["decision"], note["paths"]), ("unattributed_change", "note", ["src/a.ts"]))
+        self.assertIn("expired", note["reason"])
+        self.assertEqual(finding["flag"], "file_out_of_scope")
+
+    def test_long_call_with_matching_post_and_no_other_pre_is_still_checked(self):
+        with patch("conductor_guard.monotonic", return_value=1000):
+            self.call("PreToolUse", "toolu_long")
+        _write(self.box.wt, "README.md", "changed by isolated long call\n")
+        with patch("conductor_guard.monotonic", return_value=1900):
+            finding = self.call("PostToolUse", "toolu_long")
+        self.assertEqual(finding["decision"], "block")
+        self.assertIn("README.md", finding["reason"])
+
+    def test_late_duplicate_post_does_not_create_an_overlap(self):
+        self.call("PreToolUse", "toolu_done")
+        self.assertIsNone(self.call("PostToolUse", "toolu_done"))
+        writer = {"tool_input": {"command": "node tools/rewrite.js"}}
+        self.call("PreToolUse", "toolu_writer", **writer)
+        _write(self.box.wt, "README.md", "changed by writer\n")
+        self.assertIsNone(self.call("PostToolUse", "toolu_done"))
+        finding = self.call("PostToolUse", "toolu_writer", **writer)
+        self.assertIsNotNone(finding, self.box.flag_lines())
+        self.assertEqual(finding["decision"], "block")
+        self.assertEqual([r["flag"] for r in self.box.flag_lines()], ["file_out_of_scope"])
+
+    def test_unpaired_post_does_not_poison_the_rest_of_an_isolated_call(self):
+        self.call("PreToolUse", "toolu_writer")
+        _write(self.box.wt, "src/a.ts", "unattributed before the unpaired Post\n")
+        self.assertIsNone(self.call("PostToolUse", "toolu_no_pre"))
+        _write(self.box.wt, "README.md", "written after the unpaired Post\n")
+        finding = self.call("PostToolUse", "toolu_writer")
+        self.assertEqual(finding["decision"], "block")
+        self.assertEqual([(r["flag"], r["paths"]) for r in self.box.flag_lines()], [
+            ("unattributed_change", ["src/a.ts"]), ("file_out_of_scope", ["README.md"]),
+        ])
+
+    def test_parent_turn_end_does_not_discard_another_agents_active_call(self):
+        self.call("PreToolUse", "toolu_child", agent_id="child")
+        self.turn_boundary("Stop", stop_hook_active=False)
+        self.call("PreToolUse", "toolu_parent")
+        _write(self.box.wt, "README.md", "ambiguous shared-worktree change\n")
+        self.assertIsNone(self.call("PostToolUse", "toolu_parent"))
+        self.assertIsNone(self.call("PostToolUse", "toolu_child", agent_id="child"))
+        self.assertEqual([(r["flag"], r["decision"]) for r in self.box.flag_lines()], [("unattributed_change", "note")])
 
 
 class PushDestinationTest(unittest.TestCase):
