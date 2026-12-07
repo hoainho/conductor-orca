@@ -75,6 +75,24 @@
       },
       "nano_brain_workspace": "keyloop-service-scheduler",
       "_note": "T0 creates the test harness. The approved empty seed has no npm scripts. Run the full test set on each subsequent base using Node 22."
+    },
+    {
+      "name": "conductor-orca",
+      "orca_repo": "id:2aa3f7af-8050-45de-9233-d85b01a3f108",
+      "github": "hoainho/conductor-orca",
+      "tests": {
+        "unit": "python3 -I -B -m unittest discover -s tests -t ."
+      },
+      "nano_brain_workspace": "Personal"
+    },
+    {
+      "name": "conductor",
+      "orca_repo": "id:b0c5c196-1805-4890-bbc3-617f6f3f09c2",
+      "github": null,
+      "tests": {
+        "unit": "python3 tests/run_tests.py"
+      },
+      "nano_brain_workspace": "Personal"
     }
   ],
   "providers_allowed": [
@@ -99,7 +117,7 @@
   "status": "active",
   "identity": "see ../aliases.json profiles.personal",
   "workspace_root": "/Users/hoainho/Document/Personal",
-  "workspace_root_note": "owner decision 2026-11-23: Nick is the bot for all personal work; img2threejs repos stay here; each indexed repo has its own nano-brain workspace, everything else is in the 'Personal' workspace",
+  "workspace_root_note": "Owner decision 2026-12-07: repository work for Nick, PixelForge and other execution bots without a company assignment is Personal only. Each dispatch uses the profile for its actual bot and project; this profile is Nick's.",
   "workspace_rule": "One workspace per profile: its repos, git identity, Orca worktrees and nano-brain workspaces all live under workspace_root; nothing from another profile's root is read, indexed or written.",
   "scope": "Owner's personal work: every project under workspace_root (~/Document/Personal, 28 git repos). img2threejs is the typical example; repos listed below have known test commands. Any other git repo under workspace_root belongs to this profile too; read its test commands from its package.json/Makefile at design time.",
   "nano_brain_default_workspace": "Personal"
