@@ -257,10 +257,28 @@ class GroupTest(unittest.TestCase):
     def texts(self, source):
         return [g["lines"] for g in glue.split_groups(source)]
 
-    def test_bullets_and_key_value_lines_are_one_group_each(self):
+    def test_bullets_split_only_when_every_line_is_provably_self_contained(self):
         self.assertEqual(self.texts("- #1 merged\n- #2 blocked\n"), [["#1 merged"], ["#2 blocked"]])
-        self.assertEqual(self.texts("result: done\npr: #7\n"), [["result: done"], ["pr: #7"]])
-        self.assertEqual(self.texts("1. 0 fail\n2. 5 pass"), [["1. 0 fail"], ["2. 5 pass"]])
+        self.assertEqual(self.texts("1. #1 merged\n2. #2 blocked"), [["1. #1 merged"], ["2. #2 blocked"]])
+        # a line without its own subject or predicate may belong to its neighbour: the paragraph stays whole
+        self.assertEqual(self.texts("- #1\n- merged\n- #2\n- blocked"), [["#1", "- merged", "- #2", "- blocked"]])
+        self.assertEqual(self.texts("- PR #1\n- merged"), [["PR #1", "- merged"]])
+        self.assertEqual(self.texts("- #1 merged\n- 3 failed"), [["#1 merged", "- 3 failed"]])
+        self.assertEqual(self.texts("1. 0 fail\n2. 5 pass"), [["1. 0 fail", "2. 5 pass"]])
+
+    def test_key_value_lines_are_one_record_never_split(self):
+        self.assertEqual(self.texts("result: done\npr: #7\n"), [["result: done", "pr: #7"]])
+        self.assertEqual(self.texts("pr: #1\nstatus: merged\npr: #2\nstatus: blocked"),
+                         [["pr: #1", "status: merged", "pr: #2", "status: blocked"]])
+        self.assertEqual(self.texts("- pr: #1\n- status: merged"), [["pr: #1", "- status: merged"]])
+
+    def test_key_value_records_separated_by_blank_lines_are_one_group_each(self):
+        self.assertEqual(self.texts("pr: #1\nstatus: merged\n\npr: #2\nstatus: blocked"),
+                         [["pr: #1", "status: merged"], ["pr: #2", "status: blocked"]])
+
+    def test_indented_units_split_only_when_no_orphan_line_is_left(self):
+        self.assertEqual(self.texts("PR #1\n merged\nPR #2\n blocked"), [["PR #1", " merged"], ["PR #2", " blocked"]])
+        self.assertEqual(self.texts("PR #1\n merged\nblocked"), [["PR #1", " merged", "blocked"]])
 
     def test_header_keeps_the_whole_paragraph_together_in_order(self):
         self.assertEqual(self.texts("PR #1:\n merged\nPR #2:\n blocked\n"), [["PR #1:", " merged", "PR #2:", " blocked"]])
@@ -302,10 +320,19 @@ class GroupTest(unittest.TestCase):
         raw = json.dumps([{"pr": "#1", "status": "merged"}, {"pr": "#2", "status": "blocked"}])
         self.assertEqual(self.texts(raw), [["[0].pr: #1", "[0].status: merged"], ["[1].pr: #2", "[1].status: blocked"]])
 
-    def test_json_object_groups_are_top_level_entries_with_their_whole_subtree(self):
+    def test_json_object_is_one_record_one_group_in_field_order(self):
         raw = json.dumps({"prs": [{"pr": "#1", "s": "merged"}, {"pr": "#2", "s": "blocked"}], "note": "x", "files": ["a/b.py", "c.md"]})
-        self.assertEqual(self.texts(raw), [["prs[0].pr: #1", "prs[0].s: merged", "prs[1].pr: #2", "prs[1].s: blocked"],
-                                           ["note: x"], ["files: a/b.py", "files: c.md"]])
+        self.assertEqual(self.texts(raw), [["prs[0].pr: #1", "prs[0].s: merged", "prs[1].pr: #2", "prs[1].s: blocked",
+                                            "note: x", "files: a/b.py", "files: c.md"]])
+        self.assertEqual(self.texts('{"pr": "#1", "status": "merged"}'), [["pr: #1", "status: merged"]])
+
+    def test_json_empty_containers_are_shown_not_dropped_and_never_make_empty_groups(self):
+        raw = json.dumps({"risks": [], "meta": {}, "x": {"y": []}, "n": [[], {}]})
+        self.assertEqual(self.texts(raw), [["risks: []", "meta: {}", "x.y: []", "n[0]: []", "n[1]: {}"]])
+        self.assertEqual(self.texts(json.dumps([{"a": []}, {}, []])), [["[0].a: []"], ["[1]: {}"], ["[2]: []"]])
+        for raw in ("{}", "[]", '{"a": []}', "[[]]", '{"a": {}}'):
+            for g in glue.split_groups(raw):
+                self.assertTrue(g["lines"] and g["raw"], raw)
 
     def test_json_scalar_list_and_invalid_json(self):
         self.assertEqual(self.texts('["#1 merged", "#2 blocked"]'), [["item: #1 merged"], ["item: #2 blocked"]])
@@ -522,6 +549,85 @@ class RunTest(unittest.TestCase):
         result, _ = run_glue(plan_json(result=["G1"]), raw=raw)
         self.assertEqual(result["status"], "formatted")
 
+    # ---- round 3 probes: key:value records, permutations inside one section, empty JSON containers
+
+    def test_probe_key_value_paragraphs_swap_in_the_same_section_keeps_each_pair(self):
+        raw = "pr: #1\nstatus: merged\n\npr: #2\nstatus: blocked\n"
+        result, _ = run_glue(plan_json(result=["G2", "G1"]), raw=raw)
+        self.assertEqual(result["text"], formatted_bytes(
+            body_with(["- pr: #2", "  status: blocked", "- pr: #1", "  status: merged"]), raw))
+        result, _ = run_glue(plan_json(result=["G1", "G2"]), raw=raw)
+        self.assertEqual(result["text"], formatted_bytes(
+            body_with(["- pr: #1", "  status: merged", "- pr: #2", "  status: blocked"]), raw))
+        # the old per-line ids G1..G4 no longer exist: a record cannot be torn apart
+        for plan in (plan_json(result=["G3", "G2", "G1", "G4"]), plan_json(result=["G1", "G2", "G3", "G4"])):
+            self.assertEqual(run_glue(plan, raw=raw)[0]["text"], fallback_bytes(raw, PLAN_BAD % "unknown_group"))
+        self.assertEqual(run_glue(plan_json(result=["G1"]), raw=raw)[0]["text"], fallback_bytes(raw, MISSING_NOTE))
+
+    def test_probe_one_key_value_paragraph_is_a_single_ordered_group(self):
+        raw = "pr: #1\nstatus: merged\npr: #2\nstatus: blocked\n"
+        result, _ = run_glue(plan_json(result=["G1"]), raw=raw)
+        self.assertEqual(result["text"], formatted_bytes(
+            body_with(["- pr: #1", "  status: merged", "  pr: #2", "  status: blocked"]), raw))
+        self.assertEqual(run_glue(plan_json(result=["G2", "G1"]), raw=raw)[0]["text"], fallback_bytes(raw, PLAN_BAD % "unknown_group"))
+
+    def test_probe_flat_json_object_fields_stay_together_in_order(self):
+        raw = '{"pr": "#1", "status": "merged"}'
+        result, _ = run_glue(plan_json(result=["G1"]), raw=raw)
+        self.assertEqual(result["text"], formatted_bytes(body_with(["- pr: #1", "  status: merged"]), raw))
+        self.assertEqual(run_glue(plan_json(result=["G1"], evidence=["G2"]), raw=raw)[0]["text"],
+                         fallback_bytes(raw, PLAN_BAD % "unknown_group"))
+
+    def test_every_permutation_and_split_across_sections_keeps_each_record_adjacent_and_in_order(self):
+        import itertools
+        # (source, the records a human reads as units; each must survive as one contiguous, ordered block)
+        cases = [("pr: #1\nstatus: merged\n\npr: #2\nstatus: blocked\n\nnote: x y\n",
+                  [["pr: #1", "status: merged"], ["pr: #2", "status: blocked"], ["note: x y"]]),
+                 ("- #1 merged\n- #2 blocked\n\nPR #3:\n merged\n",
+                  [["#1 merged"], ["#2 blocked"], ["PR #3:", " merged"]]),
+                 (json.dumps([{"pr": "#1", "status": "merged"}, {"pr": "#2", "status": "blocked"}, {"pr": "#3", "status": "ok"}]),
+                  [["[0].pr: #1", "[0].status: merged"], ["[1].pr: #2", "[1].status: blocked"], ["[2].pr: #3", "[2].status: ok"]]),
+                 ("PR #1\n merged\nPR #2\n blocked\n", [["PR #1", " merged"], ["PR #2", " blocked"]]),
+                 ("pr: #1\nstatus: merged\npr: #2\nstatus: blocked\n", [["pr: #1", "status: merged", "pr: #2", "status: blocked"]]),
+                 ('{"pr": "#1", "status": "merged"}', [["pr: #1", "status: merged"]])]
+        for raw, records in cases:
+            ids = [g["id"] for g in glue.split_groups(raw)]
+            self.assertEqual(len(ids), len(records), raw)
+            for perm in itertools.permutations(ids):
+                for cut in range(len(perm) + 1):
+                    plan = plan_json(result=list(perm[:cut]), evidence=list(perm[cut:]))
+                    result, _ = run_glue(plan, raw=raw)
+                    self.assertEqual(result["status"], "formatted", (raw, perm, cut))
+                    out = result["text"].split("\n")
+                    for rec in records:
+                        block = ["- " + rec[0]] + ["  " + l for l in rec[1:]]
+                        hits = [i for i in range(len(out)) if out[i:i + len(block)] == block]
+                        self.assertEqual(len(hits), 1, (raw, rec, perm, cut))
+
+    def test_probe_empty_json_containers_are_shown_in_the_output(self):
+        raw = json.dumps({"result": "done", "risks": [], "meta": {}})
+        result, _ = run_glue(plan_json(result=["G1"]), raw=raw)
+        self.assertEqual(result["text"], formatted_bytes(
+            body_with(["- result: done", "  risks: []", "  meta: {}"]), raw))
+
+    def test_empty_root_json_falls_back_without_calling_the_model(self):
+        for raw in ("{}", "[]", "[[]]"):
+            result, model = run_glue(GOOD_PLAN, raw=raw)
+            self.assertEqual(model.calls, [], raw)
+            self.assertEqual(result["status"], "fallback", raw)
+
+    def test_any_unexpected_error_falls_back_to_the_original_with_one_note_and_the_pointer(self):
+        raw = "pr: #1\nstatus: merged\n"
+        note = "g\u1eb7p l\u1ed7i kh\u00f4ng mong \u0111\u1ee3i (RuntimeError) khi x\u1eed l\u00fd, n\u00ean gi\u1eef nguy\u00ean b\u1ea3n g\u1ed1c \u1edf tr\u00ean."
+        for target in ("split_groups", "extract_facts", "build_prompt", "assemble", "check_output"):
+            with mock.patch.object(glue, target, side_effect=RuntimeError("boom")):
+                result, _ = run_glue(plan_json(result=["G1"]), raw=raw)
+            self.assertEqual(result["text"], fallback_bytes(raw, note), target)
+            self.assertEqual(result["reason"], "internal_error")
+        with mock.patch.object(glue, "split_groups", side_effect=RuntimeError("boom")):
+            result, _ = run_glue(GOOD_PLAN, raw=raw, dry_run=True)
+        self.assertEqual((result["status"], result["reason"]), ("dry_run", "internal_error"))
+
     # ---- plan validation
 
     def assert_plan_rejected(self, reply, code, raw=REPORT):
@@ -595,14 +701,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual(result["text"].count("L\u01b0u \u00fd:"), 1)
         self.assertEqual(result["text"].count("B\u1ea3n g\u1ed1c:"), 1)
 
-    def test_json_input_groups_are_top_level_entries(self):
+    def test_json_object_input_is_one_record_group(self):
         raw = json.dumps({"result": "done", "pr": "#7", "pct": "50%", "exit": -1})
-        result, _ = run_glue(plan_json(body=["G1", "G2", "G3", "G4"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["G1"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "formatted")
-        for line in ("- result: done", "- pr: #7", "- pct: 50%", "- exit: -1"):
-            self.assertIn(line + "\n", result["text"])
-        result, _ = run_glue(plan_json(body=["G1", "G2", "G3"]), raw=raw, kind="notice")
-        self.assertEqual(result["status"], "fallback")
+        self.assertIn("- result: done\n  pr: #7\n  pct: 50%\n  exit: -1\n", result["text"])
+        result, _ = run_glue(plan_json(body=["G1", "G2"]), raw=raw, kind="notice")
+        self.assertEqual(result["reason"], "plan_invalid")
 
     def test_empty_input_skips_the_model(self):
         result, model = run_glue(GOOD_PLAN, raw="  \n")
@@ -655,7 +760,7 @@ class SizeAndDepthTest(unittest.TestCase):
 
     def test_brackets_inside_strings_do_not_count_as_depth(self):
         raw = json.dumps({"a": "[" * 500, "b": "\\" + '"' + "[" * 100})
-        result, _ = run_glue(plan_json(body=["G1", "G2"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["G1"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "formatted")
 
     def test_reasonable_nesting_still_works(self):
@@ -1051,6 +1156,51 @@ class CliTest(unittest.TestCase):
                        r"in nguy\u00ean v\u0103n b\u1ea3n g\u1ed1c ngay \u1edf tr\u00ean\.\n" + re.escape("B\u1ea3n g\u1ed1c: %s (kh\u00f4ng l\u01b0u \u0111\u01b0\u1ee3c b\u1ea3n g\u1ed1c: " % via)
                        + r".+\) \(sha256 [0-9a-f]{12}, \d+ bytes\)\n")
             self.assertRegex(r.stdout, "^" + pattern + "$")
+
+    def test_cli_on_the_repo_worker_report_fixture_formats_and_never_crashes(self):
+        fixture = os.path.join(ROOT, "tests", "fixtures", "worker-report.json")
+        with open(fixture, encoding="utf-8") as f:
+            raw = f.read()
+        r = self.cli("--in", fixture, "--kind", "worker_to_bot", reply=plan_json(result=["G1"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stderr, "")
+        self.assertIn("- schema_version: 1\n  result: done\n", r.stdout)
+        self.assertIn("  risks: []\n", r.stdout)
+        self.assertTrue(r.stdout.endswith("\n---\n" + pointer(raw, os.path.realpath(fixture)) + "\n"))
+        r = self.cli("--in", fixture, "--kind", "worker_to_bot", reply="r\u00e1c")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, fallback_bytes(raw, PLAN_BAD % "not_json", os.path.realpath(fixture)))
+        r = self.cli("--in", fixture, "--kind", "worker_to_bot", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([g["id"] for g in json.loads(r.stdout)["groups"]], ["G1"])
+
+    def run_main(self, argv, stdin_text=None):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), mock.patch.dict(os.environ, {"REPORT_GLUE_DIR": self.glue_dir}):
+            if stdin_text is not None:
+                with mock.patch.object(sys, "stdin", mock.Mock(buffer=io.BytesIO(stdin_text.encode()))):
+                    code = glue.main(argv)
+            else:
+                code = glue.main(argv)
+        return code, buf.getvalue()
+
+    def test_cli_main_turns_an_unexpected_error_into_the_fallback_not_exit_1(self):
+        with mock.patch.object(glue, "split_groups", side_effect=RuntimeError("boom")):
+            code, out = self.run_main(["--in", self.report, "--kind", "doc"])
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith(REPORT + "---\nL\u01b0u \u00fd:"))
+        self.assertEqual(out.count("L\u01b0u \u00fd:"), 1)
+        self.assertIn("B\u1ea3n g\u1ed1c: %s" % os.path.realpath(self.report), out)
+
+    def test_cli_main_survives_a_non_oserror_while_saving_the_original(self):
+        with mock.patch.object(glue, "save_original", side_effect=RuntimeError("boom")):
+            code, out = self.run_main(["--in", "-", "--kind", "doc"], stdin_text="tin\n")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("tin\n---\nL\u01b0u \u00fd:"))
+        self.assertEqual(out.count("L\u01b0u \u00fd:"), 1)
+        self.assertIn("B\u1ea3n g\u1ed1c: stdin (kh\u00f4ng l\u01b0u \u0111\u01b0\u1ee3c b\u1ea3n g\u1ed1c", out)
 
     def test_oversize_file_is_refused_before_reading_into_memory(self):
         big = os.path.join(self.d, "big.txt")
