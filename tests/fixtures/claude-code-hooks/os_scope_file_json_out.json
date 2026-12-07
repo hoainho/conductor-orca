@@ -1,0 +1,30 @@
+{
+  "description": "scope given via a JSON file the dispatcher wrote",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "{WT}/lib/x.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "tool_use_id": "toolu_fixture_edit"
+  },
+  "env": {
+    "CONDUCTOR_SCOPE_FILE": "{WT}/../scope-fixture.json"
+  },
+  "files": {
+    "../scope-fixture.json": "{\"schema_version\": 1, \"files_in_scope\": [\"src/**\"]}"
+  },
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "file_out_of_scope",
+    "reason_contains": []
+  }
+}
