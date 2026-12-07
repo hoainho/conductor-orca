@@ -257,14 +257,18 @@ class GroupTest(unittest.TestCase):
     def texts(self, source):
         return [g["lines"] for g in glue.split_groups(source)]
 
-    def test_bullets_split_only_when_every_line_is_provably_self_contained(self):
-        self.assertEqual(self.texts("- #1 merged\n- #2 blocked\n"), [["#1 merged"], ["#2 blocked"]])
-        self.assertEqual(self.texts("1. #1 merged\n2. #2 blocked"), [["1. #1 merged"], ["2. #2 blocked"]])
-        # a line without its own subject or predicate may belong to its neighbour: the paragraph stays whole
-        self.assertEqual(self.texts("- #1\n- merged\n- #2\n- blocked"), [["#1", "- merged", "- #2", "- blocked"]])
-        self.assertEqual(self.texts("- PR #1\n- merged"), [["PR #1", "- merged"]])
-        self.assertEqual(self.texts("- #1 merged\n- 3 failed"), [["#1 merged", "- 3 failed"]])
-        self.assertEqual(self.texts("1. 0 fail\n2. 5 pass"), [["1. 0 fail", "2. 5 pass"]])
+    def test_a_paragraph_is_never_split_whatever_its_lines_look_like(self):
+        for text, lines in (("- #1 merged\n- #2 blocked\n", ["#1 merged", "- #2 blocked"]),
+                            ("1. #1 merged\n2. #2 blocked", ["1. #1 merged", "2. #2 blocked"]),
+                            ("- #1\n- merged\n- #2\n- blocked", ["#1", "- merged", "- #2", "- blocked"]),
+                            ("- PR #1\n- merged", ["PR #1", "- merged"]),
+                            ("- #1 merged\n- 3 failed", ["#1 merged", "- 3 failed"]),
+                            ("1. 0 fail\n2. 5 pass", ["1. 0 fail", "2. 5 pass"]),
+                            ("- PR: #1\n- Status: merged at abc1234\n- PR: #2\n- Status: blocked",
+                             ["PR: #1", "- Status: merged at abc1234", "- PR: #2", "- Status: blocked"]),
+                            ("pr: #1\nstatus: merged\n  evidence: abc1234\npr: #2\nstatus: blocked\n  evidence: def5678",
+                             ["pr: #1", "status: merged", "  evidence: abc1234", "pr: #2", "status: blocked", "  evidence: def5678"])):
+            self.assertEqual(self.texts(text), [lines], text)
 
     def test_key_value_lines_are_one_record_never_split(self):
         self.assertEqual(self.texts("result: done\npr: #7\n"), [["result: done", "pr: #7"]])
@@ -276,20 +280,13 @@ class GroupTest(unittest.TestCase):
         self.assertEqual(self.texts("pr: #1\nstatus: merged\n\npr: #2\nstatus: blocked"),
                          [["pr: #1", "status: merged"], ["pr: #2", "status: blocked"]])
 
-    def test_indented_units_split_only_when_no_orphan_line_is_left(self):
-        self.assertEqual(self.texts("PR #1\n merged\nPR #2\n blocked"), [["PR #1", " merged"], ["PR #2", " blocked"]])
+    def test_indented_blocks_are_one_group_and_only_blank_lines_separate_groups(self):
+        self.assertEqual(self.texts("PR #1\n merged\nPR #2\n blocked"), [["PR #1", " merged", "PR #2", " blocked"]])
         self.assertEqual(self.texts("PR #1\n merged\nblocked"), [["PR #1", " merged", "blocked"]])
-
-    def test_header_keeps_the_whole_paragraph_together_in_order(self):
-        self.assertEqual(self.texts("PR #1:\n merged\nPR #2:\n blocked\n"), [["PR #1:", " merged", "PR #2:", " blocked"]])
-        self.assertEqual(self.texts("## Kết quả\n- a\n- b"), [["Kết quả", "- a", "- b"]])
-
-    def test_header_ending_a_paragraph_pulls_in_the_next_paragraph(self):
-        self.assertEqual(self.texts("PR #1:\n\nmerged\n\nPR #2 ok"), [["PR #1:", "merged"], ["PR #2 ok"]])
-
-    def test_indented_lines_belong_to_the_line_above_even_across_a_blank_line(self):
-        self.assertEqual(self.texts("- PR #1\n   merged\n- PR #2\n   blocked"), [["PR #1", "   merged"], ["PR #2", "   blocked"]])
-        self.assertEqual(self.texts("PR #1 x\n\n   merged\n\nPR #2 y"), [["PR #1 x", "   merged"], ["PR #2 y"]])
+        self.assertEqual(self.texts("- PR #1\n   merged\n- PR #2\n   blocked"), [["PR #1", "   merged", "- PR #2", "   blocked"]])
+        # a blank line is the one and only separator: no header or indentation reaches across it
+        self.assertEqual(self.texts("PR #1:\n\nmerged\n\nPR #2 ok"), [["PR #1:"], ["merged"], ["PR #2 ok"]])
+        self.assertEqual(self.texts("PR #1 x\n\n   merged\n\nPR #2 y"), [["PR #1 x"], ["   merged"], ["PR #2 y"]])
 
     def test_plain_prose_paragraph_is_one_group_and_blank_lines_separate_groups(self):
         self.assertEqual(self.texts("PR #1\nmerged\nPR #2\nblocked\n\nxong"), [["PR #1", "merged", "PR #2", "blocked"], ["xong"]])
@@ -584,10 +581,12 @@ class RunTest(unittest.TestCase):
         cases = [("pr: #1\nstatus: merged\n\npr: #2\nstatus: blocked\n\nnote: x y\n",
                   [["pr: #1", "status: merged"], ["pr: #2", "status: blocked"], ["note: x y"]]),
                  ("- #1 merged\n- #2 blocked\n\nPR #3:\n merged\n",
-                  [["#1 merged"], ["#2 blocked"], ["PR #3:", " merged"]]),
+                  [["#1 merged", "- #2 blocked"], ["PR #3:", " merged"]]),
                  (json.dumps([{"pr": "#1", "status": "merged"}, {"pr": "#2", "status": "blocked"}, {"pr": "#3", "status": "ok"}]),
                   [["[0].pr: #1", "[0].status: merged"], ["[1].pr: #2", "[1].status: blocked"], ["[2].pr: #3", "[2].status: ok"]]),
-                 ("PR #1\n merged\nPR #2\n blocked\n", [["PR #1", " merged"], ["PR #2", " blocked"]]),
+                 ("PR #1\n merged\nPR #2\n blocked\n", [["PR #1", " merged", "PR #2", " blocked"]]),
+                 ("- PR: #1\n- Status: merged at abc1234\n\n- PR: #2\n- Status: blocked\n",
+                  [["PR: #1", "- Status: merged at abc1234"], ["PR: #2", "- Status: blocked"]]),
                  ("pr: #1\nstatus: merged\npr: #2\nstatus: blocked\n", [["pr: #1", "status: merged", "pr: #2", "status: blocked"]]),
                  ('{"pr": "#1", "status": "merged"}', [["pr: #1", "status: merged"]])]
         for raw, records in cases:
@@ -1203,6 +1202,47 @@ class CliTest(unittest.TestCase):
         self.assertTrue(out.startswith("tin\n---\nL\u01b0u \u00fd:"))
         self.assertEqual(out.count("L\u01b0u \u00fd:"), 1)
         self.assertIn("B\u1ea3n g\u1ed1c: stdin (kh\u00f4ng l\u01b0u \u0111\u01b0\u1ee3c b\u1ea3n g\u1ed1c", out)
+
+    def cli_file(self, name, raw, reply):
+        path = os.path.join(self.d, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(raw)
+        return path, self.cli("--in", path, "--kind", "worker_to_bot", reply=reply)
+
+    def test_cli_markdown_bullet_block_pr_and_status_cannot_be_recombined(self):
+        raw = "- PR: #1\n- Status: merged at abc1234\n- PR: #2\n- Status: blocked\n"
+        # one paragraph = one group: every per-line plan the old code allowed is now an unknown id
+        for plan in (plan_json(result=["G1", "G2", "G3", "G4"]), plan_json(result=["G1", "G4"], evidence=["G3", "G2"]),
+                     plan_json(result=["G4", "G3", "G2", "G1"]), plan_json(result=["G2"], evidence=["G1", "G3", "G4"])):
+            path, r = self.cli_file("md.md", raw, plan)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertEqual(r.stdout, fallback_bytes(raw, PLAN_BAD % "unknown_group", os.path.realpath(path)), plan)
+        path, r = self.cli_file("md.md", raw, plan_json(result=["G1"]))
+        self.assertEqual(r.stdout, formatted_bytes(body_with(
+            ["- PR: #1", "  - Status: merged at abc1234", "  - PR: #2", "  - Status: blocked"]), raw, os.path.realpath(path)))
+
+    def test_cli_key_value_with_indented_evidence_cannot_be_recombined(self):
+        raw = "pr: #1\nstatus: merged\n  evidence: abc1234\npr: #2\nstatus: blocked\n  evidence: def5678\n"
+        for plan in (plan_json(result=["G1", "G2", "G3", "G4", "G5", "G6"]), plan_json(result=["G1", "G5"], evidence=["G3", "G2", "G4", "G6"]),
+                     plan_json(result=["G2", "G1"]), plan_json(result=["G1"], evidence=["G2"])):
+            path, r = self.cli_file("kv.md", raw, plan)
+            self.assertEqual(r.stdout, fallback_bytes(raw, PLAN_BAD % ("missing_group" if plan == plan_json(result=["G1"], evidence=["G2"]) and False else "unknown_group"),
+                                                      os.path.realpath(path)), plan)
+        path, r = self.cli_file("kv.md", raw, plan_json(result=["G1"]))
+        self.assertEqual(r.stdout, formatted_bytes(body_with(
+            ["- pr: #1", "  status: merged", "    evidence: abc1234", "  pr: #2", "  status: blocked", "    evidence: def5678"]),
+            raw, os.path.realpath(path)))
+
+    def test_cli_same_section_permutation_of_blank_line_separated_records_keeps_every_pair(self):
+        raw = "- PR: #1\n- Status: merged at abc1234\n\n- PR: #2\n- Status: blocked\n"
+        path, r = self.cli_file("two.md", raw, plan_json(result=["G2", "G1"]))
+        self.assertEqual(r.stdout, formatted_bytes(body_with(
+            ["- PR: #2", "  - Status: blocked", "- PR: #1", "  - Status: merged at abc1234"]), raw, os.path.realpath(path)))
+        path, r = self.cli_file("two.md", raw, plan_json(result=["G1", "G2"]))
+        self.assertEqual(r.stdout, formatted_bytes(body_with(
+            ["- PR: #1", "  - Status: merged at abc1234", "- PR: #2", "  - Status: blocked"]), raw, os.path.realpath(path)))
+        path, r = self.cli_file("two.md", raw, plan_json(result=["G1", "G3", "G2", "G4"]))
+        self.assertEqual(r.stdout, fallback_bytes(raw, PLAN_BAD % "unknown_group", os.path.realpath(path)))
 
     def test_oversize_file_is_refused_before_reading_into_memory(self):
         big = os.path.join(self.d, "big.txt")
