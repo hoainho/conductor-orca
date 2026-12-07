@@ -7,6 +7,7 @@
 Every block/flag also appends a line to the flag ledger (see flag_writer.py). Unparseable input or an internal error
 fails CLOSED for `pre` (exit 2, stderr shown to Claude); set CONDUCTOR_GUARD_FAIL_OPEN=1 to fail open instead.
 """
+import hashlib
 import json
 import os
 import sys
@@ -20,18 +21,40 @@ MODES = {"pre": "PreToolUse", "post": "PostToolUse"}
 
 def _record(finding, payload, mode, env):
     tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
-    row = {"flag": finding["flag"], "rule": finding["rule"], "decision": "deny" if mode == "pre" else "flag",
-           "hook_event": MODES[mode], "tool": payload.get("tool_name"), "session_id": payload.get("session_id"),
+    row = {"flag": finding["flag"], "rule": finding["rule"], "decision": finding.get("decision") or ("deny" if mode == "pre" else "flag"),
+           "hook_event": payload.get("hook_event_name") or MODES[mode], "tool": payload.get("tool_name"), "session_id": payload.get("session_id"),
            "cwd": payload.get("cwd"), "reason": finding["reason"]}
     if finding.get("path"):
         row["path"] = finding["path"]
     if finding.get("paths"):
         row["paths"] = finding["paths"][:50]
-    if isinstance(tool_input.get("command"), str):
-        row["command"] = tool_input["command"]
+    command = tool_input.get("command")
+    if isinstance(command, str):
+        # metadata only: the raw command line may carry secrets and is not needed to audit a flag
+        row["command_sha256"] = hashlib.sha256(command.encode("utf-8", "replace")).hexdigest()
+        row["command_len"] = len(command)
+        words = command.split()
+        row["command_name"] = os.path.basename(words[0]) if words else ""
     elif tool_input.get("file_path"):
         row["target"] = tool_input["file_path"]
     return row
+
+
+def _baseline_name(payload):
+    return "baseline-" + flag_writer.session_token(payload.get("session_id"))
+
+
+def _ensure_baseline(payload, env, stderr):
+    """Take the pre-session worktree snapshot once, before the first tool call of the session."""
+    if payload.get("tool_name") not in guard_rules.POST_TOOLS:
+        return
+    try:
+        if flag_writer.load_state(_baseline_name(payload), env=env) is None:
+            snap = guard_rules.snapshot(payload, env)
+            if snap is not None:
+                flag_writer.save_state(_baseline_name(payload), snap, env=env)
+    except Exception as exc:  # noqa: BLE001 - a missing baseline only makes Post more conservative
+        print("conductor guard: could not record the session baseline (%s)" % exc, file=stderr)
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
@@ -47,9 +70,17 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
         payload = json.loads(stdin.read())
         if not isinstance(payload, dict):
             raise ValueError("hook input is not a JSON object")
-        findings = guard_rules.evaluate_pre(payload, env) if mode == "pre" else guard_rules.evaluate_post(payload, env)
-        if mode == "post" and findings:
-            findings = _unseen(findings, payload, env)
+        if mode == "pre":
+            findings = guard_rules.evaluate_pre(payload, env)
+            _ensure_baseline(payload, env, stderr)
+        else:
+            try:
+                baseline = flag_writer.load_state(_baseline_name(payload), env=env)
+            except OSError as exc:
+                print("conductor guard: could not read the session baseline (%s)" % exc, file=stderr)
+                baseline = None
+            findings = guard_rules.evaluate_post(payload, env, baseline)
+            findings, fresh_keys = _unseen(findings, payload, env, stderr)
     except Exception as exc:  # noqa: BLE001 - a guard must never crash into "allow" by accident
         print("conductor guard (%s) internal error: %s: %s" % (mode, type(exc).__name__, exc), file=stderr)
         if fail_open:
@@ -57,28 +88,44 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
         return 2 if mode == "pre" else 1
     if not findings:
         return 0
+    written = True
     for finding in findings:
         try:
             flag_writer.append_flag(_record(finding, payload, mode, env), env=env)
         except OSError as exc:
+            written = False
             print("conductor guard: could not write the flag ledger (%s); the decision still applies" % exc, file=stderr)
+    if mode == "post" and written and fresh_keys:
+        try:
+            flag_writer.mark_seen(payload.get("session_id"), fresh_keys, env=env)
+        except OSError as exc:
+            print("conductor guard: could not record the de-duplication state (%s)" % exc, file=stderr)
     reason = "\n".join(f["reason"] for f in findings)
     if mode == "pre":
-        body = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}
+        verdict = "ask" if all(f.get("decision") == "ask" for f in findings) else "deny"
+        body = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": verdict, "permissionDecisionReason": reason}}
+    elif payload.get("hook_event_name") == "PostToolUseFailure":
+        body = {"hookSpecificOutput": {"hookEventName": "PostToolUseFailure", "additionalContext": reason}}
     else:
         body = {"decision": "block", "reason": reason}
     stdout.write(json.dumps(body, ensure_ascii=False) + "\n")
     return 0
 
 
-def _unseen(findings, payload, env):
-    out = []
+def _unseen(findings, payload, env, stderr):
+    """Drop what this session already heard about. Nothing is recorded as seen until the flag line is written."""
+    out, all_fresh = [], []
     for finding in findings:
         keys = finding.get("keys") or [finding["flag"] + "|" + finding.get("path", "")]
-        fresh = flag_writer.unseen(payload.get("session_id"), keys, env=env)
+        try:
+            fresh = flag_writer.peek_unseen(payload.get("session_id"), keys, env=env)
+        except OSError as exc:
+            print("conductor guard: could not read the de-duplication state (%s)" % exc, file=stderr)
+            fresh = keys
         if fresh:
             out.append(finding)
-    return out
+            all_fresh += fresh
+    return out, all_fresh
 
 
 if __name__ == "__main__":
