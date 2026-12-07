@@ -665,75 +665,166 @@ def _branch_name(ref):
     return ref
 
 
-def _git_config(cwd, key, env, all_values=False, overrides=()):
-    """Effective value: `git -c key=value` of THIS invocation wins over the repository's configuration."""
-    mine = [c.split("=", 1)[1] for c in overrides if "=" in c and c.split("=", 1)[0].lower() == key.lower()]
-    rc, out = run_git(cwd, ["config", "--get-all" if all_values else "--get", key], env)
-    values = [v for v in out.splitlines() if v.strip()] if rc == 0 else []
-    if all_values:
-        return values + mine  # multi-valued keys (remote.<r>.push): -c adds to the repository's values, git uses all of them
-    return mine[-1] if mine else (values[0] if values else "")
+def _git_config(cwd, key, env, all_values=False, overrides=(), boolean=False):
+    """Let Git apply this invocation's config overrides and multi-value ordering."""
+    args = [arg for setting in overrides for arg in ("-c", setting)]
+    args += ["config"]
+    if boolean:
+        args += ["--type=bool"]
+    rc, out = run_git(cwd, args + ["--get-all" if all_values else "--get", key], env)
+    return (out.splitlines() if all_values else out.rstrip("\n")) if rc == 0 else ([] if all_values else "")
 
 
 def _push_finding(args, cwd, env, overrides=()):
     if (env.get("CONDUCTOR_PUSH_POLICY") or "feature").lower() == "none":
         return "pushing is disabled for this task (CONDUCTOR_PUSH_POLICY=none)"
     force = delete = False
-    for a in args:
-        if a.startswith("--"):
+    follow_tags = None
+    pos, repo_option = [], None
+    options = iter(args)
+    for a in options:
+        if a == "--":
+            pos.extend(options)
+            break
+        if a == "--repo":
+            repo_option = next(options, "")
+        elif a.startswith("--repo="):
+            repo_option = a.partition("=")[2]
+        elif a in ("-o", "--push-option", "--receive-pack", "--exec"):
+            next(options, None)
+        elif a.startswith("--"):
             name = a.split("=", 1)[0]
             force |= name in ("--force", "--force-with-lease", "--force-if-includes")
             delete |= name in ("--delete", "--prune")
-            if name in ("--all", "--mirror"):
+            if name in ("--all", "--branches", "--mirror"):
                 return "git push %s would update every branch, including the default branch" % name
+            if name == "--tags":
+                return "git push --tags can update refs other than feature branches"
+            if name in ("--follow-tags", "--no-follow-tags"):
+                follow_tags = name == "--follow-tags"
         elif a.startswith("-") and len(a) > 1:
-            force |= "f" in a[1:]
-            delete |= "d" in a[1:]
+            flags, push_option, value = a[1:].partition("o")
+            force |= "f" in flags
+            delete |= "d" in flags
+            if push_option and not value:
+                next(options, None)
+        else:
+            pos.append(a)
     if force:
         return "force-pushing is forbidden for workers"
     if delete:
         return "deleting remote branches is forbidden for workers"
-    pos = _positionals(args, ("--repo", "-o", "--push-option", "--receive-pack", "--exec"))
-    refspecs = pos[1:]
     defaults = _default_branches(cwd, env)
-    rc, out = run_git(cwd, ["branch", "--show-current"], env)
-    current = out.strip() if rc == 0 else ""
 
     def check(spec):
         if spec.startswith("+"):
             return "a +refspec (%s) is a force-push" % spec
+        if spec == ":":
+            return "the matching refspec can update the default branch"
         if spec.startswith(":"):
             return "pushing an empty source (%s) deletes a remote branch" % spec
         if "*" in spec:
             return "the wildcard refspec %s cannot be proven to stay off the default branch" % spec
-        dst = _branch_name(spec.split(":", 1)[1] if ":" in spec else spec)
-        if dst == "HEAD" and ":" not in spec:
-            dst = current
+        src, colon, dst = spec.partition(":")
+        dst = dst if colon else src
+        if not dst or dst.startswith("^") or (dst.startswith("refs/") and not dst.startswith("refs/heads/")):
+            return "destination %s is not a feature branch ref" % dst
+        if colon and not dst.startswith("refs/") and ref_for(src).startswith("refs/tags/"):
+            return "a short destination for a tag source can update a tag; name a refs/heads/ destination"
+        dst = _branch_name(dst)
+        if dst in ("HEAD", "@"):
+            return "destination %s is not a concrete feature branch" % dst
         if dst in defaults:
             return "%s is a default branch; workers push feature branches only" % dst
         return None
 
-    for spec in refspecs:
-        why = check(spec)
-        if why:
-            return why
-    if not refspecs:
-        remote = pos[0] if pos else ((current and _git_config(cwd, "branch.%s.pushRemote" % current, env, overrides=overrides))
-                                     or _git_config(cwd, "remote.pushDefault", env, overrides=overrides)
-                                     or (current and _git_config(cwd, "branch.%s.remote" % current, env, overrides=overrides)) or "origin")
-        for spec in _git_config(cwd, "remote.%s.push" % remote, env, all_values=True, overrides=overrides):
+    def config(key, all_values=False, boolean=False):
+        return _git_config(cwd, key, env, all_values=all_values, overrides=overrides, boolean=boolean)
+
+    def ref_for(src):
+        rc, out = run_git(cwd, ["rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", src], env)
+        return out.strip() if rc == 0 else ""
+
+    def upstream(branch):
+        merges = config("branch.%s.merge" % branch, all_values=True)
+        return merges[0] if len(merges) == 1 else ""
+
+    refspecs = pos[1:]
+    remote = pos[0] if pos else repo_option
+    current = ""
+    if not refspecs or not remote:
+        rc, out = run_git(cwd, ["branch", "--show-current"], env)
+        current = out.strip() if rc == 0 else ""
+        if not remote:
+            remote = ((current and config("branch.%s.pushRemote" % current)) or config("remote.pushDefault")
+                      or (current and config("branch.%s.remote" % current)))
+            if not remote:
+                rc, out = run_git(cwd, [arg for setting in overrides for arg in ("-c", setting)] + ["remote"], env)
+                remotes = out.splitlines() if rc == 0 else []
+                remote = remotes[0] if len(remotes) == 1 else "origin"
+
+    if config("remote.%s.mirror" % remote, boolean=True) == "true":
+        return "remote.%s.mirror would update all refs, including the default branch" % remote
+    if follow_tags is None:
+        follow_tags = config("push.followTags", boolean=True) == "true"
+    if follow_tags:
+        return "following tags can update refs other than feature branches"
+
+    if refspecs:
+        # A fully specified destination overrides every configured mapping. Git may map a source-only
+        # argument through remote.<name>.push or (for a named branch) push.default=upstream.
+        remote_specs = push_default = None
+        for spec in refspecs:
+            if ":" not in spec and not spec.startswith(("+", "^")) and "*" not in spec:
+                if spec == "tag":
+                    return "git push tag can update a tag, not a feature branch"
+                source = ref_for(spec)
+                if source and spec not in ("HEAD", "@"):
+                    if remote_specs is None:
+                        remote_specs = config("remote.%s.push" % remote, all_values=True)
+                    for mapping in remote_specs:
+                        lhs, colon, _ = mapping.lstrip("+").partition(":")
+                        prefix, star, suffix = lhs.partition("*")
+                        matches = (source.startswith(prefix) and source.endswith(suffix)
+                                   and len(source) >= len(prefix) + len(suffix)) if star else lhs == source
+                        if colon and matches:
+                            spec = mapping
+                            break
+                    else:
+                        if source.startswith("refs/heads/"):
+                            if push_default is None:
+                                push_default = config("push.default").lower()
+                            if push_default in ("upstream", "tracking"):
+                                source = upstream(_branch_name(source)) or source
+                        spec = source
+                else:
+                    spec = source or spec
+            why = check(spec)
+            if why:
+                return why
+        return None
+
+    remote_specs = config("remote.%s.push" % remote, all_values=True)
+    if remote_specs:
+        for spec in remote_specs:
+            if not any(c in spec for c in ":+*^"):
+                spec = ref_for(spec) or spec
             why = check(spec)
             if why:
                 return "remote.%s.push is configured: %s" % (remote, why)
-        if _git_config(cwd, "push.default", env, overrides=overrides).lower() == "matching":
-            return "push.default=matching pushes every branch that exists on both sides, the default branch included"
-        if current:
-            if _git_config(cwd, "push.default", env, overrides=overrides).lower() in ("upstream", "tracking"):
-                merge = _branch_name(_git_config(cwd, "branch.%s.merge" % current, env, overrides=overrides))
-                if merge in defaults:
-                    return "push.default=upstream sends %s to the default branch %s" % (current, merge)
-            if current in defaults:
-                return "the checked-out branch %s is a default branch; workers push feature branches only" % current
+        return None
+
+    push_default = config("push.default").lower()
+    if push_default == "matching":
+        return "push.default=matching pushes every branch that exists on both sides, the default branch included"
+    if push_default == "nothing":
+        return None  # Git refuses a push with no refspec in this mode.
+    if current and push_default in ("upstream", "tracking"):
+        target = upstream(current)
+        if target:
+            return check(target)
+    if current in defaults:
+        return "the checked-out branch %s is a default branch; workers push feature branches only" % current
     return None
 
 
@@ -1137,8 +1228,7 @@ def _base_ref(wt, env):
 def snapshot(payload, env):
     """State of the changed files right now: {"digests": {path: digest}, "texts": {path: text of tests/config/snapshots}}.
 
-    Taken before the session's first tool call and again after every PostToolUse, so each call is compared with the
-    state of the files just before it. None when the worktree cannot be inspected (see unavailable_reason()).
+    An isolated call is compared with its own PreToolUse snapshot. None when the worktree cannot be inspected.
     """
     paths = Paths(payload, env)
     wt = paths.worktree
@@ -1193,9 +1283,8 @@ def _post_tw_reason(listed):
 
 
 def evaluate_post(payload, env, baseline=None):
-    """Backstop after a tool ran (also after a failed one). `baseline` is snapshot() from just before this call (or the
-    session start); only files that differ from it are blamed on this call, and tests/config are compared with their
-    content in that snapshot, not with HEAD, so earlier damage is not charged again."""
+    """Backstop after an isolated tool call, even if it failed. Compare tests/config with their PreToolUse
+    content, not with HEAD, so earlier damage is not charged again."""
     tool = payload.get("tool_name")
     if tool not in POST_TOOLS:
         return []

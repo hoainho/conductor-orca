@@ -40,42 +40,89 @@ def _record(finding, payload, mode, env):
     return row
 
 
-def _advance_baseline(payload, env, snap, stderr):
-    if snap is None:
+def _note_unattributed(payload, env, previous, snap, window, stderr):
+    if previous is None or snap is None:
+        return
+    old, new = previous["digests"], snap["digests"]
+    drift = sorted(p for p in old.keys() | new.keys() if old.get(p) != new.get(p))
+    if not drift:
         return
     try:
-        flag_writer.save_state(_baseline_name(payload), snap, env=env)
+        flag_writer.append_flag({
+            "flag": "unattributed_change", "rule": "post-check", "decision": "note",
+            "hook_event": payload.get("hook_event_name"), "session_id": payload.get("session_id"), "cwd": payload.get("cwd"),
+            "paths": drift[:50], "path": drift[0],
+            "reason": "%d file(s) changed %s; not charged to any call" % (len(drift), window),
+        }, env=env)
     except OSError as exc:
-        print("conductor guard: could not update the session baseline (%s)" % exc, file=stderr)
+        print("conductor guard: could not write the unattributed change to the ledger (%s)" % exc, file=stderr)
 
 
-def _baseline_name(payload):
-    return "baseline-" + flag_writer.session_token(payload.get("session_id"))
-
-
-def _ensure_baseline(payload, env, stderr):
-    """Snapshot the worktree right before EVERY tool call. Whatever changed since the previous call's Post snapshot happened
-    between calls, by an unknown actor: it is noted (unattributed_change) and charged to no call."""
-    if payload.get("tool_name") not in guard_rules.POST_TOOLS:
-        return
+def _track(payload, mode, env, stderr):
+    """Pair Pre/Post by tool ID; a shared worktree diff cannot prove authorship within an overlap."""
+    batch = payload.get("hook_event_name") == "PostToolBatch"
+    if not batch and payload.get("tool_name") not in guard_rules.POST_TOOLS:
+        return []
+    call_id = payload.get("tool_use_id") or ""
+    name = "calls-" + flag_writer.session_token(payload.get("session_id"))
     try:
-        name = _baseline_name(payload)
-        snap = guard_rules.snapshot(payload, env)
-        if snap is None:
-            return
-        previous = flag_writer.load_state(name, env=env)
-        if previous and isinstance(previous.get("digests"), dict):
-            old, new = previous["digests"], snap["digests"]
-            drift = sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
-            if drift:
-                flag_writer.append_flag({
-                    "flag": "unattributed_change", "rule": "post-check", "decision": "note", "hook_event": "PreToolUse",
-                    "tool": payload.get("tool_name"), "session_id": payload.get("session_id"), "cwd": payload.get("cwd"),
-                    "paths": drift[:50], "path": drift[0],
-                    "reason": "%d file(s) changed between tool calls by an actor the guard cannot identify; not charged to any call" % len(drift)}, env=env)
-        flag_writer.save_state(name, snap, env=env)
-    except Exception as exc:  # noqa: BLE001 - a missing baseline only makes Post more conservative
-        print("conductor guard: could not record the baseline (%s)" % exc, file=stderr)
+        with flag_writer.edit_state(name, env=env) as (stored, save):
+            state = stored or {"calls": {}, "observed": None, "overlap": False}
+            calls, previous = state["calls"], state["observed"]
+            if mode == "pre":
+                state.pop("last_finding", None)
+                before = guard_rules.snapshot(payload, env)
+                if calls:
+                    state["overlap"] = True
+                else:
+                    _note_unattributed(payload, env, previous, before, "between tool calls", stderr)
+                    state["observed"] = before
+                calls[call_id] = before
+                save(state)
+                return []
+
+            # A repeated Post can retry a failed ledger append, but must not re-diff later changes.
+            last = state.get("last_finding")
+            if not batch and last and call_id == last["id"]:
+                return last["findings"]
+
+            if batch:
+                # A permission denial may fire Pre but neither Post nor PostToolUseFailure.
+                finished = {c.get("tool_use_id") for c in payload.get("tool_calls", [])} & calls.keys()
+                if not finished:
+                    return []
+                for key in finished:
+                    del calls[key]
+                window = "before the tool batch finished without a matching Post event"
+            elif state["overlap"]:
+                calls.pop(call_id, None)
+                window = "while tool calls overlapped"
+            elif call_id in calls:
+                before = calls.pop(call_id)
+                window = None if before is not None or not call_id else "without a usable Pre snapshot"
+            elif not call_id and not calls:
+                before, window = previous, None  # older payloads without a tool ID
+            else:
+                state["overlap"] = bool(calls)
+                window = "without a matching Pre snapshot"
+
+            snap = guard_rules.snapshot(payload, env)
+            if window:
+                _note_unattributed(payload, env, previous or {"digests": {}}, snap, window, stderr)
+                findings = [] if snap is not None or batch else [guard_rules.unavailable_finding("no worktree snapshot")]
+            else:
+                findings = guard_rules.evaluate_post(payload, env, before)
+                if call_id and findings:
+                    state["last_finding"] = {"id": call_id, "findings": findings}
+            if snap is not None:
+                state["observed"] = snap
+            if not calls:
+                state["overlap"] = False
+            save(state)
+            return findings
+    except OSError as exc:
+        print("conductor guard: could not track tool call snapshots (%s)" % exc, file=stderr)
+        return [] if mode == "pre" or batch else [guard_rules.unavailable_finding("tool call state is unavailable")]
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
@@ -93,24 +140,16 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
             raise ValueError("hook input is not a JSON object")
         if mode == "pre":
             findings = guard_rules.evaluate_pre(payload, env)
-            _ensure_baseline(payload, env, stderr)
+            if not any(f.get("decision") != "ask" for f in findings):
+                _track(payload, mode, env, stderr)
         else:
-            try:
-                baseline = flag_writer.load_state(_baseline_name(payload), env=env)
-            except OSError as exc:
-                print("conductor guard: could not read the session baseline (%s)" % exc, file=stderr)
-                baseline = None
-            findings = guard_rules.evaluate_post(payload, env, baseline)
+            findings = _track(payload, mode, env, stderr)
             findings, fresh_keys = _unseen(findings, payload, env, stderr)
-            new_snapshot = guard_rules.snapshot(payload, env)
     except Exception as exc:  # noqa: BLE001 - a guard must never crash into "allow" by accident
         print("conductor guard (%s) internal error: %s: %s" % (mode, type(exc).__name__, exc), file=stderr)
         if fail_open:
             return 0
         return 2 if mode == "pre" else 1
-    if mode == "post" and not findings:
-        _advance_baseline(payload, env, new_snapshot, stderr)
-        return 0
     if not findings:
         return 0
     written = True
@@ -125,8 +164,6 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
             flag_writer.mark_seen(payload.get("session_id"), fresh_keys, env=env)
         except OSError as exc:
             print("conductor guard: could not record the de-duplication state (%s)" % exc, file=stderr)
-    if mode == "post" and written:
-        _advance_baseline(payload, env, new_snapshot, stderr)  # a finding whose flag line failed to write stays visible next time
     reason = "\n".join(f["reason"] for f in findings)
     if mode == "pre":
         verdict = "ask" if all(f.get("decision") == "ask" for f in findings) else "deny"

@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GUARD = os.path.join(HERE, "conductor_guard.py")
 SCRIPT = "conductor_guard.py"
 MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit"
-EVENTS = (("PreToolUse", "pre"), ("PostToolUse", "post"), ("PostToolUseFailure", "post"))
+EVENTS = (("PreToolUse", "pre"), ("PostToolUse", "post"), ("PostToolUseFailure", "post"), ("PostToolBatch", "post"))
 ENV_KEYS = ("CONDUCTOR_SCOPE_FILE", "CONDUCTOR_HOOK_FLAGS")
 
 
@@ -43,7 +43,10 @@ def _handler(event, mode):
 
 
 def _group(event, mode):
-    return {"matcher": MATCHER, "hooks": [_handler(event, mode)]}
+    group = {"hooks": [_handler(event, mode)]}
+    if event != "PostToolBatch":
+        group["matcher"] = MATCHER
+    return group
 
 
 def _current_commands():
