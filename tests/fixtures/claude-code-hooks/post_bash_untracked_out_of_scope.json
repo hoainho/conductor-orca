@@ -12,7 +12,13 @@
       "command": "node tools/gen.js",
       "description": "fixture"
     },
-    "tool_use_id": "toolu_fixture_bash"
+    "tool_use_id": "toolu_fixture_bash",
+    "tool_response": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    }
   },
   "env": {
     "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"

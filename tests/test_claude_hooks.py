@@ -57,7 +57,7 @@ class Sandbox:
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.wt)
         os.makedirs(self.home)
-        self.flags = os.path.join(self.root, "ledger", "hook-flags.jsonl")
+        self.flags = os.path.join(self.home, ".conductor", "hook-flags.jsonl")
         repo = case.get("repo")
         if repo:
             subprocess.run(["git", "init", "-q", "-b", repo.get("init_branch", "main"), self.wt], check=True, capture_output=True)
@@ -66,6 +66,8 @@ class Sandbox:
             _git(self.wt, "add", "-A")
             subprocess.run(["git", "-C", self.wt] + GIT_ID + ["commit", "-q", "--allow-empty", "-m",
                                                              repo.get("commit_message", "base")], check=True, capture_output=True)
+            for key, value in (repo.get("config") or {}).items():
+                _git(self.wt, "config", "--local", key, value)
             for rel, content in (repo.get("dirty") or {}).items():
                 if content is None:
                     os.remove(os.path.join(self.wt, rel))
@@ -119,12 +121,12 @@ class FixtureRuleTest(unittest.TestCase):
             return
         self.assertEqual(code, 0, err)
         body = json.loads(out)
-        if expect["decision"] == "deny":
+        if expect["decision"] in ("deny", "ask"):
             hso = body["hookSpecificOutput"]
             self.assertEqual(hso["hookEventName"], "PreToolUse")
-            self.assertEqual(hso["permissionDecision"], "deny")
+            self.assertEqual(hso["permissionDecision"], expect["decision"])
             reason = hso["permissionDecisionReason"]
-            ledger_decision = "deny"
+            ledger_decision = expect["decision"]
         else:
             self.assertEqual(body["decision"], "block")
             reason = body["reason"]
@@ -159,11 +161,16 @@ class FixtureCoverageTest(unittest.TestCase):
         cases = _load_cases()
         flags = {c["expect"]["flag"] for c in cases.values() if c["expect"]["flag"]}
         self.assertEqual(flags, {"test_weakening", "file_out_of_scope", "guard_tamper", "forbidden_git_push",
-                                 "forbidden_git_merge", "identity_tamper", "ai_trailer"})
+                                 "forbidden_git_merge", "identity_tamper", "ai_trailer", "unverifiable_command"})
         for flag in flags:
             self.assertGreaterEqual(sum(1 for c in cases.values() if c["expect"]["flag"] == flag), 2, flag)
         self.assertGreaterEqual(sum(1 for c in cases.values() if c["expect"]["decision"] == "allow"), 20)
         self.assertTrue(any(c["event"] == "PostToolUse" for c in cases.values()))
+
+    def test_every_post_payload_carries_a_tool_response(self):
+        for name, case in _load_cases().items():
+            if case["event"] == "PostToolUse":
+                self.assertIn("tool_response", case["payload"], name)
 
     def test_fixtures_follow_the_documented_payload_shape(self):
         for name, case in _load_cases().items():
@@ -214,8 +221,8 @@ class FlagWriterTest(unittest.TestCase):
 
     def test_append_one_json_line_with_context_and_redaction(self):
         d = tempfile.mkdtemp()
-        path = os.path.join(d, "a", "f.jsonl")
-        env = {"CONDUCTOR_HOOK_FLAGS": path, "CONDUCTOR_TASK_ID": "task_1", "CONDUCTOR_DISPATCH_ID": "ctx_1"}
+        path = os.path.join(d, ".conductor", "a", "f.jsonl")
+        env = {"HOME": d, "CONDUCTOR_HOOK_FLAGS": path, "CONDUCTOR_TASK_ID": "task_1", "CONDUCTOR_DISPATCH_ID": "ctx_1"}
         flag_writer.append_flag({"flag": "test_weakening", "rule": "r", "decision": "deny", "tool": "Bash",
                                  "reason": "why", "command": "curl -H 'Authorization: Bearer abcdef123456' ghp_" + "a" * 36},
                                 env=env)
@@ -231,16 +238,16 @@ class FlagWriterTest(unittest.TestCase):
 
     def test_long_command_is_truncated(self):
         d = tempfile.mkdtemp()
-        path = os.path.join(d, "f.jsonl")
+        path = os.path.join(d, ".conductor", "f.jsonl")
         flag_writer.append_flag({"flag": "x", "rule": "r", "decision": "deny", "tool": "Bash", "reason": "r", "command": "x" * 5000},
-                                env={"CONDUCTOR_HOOK_FLAGS": path})
+                                env={"HOME": d, "CONDUCTOR_HOOK_FLAGS": path})
         with open(path) as f:
             self.assertLessEqual(len(json.loads(f.readline())["command"]), 400)
 
     def test_concurrent_appends_stay_one_json_per_line(self):
         d = tempfile.mkdtemp()
-        path = os.path.join(d, "f.jsonl")
-        env = {"CONDUCTOR_HOOK_FLAGS": path}
+        path = os.path.join(d, ".conductor", "f.jsonl")
+        env = {"HOME": d, "CONDUCTOR_HOOK_FLAGS": path}
 
         def work(i):
             for j in range(20):
@@ -258,11 +265,11 @@ class CliContractTest(unittest.TestCase):
 
     def run_hook(self, arg, stdin, env_extra=None):
         d = tempfile.mkdtemp()
-        env = {"PATH": os.environ.get("PATH", ""), "HOME": d, "CONDUCTOR_HOOK_FLAGS": os.path.join(d, "flags.jsonl")}
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": d, "CONDUCTOR_HOOK_FLAGS": os.path.join(d, ".conductor", "flags.jsonl")}
         env.update(env_extra or {})
         proc = subprocess.run([sys.executable, "-I", os.path.join(HOOKS, "conductor_guard.py")] + arg, input=stdin,
                               capture_output=True, text=True, env=env)
-        return proc, os.path.join(d, "flags.jsonl")
+        return proc, os.path.join(d, ".conductor", "flags.jsonl")
 
     def payload(self, command):
         return json.dumps({"session_id": "s", "cwd": tempfile.mkdtemp(), "hook_event_name": "PreToolUse", "tool_name": "Bash",
@@ -304,7 +311,7 @@ class CliContractTest(unittest.TestCase):
     def test_unwritable_ledger_still_blocks_and_warns(self):
         box = Sandbox({"payload": {"session_id": "s", "cwd": "{WT}", "hook_event_name": "PreToolUse", "tool_name": "Bash",
                                    "tool_input": {"command": "git push -f"}}})
-        blocker = os.path.join(box.root, "file")
+        blocker = os.path.join(box.home, ".conductor")
         with open(blocker, "w") as f:
             f.write("x")
         box.env["CONDUCTOR_HOOK_FLAGS"] = os.path.join(blocker, "sub", "flags.jsonl")
@@ -356,7 +363,8 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(result["path"], self.settings)
         self.assertTrue(result["changed"])
         hooks = result["after"]["hooks"]
-        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse"})
+        self.assertEqual(set(hooks), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
+        self.assertEqual(hooks["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
         cmd = hooks["PreToolUse"][0]["hooks"][0]["command"]
         self.assertIn(os.path.join(HOOKS, "conductor_guard.py"), cmd)
         self.assertTrue(cmd.rstrip().endswith(" pre"))
@@ -368,7 +376,7 @@ class InstallerTest(unittest.TestCase):
         install_claude_hooks.apply(self.wt, home=self.home)
         with open(self.settings) as f:
             data = json.load(f)
-        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse"})
+        self.assertEqual(set(data["hooks"]), {"PreToolUse", "PostToolUse", "PostToolUseFailure"})
         self.global_unchanged()
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude"))), ["settings.json"])
 
@@ -390,11 +398,12 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(install_claude_hooks.plan(self.wt, home=self.home)["changed"])
 
     def test_scope_and_flag_paths_go_into_project_env(self):
-        install_claude_hooks.apply(self.wt, home=self.home, scope_file="/abs/scope.json", flags_path="/abs/flags.jsonl")
+        flags = os.path.join(self.home, ".conductor", "flags.jsonl")
+        install_claude_hooks.apply(self.wt, home=self.home, scope_file="/abs/scope.json", flags_path=flags)
         with open(self.settings) as f:
             data = json.load(f)
         self.assertEqual(data["env"]["CONDUCTOR_SCOPE_FILE"], "/abs/scope.json")
-        self.assertEqual(data["env"]["CONDUCTOR_HOOK_FLAGS"], "/abs/flags.jsonl")
+        self.assertEqual(data["env"]["CONDUCTOR_HOOK_FLAGS"], flags)
 
     def test_remove_restores_the_users_own_entries(self):
         os.makedirs(os.path.dirname(self.settings))
@@ -446,7 +455,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.settings))
 
     def test_installed_command_really_blocks_when_run_through_a_shell(self):
-        install_claude_hooks.apply(self.wt, home=self.home, flags_path=os.path.join(self.root, "flags.jsonl"))
+        install_claude_hooks.apply(self.wt, home=self.home, flags_path=os.path.join(self.home, ".conductor", "flags.jsonl"))
         with open(self.settings) as f:
             cmd = json.load(f)["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         payload = {"session_id": "s", "cwd": self.wt, "hook_event_name": "PreToolUse", "tool_name": "Bash",

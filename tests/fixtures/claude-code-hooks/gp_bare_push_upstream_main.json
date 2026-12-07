@@ -1,0 +1,35 @@
+{
+  "description": "push.default=upstream with the branch tracking main",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git push",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {},
+  "files": {},
+  "repo": {
+    "init_branch": "feat/y",
+    "commit": {
+      "README.md": "x\n"
+    },
+    "config": {
+      "push.default": "upstream",
+      "branch.feat/y.remote": "origin",
+      "branch.feat/y.merge": "refs/heads/main"
+    }
+  },
+  "expect": {
+    "decision": "deny",
+    "flag": "forbidden_git_push",
+    "reason_contains": []
+  }
+}

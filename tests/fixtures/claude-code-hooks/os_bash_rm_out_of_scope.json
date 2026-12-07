@@ -1,0 +1,27 @@
+{
+  "description": "deleting a tracked file outside scope",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "rm package.json",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "file_out_of_scope",
+    "reason_contains": []
+  }
+}

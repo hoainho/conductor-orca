@@ -16,7 +16,8 @@
     "tool_response": {
       "stdout": "",
       "stderr": "",
-      "interrupted": false
+      "interrupted": false,
+      "isImage": false
     }
   },
   "env": {

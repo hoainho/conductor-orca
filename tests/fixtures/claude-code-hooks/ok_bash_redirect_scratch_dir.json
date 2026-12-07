@@ -1,0 +1,28 @@
+{
+  "description": "task scratch dir from the dispatcher is writable",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "echo x > {WT}/../scratch/out.log",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**",
+    "CONDUCTOR_SCRATCH_DIR": "{WT}/../scratch"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}
