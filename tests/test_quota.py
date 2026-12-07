@@ -21,11 +21,10 @@ def decide(current=SONNET, family="claude", role="implement", task="T1", p=None,
     return decision, state, events
 
 
-def spent(state, pool, fraction):
-    """State whose day for `pool` started `fraction` higher than now (so used_today == fraction)."""
-    state = clone(state)
-    state["pools"][pool]["day_start_left"] += fraction
-    return state
+def five(left, reset=4 * DAY):
+    """All five rotation pools (Anthropic, Fable, Codex, MiniMax, Devin) at the same weekly `left`."""
+    return pools(anthropic=(left, 0.1, reset), fable=(left, reset), codex=(("hoainho.work@x", left, reset),),
+                 devin=(("d@x", left, reset),), minimax=(left, 0.1, reset))
 
 
 class ParseUsageTest(unittest.TestCase):
@@ -68,28 +67,31 @@ class ThresholdMathTest(unittest.TestCase):
         self.assertAlmostEqual(quota.daily_budget(0.10, NOW + 5 * DAY, NOW, 0.0), 0.02)
 
     def test_used_today_is_tracked_from_the_day_start_snapshot(self):
-        _, state, _ = decide()
-        self.assertEqual(state["pools"]["anthropic"]["day_start_left"], 0.97)
+        first, state, _ = decide()
+        self.assertEqual(first["pools"]["anthropic"]["used_today"], 0.0)
         decision, state, _ = decide(p=pools(anthropic=(0.90, 0.2, 6.5 * DAY)), state=state)
         self.assertAlmostEqual(decision["pools"]["anthropic"]["used_today"], 0.07, places=6)
         self.assertAlmostEqual(decision["pools"]["anthropic"]["daily_budget"], round(0.82 / 7, 4))
 
     def test_multi_account_budget_is_mean_of_account_budgets(self):
-        _, state, _ = decide(current=SOL, family="gpt")
+        d, _, _ = decide(current=SOL, family="gpt")
         expected = ((0.8 - 0.15) / 4 + (0.8 - 0.15) / 4) / 2
-        self.assertAlmostEqual(state["pools"]["openai-codex"]["daily_budget"], expected)
+        self.assertAlmostEqual(d["pools"]["openai-codex"]["daily_budget"], round(expected, 4))
 
     def test_a_new_calendar_day_resets_virtual_day_and_snapshots(self):
-        _, state, _ = decide()
-        state["virtual_day"] = 3
-        _, state, _ = decide(p=pools(anthropic=(0.80, 0.2, 5.5 * DAY)), state=state, now=NOW + DAY)
-        self.assertEqual(state["virtual_day"], 0)
-        self.assertEqual(state["pools"]["anthropic"]["day_start_left"], 0.80)
+        _, state, _ = decide(p=five(0.8))
+        d, state, _ = decide(p=five(0.6), state=state)
+        self.assertEqual(d["virtual_day"], 1)                     # a real rotation first
+        d, state, _ = decide(p=five(0.5), state=state, now=NOW + DAY)   # same reset, one day closer
+        self.assertEqual(d["virtual_day"], 0)
+        self.assertEqual(d["pools"]["anthropic"]["used_today"], 0.0)
+        self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(0.35 / 3, 4))
 
     def test_a_weekly_reset_resnapshots_that_pool(self):
         _, state, _ = decide()
-        _, state, _ = decide(p=pools(anthropic=(1.0, 0.0, 7 * DAY + HOUR)), state=state, now=NOW + HOUR)
-        self.assertEqual(state["pools"]["anthropic"]["day_start_left"], 1.0)
+        d, state, _ = decide(p=pools(anthropic=(1.0, 0.0, 7 * DAY)), state=state, now=NOW + HOUR)
+        self.assertEqual(d["pools"]["anthropic"]["used_today"], 0.0)
+        self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(0.85 / 7, 4))
 
 
 class TriggerTest(unittest.TestCase):
@@ -115,11 +117,11 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(d["target"], "devin/claude-haiku-5-5:high")  # chore chain end; never Codex
 
     def test_daily_threshold_hands_off(self):
-        _, state, _ = decide()
-        budget = state["pools"]["anthropic"]["daily_budget"]
-        d, _, _ = decide(state=spent(state, "anthropic", budget))
+        first, state, _ = decide()
+        budget = first["pools"]["anthropic"]["daily_budget"]           # 0.82 / 7
+        d, _, _ = decide(p=pools(anthropic=(0.97 - budget - 0.001, 0.17, 6.5 * DAY)), state=state)
         self.assertEqual((d["action"], d["reason"]), ("handoff", "daily_threshold"))
-        d, _, _ = decide(state=spent(state, "anthropic", budget - 0.01))
+        d, _, _ = decide(p=pools(anthropic=(0.97 - budget + 0.01, 0.17, 6.5 * DAY)), state=state)
         self.assertEqual(d["action"], "continue")
 
     def test_weekly_reserve_under_15_percent_hands_off(self):
@@ -142,7 +144,10 @@ class TriggerTest(unittest.TestCase):
         fable = "anthropic/claude-fable-5-2:high"
         d, _, _ = decide(current=fable, role="plan", p=pools(fable=(0.1, 6 * DAY)))
         self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "weekly_reserve", "devin/claude-fable-5-2:high"))
+        # review round 1: Fable must also respect the shared Anthropic limit (was asserted the other way)
         d, _, _ = decide(current=fable, role="plan", p=pools(anthropic=(0.1, 0.2, 6 * DAY), fable=(0.9, 6 * DAY)))
+        self.assertEqual((d["action"], d["reason"]), ("handoff", "weekly_reserve"))
+        d, _, _ = decide(current=fable, role="plan", p=pools(anthropic=(0.9, 0.2, 6 * DAY), fable=(0.9, 6 * DAY)))
         self.assertEqual(d["action"], "continue")
 
     def test_devin_spelling_keeps_the_thinking_level(self):
@@ -158,10 +163,11 @@ class TriggerTest(unittest.TestCase):
         d, state, _ = decide(current=devin, task="T2", state=state)
         self.assertEqual((d["action"], d["target"], d["reason"]), ("continue", SONNET, "none"))
 
-    def test_mid_task_devin_trouble_hands_back_to_native(self):
+    def test_mid_task_devin_trouble_waits_and_never_returns_to_native(self):
+        # review round 1: the old assertion (hand back to native mid-task) contradicted the owner rule
         d, state, _ = decide(rate_limited=True)
         d, _, _ = decide(current=d["target"], state=state, rate_limited=True)
-        self.assertEqual((d["action"], d["target"], d["reason"]), ("handoff", SONNET, "rate_limit_429"))
+        self.assertEqual((d["action"], d["target"], d["reason"]), ("wait", None, "rate_limit_429"))
 
     def test_handoff_never_changes_family(self):
         d, _, _ = decide(current=SOL, family="gpt",
@@ -171,8 +177,7 @@ class TriggerTest(unittest.TestCase):
 
     def test_context_over_devin_limit_stays_native_and_is_flagged(self):
         _, state, _ = decide()
-        state = spent(state, "anthropic", 0.5)
-        d, _, _ = decide(state=state, context_tokens=300000)
+        d, _, _ = decide(p=pools(anthropic=(0.47, 0.17, 6.5 * DAY)), state=state, context_tokens=300000)
         self.assertEqual((d["action"], d["reason"], d["target"]), ("continue", "daily_threshold", None))
         self.assertIn("context_over_devin_limit", LAST["detail"]["flags"])
         d, _, _ = decide(p=pools(anthropic=(0.9, 0.9, 6 * DAY)), context_tokens=300000)
@@ -204,43 +209,38 @@ class DevinSweepTest(unittest.TestCase):
 
 
 class RotationTest(unittest.TestCase):
-    def all_spent(self, state):
-        for name in RULES["pacing"]["rotation_pools"]:
-            state = spent(state, name, state["pools"][name]["daily_budget"] + 0.001)
-        return state
-
     def test_rotates_when_every_pool_hit_its_daily_threshold(self):
-        _, state, _ = decide()
-        sent = []
-        d, state, events = decide(state=self.all_spent(state))
+        _, state, _ = decide(p=five(0.8))
+        d, state, events = decide(p=five(0.6), state=state)   # 0.2 spent > (0.8 - 0.15) / 4 in all five pools
         self.assertEqual((d["action"], d["reason"], d["virtual_day"], d["notify_nho"]), ("rotate_day", "virtual_day", 1, True))
         self.assertEqual(d["target"], None)  # native has a fresh budget again: stay
-        self.assertEqual(state["pools"]["anthropic"]["daily_budget"], quota.daily_budget(
-            0.97 - 0.0, NOW + 6.5 * DAY, NOW, 0.15, virtual_day=1))
+        self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(quota.daily_budget(
+            0.6, NOW + 4 * DAY, NOW, 0.15, virtual_day=1), 4))
         self.assertEqual([e["subject"] for e in events], ["Xoay ngày ảo 1"])
 
     def test_no_rotation_while_one_pool_still_has_budget(self):
-        _, state, _ = decide()
-        state = spent(state, "anthropic", 1.0)
-        state = spent(state, "devin", 1.0)
-        d, _, events = decide(state=state)
+        _, state, _ = decide(p=five(0.8))
+        p = five(0.6)
+        p["openai-codex"] = five(0.8)["openai-codex"]
+        d, _, events = decide(p=p, state=state)
         self.assertEqual((d["action"], d["reason"], d["virtual_day"]), ("wait", "daily_threshold", 0))
         self.assertEqual(events, [])
 
     def test_rotation_sequence_until_exhaustion(self):
         """Spend each pool's whole daily budget, again and again; rotate until weekly quota is gone."""
-        left = {"anthropic": 0.6, "openai-codex": 0.6, "devin": 0.6}
+        left = dict.fromkeys(RULES["pacing"]["rotation_pools"], 0.6)
 
         def current_pools():
-            return pools(anthropic=(left["anthropic"], 0.1, 3.5 * DAY),
+            return pools(anthropic=(left["anthropic"], 0.1, 3.5 * DAY), fable=(left["anthropic-fable"], 3.5 * DAY),
                          codex=(("a@x", left["openai-codex"], 3.5 * DAY),),
+                         minimax=(left["minimax-code"], 0.1, 3.5 * DAY),
                          devin=(("d@x", left["devin"], 3.5 * DAY),))
 
-        _, state, _ = decide(p=current_pools())
+        d, state, _ = decide(p=current_pools())
         actions, days, subjects = [], [], []
         for _ in range(40):
             for name in left:
-                left[name] = max(0.0, round(left[name] - state["pools"][name]["daily_budget"] - 0.001, 6))
+                left[name] = max(0.0, round(left[name] - d["pools"][name]["daily_budget"] - 0.001, 6))
             d, state, events = decide(p=current_pools(), state=state)
             actions.append(d["action"])
             days.append(d["virtual_day"])
@@ -264,7 +264,7 @@ class RotationTest(unittest.TestCase):
         self.assertTrue(state["exhaustion_mode"])
         self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
         self.assertTrue(d["notify_nho"])
-        self.assertAlmostEqual(state["pools"]["anthropic"]["daily_budget"], 0.1 / 3)
+        self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(0.1 / 3, 4))
         detail = LAST["detail"]
         self.assertEqual(detail["reserve"], 0.0)
         self.assertEqual(detail["ledger_flags"], ["independence_waived_quota"])
@@ -336,18 +336,16 @@ class RunGateTest(unittest.TestCase):
         self.assertEqual([n for n in names if n.endswith(".tmp")], [])
         with open(self.path) as f:
             state = json.load(f)
-        self.assertEqual(state["schema"], 1)
+        self.assertEqual(state["schema"], quota.STATE_SCHEMA)
         self.assertEqual(state["tasks"]["T1"]["pool"], "anthropic")
+        self.assertNotIn("@", json.dumps(state))
 
     def test_rotation_sends_one_status_through_the_injected_sender(self):
-        self.run_gate(usage())
-        with open(self.path) as f:
-            state = json.load(f)
-        for name in RULES["pacing"]["rotation_pools"]:
-            state["pools"][name]["day_start_left"] += state["pools"][name]["daily_budget"] + 0.01
-        with open(self.path, "w") as f:
-            json.dump(state, f)
-        d, sent = self.run_gate(usage())
+        five_usage = lambda left: usage(anthropic=(left, 0.1, 4 * DAY), fable=(left, 4 * DAY),
+                                        codex=(("a@x", left, 4 * DAY),), devin=(("d@x", left, 4 * DAY),),
+                                        minimax=(left, 0.1, 4 * DAY))
+        self.run_gate(five_usage(0.8))
+        d, sent = self.run_gate(five_usage(0.6))
         self.assertEqual(d["action"], "rotate_day")
         self.assertEqual([s for s, _ in sent], ["Xoay ngày ảo 1"])
 
@@ -364,7 +362,7 @@ class RunGateTest(unittest.TestCase):
         d, _ = self.run_gate(usage())
         self.assertEqual(d["action"], "continue")
         with open(self.path) as f:
-            self.assertEqual(json.load(f)["schema"], 1)
+            self.assertEqual(json.load(f)["schema"], quota.STATE_SCHEMA)
 
 
 if __name__ == "__main__":

@@ -38,8 +38,7 @@ class OmpProposalTest(unittest.TestCase):
         chains = merged["retry"]["fallbackChains"]
         self.assertEqual(chains["openai-codex/gpt-6.2-sol"], ["devin/gpt-6-2-sol:high"])
         self.assertEqual(chains["anthropic/claude-sonnet-5-5"], ["devin/claude-sonnet-5-5:high"])
-        self.assertEqual(chains["minimax-code/MiniMax-M4"],
-                         ["minimax-code/MiniMax-M3.1-Flash:high", "devin/claude-haiku-5-5:high"])
+        self.assertEqual(chains["minimax-code/MiniMax-M4"], ["devin/claude-haiku-5-5:high"])  # MiniMax never a target
         self.assertNotIn("minimax-code/*", chains)
         self.assertEqual(merged["retry"]["usageReservePct"], 15)
         self.assertEqual(merge_mod.check(merged), [])

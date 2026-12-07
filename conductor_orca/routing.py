@@ -59,6 +59,14 @@ def family_of(selector, rules):
     return None
 
 
+def context_limit(selector, rules):
+    """min(pool context limit, model context) for the provider that actually serves `selector`."""
+    key = model_key(selector, rules)
+    model_ctx = rules["models"][key].get("context", 10 ** 9) if key else 10 ** 9
+    pool = rules["pools"].get(provider_of(selector)) or {}
+    return min(pool.get("context_limit", 10 ** 9), model_ctx)
+
+
 def level_of(selector, default="high"):
     head = (selector or "").split(",")[0]
     return head.split(":", 1)[1] if ":" in head else default
@@ -135,20 +143,19 @@ def default_route(task, rules):
         flags.append("sent_back_twice")
     if context > limit:
         flags.extend(["context_over_model_limit", "needs_split"])
-    devin_ok = context <= devin_limit
-    if not devin_ok:
+    if context > devin_limit:
         flags.append("context_over_devin_limit")
     if task.get("high_risk") or tags & set(rules.get("high_risk_tags", [])):
         flags.append("high_risk")
     level = task.get("level")
     selector = selector_for(key, rules, level=level)
     if role == "chore":
-        chain = list(rules["chore_chain"])
+        candidates = list(rules["chore_chain"])
     else:
-        chain = [selector]
-        devin = selector_for(key, rules, "devin", level)
-        if devin and devin_ok:
-            chain.append(devin)
+        candidates = [selector] + [s for s in [selector_for(key, rules, "devin", level)] if s]
+    chain = [s for s in candidates if context <= context_limit(s, rules)]   # every candidate must hold the context
+    if role == "chore" and len(chain) < len(candidates):
+        flags.append("context_over_devin_limit")
     out = {"role": role, "model": key, "family": model["family"], "selector": selector,
            "devin_selector": selector_for(key, rules, "devin", level), "fallback_chain": chain,
            "flags": list(dict.fromkeys(flags)), "reasons": reasons}

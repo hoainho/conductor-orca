@@ -24,7 +24,8 @@ def _fail(prog, exc):
 
 def quota_gate_main(argv=None):
     p = argparse.ArgumentParser(prog="quota-gate", description="Print the quota decision JSON (shared contract, "
-                                "schema 1) for one role step. No LLM call. Exit 0 decision, 2 bad input, 3 no usage.")
+                                "schema 1) for one role step. No LLM call. Exit 0 decision, 2 bad input, 3 no usage, 5 decision "
+                                "printed but a notice to Nho is not delivered yet.")
     p.add_argument("--role", required=True)
     p.add_argument("--family", required=True, help="claude | gpt | minimax")
     p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
@@ -51,13 +52,18 @@ def quota_gate_main(argv=None):
     if a.verbose:
         decision = dict(decision, detail=detail)
     print(json.dumps(decision, ensure_ascii=False))
+    if detail["notify_pending"] and not (a.dry_run or a.no_notify):
+        print("quota-gate: notice to Nho not delivered yet (retried next run): %s" %
+              ", ".join(detail["notify_pending"]), file=sys.stderr)
+        return 5
     return 0
 
 
 def quota_alert_main(argv=None):
     p = argparse.ArgumentParser(prog="quota-alert", description="Script-only quota alert: prints (and with --send "
                                 "messages Nho) only when the set of pools under the weekly reserve or over the 5h "
-                                "trigger changes. Exit 0 changed, 1 unchanged, 3 no usage.")
+                                "trigger changes. Exit 0 changed (and delivered), 1 unchanged, 3 no usage, 5 changed "
+                                "but not delivered (retried next run).")
     p.add_argument("--usage-file")
     p.add_argument("--print", dest="print_only", action="store_true", help="show the reading; never writes state")
     p.add_argument("--send", action="store_true", help="also send the alert to bot:Nho as a status message")

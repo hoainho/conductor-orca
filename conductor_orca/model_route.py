@@ -11,6 +11,7 @@ jev.decides. Jev never decides acceptance, merge or provider policy. Every decis
 """
 import fcntl
 import json
+import math
 import os
 import time
 
@@ -47,14 +48,29 @@ def questions_for(task, rules):
             "high_risk": {"type": "noul", "instructions": HIGH_RISK_INSTRUCTIONS}}
 
 
-def _answer(out, name):
-    answers = (out or {}).get("answers") if isinstance(out, dict) else None
-    value = answers.get(name) if isinstance(answers, dict) else None
-    return value if isinstance(value, dict) else {}
-
-
 def _number(value):
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return float(value) if ok else None
+
+
+def _probability(value):
+    value = _number(value)
+    return value if value is not None and 0.0 <= value <= 1.0 else None
+
+
+def _parse(out, options):
+    """(choice, confidence, risk) from a judge envelope, or None if anything is missing or out of range."""
+    answers = out.get("answers") if isinstance(out, dict) else None
+    if not isinstance(answers, dict):
+        return None
+    route_answer, risk_answer = answers.get(QUESTION), answers.get("high_risk")
+    if not isinstance(route_answer, dict) or not isinstance(risk_answer, dict):
+        return None
+    choice = route_answer.get("choice")
+    confidence, risk = _probability(route_answer.get("confidence")), _probability(risk_answer.get("noul"))
+    if not isinstance(choice, str) or confidence is None or risk is None:
+        return None
+    return choice, confidence, risk
 
 
 def _append(path, record):
@@ -67,7 +83,6 @@ def _append(path, record):
 def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None, now=None):
     if ask is None:
         from .jev import ask
-    from .jev import JevError
     assert_jev_may_decide(QUESTION, policy)
     task = {k: task[k] for k in TASK_FIELDS if k in task}
     default = routing.default_route(task, rules)
@@ -76,26 +91,28 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     min_conf = _number(jev_policy.get("min_confidence"))
     min_conf = 0.7 if min_conf is None else min_conf
     reasons = []
-    if QUESTION not in (jev_policy.get("decides") or []):
-        reasons.append("jev_not_authorized_by_policy")
     state = {"task": task, "default": default["model"], "default_reasons": default["reasons"],
              "table_flags": default["flags"]}
     choice, confidence, risk, decided_by = default["model"], None, None, "rule_table"
-    try:
-        out = ask(questions_for(task, rules), state, profile=profile, item=item, purpose=QUESTION)
-    except JevError as exc:
-        reasons.append("jev_unavailable")
-        state["jev_error"] = str(exc)[:200]
+    if QUESTION not in (jev_policy.get("decides") or []):
+        reasons.append("jev_not_authorized_by_policy")   # fail closed before any call
     else:
-        answer = _answer(out, QUESTION)
-        confidence = _number(answer.get("confidence"))
-        risk = _number(_answer(out, "high_risk").get("noul"))
-        if answer.get("choice") in options:
-            choice, decided_by = answer["choice"], "jev"
+        try:
+            out = ask(questions_for(task, rules), state, profile=profile, item=item, purpose=QUESTION)
+        except Exception as exc:  # JevError or anything else from the judge path: never a silent default
+            reasons.append("jev_unavailable")
+            state["jev_error"] = ("%s: %s" % (type(exc).__name__, exc))[:200]
         else:
-            reasons.append("invalid_choice")
-        if confidence is None or confidence < min_conf:
-            reasons.append("low_confidence")
+            parsed = _parse(out, options)
+            if parsed is None:
+                reasons.append("invalid_jev_response")
+            elif parsed[0] not in options:
+                reasons.extend(["invalid_choice", "invalid_jev_response"])
+            else:
+                choice, confidence, risk = parsed
+                decided_by = "jev"
+                if confidence < min_conf:
+                    reasons.append("low_confidence")
 
     tags = set(task.get("tags") or [])
     if task.get("high_risk") or tags & set(rules.get("high_risk_tags", [])) or (risk is not None and risk >= 0.5):

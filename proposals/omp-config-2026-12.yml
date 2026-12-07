@@ -20,8 +20,10 @@ modelRoles:
   tiny: openai-codex/gpt-6.1-terra:high
   smol: openai-codex/gpt-6.1-terra:medium
   chore: minimax-code/MiniMax-M4:high
-# fallbackChains: native -> Devin running the SAME model. Chore never falls to Codex. Devin is the last pool.
+# fallbackChains: native -> Devin running the SAME model. Chore: MiniMax-M4 -> devin Claude Haiku 5.5, never Codex,
+# and MiniMax is never a fallback target (bin/policy-check minimax_fallback). Devin is the last pool.
 # Keys are model selectors without the thinking level (bin/pick matches the same way); values keep the level.
+# The merge replaces every existing chain keyed on these four providers and keeps all other chains.
 retry:
   fallbackChains:
     openai-codex/gpt-6.2-sol: [devin/gpt-6-2-sol:high]
@@ -31,7 +33,7 @@ retry:
     anthropic/claude-opus-5-5: [devin/claude-opus-5-5:high]
     anthropic/claude-sonnet-5-5: [devin/claude-sonnet-5-5:high]
     anthropic/claude-haiku-5-5: [devin/claude-haiku-5-5:high]
-    minimax-code/MiniMax-M4: [minimax-code/MiniMax-M3.1-Flash:high, devin/claude-haiku-5-5:high]
+    minimax-code/MiniMax-M4: [devin/claude-haiku-5-5:high]
     minimax-code/MiniMax-M3.1-Flash: [devin/claude-haiku-5-5:high]
     devin/*: []
 update:

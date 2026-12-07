@@ -7,7 +7,7 @@
 - Mới: `conductor_orca/quota.py`, `routing.py`, `model_route.py`, `cli_quota.py`; `bin/quota-gate`, `bin/quota-alert`, `bin/model-route`; `config/routing-rules.json`.
 - Test mới: `tests/test_quota.py` (37), `test_routing.py` (19), `test_model_route.py` (14), `test_quota_cli.py` (9), `test_omp_proposal.py` (5), `tests/quota_fixtures.py`.
 - Proposals: `proposals/omp-config-2026-12.md` + `.yml`, `omp_config_merge.py`, `omp-exhaustion-overlay.yml`, `providers-json.patch`.
-- Bằng chứng: `docs/examples/quota-router-red.txt`, `quota-router-green.txt`, `quota-gate-dry-run.txt`. README thêm mục Quota router.
+- Bằng chứng: `docs/examples/quota-router-red.txt`, `quota-router-green.txt`, `quota-gate-dry-run.txt`, `quota-router-review1-red.txt`, `quota-router-review1-green.txt`. README thêm mục Quota router.
 
 ## Test
 - Toàn bộ: `python3 -I -m unittest discover -s tests -t .` → `Ran 279 tests in 44.0s, OK (skipped=1)` (trước là 195; thêm 84).
@@ -40,8 +40,18 @@ Codex A và B đều 0% → `handoff` sang `devin/gpt-6-2-sol:high`, lý do `wee
 - Ngày lịch tính theo giờ Việt Nam (UTC+7).
 
 ## Owner áp dụng / hoàn tác
-Đầy đủ trong `proposals/omp-config-2026-12.md`. Tóm tắt:
-1. `cp -p ~/.omp/agent/config.yml ~/.omp/agent/config.yml.bak-$STAMP`; `python3 proposals/omp_config_merge.py ~/.omp/agent/config.yml > /tmp/omp-config.$STAMP.yml`; xem `diff -u`; `mv` vào chỗ cũ; `omp config get modelRoles`.
-2. `git -C ~/.orca/bots/nho/policy apply proposals/providers-json.patch` rồi commit.
-3. Automation "Cảnh báo quota dưới 15%": chạy `bin/quota-alert --send` thay cho lượt LLM.
-Hoàn tác: `cp -p ~/.omp/agent/config.yml.bak-$STAMP ~/.omp/agent/config.yml`; `git -C ~/.orca/bots/nho/policy revert --no-edit HEAD`; bật lại automation cũ; xoá tuỳ chọn `~/.conductor/quota-pacing.json*` và `quota-alert-state.json`.
+Chỉ dùng đúng các lệnh trong `proposals/omp-config-2026-12.md` (đường dẫn tuyệt đối, `set -eu`, `umask 077`, file ứng viên tạo bằng `mktemp` cạnh config thật, chạy `bin/policy-check` với `OMP_CONFIG=<ứng viên>` TRƯỚC khi `mv`, lưu đường dẫn backup và SHA commit policy vào `~/.conductor/quota-router-apply-<STAMP>.env`). Hoàn tác: chép lại backup đã lưu, `git revert` đúng SHA đã lưu, tắt automation mới và bật lại automation cũ; không xoá file lock.
+
+## Vòng sửa 1 (review GPT-6.2 Astra, SEND BACK 1/3)
+- Commit: `79213a9` (39 test hồi quy, đỏ trên `339457d`: 38/39 fail, `docs/examples/quota-router-review1-red.txt`), sau đó commit sửa (xanh: `docs/examples/quota-router-review1-green.txt`, kèm kết quả chạy lại probe của reviewer).
+- Mục 1: mức dùng theo từng tài khoản (định danh băm), mất một lượt đọc không xoá mốc, reset của một tài khoản chỉ mở kỳ mới cho tài khoản đó (probe: 0.125 thay vì 0; 0.15 thay vì 0).
+- Mục 2: weekly là `< 15%` (đúng 15% → ngưỡng ngày = 0); không bao giờ về native giữa task (Devin lỗi → `wait`); Codex A rồi B theo định danh, 5h tính theo tài khoản; 429 luôn được tôn trọng; Fable xét cả hạn mức chung Anthropic.
+- Mục 3: sweep chỉ khi `0 < reset − now ≤ 36h` và > 30% trên CÙNG tài khoản; chốt tới đúng lần reset.
+- Mục 4: xoay ngày ảo là bước toàn cục, chỉ khi cả 5 pool (Anthropic, Fable, Codex, MiniMax, Devin) có dữ liệu và đã chạm ngưỡng, kể cả khi đang sweep; budget tính theo số ngày tới reset của từng tài khoản (pool vừa reset: .85/7). Chế độ cạn quota: vào khi cả ba `< 15%`, thoát ngay khi một pool `≥ 15%`; một họ model bị chặn là `wait`, `exhausted` chỉ khi cả ba về 0, thông báo theo ID ổn định từng kỳ. Thông báo Nho nằm trong hàng đợi của state, chỉ đánh dấu đã gửi khi gửi thành công, gửi trong khoá; CLI exit 5 khi chưa gửi được. `bin/pick` đọc chế độ cạn quota: chỉ khi đó mới cho reviewer cùng hãng, trả `ledger_flags: [independence_waived_quota]`, `tests_required: true`.
+- Mục 5: kiểm context cho cả current và target (`min(pool, model)`, Haiku 100K); chore 180K + 429 → `wait`; task trên Devin vượt 272K → `wait` + `needs_split`; selector ngoài bảng → exit 2; `pick --chain-order` xếp như gate.
+- Mục 6: Jev fail-closed: policy chưa cho phép thì không gọi Jev; thiếu trường, xác suất ngoài [0,1], output không phải object → `invalid_jev_response`/`jev_unavailable`, exit 4, có log; `jev.ask` từ chối output không phải object.
+- Mục 7: quota-alert khoá cả đọc/so sánh/gửi/ghi; lần đầu khỏe là baseline im lặng; gửi lỗi → exit 5 và gửi lại lần sau; mất dữ liệu pool → giữ cảnh báo cũ.
+- Mục 8: chuỗi chore `MiniMax-M4 → devin/claude-haiku-5-5` (bỏ M3.1 Flash); merge giữ chain của provider khác, liệt kê chain bị xoá; bản merge của config thật qua `bin/policy-check` (pass, exit 0, chỉ đọc).
+- Test cũ được sửa (không hạ kiểm tra): `test_mid_task_devin_trouble_*` và ca thứ hai của `test_fable_uses_its_own_weekly_bucket` từng khẳng định hành vi trái luật; các test xoay ngày/ngưỡng dùng chuyển trạng thái thật thay vì sửa state nội bộ và dùng đủ 5 pool; chuỗi chore và baseline đầu tiên của quota-alert đổi theo yêu cầu vòng này.
+- Toàn bộ suite: `Ran 319 tests, OK (skipped=1)`.
+- Chưa làm: ghi ledger lúc dispatch thuộc conductor.py (worker handoff), ở đây chỉ có `pick`/`quota-gate` trả cờ; chưa push (AGENTS.md cấm push).

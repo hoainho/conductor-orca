@@ -66,6 +66,23 @@ class QuotaGateCliTest(CliTest):
         self.assertFalse(os.path.exists(os.path.dirname(self.env["QUOTA_STATE"])))
         self.assertFalse(os.path.exists(self.orca_log))
 
+    def test_undelivered_notice_is_exit_5_and_retried(self):
+        five = lambda left: usage(anthropic=(left, 0.1, 4 * DAY), fable=(left, 4 * DAY), minimax=(left, 0.1, 4 * DAY),
+                                  codex=(("hoainho.work@x", left, 4 * DAY),), devin=(("d@x", left, 4 * DAY),))
+        self.write_usage(five(0.8))
+        self.assertEqual(self.gate().returncode, 0)
+        self.write_usage(five(0.6))
+        with open(self.orca, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")                      # Orca refuses the message
+        r = self.gate()
+        self.assertEqual(r.returncode, 5)
+        self.assertEqual(json.loads(r.stdout)["action"], "rotate_day")
+        with open(self.orca, "w") as f:
+            f.write(FAKE_ORCA)
+        self.assertEqual(self.gate().returncode, 0)            # retried and delivered
+        with open(self.orca_log) as f:
+            self.assertEqual(f.read().split("\n").count("Xoay ngày ảo 1"), 1)
+
     def test_bad_input_is_exit_2(self):
         r = self.run_bin("quota-gate", "--role", "implement", "--family", "grok", "--current", "x/y", "--task", "T",
                          "--usage-file", self.usage)
@@ -86,9 +103,8 @@ class QuotaAlertCliTest(CliTest):
         return self.run_bin("quota-alert", "--usage-file", self.usage, *extra)
 
     def test_alerts_only_when_the_low_set_changes(self):
-        first = self.alert()
-        self.assertEqual(first.returncode, 0)
-        self.assertIn("Quota", first.stdout)
+        first = self.alert()                   # review round 1: a healthy first run is a silent baseline
+        self.assertEqual((first.returncode, first.stdout), (1, ""))
         again = self.alert()
         self.assertEqual((again.returncode, again.stdout), (1, ""))
         self.write_usage(usage(codex=(("hoainho.work@x", 0.1, 3 * DAY), ("hoangtam.le@x", 0.5, 3 * DAY))))
@@ -98,6 +114,7 @@ class QuotaAlertCliTest(CliTest):
         self.assertEqual(self.alert().returncode, 1)
 
     def test_send_goes_to_bot_nho_only_on_change(self):
+        self.write_usage(usage(anthropic=(0.1, 0.1, 4 * DAY)))
         self.alert("--send")
         self.alert("--send")
         with open(self.orca_log) as f:

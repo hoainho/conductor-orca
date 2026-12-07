@@ -135,9 +135,15 @@ def _actual_implementer_vendor(role, against, extra_rules):
     return vendor
 
 
-def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage):
+def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
+           quota_mode=None, chain_order=False):
+    """quota_mode: the quota router state; only its `exhaustion_mode` (all of Anthropic, Codex, Devin under 15%) waives
+    the different-vendor rule, and the result then carries ledger flag independence_waived_quota. Tests stay required.
+    chain_order: rank eligible selectors by the omp chain (native first, then its Devin fallback) like quota-gate,
+    instead of by most remaining quota."""
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
+    waive = bool((quota_mode or {}).get("exhaustion_mode"))
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
@@ -164,7 +170,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "access provider %s allowed_roles excludes %s" % (access_provider, role)
         elif access_provider == "minimax-code" and role != "chore":
             reason = "MiniMax is allowed only for chore"
-        elif against_vendor and vendor == against_vendor:
+        elif against_vendor and vendor == against_vendor and not waive:
             reason = "same model vendor %s as --against" % vendor
         elif access_provider in blocked:
             reason = "provider is blocked by conductor status"
@@ -186,7 +192,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
-    selected = sorted(eligible, key=lambda row: row[:3])[0][3]
+    selected = sorted(eligible, key=(lambda row: row[2]) if chain_order else (lambda row: row[:3]))[0][3]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
@@ -195,8 +201,12 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     reasons.append("selected %s with remaining=%s reset=%s; running=%d/%s, provider=%d/%s" % (
         selected["provider"], quota_text, selected["reset"], total, max_total or "unlimited",
         per_provider.get(selected["provider"], 0), max_per_provider or "unlimited"))
+    waived = bool(against_vendor) and selected["vendor"] == against_vendor
+    if waived:
+        reasons.append("independence waived: quota-exhaustion mode (tests still required)")
     return dict(selected, role=role, against=against, reasons=reasons, considered=considered,
-                capacity={"total": total, "per_provider": per_provider})
+                capacity={"total": total, "per_provider": per_provider},
+                ledger_flags=["independence_waived_quota"] if waived else [], tests_required=True)
 
 
 def _run_json(command, what):
@@ -234,6 +244,12 @@ def live_inputs():
     return conductor, workers, quota
 
 
+def _quota_mode():
+    """Read-only view of the quota router state (QUOTA_STATE); None when absent."""
+    from .quota import default_state_path, load_state
+    return load_state(default_state_path())
+
+
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="pick", description="Choose a policy-, independence-, capacity- and quota-safe model selector.")
@@ -241,6 +257,8 @@ def main(argv=None):
     parser.add_argument("role")
     parser.add_argument("--against", help="provider/model selector the implementer actually ran")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--chain-order", action="store_true",
+                        help="rank by the omp chain (native first) like quota-gate, not by most remaining quota")
     args = parser.parse_args(argv)
     try:
         policy = load_policy(policy_dir())
@@ -250,7 +268,8 @@ def main(argv=None):
         conductor, workers, quota = live_inputs()
         result = choose(policy["profiles"][args.profile], args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
-                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota)
+                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
+                        quota_mode=_quota_mode(), chain_order=args.chain_order)
     except (OSError, ValueError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
