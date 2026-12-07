@@ -1,0 +1,41 @@
+# Playbook v9 — quota and routing (IN FORCE for PixelForge from 2026-12-07; other bots when announced)
+
+Applies on top of v8. Where v8 step 5 ("Subscription fallback", "Implementation models", vendor pinning) or step 6 conflicts, this section wins. Source of the rules: `~/.orca/bots/nho/memory/conductor-strategy.md`. Picture: https://claude.ai/artifact/VmUeFXUpPBtyU4y2k7oGvh
+
+`ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/quota-router` (branch hoainho/quota-router @7b92ab6, PR hoainho/conductor-orca#5, cross-vendor reviewed) for `bin/model-route` and `bin/quota-gate` NOW. `bin/dispatch` becomes mandatory when Nho announces the integrated branch conductor-v9; until then start workers with `orca orchestration worker-start` yourself, using the model and selector these two commands return and the checkpoint rules in §4.
+
+## 1. Pools and harness
+- Claude models run natively in Claude Code (`--agent claude --model <claude id>`). GPT, Devin and MiniMax run through OMP (`--agent omp --model <provider/model:level>`).
+- Native pools first: GPT → Codex (account hoainho.work, then hoangtam.le); Claude → Anthropic Max 5x; chores and report glue → MiniMax-M4.
+- Devin (2 Max accounts) is the fallback and runs the SAME model. Never use paid API, xAI, or saved quota resets (owner only).
+
+## 2. Pick the model: Jev decides, Nho is the last check
+Run before every dispatch: `$ROUTER/bin/model-route --profile <p> --item <n> --task <task.json>` where task.json has `role, tier, tags, context_tokens, send_backs, writer_model, high_risk, budget_exceeded, pools_low, native_pool_available, summary`.
+- It asks Jev (`model_route`) and prints the choice, confidence and risk flags. Exit 0: use it. Exit 4: send the decision to Nho (`orca orchestration send --to bot:Nho --type question`) and wait. Escalation happens on: confidence < 0.7, high-risk task, cross-family review impossible, context over the pool limit, task budget exceeded or all pools low, a choice that deviates from the rule table, or a task sent back twice.
+- Defaults (`config/routing-rules.json`): plan = Claude Fable 5.2 for architecture/new design/ambiguous/multi-service/L or context > 272K, GPT-6.2 Astra for scoped S/M changes and to review Fable plans at L; implement = GPT-6.2 Sol (clear spec, tests as oracle, backend/algorithm/bugfix, M/L, big context), Claude Sonnet 5.5 (routine S/M, UI, docs), Claude Opus 5.5 (hard/ambiguous L, cross-module refactor, after 2 send-backs); debug/research/verify = GPT-6.2 Sol; mechanical = GPT-6.1 Terra; chore/report glue = MiniMax-M4.
+- Review and verify always use the other model family from the writer (Claude writer → GPT reviewer, GPT writer → Claude reviewer).
+
+## 3. Check quota before and during the task
+`$ROUTER/bin/quota-gate --role <role> --family <claude|gpt|minimax> --current <selector> --task <task id> [--boundary] [--rate-limited] [--context-tokens N]` (exit 0 decision, 2 bad input, 3 no usage) prints `{action, target, reason, virtual_day, pools…}`.
+- `continue`: run on `current`.
+- `handoff`: move to `target` (Devin, same model). Triggers: 5h window ≥ 85%, daily threshold reached ((left − 15%) ÷ days to reset), weekly left < 15%, or a 429. Return to the native pool only at a task boundary.
+- `rotate_day`: every pool, Devin included, hit its daily threshold, so the gate opened the next virtual day and re-ran the rules; Nho is notified by the gate. Keep going.
+- `wait`: the task needs more context than Devin's 272K (or a hard 5h limit); keep it at its checkpoint and retry after the reset time shown.
+- `exhausted`: weekly quota is gone everywhere. Park at the checkpoint and tell Nho once with the reset times.
+- In the last 36 h before Devin's weekly reset, if Devin has > 30% left, the gate makes Devin primary.
+
+## 4. Checkpoint and handoff
+- Every worker spec says: after every commit or test run, update the checkpoint (task, criteria, branch, SHA, local WIP commit, steps done, exact next step, decisions with reasons, approaches that failed, last test command and result, which model wrote which files). Store it outside the repo.
+- On `handoff`: (0) tell the worker to finish the current step, write the checkpoint and stop; (1) inside OMP, an in-session switch to the same model on Devin is fine while history ≤ 272K; (2) otherwise run `$ROUTER/bin/dispatch handoff --dispatch <old> --task <task> --worktree <selector> --checkpoint <file>`: it fences the old writer (`worker-stop`), proves it stopped, then starts `worker-start --retry-of <old> --task <task>` on the same worktree with the gate's target. Orca refuses `--task` together with `--spec-file`, so the brief is not a new spec: the retried worker first reads the checkpoint (resume.md, outside the repo) before touching code. Claude Code → Devin Claude is always (2).
+- The new worker first re-runs the checkpoint's test command and compares, then continues from the next step. Exactly one writer per worktree. Record a `handoff` ledger event (from, to, reason, SHA).
+
+## 5. Observability
+Wrap runs with `observer-run` where your launcher allows it; check coverage with `observer-check`. Ledger rows are written automatically by the wrapper; for runs not wrapped yet, keep appending the v8 ledger line.
+
+## 6. Quota-exhaustion mode (owner, 2026-12-07; replaces the 2026-11-26 waiver)
+When Codex, Devin and Anthropic are all under 15% weekly, the writer's route may use reserve 0. Cross-vendor review is NEVER waived automatically: when no other-family reviewer is available, `pick` exits 4 (`escalate_to_nho`) with each candidate, reason and quota left; send it to Nho, who decides (same-provider fresh-session review with ledger flag `independence_waived_quota`, or wait). Tests, CI and regression checks stay mandatory.
+
+## 7. PixelForge specifics (owner, 2026-12-07)
+- Workers already running keep running; never switch route mid-task. New tasks follow this addendum.
+- MiniMax-M4 is chores and report glue only. Check `quota-gate --family minimax` before each chore batch; stay within its `daily_budget` (about 4% of the weekly pool per day right now). Repo truc-vot's M4 lock stays until the owner decides.
+- Report compliance on your items: requested vs actual model, the gate decision, and any escalation to Nho.
