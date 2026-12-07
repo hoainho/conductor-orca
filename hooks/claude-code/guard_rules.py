@@ -96,26 +96,45 @@ MAX_SCOPE_BYTES = 256 * 1024
 
 
 def _read_scope_file(source, worktree):
-    """Read a dispatcher-owned scope file; -> (text, error)."""
-    real = os.path.realpath(source)
+    """Read a dispatcher-owned scope file through ONE verified file descriptor; -> (text, error)."""
     worktree = os.path.realpath(worktree) if worktree else None
+    real_dir = os.path.realpath(os.path.dirname(os.path.abspath(source)))
+    real = os.path.join(real_dir, os.path.basename(source))
     if worktree and (real == worktree or real.startswith(worktree + os.sep)):
         return None, "scope file %s is inside the task worktree, where the worker can write; the dispatcher must keep it outside" % source
     try:
-        info = os.stat(real)
+        fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
     except OSError as exc:
         return None, "scope file %s is unreadable (%s); refusing to guess what is in scope" % (source, exc.strerror or exc)
-    if not stat.S_ISREG(info.st_mode):
-        return None, "scope file %s is not a regular file" % source
-    if info.st_size > MAX_SCOPE_BYTES:
-        return None, "scope file %s is larger than %d bytes" % (source, MAX_SCOPE_BYTES)
-    if info.st_uid != os.geteuid() or info.st_mode & 0o022:
-        return None, "scope file %s must be owned by the current user and not writable by group/others" % source
     try:
-        with open(real, encoding="utf-8") as handle:
-            return handle.read(), None
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            return None, "scope file %s is not a regular file" % source
+        if info.st_size > MAX_SCOPE_BYTES:
+            return None, "scope file %s is larger than %d bytes" % (source, MAX_SCOPE_BYTES)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            return None, "scope file %s must be owned by the current user and not writable by group/others" % source
+        raw = b""
+        while len(raw) <= MAX_SCOPE_BYTES:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            raw += chunk
+        if len(raw) > MAX_SCOPE_BYTES:
+            return None, "scope file %s is larger than %d bytes" % (source, MAX_SCOPE_BYTES)
+        return raw.decode("utf-8"), None
     except (OSError, UnicodeDecodeError) as exc:
         return None, "scope file %s is unreadable (%s)" % (source, exc)
+    finally:
+        os.close(fd)
+
+
+def scope_match(rel, patterns, env):
+    """Exact repo-relative paths by default, the same comparison bin/report-check makes; globs only with CONDUCTOR_SCOPE_MODE=glob."""
+    if (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob":
+        return path_in_scope(rel, patterns)
+    rel = os.path.normpath(rel).replace(os.sep, "/")
+    return rel in {os.path.normpath(p.strip()).replace(os.sep, "/") for p in patterns if p.strip()}
 
 
 def load_scope(env, worktree=None):
@@ -141,6 +160,9 @@ def load_scope(env, worktree=None):
             patterns = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
     elif inline is not None:
         patterns = [p.strip() for p in re.split(r"[\n,]", inline) if p.strip()]
+    elif any(key.startswith("CONDUCTOR_DISPATCH_") for key in env):
+        return None, ("this task was dispatched (CONDUCTOR_DISPATCH_* is set) but its launcher gave the hook no scope list "
+                      "(CONDUCTOR_SCOPE_FILE); refusing to run unscoped")
     elif required:
         return None, "this task requires a scope list (CONDUCTOR_SCOPE_REQUIRED) but none was provided"
     else:
@@ -186,9 +208,8 @@ class Paths:
         extra = [p for p in (env.get("CONDUCTOR_SCOPE_EXTRA_ROOTS") or "").split(os.pathsep) if p]
         if env.get("CONDUCTOR_SCRATCH_DIR"):
             extra.append(env["CONDUCTOR_SCRATCH_DIR"])
-        # Claude Code's own per-user scratchpad, never the whole shared temp tree
-        private = [os.path.join(root, "claude-%d" % os.geteuid()) for root in TMP_ROOTS]
-        self.free_roots = [os.path.realpath(p) for p in private + extra]
+        self.free_roots = [os.path.realpath(p) for p in extra]  # only what the dispatcher names for this task
+        self.glob = (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob"
         self.scope_file = os.path.realpath(env["CONDUCTOR_SCOPE_FILE"]) if env.get("CONDUCTOR_SCOPE_FILE") else None
 
     def resolve(self, path, cwd=None):
@@ -198,6 +219,9 @@ class Paths:
         if absolute == self.worktree or absolute.startswith(self.worktree + os.sep):
             return absolute, os.path.relpath(absolute, self.worktree).replace(os.sep, "/")
         return absolute, None
+
+    def in_scope(self, rel, patterns):
+        return path_in_scope(rel, patterns) if self.glob else scope_match(rel, patterns, {})
 
     def is_free(self, absolute):
         return any(absolute == r or absolute.startswith(r + os.sep) for r in self.free_roots)
@@ -221,7 +245,7 @@ def scope_findings(paths, scope, target, absolute, rel, rule="scope-guard"):
         if paths.is_free(absolute):
             return []
         return [_finding("file_out_of_scope", rule, _scope_reason(absolute, scope, "outside the task worktree"), path=absolute)]
-    if path_in_scope(rel, scope):
+    if paths.in_scope(rel, scope):
         return []
     return [_finding("file_out_of_scope", rule, _scope_reason(rel, scope, "not in this task's files_in_scope"), path=rel)]
 
@@ -247,14 +271,17 @@ def _tw_reason(path, what):
 _STRING_RE = re.compile(r"\"(?:[^\"\\\n]|\\.)*\"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`")
 
 
+_TRAILING_COMMENT_RE = re.compile(r"/\*.*?\*/|//.*$|(?<=\S)\s+#(?!\[).*$")
+
+
 def _skip_count(text):
     """Skip/only/xfail markers on live code lines (comments and string literals do not count)."""
     text = _report.BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
     count = 0
     for line in text.splitlines():
-        if _report.COMMENT_RE.match(line):
+        if _report.COMMENT_RE.match(line) and not re.match(r"\s*#\[", line):
             continue
-        bare = _STRING_RE.sub('""', line)
+        bare = _TRAILING_COMMENT_RE.sub("", _STRING_RE.sub('""', line))
         if _report.SKIP_RE.search(bare) or EXTRA_SKIP_RE.search(bare):
             count += 1
     return count
@@ -611,8 +638,9 @@ sparse-checkout stash status submodule switch symbolic-ref tag update-index upda
 write-tree""".split())
 INLINE_CODE_RE = re.compile(r"^(?:python[0-9.]*|node|nodejs|deno|bun|perl|ruby|php)$")
 INLINE_FLAGS = {"-c", "-e", "--eval", "-E", "-r", "-p"}
-INLINE_RISK_RE = re.compile(r"subprocess|os\.system|os\.popen|Popen|child_process|execSync|spawnSync|\bgit\b|\bgh\b|rmtree|"
-                            r"os\.(?:remove|unlink)|unlinkSync|rmSync")
+INLINE_RISK_RE = re.compile(r"subprocess|os\.system|os\.popen|Popen|child_process|execSync|spawnSync|['\"](?:git|gh)['\"]|"
+                            r"\b(?:git|gh)\s+(?:push|merge|config|commit|rm|reset|checkout|rebase|pr|api|clean|stash|tag|branch|remote)\b|"
+                            r"rmtree|os\.(?:remove|unlink)|unlinkSync|rmSync")
 SED_DANGER_RE = re.compile(r"(?i)expect|assert|should|skip|only|todo|xit|xdescribe|xtest|xfail|ignore|disabled|\\/\\/|#|/\*")
 SED_SUBST_RE = re.compile(r"s(?P<d>[^\w\s\\])(?:(?!(?P=d)).|\\.)*(?P=d)(?:(?!(?P=d)).|\\.)*(?P=d)[gIpi0-9]*", re.S)
 
@@ -633,13 +661,17 @@ def _branch_name(ref):
     return ref
 
 
-def _git_config(cwd, key, env, all_values=False):
+def _git_config(cwd, key, env, all_values=False, overrides=()):
+    """Effective value: `git -c key=value` of THIS invocation wins over the repository's configuration."""
+    mine = [c.split("=", 1)[1] for c in overrides if "=" in c and c.split("=", 1)[0].lower() == key.lower()]
+    if mine:
+        return mine if all_values else mine[-1]
     rc, out = run_git(cwd, ["config", "--get-all" if all_values else "--get", key], env)
     values = [v for v in out.splitlines() if v.strip()] if rc == 0 else []
     return values if all_values else (values[0] if values else "")
 
 
-def _push_finding(args, cwd, env):
+def _push_finding(args, cwd, env, overrides=()):
     if (env.get("CONDUCTOR_PUSH_POLICY") or "feature").lower() == "none":
         return "pushing is disabled for this task (CONDUCTOR_PUSH_POLICY=none)"
     force = delete = False
@@ -680,14 +712,14 @@ def _push_finding(args, cwd, env):
         if why:
             return why
     if not refspecs:
-        remote = pos[0] if pos else (_git_config(cwd, "branch.%s.remote" % current, env) if current else "") or "origin"
-        for spec in _git_config(cwd, "remote.%s.push" % remote, env, all_values=True):
+        remote = pos[0] if pos else (_git_config(cwd, "branch.%s.remote" % current, env, overrides=overrides) if current else "") or "origin"
+        for spec in _git_config(cwd, "remote.%s.push" % remote, env, all_values=True, overrides=overrides):
             why = check(spec)
             if why:
                 return "remote.%s.push is configured: %s" % (remote, why)
         if current:
-            if _git_config(cwd, "push.default", env).lower() in ("upstream", "tracking"):
-                merge = _branch_name(_git_config(cwd, "branch.%s.merge" % current, env))
+            if _git_config(cwd, "push.default", env, overrides=overrides).lower() in ("upstream", "tracking"):
+                merge = _branch_name(_git_config(cwd, "branch.%s.merge" % current, env, overrides=overrides))
                 if merge in defaults:
                     return "push.default=upstream sends %s to the default branch %s" % (current, merge)
             if current in defaults:
@@ -821,6 +853,8 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
         for name in seg["env"]:
             if name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
                 findings.append(_finding("identity_tamper", "danger-guard", _identity_reason("%s is set for this command" % name)))
+        if cmd == "git" and any(name.startswith("GIT_CONFIG") for name in seg["env"]):
+            findings.append(_ask("GIT_CONFIG_* in the environment changes git's configuration for this command, so the guard cannot tell what it does"))
         for op, target in seg["redirects"]:
             if op in (">", ">>") and not target.startswith(("/dev/", "&", "$")):
                 writes.append(("append" if op == ">>" else "truncate", target, cwd, None))
@@ -836,6 +870,15 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 cwd = os.path.realpath(os.path.join(cwd, os.path.expanduser(words[1])))
             continue
         args = words[1:]
+        if cmd in SHELLS and "-c" not in args:
+            for opener, body in _heredoc_bodies(command):
+                if re.search(r"\b%s\b" % re.escape(cmd), opener):
+                    queue = _flatten(body) + queue  # the program of a shell fed by a heredoc is analysed like any other command line
+        if INLINE_CODE_RE.match(cmd) and not any(a in INLINE_FLAGS for a in args):
+            for opener, body in _heredoc_bodies(command):
+                if re.search(r"\b%s\b" % re.escape(cmd), opener) and INLINE_RISK_RE.search(body):
+                    findings.append(_ask("%s reads a program from a heredoc that spawns processes, runs git/gh or deletes files" % cmd))
+                    break
         if INLINE_CODE_RE.match(cmd) and any(a in INLINE_FLAGS for a in args):
             code = " ".join(args)
             if INLINE_RISK_RE.search(code):
@@ -863,7 +906,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                     queue = _flatten(alias[1:] + " " + rest) + queue if alias.startswith("!") else _flatten("git " + alias + " " + rest) + queue
                     continue
             if sub == "push":
-                why = _push_finding(gargs, gcwd, env)
+                why = _push_finding(gargs, gcwd, env, configs)
                 if why:
                     findings.append(_finding("forbidden_git_push", "danger-guard",
                                              "BLOCKED (forbidden_git_push): %s. Never push to a default branch (main, master, develop, trunk) "
@@ -1028,17 +1071,56 @@ def _digest(path):
         return "?"
 
 
+MAX_KEPT_TEXT = 256 * 1024
+MAX_KEPT_FILES = 100
+
+
+def _relevant(rel):
+    return is_test_path(rel) or bool(CONFIG_RE.search(rel)) or bool(SNAPSHOT_RE.search(rel))
+
+
+def _base_ref(wt, env):
+    if env.get("CONDUCTOR_BASE_SHA"):
+        return env["CONDUCTOR_BASE_SHA"]
+    rc, _ = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
+    if rc == 0:
+        return "HEAD"
+    rc, out = run_git(wt, ["hash-object", "-t", "tree", "/dev/null"], env)  # repository without commits: compare with the empty tree
+    return out.strip() if rc == 0 and out.strip() else "HEAD"
+
+
 def snapshot(payload, env):
-    """{changed path: content digest} for the task worktree (None when it is not a git worktree). Used as the session baseline."""
+    """State of the changed files right now: {"digests": {path: digest}, "texts": {path: text of tests/config/snapshots}}.
+
+    Taken before the session's first tool call and again after every PostToolUse, so each call is compared with the
+    state of the files just before it. None when the worktree cannot be inspected (see unavailable_reason()).
+    """
     paths = Paths(payload, env)
-    rc, _ = run_git(paths.worktree, ["rev-parse", "--git-dir"], env)
+    wt = paths.worktree
+    rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
     if rc != 0:
         return None
     try:
-        changed, _ = _report.git_changes(paths.worktree, env.get("CONDUCTOR_BASE_SHA") or "HEAD")
+        changed, _ = _report.git_changes(wt, _base_ref(wt, env))
     except (ValueError, OSError):
         return None
-    return {p: _digest(os.path.join(paths.worktree, p)) for p in sorted(changed)}
+    digests = {p: _digest(os.path.join(wt, p)) for p in sorted(changed)}
+    texts = {}
+    for rel in sorted(changed):
+        if len(texts) >= MAX_KEPT_FILES:
+            break
+        absolute = os.path.join(wt, rel)
+        if _relevant(rel) and os.path.isfile(absolute) and os.path.getsize(absolute) <= MAX_KEPT_TEXT:
+            text = _text(absolute)
+            if text is not None:
+                texts[rel] = text
+    return {"digests": digests, "texts": texts}
+
+
+def unavailable_finding(reason):
+    return _finding("check_unavailable", "post-check",
+                    "FLAGGED (check_unavailable): the guard could not inspect the worktree (%s), so what this call changed was NOT "
+                    "verified. Treat tests, scope and git state as unchecked and say so in your report." % reason, keys=["check_unavailable"])
 
 
 def _in_test_dir(rel):
@@ -1059,12 +1141,16 @@ def _base_text(wt, base, rel, env):
     return out if rc == 0 else None
 
 
-def evaluate_post(payload, env, baseline=None):
-    """Backstop after a tool ran (also after a failed one): inspect what the worktree shows now that the session changed.
+def _post_tw_reason(listed):
+    return ("FLAGGED (test_weakening): this call changed tests so that they check less: %s. Tests must never be weakened, skipped or "
+            "deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the "
+            "test itself is wrong, say so and do not edit it yourself." % listed)
 
-    `baseline` is the {path: digest} snapshot taken before the session's first tool call; paths whose digest is unchanged
-    since then are not blamed on the agent.
-    """
+
+def evaluate_post(payload, env, baseline=None):
+    """Backstop after a tool ran (also after a failed one). `baseline` is snapshot() from just before this call (or the
+    session start); only files that differ from it are blamed on this call, and tests/config are compared with their
+    content in that snapshot, not with HEAD, so earlier damage is not charged again."""
     tool = payload.get("tool_name")
     if tool not in POST_TOOLS:
         return []
@@ -1072,32 +1158,46 @@ def evaluate_post(payload, env, baseline=None):
     wt = paths.worktree
     rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
     if rc != 0:
-        return []
+        return [unavailable_finding("%s is not a git worktree" % wt)]
     findings = []
-    base = env.get("CONDUCTOR_BASE_SHA") or "HEAD"
+    base = _base_ref(wt, env)
     scope, scope_error = load_scope(env, wt)
     try:
         changed, _ = _report.git_changes(wt, base)
-    except (ValueError, OSError):
-        changed = set()
+    except (ValueError, OSError) as exc:
+        return [unavailable_finding("git diff against %s failed: %s" % (base, str(exc)[:120]))]
+    digests = (baseline or {}).get("digests")
+    kept = (baseline or {}).get("texts") or {}
     current = {p: _digest(os.path.join(wt, p)) for p in changed}
-    mine = sorted(p for p in current if baseline is None or baseline.get(p) != current[p])
+    mine = sorted(p for p in current if digests is None or digests.get(p) != current[p])
     mine = [p for p in mine if not p.startswith((".claude/settings", ".claude/hooks/", ".claude/conductor-guard"))]
+
+    def before(rel):
+        """(text before this call, known?)"""
+        if digests is not None and rel in digests:
+            return (kept[rel], True) if rel in kept else (None, False)
+        return _base_text(wt, base, rel, env), True
+
     if scope is not None:
-        rogue = [p for p in mine if not path_in_scope(p, scope)]
+        rogue = [p for p in mine if not paths.in_scope(p, scope)]
         if rogue:
             listed = ", ".join(rogue[:12]) + (" ..." if len(rogue) > 12 else "")
             findings.append(_finding("file_out_of_scope", "scope-guard",
-                                     "FLAGGED (file_out_of_scope): these files changed during this session and are outside the task's files_in_scope: %s. "
+                                     "FLAGGED (file_out_of_scope): these files changed during this call and are outside the task's files_in_scope: %s. "
                                      "If you made those changes, undo your own edits to them; if you did not, say so in your report. If a change is "
                                      "truly needed, ask your coordinator to widen the scope (name the file and why)." % listed,
                                      path=rogue[0], paths=rogue, keys=["file_out_of_scope|%s|%s" % (p, current[p]) for p in rogue]))
     elif scope_error:
         findings.append(_finding("file_out_of_scope", "scope-guard", "FLAGGED (file_out_of_scope): " + scope_error, keys=["scope_error"]))
-    notes, deleted = [], []
+    notes, deleted, unknown = [], [], []
     for rel in mine:
+        if not _relevant(rel):
+            continue
         absolute = os.path.join(wt, rel)
-        old = _base_text(wt, base, rel, env)
+        old, known = before(rel)
+        if not known:
+            unknown.append(rel)
+            continue
         if not os.path.isfile(absolute):
             if old is not None and is_test_path(rel) and not SNAPSHOT_RE.search(rel):
                 deleted.append((rel, old))
@@ -1108,21 +1208,22 @@ def evaluate_post(payload, env, baseline=None):
         if SNAPSHOT_RE.search(rel):
             if old is not None and old != new:
                 notes.append((rel, "an existing snapshot file was rewritten"))
-        elif is_test_path(rel) or CONFIG_RE.search(rel):
+        else:
             for reason in analyze_change(rel, old or "", new):
                 notes.append((rel, reason))
     for rel, old in deleted:
-        digest = hashlib.sha1(old.encode("utf-8", "replace")).hexdigest()
-        twins = [q for q in mine if q != rel and _digest(os.path.join(wt, q)) == hashlib.sha1(old.encode("utf-8")).hexdigest()] if digest else []
+        wanted = hashlib.sha1(old.encode("utf-8", "replace")).hexdigest()
+        twins = [q for q in mine if q != rel and _digest(os.path.join(wt, q)) == wanted]
         if not twins:
             notes.append((rel, "the test file was deleted"))
         elif not any(is_test_path(q) and _in_test_dir(q) == _in_test_dir(rel) for q in twins):
             notes.append((rel, "the test file was moved out of the test tree to %s" % twins[0]))
     if notes:
         listed = "; ".join("%s: %s" % item for item in notes[:8])
-        findings.append(_finding("test_weakening", "test-guard", _tw_reason(listed, "the worktree now shows weakened tests").replace("BLOCKED", "FLAGGED"),
-                                 path=notes[0][0], paths=sorted({p for p, _ in notes}),
+        findings.append(_finding("test_weakening", "test-guard", _post_tw_reason(listed), path=notes[0][0], paths=sorted({p for p, _ in notes}),
                                  keys=["test_weakening|%s|%s|%s" % (p, d, current.get(p, "D")) for p, d in notes]))
+    if unknown:
+        findings.append(unavailable_finding("no earlier content is recorded for %s (too large or not captured)" % ", ".join(unknown[:5])))
     if tool == "Bash" and isinstance((payload.get("tool_input") or {}).get("command"), str) and re.search(r"\bgit\b.*\bcommit\b", payload["tool_input"]["command"]):
         rc, message = run_git(wt, ["log", "-1", "--format=%H%n%B"], env)
         if rc == 0 and message.strip():
