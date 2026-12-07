@@ -275,7 +275,7 @@ class JevFailClosedTest(unittest.TestCase):          # review item 6
                                 ask=ask, log_path=self.log)
         return got, calls
 
-    def test_malformed_responses_escalate(self):
+    def test_malformed_responses_refuse_without_requesting_approval(self):
         good = {"model_route": {"choice": "gpt-6.2-sol", "confidence": .9}, "high_risk": {"noul": .1}}
         bad = [{"answers": {"model_route": good["model_route"]}},
                {"answers": dict(good, model_route={"choice": "gpt-6.2-sol", "confidence": 1.2})},
@@ -284,13 +284,16 @@ class JevFailClosedTest(unittest.TestCase):          # review item 6
         for out in bad:
             with self.subTest(out=out):
                 got, _ = self.route(out)
-                self.assertEqual(model_route.exit_code(got), model_route.EXIT_ESCALATE)
+                self.assertEqual(model_route.exit_code(got), model_route.EXIT_REFUSED)
                 self.assertEqual(got["decided_by"], "rule_table")
-                self.assertIn("invalid_jev_response", got["escalation_reasons"])
+                self.assertIsNone(got["escalate_to"])
+                self.assertIn("invalid_jev_response", got["refusal_reasons"])
 
-    def test_policy_denial_escalates_without_calling_jev(self):
+    def test_policy_denial_refuses_without_calling_jev(self):
         got, calls = self.route({"answers": {}}, policy={"jev": {"decides": []}})
-        self.assertEqual((calls, got["decided_by"], model_route.exit_code(got)), ([], "rule_table", 4))
+        self.assertEqual((calls, got["decided_by"], model_route.exit_code(got)), ([], "rule_table", 2))
+        self.assertIsNone(got["escalate_to"])
+        self.assertIn("jev_not_authorized_by_policy", got["refusal_reasons"])
 
     def test_jev_ask_rejects_a_non_object_judge_output(self):
         d = tempfile.mkdtemp(dir=self.tmp.name)

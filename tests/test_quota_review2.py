@@ -194,8 +194,9 @@ class CandidateTest(unittest.TestCase):              # items 5 and 6
         self.assertNotIn("devin/claude-haiku-5-5:high", got["fallback_chain"])
         got = model_route.route({"role": "chore", "context_tokens": 180000, "native_pool_available": False}, RULES,
                                 pol, ask=ask, log_path=os.path.join(tmp, "l"))
-        self.assertEqual(model_route.exit_code(got), model_route.EXIT_ESCALATE)
-        self.assertIn("context_over_pool_limit", got["escalation_reasons"])
+        self.assertEqual(model_route.exit_code(got), 0)
+        self.assertIsNone(got["escalate_to"])
+        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high"])
 
     def test_chore_chain_keeps_flash_for_model_errors_and_never_codex(self):
         self.assertEqual(routing.default_route({"role": "chore"}, RULES)["fallback_chain"],

@@ -81,21 +81,28 @@ def load_omp_config(path=None):
     return load_yaml(path or omp_config_path()) or {}
 
 
+class ScopeError(ValueError):
+    exit_code = 10
+
+    def __init__(self, message):
+        super().__init__(f"scope refused: {message}; correct the profile, repo, or worktree and retry")
+
+
 def load_active_profile(name):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
-        raise ValueError("invalid profile name")
+        raise ScopeError("invalid profile name")
     try:
         profile = load_json(os.path.join(policy_dir(), "profiles", name + ".json"))
     except (OSError, ValueError) as exc:
-        raise ValueError(f"cannot read profile {name}") from exc
+        raise ScopeError(f"cannot read profile {name}") from exc
     if not isinstance(profile, dict) or profile.get("status") != "active" or profile.get("company") != name:
-        raise ValueError(f"profile {name} is not active or has the wrong company")
+        raise ScopeError(f"profile {name} is not active or has the wrong company")
     return profile
 
 
 def require_profile_repo(profile, repo):
     if not any(entry.get("orca_repo") == repo for entry in profile.get("repos") or ()):
-        raise ValueError(f"repo {repo} is not in profile {profile['company']}")
+        raise ScopeError(f"repo {repo} is not in profile {profile['company']}")
 
 
 def load_policy(pdir=None):

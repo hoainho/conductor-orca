@@ -62,9 +62,11 @@ echo "POLICY_SHA=$(git -C "$POL" rev-parse HEAD)" >> "$HOME/.conductor/quota-rou
 
 ## §2. Playbook snippet: resume escalation or apply an owner override
 
-Bots start work with `dispatch`, never direct `worker-start`. Low confidence, a Jev deviation, or two send-backs alone uses the table default (Opus for implementation after two send-backs) and records the reasons and Jev's original choice in the ledger. No message to Nho. Quota fallback to the same model on Devin, virtual-day rotation, and wait/checkpoint do not need approval.
+Bots start work with `dispatch`, never direct `worker-start`. Low confidence or a Jev deviation alone uses the table default; the ledger retains the reasons and Jev's original choice. No message to Nho. Quota fallback to the same model on Devin, virtual-day rotation, and wait/checkpoint do not need approval, including when the task carries `pools_low`.
 
-On exit 4 with `escalate_to: owner`, ask the owner on your bot's own item (`needs-you`); use their approval comment's event ID. For a scope or provider-policy error, correct the underlying policy or inputs before retrying. A receipt cannot waive scope, provider roles, or independent review. Send only `escalate_to: nho` technical routes to Nho. If the route returned exit 0, only the owner can override it. Use `id:<repo-id>` for `$REPO` and `id:<repo-id>::<path>`, `new-child`, or `new-top-level` for `$WORKTREE`. Keep both files unchanged.
+Exit 10 means correct the profile, repo, or worktree. Exit 2 means correct the route inputs or policy; no receipt waives independent review. Ask the owner on your bot's own item (`needs-you`) only when `escalate_to: owner` requests a grantable decision (high risk, new permission, prod, review exception), or when the repair budget is spent and the owner must decide whether to stop or re-scope. Send only `escalate_to: nho` technical choices to Nho. If the route returned exit 0, only the owner can override it. Use `id:<repo-id>` for `$REPO` and `id:<repo-id>::<path>`, `new-child`, or `new-top-level` for `$WORKTREE`. Keep both files unchanged when using a receipt.
+
+For an implementation repair, reuse the original task `id` and advance `send_backs` once per send-back, to a maximum of three repair rounds. The table selects Opus in rounds 2 and 3. Do not reset the count or repeat a round: wait/checkpoint and quota handoff do not start a new round. A receipt cannot extend the repair budget.
 
 ```sh
 # Bot: initial quota-gated dispatch

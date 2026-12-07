@@ -1,6 +1,7 @@
 """Bot entry point for a locally supervised, quota-gated Orca dispatch."""
 import argparse
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -68,22 +69,30 @@ def _route(args):
         result = _run(cmd)
     status = result.returncode
     route = None
-    if status in (0, ESCALATE, 3):
-        # An independence diagnostic, not exit 3 alone, authorizes escalation;
-        # capacity and quota failures can use the same exit.
+    if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3):
+        # Older model-route builds used exit 3 for an independence diagnostic.
         try:
             route = json.loads(result.stdout)
         except ValueError:
             pass
-    if status == ESCALATE or (isinstance(route, dict) and (
-            (status == 0 and route.get("escalate_to")) or
-            (status == 3 and route.get("role") in ("review", "verify") and
-             "cross_family_impossible" in (route.get("escalation_reasons") or ())))):
-        if result.stdout:
+    if isinstance(route, dict):
+        reasons = route.get("refusal_reasons")
+        if status == 3 and route.get("role") in ("review", "verify") and (
+                "cross_family_impossible" in (route.get("escalation_reasons") or ())):
+            reasons = ["cross_family_impossible"]
+        if reasons:
             print(result.stdout, end="")
-        guidance = ("Nho may choose a permitted technical route" if isinstance(route, dict) and
-                    route.get("escalate_to") == "nho" else model_route.OWNER_INSTRUCTIONS)
-        raise DispatchError(f"no worker started; {guidance}", ESCALATE)
+            raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
+        target = route.get("escalate_to")
+        if status in (0, ESCALATE) and target in ("owner", "nho"):
+            print(result.stdout, end="")
+            if target == "nho":
+                guidance = "Nho may choose a permitted technical route"
+            elif model_route.REPAIR_LIMIT in (route.get("escalation_reasons") or ()):
+                guidance = model_route.REPAIR_STOP
+            else:
+                guidance = model_route.OWNER_INSTRUCTIONS
+            raise DispatchError(f"no worker started; {guidance}", ESCALATE)
     if status:
         raise DispatchError(f"model-route failed (exit {status})")
     if not isinstance(route, dict):
@@ -142,10 +151,10 @@ def _require_provider(profile, policy, role, selected, decision=None):
         message = f"{provider} is not allowed for role {role}"
     if decision is not None:
         raise route_decision.DecisionError(message)
-    raise DispatchError(f"{message}; ask the owner on this bot's own item (needs-you) to correct policy", ESCALATE)
+    raise DispatchError(f"{message}; correct the provider policy or requested route")
 
 
-def _preflight(args, decision):
+def _preflight(args):
     try:
         profile = common.load_active_profile(args.profile)
         repo = args.repo if args.repo.startswith("id:") else "id:" + _show("repo", "show", "--repo", args.repo)["repo"]["id"]
@@ -156,14 +165,13 @@ def _preflight(args, decision):
         if "id:" + worktree["repoId"] != repo:
             raise DispatchError("worktree does not belong to the requested repo")
         existing = worktree["id"]
-        if decision is not None and args.worktree != "id:" + existing:
-            raise DispatchError("resolved worktree differs from the receipt")
+        if args.decision is not None and args.worktree != "id:" + existing:
+            raise DispatchError("expected the resolved worktree ID on the receipt")
         return profile, ["--worktree", "id:" + existing], existing
+    except common.ScopeError:
+        raise
     except (DispatchError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        if decision is not None:
-            raise route_decision.DecisionError(f"route decision scope refused: {exc}") from exc
-        raise DispatchError(f"scope refused: {exc}; ask the owner on this bot's own item (needs-you) to correct scope",
-                            ESCALATE) from exc
+        raise common.ScopeError(str(exc)) from exc
 
 
 def _approved_route(args, rules):
@@ -208,13 +216,29 @@ current step, write the checkpoint, and stop. Never start a second writer.
 """
 
 
-def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None):
+def _repair_path(profile, item, task, round_number):
+    key = sha256(json.dumps([profile, item, task, round_number]).encode("utf-8")).hexdigest()
+    return Path(common.ledger_path()).resolve().parent / "repair-rounds" / key
+
+
+def _repeated_repair(round_number):
+    raise DispatchError(f"repair round {round_number} already claimed; inspect its dispatch, do not start it again", 7)
+
+
+def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None, repair_path=None):
     agent, model = _harness(selected)
     cmd = _local("orchestration", "worker-start", *flags(agent, model))
     if agent == "claude" and (decision is not None or row.get("auto_default")):
         cmd += ["--effort", routing.level_of(selected)]
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
+    if repair_path is not None and not dry_run:
+        # Keep the claim even if Orca does not confirm the outcome of the launch.
+        repair_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            os.close(os.open(repair_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        except FileExistsError:
+            _repeated_repair(row["repair_round"])
     print(shlex.join(cmd), flush=True)
     if dry_run:
         return
@@ -250,14 +274,13 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 
 
 def _dispatch(args):
+    profile, placement, existing_worktree = _preflight(args)
     decision = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
     else:
         spec = args.spec_file.read_text(encoding="utf-8")
-    profile, placement, existing_worktree = _preflight(args, decision)
-    if decision is None:
         route = _route(args)
         rules = quota.load_rules()
     task, role, requested = route["task"], route["role"], route["selector"]
@@ -267,6 +290,10 @@ def _dispatch(args):
     _require_provider(profile, policy, role, requested, decision)
     checkpoint_id = str(uuid.uuid4())
     task_key = str(task.get("id") or checkpoint_id)
+    round_number = model_route.repair_round(task)
+    repair_path = _repair_path(args.profile, args.item, task_key, round_number) if round_number else None
+    if repair_path is not None and os.path.lexists(repair_path):
+        _repeated_repair(round_number)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
     if selected != requested:
@@ -282,6 +309,8 @@ def _dispatch(args):
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
+    if round_number:
+        row["repair_round"] = round_number
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
         row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
@@ -290,7 +319,7 @@ def _dispatch(args):
                     if key in route})
     _start(lambda agent, model: [*placement, "--agent", agent, "--model", model, "--item", str(args.item),
                                 "--spec-file", "-"], row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
-           existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision)
+           existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision, repair_path=repair_path)
 
 
 def _old_row(dispatch):
@@ -322,7 +351,7 @@ def _handoff(args):
     if ctx["id"] != args.dispatch or ctx["taskId"] != args.task or old["task"] != args.task:
         raise DispatchError("old dispatch does not match the requested task")
     if ctx["hostScope"]["kind"] != "local" or predecessor["worker"]["worktreeId"] != worktree_id:
-        raise DispatchError("old dispatch does not own the requested local worktree")
+        raise common.ScopeError("old dispatch does not own the requested local worktree")
     profile = common.load_active_profile(old["company"])
     common.require_profile_repo(profile, "id:" + worktree["repoId"])
 
@@ -371,7 +400,8 @@ def _handoff(args):
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
-    fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons", "jev_choice")
+    fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
+              "jev_choice", "repair_round")
     row.update({key: old[key] for key in fields if key in old})
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
@@ -400,8 +430,8 @@ def main(argv=None):
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
-                     "4: follow the approval or scope diagnostic; 5: wait; 6: exhausted; "
-                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused.")
+                     "4: follow the approval diagnostic; 5: wait; 6: exhausted; "
+                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused.")
     args = parser.parse_args(argv[1:] if handoff else argv)
     if not handoff and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
@@ -412,6 +442,9 @@ def main(argv=None):
     except route_decision.DecisionError as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
         return route_decision.REFUSED
+    except common.ScopeError as exc:
+        print(f"dispatch: {exc}", file=sys.stderr)
+        return exc.exit_code
     except (OSError, ValueError, KeyError, TypeError, quota.GateError, DispatchError) as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
         return exc.code if isinstance(exc, DispatchError) else 2

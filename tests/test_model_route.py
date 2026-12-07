@@ -9,7 +9,8 @@ RULES = quota.load_rules()
 POLICY = {"jev": {"min_confidence": 0.7,
                   "decides": ["lane", "role", "model_route"],
                   "never_decides": ["acceptance", "merge", "high-risk", "provider policy"]}}
-BASE_TASK = {"role": "implement", "tier": "M", "tags": ["backend"], "summary": "fix the retry loop", "send_backs": 0}
+BASE_TASK = {"id": "T-route", "role": "implement", "tier": "M", "tags": ["backend"],
+             "summary": "fix the retry loop", "send_backs": 0}
 
 
 def fake_ask(choice="gpt-6.2-sol", confidence=0.9, risk=0.1, error=None, seen=None):
@@ -58,6 +59,11 @@ class ModelRouteTest(unittest.TestCase):
         self.assertIn(reason, got["escalation_reasons"])
         self.assertEqual(model_route.exit_code(got), model_route.EXIT_ESCALATE)
 
+    def assertRefused(self, got, reason):
+        self.assertIsNone(got["escalate_to"])
+        self.assertIn(reason, got["refusal_reasons"])
+        self.assertEqual(model_route.exit_code(got), 2)
+
     def test_auto_default_on_low_confidence(self):
         got = self.route(confidence=0.69)
         self.assertEqual(model_route.exit_code(got), 0)
@@ -81,8 +87,7 @@ class ModelRouteTest(unittest.TestCase):
 
     def test_cross_family_review_impossible(self):
         got = self.route(task={"role": "review", "tags": [], "writer_model": None}, choice="gpt-6.2-astra")
-        self.assertEscalates(got, "cross_family_impossible")
-        self.assertEqual(got["escalate_to"], "owner")
+        self.assertRefused(got, "cross_family_impossible")
 
     def test_same_family_recommendation_uses_independent_table_default(self):
         got = self.route(task={"role": "review", "tags": [], "writer_model": "anthropic/claude-sonnet-5-5:high"},
@@ -92,14 +97,13 @@ class ModelRouteTest(unittest.TestCase):
         self.assertTrue(got["auto_default"])
 
     def test_context_over_pool_limit(self):
-        self.assertEscalates(self.route(task={"context_tokens": 600000}), "context_over_pool_limit")
-        got = self.route(task={"context_tokens": 300000, "native_pool_available": False})
-        self.assertEscalates(got, "context_over_pool_limit")
-        self.assertIsNone(self.route(task={"context_tokens": 300000})["escalate_to"])
+        self.assertRefused(self.route(task={"context_tokens": 1100000}), "context_over_pool_limit")
+        self.assertEqual(model_route.exit_code(self.route(task={"context_tokens": 300000,
+                                                               "native_pool_available": False})), 0)
 
-    def test_budget_exceeded_or_all_pools_low(self):
-        self.assertEscalates(self.route(task={"budget_exceeded": True}), "budget_or_pools_low")
-        self.assertEscalates(self.route(task={"pools_low": True}), "budget_or_pools_low")
+    def test_budget_exceeded_refuses_but_quota_hint_does_not_block_live_gate(self):
+        self.assertRefused(self.route(task={"budget_exceeded": True}), "budget_exceeded")
+        self.assertEqual(model_route.exit_code(self.route(task={"pools_low": True})), 0)
 
     def test_owner_only_tags_are_not_technical_routes(self):
         for tag in ("new_permission", "prod", "waive_review"):
@@ -123,9 +127,9 @@ class ModelRouteTest(unittest.TestCase):
         self.assertIn("sent_back_twice", got["auto_default_reasons"])
         self.assertEqual((got["selector"], got["jev_choice"]), ("anthropic/claude-opus-5-5:high", "gpt-6.2-sol"))
 
-    def test_jev_failure_falls_back_to_the_table_and_escalates(self):
+    def test_jev_failure_refuses_instead_of_requesting_owner_approval(self):
         got = self.route(error="System One HTTP 500")
-        self.assertEscalates(got, "jev_unavailable")
+        self.assertRefused(got, "jev_unavailable")
         self.assertEqual((got["choice"], got["confidence"]), ("gpt-6.2-sol", None))
 
     def test_choice_outside_the_options_is_not_used(self):
@@ -136,7 +140,7 @@ class ModelRouteTest(unittest.TestCase):
 
     def test_policy_must_list_model_route_in_jev_decides(self):
         policy = {"jev": dict(POLICY["jev"], decides=["lane"])}
-        self.assertEscalates(self.route(policy=policy), "jev_not_authorized_by_policy")
+        self.assertRefused(self.route(policy=policy), "jev_not_authorized_by_policy")
 
     def test_jev_never_decides_acceptance_merge_or_provider_policy(self):
         policy = {"jev": dict(POLICY["jev"], never_decides=["model_route"])}
@@ -153,7 +157,8 @@ class ModelRouteTest(unittest.TestCase):
         with open(self.log) as f:
             lines = [json.loads(line) for line in f]
         self.assertEqual(len(lines), 3)
-        self.assertEqual([x["escalate_to"] for x in lines], [None, None, "owner"])
+        self.assertEqual([x["escalate_to"] for x in lines], [None, None, None])
+        self.assertEqual(lines[2]["refusal_reasons"], ["jev_unavailable"])
         self.assertEqual(lines[1]["auto_default_reasons"], ["low_confidence"])
         for line in lines:
             self.assertEqual(line["question"], "model_route")

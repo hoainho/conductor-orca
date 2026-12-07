@@ -85,7 +85,7 @@ def quota_alert_main(argv=None):
 def model_route_main(argv=None):
     from . import common, model_route, routing
     p = argparse.ArgumentParser(prog="model-route", description="Ask Jev the model_route question for one task. "
-                                "Exit 0 route decided, 4 approval required, 2 bad input or refused.")
+                                "Exit 0 route decided, 4 human decision needed, 2 bad input or refused.")
     p.add_argument("--task", required=True, help="task JSON file ('-' for stdin): role, tier, tags, context_tokens, "
                    "send_backs, writer_model, high_risk, budget_exceeded, pools_low, native_pool_available, summary")
     p.add_argument("--profile")

@@ -236,21 +236,14 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("high_risk", stdout)
         self.assertIn("needs-you", stderr)
 
-    def test_legacy_no_independent_route_exit_escalates_only_review_and_verify(self):
-        for role, reason, expected in (("review", "cross_family_impossible", 4),
-                                       ("verify", "cross_family_impossible", 4),
-                                       ("review", "capacity", 2),
-                                       ("implement", "cross_family_impossible", 2)):
-            with self.subTest(role=role, reason=reason):
-                route = {"role": role, "escalation_reasons": [reason]}
-                code, stdout, stderr = self.run_with_child_results(
-                    subprocess.CompletedProcess([], 3, json.dumps(route)))
-                self.assertEqual(code, expected, stderr)
-                if expected == 4:
-                    self.assertEqual(json.loads(stdout), route)
-                    self.assertIn("needs-you", stderr)
-                else:
-                    self.assertEqual(stdout, "")
+    def test_legacy_no_independent_route_does_not_request_approval(self):
+        route = {"role": "review", "escalation_reasons": ["cross_family_impossible"]}
+        code, stdout, stderr = self.run_with_child_results(subprocess.CompletedProcess([], 3, json.dumps(route)))
+        self.assertEqual(code, 2, stderr)
+        self.assertEqual(json.loads(stdout), route)
+        self.assertIn("cross_family_impossible", stderr)
+        self.assertNotIn("needs-you", stderr)
+        self.assertNotIn("worker-start", stdout)
 
     def test_unexpected_upstream_exits_do_not_take_on_dispatch_meanings(self):
         route = subprocess.CompletedProcess([], 0, json.dumps({"task": {"id": "T-quota"}, "role": "implement",
@@ -269,11 +262,13 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.records("CALLS"), [])
 
     def test_quota_exhausted_stops_without_messaging_nho(self):
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S", "pools_low": True})
         self.write_json(self.env["USAGE"], usage(anthropic=(0, 1, 6 * DAY), codex=(("a@x", 0, 6 * DAY),),
                                                 devin=(("d@x", 0, 6 * DAY),)))
         result = self.launch()
         self.assertEqual(result.returncode, 6, result.stderr)
         self.assertIn("quota exhausted", result.stderr)
+        self.assertNotIn("needs-you", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
         self.assertEqual(self.records("ORCA_LEDGER"), [])
         self.assertFalse(json.loads(Path(self.env["QUOTA_STATE"]).read_text())["notices"])
@@ -320,16 +315,17 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
-    def test_no_independent_reviewer_goes_to_owner_and_nho_cannot_override(self):
+    def test_no_independent_reviewer_is_not_fixable_by_a_routing_receipt(self):
         self.write_json(self.task, {"role": "review"})
         self.env["FAKE_CONFIDENCE"] = "0.64"
         result = self.launch()
-        self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("cross_family_impossible", json.loads(result.stdout)["escalation_reasons"])
-        self.assertIn("needs-you", result.stderr)
-        refused = self.record_decision(selector=SOL)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("cross_family_impossible", json.loads(result.stdout)["refusal_reasons"])
+        self.assertNotIn("needs-you", result.stderr)
+        refused = self.record_decision("--owner-ref", "event_42", approver="owner", selector=SOL)
         self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertIn("requires --approver owner", refused.stderr)
+        self.assertIn("cross_family_impossible", refused.stderr)
+        self.assertEqual(self.records("OWNER_CALLS"), [])
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
@@ -345,6 +341,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_new_dispatch_uses_same_model_devin_in_omp(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S", "pools_low": True})
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
         result = self.launch("--worktree", "name:some worktree")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -371,7 +368,7 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(state["notices"])
 
     def test_two_send_backs_launch_opus_and_keep_jev_choice(self):
-        self.write_json(self.task, {"role": "implement", "send_backs": 2, "level": "high"})
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "send_backs": 2, "level": "high"})
         self.env["FAKE_CHOICE"] = "gpt-6.2-sol"
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -383,6 +380,39 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(row["auto_default"])
         self.assertEqual(row["auto_default_reasons"], ["deviates_from_table", "sent_back_twice"])
         self.assertEqual(row["jev_choice"], "gpt-6.2-sol")
+
+    def test_final_repair_round_is_single_use_and_cannot_be_reset_or_exceeded(self):
+        task = {"id": "T-quota", "role": "implement", "send_backs": 3}
+        self.write_json(self.task, task)
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY), devin=()))
+        wait = self.launch()
+        self.assertEqual(wait.returncode, 5, wait.stderr)
+        self.assertNotIn("needs-you", wait.stderr)
+        self.write_json(self.env["USAGE"], usage())
+        for _ in range(2):
+            preview = self.launch("--dry-run")
+            self.assertEqual(preview.returncode, 0, preview.stderr)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch(), range(2)))
+        self.assertEqual(sorted(r.returncode for r in results), [0, 7], [r.stderr for r in results])
+        duplicate = next(r for r in results if r.returncode == 7)
+        self.assertIn("repair round 3 already claimed", duplicate.stderr)
+        self.assertNotIn("needs-you", duplicate.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["repair_round"], 3)
+        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-5:high")
+        for count, code in ((4, 4), (0, 2)):
+            with self.subTest(count=count):
+                self.write_json(self.task, dict(task, send_backs=count))
+                stopped = self.launch()
+                self.assertEqual(stopped.returncode, code, stopped.stderr)
+                self.assertNotIn("worker-start", stopped.stdout)
+                self.assertIn("needs-you" if code == 4 else "send_backs_decreased", stopped.stderr)
+        self.write_json(self.task, dict(task, send_backs=4))
+        refused = self.record_decision("--owner-ref", "event_42", approver="owner")
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("repair_rounds_exhausted", refused.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
 
     def test_new_dispatch_enables_sweep_even_if_quota_already_knows_task_id(self):
         _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", pools(), None, RULES, NOW)
@@ -397,7 +427,8 @@ class DispatchTest(unittest.TestCase):
         other = dict(profile["repos"][0], name="other", orca_repo="id:other")
         self.write_json(self.profile, dict(profile, repos=profile["repos"] + [other]))
         result = self.launch("--worktree", "name:some worktree", "--repo", "id:other")
-        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertNotIn("needs-you", result.stderr)
         self.assertIn("does not belong to the requested repo", result.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show"])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
@@ -407,9 +438,10 @@ class DispatchTest(unittest.TestCase):
         for flag, value in (("--repo", "id:other"), ("--profile", "another-profile")):
             with self.subTest(flag=flag):
                 result = self.launch(flag, value)
-                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertEqual(result.returncode, 10, result.stderr)
                 self.assertIn("scope refused", result.stderr)
-                self.assertIn("needs-you", result.stderr)
+                self.assertIn("correct", result.stderr)
+                self.assertNotIn("needs-you", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
         self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
@@ -417,14 +449,16 @@ class DispatchTest(unittest.TestCase):
     def test_route_decision_cannot_authorize_another_repo(self):
         self.escalate()
         refused = self.record_decision("--repo", "id:other")
-        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertEqual(refused.returncode, 10, refused.stderr)
         self.assertIn("is not in profile personal", refused.stderr)
         decision = self.approved("--owner-ref", "event_42", approver="owner")
         profile = json.loads(self.profile.read_text())
         self.write_json(self.profile, dict(profile, repos=[]))
         result = self.launch("--decision", decision)
-        self.assertEqual(result.returncode, 9, result.stderr)
-        self.assertIn("route decision scope refused", result.stderr)
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertIn("scope refused", result.stderr)
+        self.assertNotIn("needs-you", result.stderr)
+        self.assertEqual(self.records("OWNER_CALLS"), [12])  # record only, not dispatch
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
@@ -434,12 +468,14 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.providers, providers)
         self.env["FAKE_CONFIDENCE"] = "0.64"
         result = self.launch()
-        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("needs-you", result.stderr)
         self.assertIn("anthropic is not allowed for role implement", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_wait_and_exhausted_have_distinct_exit_codes_and_resets(self):
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S", "pools_low": True})
         for code, raw, reason in (
             (5, usage(anthropic=(0.9, 0.91, 6 * DAY), devin=()), "window_5h"),
             (6, usage(anthropic=(0, 1, 6 * DAY), codex=(("a@x", 0, 6 * DAY),),
@@ -451,6 +487,7 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertIn(reason, result.stderr)
                 self.assertRegex(result.stderr, r"reset.*anthropic=\d{4}-\d{2}-\d{2}T")
+                self.assertNotIn("needs-you", result.stderr)
                 self.assertNotIn("worker-start", result.stdout)
         self.assertEqual(self.records("CALLS"), [])
 
@@ -637,6 +674,10 @@ class DispatchTest(unittest.TestCase):
         self.escalate()
         decision = self.approved()
         other_task = self.root / "edited-task.json"
+        profile = json.loads(self.profile.read_text())
+        profile["repos"].append(dict(profile["repos"][0], orca_repo="id:other"))
+        self.write_json(self.profile, profile)
+        self.write_json(self.profile.with_name("different.json"), dict(profile, company="different"))
         other_task.write_bytes(self.task.read_bytes() + b"\n")  # same JSON, different bytes
         other_spec = self.root / "edited-spec.md"
         other_spec.write_bytes(self.spec.read_bytes().replace(b"\n", b"\r\n"))

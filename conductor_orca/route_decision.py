@@ -23,7 +23,7 @@ class DecisionError(Exception):
 
 def snapshot(task_path, spec_path, profile, item, repo, worktree):
     if worktree not in ("new-child", "new-top-level") and not re.fullmatch(r"id:[^:]+::/.*", worktree):
-        raise DecisionError("route decisions require new-child, new-top-level or a stable id:<repo-id>::<path> worktree")
+        raise common.ScopeError("route decisions require new-child, new-top-level or a stable id:<repo-id>::<path> worktree")
     task_bytes = Path(task_path).read_bytes()
     spec_bytes = spec_path.read_bytes()
     task = json.loads(task_bytes)
@@ -35,15 +35,24 @@ def snapshot(task_path, spec_path, profile, item, repo, worktree):
 
 
 def _audit(task, profile, item):
-    latest, flags = None, set()
+    latest, flags, observed = None, set(), 0
     for row, exact in model_route.audit_rows(task, profile, item, model_route.default_log_path()):
         flags.update(row["risk_flags"])
         if "high_risk" in row["escalation_reasons"]:
             flags.add("high_risk")
+        if row["role"] == "implement":
+            observed = max(observed, int(row["task"].get("send_backs") or 0))
         if exact:
             latest = row
     if latest is None:
         raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
+    if block := model_route.repair_block(task, observed):
+        raise DecisionError(f"route decision cannot bypass {block}")
+    refused = set(latest.get("refusal_reasons") or ()) | model_route.UNROUTABLE.intersection(latest["escalation_reasons"])
+    if task.get("budget_exceeded"):
+        refused.add("budget_exceeded")
+    if refused:
+        raise DecisionError("route decision cannot bypass " + ", ".join(sorted(refused)))
     # Old escalation rows never grant the new, narrower Nho authority.
     escalation = latest.get("escalate_to", "owner" if latest.get("escalate_to_nho") else None)
     return escalation, flags
@@ -126,21 +135,21 @@ def _read_private(path):
 
 
 def _record(args):
-    if args.item < 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.profile) or not args.repo.strip():
-        raise DecisionError("expected a valid profile, positive item and nonempty repo")
+    if args.item < 1:
+        raise DecisionError("expected a positive item")
     if not re.fullmatch(SELECTOR_PATTERN, args.selector) or not args.reason.strip():
         raise DecisionError("expected a provider/model:level selector and nonempty reason")
     ttl = re.fullmatch(r"([1-9][0-9]*)([smhd])", args.ttl)
     if not ttl:
         raise DecisionError("TTL must be a positive duration, e.g. 24h")
+    if not re.fullmatch(r"id:[^:]+", args.repo):
+        raise common.ScopeError("record requires a stable repo id:<repo-id>")
+    common.require_profile_repo(common.load_active_profile(args.profile), args.repo)
+    if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
+        raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     escalated, flags = _audit(task, args.profile, args.item)
     _authority(args.approver, args.owner_ref, flags, escalated)
-    if not args.repo.startswith("id:"):
-        raise DecisionError("record requires a stable repo id:<repo-id>")
-    common.require_profile_repo(common.load_active_profile(args.profile), args.repo)
-    if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
-        raise DecisionError("worktree does not belong to the requested repo")
     decision_id, now = uuid.uuid4().hex, int(time.time())
     path = _path(decision_id)
     record = dict(binding, schema=2, id=decision_id, selector=args.selector, approver=args.approver,
@@ -248,6 +257,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         print(_record(args))
+    except common.ScopeError as exc:
+        print(f"route-decision: {exc}", file=sys.stderr)
+        return exc.exit_code
     except (DecisionError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return 2

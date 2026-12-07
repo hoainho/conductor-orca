@@ -134,7 +134,7 @@ class QuotaAlertCliTest(CliTest):
 
 
 class ModelRouteCliTest(CliTest):
-    def test_jev_down_escalates_with_exit_4_and_logs(self):
+    def test_jev_down_refuses_without_requesting_approval_and_logs(self):
         task = os.path.join(self.tmp.name, "task.json")
         with open(task, "w") as f:
             json.dump({"role": "implement", "tier": "M", "tags": ["backend"]}, f)
@@ -144,9 +144,10 @@ class ModelRouteCliTest(CliTest):
             json.dump({"jev": {"min_confidence": 0.7, "decides": ["model_route"], "never_decides": ["merge"]}}, f)
         self.env.update(CONDUCTOR=os.path.join(self.tmp.name, "missing-conductor.py"), POLICY_DIR=policy)
         r = self.run_bin("model-route", "--task", task)
-        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertEqual(r.returncode, 2, r.stderr)
         d = json.loads(r.stdout)
-        self.assertIn("jev_unavailable", d["escalation_reasons"])
+        self.assertIsNone(d["escalate_to"])
+        self.assertIn("jev_unavailable", d["refusal_reasons"])
         with open(self.env["ROUTE_LOG"]) as f:
             self.assertEqual(len(f.readlines()), 1)
 
