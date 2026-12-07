@@ -1,0 +1,30 @@
+# Regression tests from review round 2 (router-review-r1.md), run against 8c525e8 (before the fix)
+test_a_missing_account_keeps_its_alert (tests.test_quota_review2.AlertTest.test_a_missing_account_keeps_its_alert) ... FAIL
+test_chore_chain_keeps_flash_for_model_errors_and_never_codex (tests.test_quota_review2.CandidateTest.test_chore_chain_keeps_flash_for_model_errors_and_never_codex) ... FAIL
+test_model_route_uses_the_same_context_filtered_chain (tests.test_quota_review2.CandidateTest.test_model_route_uses_the_same_context_filtered_chain) ... FAIL
+test_pick_chain_order_skips_pools_the_gate_would_skip (tests.test_quota_review2.CandidateTest.test_pick_chain_order_skips_pools_the_gate_would_skip) ... FAIL
+test_mode_uses_pool_quota_not_every_account (tests.test_quota_review2.ExhaustionTest.test_mode_uses_pool_quota_not_every_account) ... FAIL
+test_pick_rechecks_the_waiver_against_current_usage (tests.test_quota_review2.ExhaustionTest.test_pick_rechecks_the_waiver_against_current_usage) ... FAIL
+test_unknown_send_result_is_not_resent (tests.test_quota_review2.ExhaustionTest.test_unknown_send_result_is_not_resent) ... ERROR
+test_anonymous_single_bucket_keeps_its_id_when_other_rows_disappear (tests.test_quota_review2.IdentityTest.test_anonymous_single_bucket_keeps_its_id_when_other_rows_disappear) ... FAIL
+test_several_anonymous_credentials_are_marked_ambiguous (tests.test_quota_review2.IdentityTest.test_several_anonymous_credentials_are_marked_ambiguous) ... ERROR
+test_apply_checks_omp_before_the_swap_and_stops_on_failure (tests.test_quota_review2.ProposalTest.test_apply_checks_omp_before_the_swap_and_stops_on_failure) ... FAIL
+test_merged_fixture_passes_bin_policy_check_exit_0 (tests.test_quota_review2.ProposalTest.test_merged_fixture_passes_bin_policy_check_exit_0) ... ok
+test_only_conflicting_chains_are_replaced_and_role_keys_resolve (tests.test_quota_review2.ProposalTest.test_only_conflicting_chains_are_replaced_and_role_keys_resolve) ... FAIL
+test_a_missing_account_sample_is_not_evidence_for_rotation (tests.test_quota_review2.RotationPerRequestTest.test_a_missing_account_sample_is_not_evidence_for_rotation) ... FAIL
+test_fable_plan_also_needs_the_fable_bucket_spent (tests.test_quota_review2.RotationPerRequestTest.test_fable_plan_also_needs_the_fable_bucket_spent) ... FAIL
+test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) ... 
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='openai-codex/gpt-6.2-sol:high', minimax=0.8, fable=0.8) ... FAIL
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='openai-codex/gpt-6.2-sol:high', minimax=0.8, fable=0.6) ... FAIL
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='openai-codex/gpt-6.2-sol:high', minimax=0.6, fable=0.8) ... FAIL
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='anthropic/claude-sonnet-5-5:high', minimax=0.8, fable=0.8) ... FAIL
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='anthropic/claude-sonnet-5-5:high', minimax=0.8, fable=0.6) ... FAIL
+  test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) (cur='anthropic/claude-sonnet-5-5:high', minimax=0.6, fable=0.8) ... FAIL
+test_minimax_counts_only_for_chore (tests.test_quota_review2.RotationPerRequestTest.test_minimax_counts_only_for_chore) ... ok
+test_one_rotation_per_virtual_day_across_families (tests.test_quota_review2.RotationPerRequestTest.test_one_rotation_per_virtual_day_across_families) ... ok
+test_latch_ends_when_its_account_starts_a_new_period (tests.test_quota_review2.SweepTest.test_latch_ends_when_its_account_starts_a_new_period) ... FAIL
+test_latch_moves_to_another_account_when_its_account_cannot_serve (tests.test_quota_review2.SweepTest.test_latch_moves_to_another_account_when_its_account_cannot_serve) ... FAIL
+test_devin_over_its_own_daily_threshold_mid_task_waits (tests.test_quota_review2.TriggerTest.test_devin_over_its_own_daily_threshold_mid_task_waits) ... FAIL
+test_fable_needs_one_account_that_has_both_limits (tests.test_quota_review2.TriggerTest.test_fable_needs_one_account_that_has_both_limits) ... FAIL
+Ran 21 tests in 0.060s
+FAILED (failures=21, errors=2)
