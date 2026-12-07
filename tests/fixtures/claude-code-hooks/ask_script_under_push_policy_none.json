@@ -1,0 +1,27 @@
+{
+  "description": "a program run from a file cannot be proven not to push",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "python3 tools/release.py",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {
+    "CONDUCTOR_PUSH_POLICY": "none"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "ask",
+    "flag": "unverifiable_command",
+    "reason_contains": []
+  }
+}

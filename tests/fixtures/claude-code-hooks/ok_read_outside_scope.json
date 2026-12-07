@@ -1,0 +1,27 @@
+{
+  "description": "reading is never scope-checked",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "{WT}/package-lock.json"
+    },
+    "tool_use_id": "toolu_fixture_read"
+  },
+  "env": {
+    "CONDUCTOR_SCOPE_MODE": "glob",
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

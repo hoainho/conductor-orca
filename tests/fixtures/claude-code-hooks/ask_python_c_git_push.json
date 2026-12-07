@@ -1,0 +1,25 @@
+{
+  "description": "inline python spawning git push is unverifiable",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "python3 -c \"import subprocess; subprocess.run(['git','push','-f'])\"",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "ask",
+    "flag": "unverifiable_command",
+    "reason_contains": []
+  }
+}

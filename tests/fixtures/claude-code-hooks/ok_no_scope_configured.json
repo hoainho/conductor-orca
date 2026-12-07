@@ -1,0 +1,26 @@
+{
+  "description": "no scope configured: scope rule is off",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "{WT}/package.json",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "tool_use_id": "toolu_fixture_edit"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

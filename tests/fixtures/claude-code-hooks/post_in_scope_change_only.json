@@ -1,0 +1,44 @@
+{
+  "description": "only in-scope files changed",
+  "event": "PostToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "node tools/gen.js",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash",
+    "tool_response": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    }
+  },
+  "env": {
+    "CONDUCTOR_SCOPE_MODE": "glob",
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"
+  },
+  "files": {},
+  "repo": {
+    "init_branch": "feat/z",
+    "commit": {
+      "tests/cart.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\n",
+      "package.json": "{\"a\":1}\n",
+      "src/a.ts": "export const a = 1;\n"
+    },
+    "dirty": {
+      "src/a.ts": "export const a = 2;\n"
+    }
+  },
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

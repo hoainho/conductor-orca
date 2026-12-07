@@ -1,0 +1,25 @@
+{
+  "description": "tamper rule needs no scope list",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "{WT}/.claude/settings.local.json",
+      "content": "{}"
+    },
+    "tool_use_id": "toolu_fixture_write"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "guard_tamper",
+    "reason_contains": []
+  }
+}
