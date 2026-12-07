@@ -54,16 +54,28 @@ def _baseline_name(payload):
 
 
 def _ensure_baseline(payload, env, stderr):
-    """Take the pre-session worktree snapshot once, before the first tool call of the session."""
+    """Snapshot the worktree right before EVERY tool call. Whatever changed since the previous call's Post snapshot happened
+    between calls, by an unknown actor: it is noted (unattributed_change) and charged to no call."""
     if payload.get("tool_name") not in guard_rules.POST_TOOLS:
         return
     try:
-        if flag_writer.load_state(_baseline_name(payload), env=env) is None:
-            snap = guard_rules.snapshot(payload, env)
-            if snap is not None:
-                flag_writer.save_state(_baseline_name(payload), snap, env=env)
+        name = _baseline_name(payload)
+        snap = guard_rules.snapshot(payload, env)
+        if snap is None:
+            return
+        previous = flag_writer.load_state(name, env=env)
+        if previous and isinstance(previous.get("digests"), dict):
+            old, new = previous["digests"], snap["digests"]
+            drift = sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
+            if drift:
+                flag_writer.append_flag({
+                    "flag": "unattributed_change", "rule": "post-check", "decision": "note", "hook_event": "PreToolUse",
+                    "tool": payload.get("tool_name"), "session_id": payload.get("session_id"), "cwd": payload.get("cwd"),
+                    "paths": drift[:50], "path": drift[0],
+                    "reason": "%d file(s) changed between tool calls by an actor the guard cannot identify; not charged to any call" % len(drift)}, env=env)
+        flag_writer.save_state(name, snap, env=env)
     except Exception as exc:  # noqa: BLE001 - a missing baseline only makes Post more conservative
-        print("conductor guard: could not record the session baseline (%s)" % exc, file=stderr)
+        print("conductor guard: could not record the baseline (%s)" % exc, file=stderr)
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):

@@ -201,9 +201,9 @@ class ScopeGlobTest(unittest.TestCase):
         text = os.path.join(d, "scope.txt")
         with open(text, "w") as f:
             f.write("# comment\nsrc/**\n\ntests/\n")
-        patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_FILE": text})
+        patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_SCOPE_FILE": text})
         self.assertEqual((patterns, error), (["src/**", "tests/"], None))
-        patterns, error = guard_rules.load_scope({"CONDUCTOR_FILES_IN_SCOPE": "a/**, b.txt"})
+        patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_FILES_IN_SCOPE": "a/**, b.txt"})
         self.assertEqual((patterns, error), (["a/**", "b.txt"], None))
         self.assertEqual(guard_rules.load_scope({}), (None, None))
         patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_FILE": os.path.join(d, "nope")})

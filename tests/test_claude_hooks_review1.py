@@ -304,7 +304,7 @@ class ScopeTrustTest(unittest.TestCase):
         fine = os.path.join(d, "fine.txt")
         with open(fine, "w") as f:
             f.write("src/**\n")
-        self.assertEqual(guard_rules.load_scope({"CONDUCTOR_SCOPE_FILE": fine}, worktree=d + "/wt"), (["src/**"], None))
+        self.assertEqual(guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_SCOPE_FILE": fine}, worktree=d + "/wt"), (["src/**"], None))
         self.assertTrue(guard_rules.load_scope({"CONDUCTOR_SCOPE_FILE": fine}, worktree=d)[1], "inside the worktree")
 
     def test_dispatcher_to_hook_to_flag_with_real_task_spec(self):
