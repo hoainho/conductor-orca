@@ -60,6 +60,29 @@ echo "POLICY_SHA=$(git -C "$POL" rev-parse HEAD)" >> "$HOME/.conductor/quota-rou
 "$TK/bin/quota-alert" --print
 ```
 
+## §2. Playbook snippet: resume after Jev escalates
+
+Bots start new work with `dispatch`, never with direct `worker-start`. When `dispatch` exits 4, stop and give Nho the JSON escalation output and the exact `$TASK_JSON`, `$SPEC`, `$PROFILE`, `$ITEM` and `$REPO` (use `id:<repo-id>`). Keep both files unchanged. Nho reviews the escalation, selects a permitted `$SELECTOR`, and returns it with the ID printed by the command:
+
+```sh
+# Bot: initial quota-gated dispatch
+"$TK/bin/dispatch" --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" --repo "$REPO"
+
+# Nho: record the decision after exit 4
+"$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
+  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
+
+# High risk: instead, record only after the owner approved on the item
+"$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
+  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
+
+# Bot: resume using the returned decision ID and selector
+"$TK/bin/dispatch" --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" \
+  --repo "$REPO" --decision "$DECISION_ID" --selector "$SELECTOR"
+```
+
+Quota can still stop the launch. Exit 5 waits; exit 6 stops for exhaustion; exit 8 waits for notice resolution. Exit 9 means the decision was refused: ask Nho, never bypass it. Exit 7 means inspect Orca before any further attempt. Review/verify must still use another model family than the writer, even through Devin.
+
 ## Roll back (owner)
 
 ```sh

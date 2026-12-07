@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 import json
@@ -5,9 +6,11 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -27,7 +30,8 @@ assert sys.argv[1] == "judge"
 args = dict(zip(sys.argv[2::2], sys.argv[3::2]))
 state = json.loads(args["--state"])
 print(json.dumps({"answers": {"model_route": {"choice": state["default"],
-    "confidence": float(os.environ.get("FAKE_CONFIDENCE", "0.97"))}, "high_risk": {"noul": 0}}}))
+    "confidence": float(os.environ.get("FAKE_CONFIDENCE", "0.97"))},
+    "high_risk": {"noul": float(os.environ.get("FAKE_HIGH_RISK", "0"))}}}))
 '''
 
 ORCA = '''
@@ -95,7 +99,9 @@ class DispatchTest(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         policy = self.root / "policy"
         shutil.copytree(ROOT / "tests/fixtures/policy", policy)
-        self.write_json(policy / "providers.json", {"jev": {"decides": ["model_route"]}})
+        self.providers = policy / "providers.json"
+        providers = json.loads(self.providers.read_text())
+        self.write_json(self.providers, dict(providers, jev={"decides": ["model_route"]}))
         git = ["git", "-C", str(policy), "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
                "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false"]
         git_env = dict(os.environ, GIT_ALLOW_PROTOCOL="none")
@@ -106,7 +112,7 @@ class DispatchTest(unittest.TestCase):
         self.spec.write_text("Original assignment.\n", encoding="utf-8")
         self.checkpoint = self.root / "checkpoint with spaces.md"
         self.checkpoint.write_text("Next: repair one assertion.\nTest: run focused test.\n", encoding="utf-8")
-        self.env = dict(os.environ, GIT_ALLOW_PROTOCOL="none", POLICY_DIR=str(policy),
+        self.env = dict(os.environ, HOME=str(self.root), GIT_ALLOW_PROTOCOL="none", POLICY_DIR=str(policy),
                         OMP_CONFIG=str(ROOT / "tests/fixtures/omp.yml"), QUOTA_NOW=str(NOW),
                         ORCA=str(self.script("orca", ORCA)), CALLS=str(self.root / "calls"),
                         OMP=str(self.script("omp", 'import os; from pathlib import Path; print(Path(os.environ["USAGE"]).read_text())')),
@@ -458,3 +464,202 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-haiku-5-5:medium", result.stdout)
+
+    def escalate(self):
+        self.env["FAKE_CONFIDENCE"] = "0.64"
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("low_confidence", json.loads(result.stdout)["escalation_reasons"])
+        self.assertEqual(self.records("CALLS"), [])
+
+    def record_decision(self, *extra, selector=SONNET, approver="nho"):
+        return subprocess.run([sys.executable, "-I", str(ROOT / "bin/route-decision"), "record",
+                               "--task", str(self.task), "--profile", "personal", "--item", "12",
+                               "--repo", "id:fixture", "--spec-file", str(self.spec), "--selector", selector,
+                               "--approver", approver, "--reason", "Reviewed the escalation", *extra],
+                              capture_output=True, text=True, env=self.env)
+
+    def approved(self, *extra, **kwargs):
+        result = self.record_decision(*extra, **kwargs)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def decision_file(self, decision):
+        return self.root / ".conductor" / "route-decisions" / f"{decision}.json"
+
+    def test_decision_resumes_escalation_without_asking_jev_again_and_stamps_ledger(self):
+        self.escalate()
+        decision = self.approved(selector=SOL)
+        record = self.decision_file(decision)
+        original = record.read_bytes()
+        self.assertEqual(stat.S_IMODE(record.stat().st_mode), 0o600)
+        self.assertEqual(json.loads(original)["expires_at"] - json.loads(original)["issued_at"], 24 * HOUR)
+        result = self.launch("--decision", decision, "--selector", SOL)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [call] = self.records("CALLS")
+        self.assertIn(SOL, call["args"])
+        self.assertIn("Original assignment.", call["spec"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["decision_id"], row["approver"], row["model_launched"]), (decision, "nho", SOL))
+        self.assertEqual(len(self.records("ROUTE_LOG")), 1)
+        self.assertEqual(record.read_bytes(), original)
+
+    def test_decision_rejects_mismatched_task_spec_profile_item_repo_and_selector(self):
+        self.escalate()
+        decision = self.approved()
+        other_task = self.root / "edited-task.json"
+        other_task.write_bytes(self.task.read_bytes() + b"\n")  # same JSON, different bytes
+        other_spec = self.root / "edited-spec.md"
+        other_spec.write_bytes(self.spec.read_bytes().replace(b"\n", b"\r\n"))
+        for flag, value, field in (("--task-json", other_task, "task_sha256"),
+                                   ("--spec-file", other_spec, "spec_sha256"), ("--profile", "different", "profile"),
+                                   ("--item", "13", "item"), ("--repo", "id:other", "repo"),
+                                   ("--selector", SOL, "selector")):
+            with self.subTest(field=field):
+                result = self.launch("--decision", decision, flag, str(value))
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn(field, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_expired_missing_and_invalid_decisions_are_refused(self):
+        self.escalate()
+        decision = self.approved("--ttl", "1s")
+        expiry = json.loads(self.decision_file(decision).read_text())["expires_at"]
+        time.sleep(max(0, expiry - time.time()))
+        for candidate, reason in ((decision, "expired"), ("0" * 32, "not found"), ("../escape", "invalid decision ID")):
+            with self.subTest(reason=reason):
+                result = self.launch("--decision", candidate)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_decision_dry_run_does_not_consume_and_concurrent_replay_starts_only_one_worker(self):
+        self.escalate()
+        decision = self.approved()
+        preview = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("worker-start", preview.stdout)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch("--decision", decision), range(2)))
+        self.assertEqual(sorted(r.returncode for r in results), [0, 9], [r.stderr for r in results])
+        self.assertIn("already used", next(r.stderr for r in results if r.returncode == 9))
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
+    def test_start_with_ambiguous_outcome_consumes_decision(self):
+        self.escalate()
+        decision = self.approved()
+        self.env["FAKE_START_STATE"] = "outcome_unknown"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("already used", result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
+    def test_jev_high_risk_requires_owner_and_event_and_survives_later_lower_score(self):
+        self.env["FAKE_HIGH_RISK"] = "0.8"
+        self.escalate()
+        self.env["FAKE_HIGH_RISK"] = "0"
+        self.escalate()
+        for approver, extra in (("nho", ("--owner-ref", "event_42")), ("owner", ()),
+                                ("owner", ("--owner-ref", " "))):
+            with self.subTest(approver=approver, extra=extra):
+                result = self.record_decision(*extra, approver=approver)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("high_risk requires --approver owner with --owner-ref", result.stderr)
+        decision = self.approved("--owner-ref", "event_42", approver="owner")
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertIn("high_risk", row["risk_flags"])
+        self.assertEqual(row["approver"], "owner")
+        self.assertEqual(self.records("CALLS")[0]["args"][-2:], ["--effort", "high"])
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+        retry = self.retry()
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        handoff = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((handoff["decision_id"], handoff["approver"], handoff["risk_flags"]),
+                         (decision, "owner", row["risk_flags"]))
+
+    def test_decision_cannot_erase_high_risk_flag_learned_after_recording(self):
+        self.escalate()
+        decision = self.approved()
+        self.env["FAKE_HIGH_RISK"] = "0.8"
+        self.escalate()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("high_risk", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_record_requires_real_escalation_for_this_task_profile_and_item(self):
+        self.escalate()
+        self.write_json(self.task, {"id": "unrelated", "role": "implement"})
+        result = self.record_decision()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no recorded escalation", result.stderr)
+
+    def test_decision_respects_profile_and_provider_role_before_quota(self):
+        self.escalate()
+        decision = self.approved(selector=SOL)
+        profile = self.providers.parent / "profiles" / "personal.json"
+        config = json.loads(profile.read_text())
+        self.write_json(profile, dict(config, providers_allowed=["anthropic", "devin"]))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("profile personal does not allow openai-codex", result.stderr)
+        self.write_json(profile, config)
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["openai-codex"]["allowed_roles"].remove("implement")
+        self.write_json(self.providers, providers)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("openai-codex is not allowed for role implement", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_decision_refuses_same_family_review_and_verify_even_through_devin(self):
+        for role in ("review", "verify"):
+            with self.subTest(role=role):
+                self.write_json(self.task, {"role": role, "writer_model": SONNET})
+                self.escalate()
+                decision = self.approved(selector="devin/claude-sonnet-5-5:high")
+                result = self.launch("--decision", decision)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn("another model family", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_decision_wait_and_exhausted_do_not_consume_before_same_model_quota_handoff(self):
+        self.escalate()
+        decision = self.approved()
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY), devin=()))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("quota wait", result.stderr)
+        self.write_json(self.env["USAGE"], usage(anthropic=(0, 1, 6 * DAY), codex=(("a@x", 0, 6 * DAY),),
+                                                devin=(("d@x", 0, 6 * DAY),)))
+        result = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(result.returncode, 6, result.stderr)
+        self.assertIn("quota exhausted", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["model_requested"], row["model_launched"], row["decision_id"]),
+                         (SONNET, "devin/claude-sonnet-5-5:high", decision))
+
+    def test_decision_rejects_quota_handoff_to_provider_that_lost_role_permission(self):
+        self.escalate()
+        decision = self.approved()
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["devin"]["allowed_roles"].remove("implement")
+        self.write_json(self.providers, providers)
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("devin is not allowed for role implement", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
