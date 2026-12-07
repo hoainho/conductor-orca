@@ -102,6 +102,11 @@ def _path(decision_id):
     return Path(common.HOME) / ".conductor" / "route-decisions" / (decision_id + ".json")
 
 
+def _owner_claim_path(directory, item, event_id):
+    key = sha256(f"{item}:{event_id}".encode("utf-8")).hexdigest()
+    return directory / f"owner-event-{key}.claim"
+
+
 def _sync_dir(directory):
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -156,6 +161,13 @@ def _record(args):
             record["override_by"] = "owner"
     encoded = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if args.approver == "owner":
+        claim = _owner_claim_path(path.parent, args.item, args.owner_ref)
+        # Reserve before publishing the receipt. An interrupted write must not free the event.
+        try:
+            _publish(claim, decision_id.encode("ascii"))
+        except FileExistsError as exc:
+            raise DecisionError("owner event already claimed by a route decision") from exc
     _publish(path, encoded)
     # The per-ID index is append-only and covers the exact receipt bytes. A crash between publishes
     # leaves an unusable receipt; no ID is printed until both entries are durable.
@@ -197,6 +209,13 @@ def load(decision_id, task, binding, expected_selector):
     if (record.get("override_by") == "owner") == escalated:
         raise DecisionError("Jev route status changed; record a new decision")
     if record["approver"] == "owner":
+        claim = _owner_claim_path(path.parent, binding["item"], record["owner_ref"])
+        try:
+            claimed_id = _read_private(claim)
+        except FileNotFoundError as exc:
+            raise DecisionError("owner event claim missing; record a new decision") from exc
+        if claimed_id != decision_id.encode("ascii"):
+            raise DecisionError("owner event claim does not match this decision")
         text = _owner_comment(binding["item"], record["owner_ref"])
         if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
             raise DecisionError("owner event text changed since the decision was recorded")

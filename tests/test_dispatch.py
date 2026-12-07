@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+from hashlib import sha256
 import io
 import json
 import os
@@ -680,8 +681,8 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("devin is not allowed for role implement", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
 
-    def audit_jev_exit_zero(self):
-        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tags": ["backend"]})
+    def audit_jev_exit_zero(self, task_id="T-quota"):
+        self.write_json(self.task, {"id": task_id, "role": "implement", "tags": ["backend"]})
         result = subprocess.run([sys.executable, "-I", str(ROOT / "bin/model-route"), "--task", str(self.task),
                                  "--profile", "personal", "--item", "12"],
                                 capture_output=True, text=True, env=self.env)
@@ -769,3 +770,49 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertIn("only the owner may override", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
+
+    def test_owner_event_claim_refuses_second_record_for_same_task(self):
+        self.audit_jev_exit_zero()
+        decision = self.approved("--owner-ref", "event_42", approver="owner")
+        result = self.record_decision("--owner-ref", "event_42", approver="owner")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("already claimed", result.stderr)
+        self.assertEqual(result.stdout, "")
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_owner_event_claim_refuses_record_for_another_task_on_same_item(self):
+        self.audit_jev_exit_zero()
+        self.approved("--owner-ref", "event_42", approver="owner")
+        self.audit_jev_exit_zero(task_id="T-other")
+        result = self.record_decision("--owner-ref", "event_42", approver="owner")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("already claimed", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_owner_event_claim_allows_only_one_concurrent_record(self):
+        self.audit_jev_exit_zero()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.record_decision("--owner-ref", "event_42", approver="owner"), range(2)))
+        winner, refused = sorted(results, key=lambda r: r.returncode)
+        self.assertEqual((winner.returncode, refused.returncode), (0, 2), [r.stderr for r in results])
+        self.assertIn("already claimed", refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        result = self.launch("--decision", winner.stdout.strip(), "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_owner_event_claim_must_match_the_decision_at_dispatch(self):
+        self.audit_jev_exit_zero()
+        decision = self.approved("--owner-ref", "event_42", approver="owner")
+        key = sha256(b"12:event_42").hexdigest()
+        claim = self.decision_file(decision).parent / f"owner-event-{key}.claim"
+        claim.unlink(missing_ok=True)
+        for contents, reason in ((None, "missing"), ("0" * 32, "does not match")):
+            with self.subTest(reason=reason):
+                if contents is not None:
+                    claim.write_text(contents, encoding="ascii")
+                    claim.chmod(0o600)
+                result = self.launch("--decision", decision, "--dry-run")
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn(f"owner event claim {reason}", result.stderr)
+                self.assertNotIn("worker-start", result.stdout)

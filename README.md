@@ -57,6 +57,8 @@ bin/dispatch --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec
 
 Recording requires a matching entry in the local `model-route` audit log (`ROUTE_LOG` if overridden); a dry run does not create one. Both recording and dispatch check that the owner reference is a comment by Orca's `owner` actor on that item. The receipt preserves the comment text and its SHA-256; a changed or unreadable comment stops dispatch. The operator must select the comment that actually approves the route; the CLI verifies its source and integrity, not the meaning of free-form text.
 
+Each owner event can authorize only one decision, even if that decision expires or recording is interrupted after the event is claimed. Dispatch refuses owner receipts without a matching claim. If a claimed decision cannot be used, obtain a new owner comment.
+
 The receipt in `~/.conductor/route-decisions/<id>.json` binds the repo, worktree, selector, and both files by SHA-256. A separate append-only digest entry detects an edited or unindexed receipt; it is a local integrity check, not identity authentication or protection against rewriting the whole store. Unindexed receipts must be reissued. Use a trusted Orca executable; `ORCA` can substitute one for testing.
 
 `dispatch` still checks risk flags, profile, provider role, reviewer family, worktree and quota; quota may switch to the same model on Devin. Wait, exhaustion and previews leave the decision unused. The launch attempt consumes it before contacting Orca, even if the receipt is lost. The ledger records `decision_id`, `approver`, and `risk_flags`, plus `override_by=owner` for an override of Jev exit 0.
