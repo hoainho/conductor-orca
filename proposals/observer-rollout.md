@@ -12,29 +12,55 @@ và các tiến trình Orca/OMP/Claude quan sát được. Gate bật không t�
 OMP không gửi OTLP. Không có bằng chứng Collector chết ngày 05/12; không suy ra
 ai đã xóa biến môi trường hay biến đó đã từng tồn tại ở Orca.
 
-`otel.log`: 144 lần `jev span skipped: boom`, lần cuối ngày 03/12, và một HTTP
-400 ngày 23/11. Literal `boom` là exception do `tests/test_jev.py` cố ý tạo; bộ
-test không cách ly `CONDUCTOR_OTEL_LOG`, nên ghi log thật. Test tái hiện bằng file
-giả host rồi xác nhận log chỉ vào thư mục fixture. Log lỗi tạo span chỉ chứa
-tên loại exception, không còn nội dung exception. Nó không giải thích khoảng
-trống ngày 05/12. Ledger cũ có 67 dòng, không dòng nào có `bot`; không gán lại
+Tại mốc review 07/12 11:34:39 +0700, `otel.log` có 147 dòng
+`jev span skipped: boom` và một HTTP 400 ngày 23/11. `boom` là exception do
+`tests/test_jev.py` cố ý tạo; bản cũ không cách ly `CONDUCTOR_OTEL_LOG` nên ghi
+log thật. Ba dòng ngày 07/12 đến từ các worktree vẫn chạy test cũ. Chỉ hết ghi
+nhầm sau khi merge bản sửa và các nhánh/worktree còn dùng test cũ cập nhật.
+Test mới dùng file giả host và xác nhận log chỉ vào thư mục fixture. Log lỗi
+tạo span chỉ chứa tên loại exception, không còn nội dung exception. Việc này
+không giải thích khoảng trống ngày 05/12. Ledger cũ có 67 dòng, không dòng nào có `bot`; không gán lại
 chúng cho Nick/PixelForge bằng suy đoán.
 
 ## Áp dụng từng bot, không sửa config toàn máy
 
-1. Ghi lại cấu hình/đường dẫn compose hiện tại trước khi đổi:
-   `docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' conductor-observability-otel-collector-1`.
-   Lưu checkout cũ tại chỗ. Từ checkout mới chạy
-   `python3 ops/observability/render_collector_config.py --check` và
-   `python3 ops/observability/collector_probe.py`. Sau khi qua, giữ nguyên danh
-   sách profile đang chạy, thêm profile cần thiết bằng dấu `|`, rồi chạy **chỉ**:
+1. Trước khi apply, sao lưu compose đang dùng, file Collector mà container
+   đang mount và allowlist profile ra ngoài worktree. Quy trình này dành cho
+   deployment một file compose như trong repo. Giữ lại đường dẫn `BACKUP` in
+   ra để rollback từ phiên shell khác:
 
    ```sh
-   CONDUCTOR_KNOWN_PROFILES='personal' docker compose -f ops/observability/docker-compose.yml \
+   BACKUP=$(
+     set -eu
+     COLLECTOR=conductor-observability-otel-collector-1
+     OLD_PROFILES=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$COLLECTOR" |
+       sed -n 's/^CONDUCTOR_KNOWN_PROFILES=//p')
+     OLD_COMPOSE=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project.config_files" }}' "$COLLECTOR")
+     OLD_CONFIG=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/etc/otelcol/config.yaml"}}{{.Source}}{{end}}{{end}}' "$COLLECTOR")
+     test -n "$OLD_PROFILES"
+     test -f "$OLD_COMPOSE"
+     test -f "$OLD_CONFIG"
+     dir=$(mktemp -d "$HOME/conductor-observer-backup.XXXXXXXX")
+     cp "$OLD_COMPOSE" "$dir/docker-compose.yml"
+     cp "$OLD_CONFIG" "$dir/otel-collector.yaml"
+     printf '%s\n' "$OLD_PROFILES" > "$dir/profiles"
+     printf '%s\n' "$dir"
+   ) && printf 'Collector backup: %s\n' "$BACKUP"
+   ```
+
+   Không apply nếu backup lỗi. Từ checkout mới chạy
+   `python3 ops/observability/render_collector_config.py --check` và
+   `python3 ops/observability/collector_probe.py`. Sau khi qua, giữ nguyên
+   allowlist từ backup (thêm profile đã duyệt bằng dấu `|` nếu cần), rồi chạy **chỉ**:
+
+   ```sh
+   OLD_PROFILES=$(cat "${BACKUP:?set BACKUP to the saved directory}/profiles") &&
+   test -n "$OLD_PROFILES" &&
+   CONDUCTOR_KNOWN_PROFILES="$OLD_PROFILES" docker compose -f ops/observability/docker-compose.yml \
      up -d --no-deps --force-recreate otel-collector
    ```
 
-   Ví dụ trên phù hợp host chỉ có `personal`; không gán `personal` cho profile
+   Nếu allowlist hiện tại chỉ có `personal`, không gán `personal` cho profile
    công ty khác. Không dựng lại Phoenix, không xóa volume. Recreate này cần để
    nhận trường metadata mới, **không** phải để sửa collector mất kết nối.
 2. Lưu cấu hình hiện tại của từng bot/automation trước khi đổi command. Ở entry
@@ -91,10 +117,11 @@ chúng cho Nick/PixelForge bằng suy đoán.
    Nguồn cờ Claude: [Monitoring usage](https://code.claude.com/docs/en/monitoring-usage).
    Env đơn thuần bật native span, không tạo canonical run/ledger row.
 4. Chạy thử một attempt có nhãn, chờ batch Collector tối đa vài giây, rồi chạy
-   `bin/observer-check`. Xác nhận bot có `seen=1,traced=1,ledgered=1` tăng tương ứng,
-   kiểm tra metadata trong Phoenix trước khi chuyển bot tiếp theo. Kiểm Alice/bot
-   thử, rồi Nick, PixelForge và Claude native thật; dừng rollout nếu bot không
-   tăng đủ ba số. Không coi `journal_present:false` là không có hoạt động.
+   `bin/observer-check`. Với attempt gọi model, xác nhận các số `seen`, `traced`,
+   `ledgered` và `native_traced` của bot đều tăng; kiểm tra metadata trong Phoenix
+   trước khi chuyển bot tiếp theo. Kiểm bot thử, rồi Nick, PixelForge và Claude
+   native thật; dừng rollout nếu thiếu số nào. `unwrapped_sessions` là phiên có
+   file gần đây nhưng không có journal; attribution không chắc nằm ở `unknown`.
    Khi OTLP tạm thời lỗi, replay bằng `bin/ledger-span --ledger "$LEDGER" --results ''`
    (nếu dùng mặc định, `LEDGER=$HOME/.conductor/orca-ledger.jsonl`). Replay giữ
    nguyên thời gian và ID cho các row observer. Không replay legacy nhằm bù số đo.
@@ -102,15 +129,18 @@ chúng cho Nick/PixelForge bằng suy đoán.
 ## Rollback
 
 Khôi phục command/env đã lưu ở từng launcher trước đó; không sửa process đang
-chạy. Dùng **cùng** profile allowlist cũ khi chạy:
+chạy. Đặt `BACKUP` thành đường dẫn in ở bước 1 nếu mở shell mới. Dùng cả compose,
+file Collector và allowlist profile từ bản sao, không dùng worktree cũ:
 
 ```sh
-CONDUCTOR_KNOWN_PROFILES="$OLD_PROFILES" docker compose -f "$OLD_COMPOSE" \
+OLD_PROFILES=$(cat "${BACKUP:?set BACKUP to the saved directory}/profiles") &&
+test -n "$OLD_PROFILES" &&
+CONDUCTOR_KNOWN_PROFILES="$OLD_PROFILES" docker compose -f "$BACKUP/docker-compose.yml" \
   up -d --no-deps --force-recreate otel-collector
 ```
 
 Không xóa ledger, journal, Phoenix volume hoặc dữ liệu bot. Nhật ký ledger dùng
-khóa `run_id`; `outcome=pending` sau exit 0 không phải phán quyết nghiệm thu.
+khóa `(run_id, event_type)`; `outcome=pending` sau exit 0 không phải phán quyết nghiệm thu.
 Wrapper tạo session mới; lịch sử resume phải đi qua checkpoint theo thiết kế
 handoff, không dùng ID cũ. SIGKILL/host mất điện có thể chỉ còn `seen`; không đổi
 thành đã ledger hay traced trên báo cáo. Chưa có lịch replay tự động được áp.

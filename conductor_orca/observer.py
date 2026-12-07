@@ -10,12 +10,10 @@ import signal
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 
-from . import common, ledger, ledger_span, otel
+from . import common, ledger, ledger_span, otel, session_inventory
 
 DEFAULT_SEEN = Path.home() / ".conductor/observer-seen.jsonl"
 OMP_CONFIG = Path(__file__).resolve().parents[1] / "ops/observability/omp-telemetry-on.yml"
@@ -100,15 +98,18 @@ def _option(command, option):
     return None
 
 
+def _session_roots(env):
+    return {"omp": Path(env.get("PI_CODING_AGENT_DIR") or Path.home() / ".omp/agent") / "sessions",
+            "claude": Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"}
+
+
 def _transcripts(harness, command, env, run_id):
     if harness == "omp":
         override = _option(command, "--session-dir")
         if override:
             return Path(override).glob("*" + run_id + ".jsonl")
-        root = Path(env.get("PI_CODING_AGENT_DIR") or Path.home() / ".omp/agent") / "sessions"
-        return root.glob("*/*" + run_id + ".jsonl")
-    root = Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    return root.glob("*/" + run_id + ".jsonl")
+    suffix = "*" + run_id if harness == "omp" else run_id
+    return _session_roots(env)[harness].glob("*/" + suffix + ".jsonl")
 
 
 def _child_env(run, env):
@@ -198,8 +199,9 @@ def run_main(argv=None):
     start_monotonic_ns = time.monotonic_ns()
     start = dict(run_id=run_id, bot=args.bot, company=args.profile, start_ns=start_ns)
     try:
-        if ledger.append_once(_seen_path(), start) is not start:
-            parser.error("run ID already started; use a new run ID for a new attempt")
+        ledger.append_once(_seen_path(), start)
+    except ledger.DuplicateRunError as error:
+        parser.error(str(error))
     except OSError as error:
         print(f"observer-run: cannot write run journal: {error}", file=sys.stderr)
         return 2
@@ -236,19 +238,41 @@ def run_main(argv=None):
     return 128 - code if code < 0 else code
 
 
-def coverage(seen_path, ledger_path, traced, start_ns, end_ns):
-    seen = {}
-    for row in _records(seen_path):
+def _journal(path):
+    runs = {}
+    for row in _records(path):
         rid, ts, bot = row.get("run_id"), row.get("start_ns"), row.get("bot")
-        if isinstance(rid, str) and isinstance(bot, str) and type(ts) is int and start_ns <= ts < end_ns:
-            seen[rid] = bot
-    ledgered = {r["run_id"] for r in _records(ledger_path) if isinstance(r.get("run_id"), str)}
+        if isinstance(rid, str) and isinstance(bot, str) and type(ts) is int:
+            runs[rid] = (bot, ts)
+    return runs
+
+
+def _ledgered(path):
+    return {row["run_id"] for row in _records(path)
+            if isinstance(row.get("run_id"), str) and ledger.event_type(row) == "run"}
+
+
+def coverage(seen_path, ledger_path, traced, start_ns, end_ns, sessions=None, native_traced=frozenset()):
+    journal = _journal(seen_path)
+    ledgered = _ledgered(ledger_path)
     result = {}
-    for rid, bot in seen.items():
-        counts = result.setdefault(bot, {"seen": 0, "traced": 0, "ledgered": 0})
+
+    def count(rid, bot, unwrapped=False):
+        counts = result.setdefault(bot, dict(seen=0, traced=0, ledgered=0, native_traced=0, unwrapped_sessions=0))
         counts["seen"] += 1
         counts["traced"] += rid in traced
         counts["ledgered"] += rid in ledgered
+        counts["native_traced"] += rid in native_traced
+        counts["unwrapped_sessions"] += unwrapped
+
+    bot_names = {}
+    for rid, (bot, ts) in journal.items():
+        bot_names[bot.casefold()] = bot
+        if start_ns <= ts < end_ns:
+            count(rid, bot)
+    for rid, session in (sessions or {}).items():
+        if rid not in journal:
+            count(rid, bot_names.get(session.bot.casefold(), session.bot), unwrapped=True)
     return result
 
 
@@ -269,35 +293,84 @@ def _phoenix_pages(path, params):
 
 def _phoenix_traces(start_ns, end_ns):
     matched = set()
+    native = set()
     other = set()
     for project in _phoenix_pages("projects", {"limit": 100}):
         if not project["name"].startswith("conductor-"):
             continue
         key = urllib.parse.quote(project["id"], safe="")
-        for span in _phoenix_pages(f"projects/{key}/spans", {"name": "conductor.ledger", "limit": 1000,
-                                                              "start_time": _iso(start_ns), "end_time": _iso(end_ns)}):
+        for span in _phoenix_pages(f"projects/{key}/spans", {"limit": 1000, "start_time": _iso(start_ns),
+                                                              "end_time": _iso(end_ns)}):
+            if span["name"] != "conductor.ledger":
+                rid = span["attributes"].get("conductor.run_id")
+                if isinstance(rid, str):
+                    native.add(rid)
+                continue
             rid = span["attributes"].get("conductor.ledger.id")
             trace = span["context"]["trace_id"]
             if isinstance(rid, str) and ledger_span.run_fingerprint(rid)[:32] == trace:
                 matched.add(rid)
             else:
                 other.add(trace)
-    return matched, len(other)
+    return matched, native, len(other)
+
+
+def _bot_root(value):
+    bot, separator, path = value.partition("=")
+    if not separator or not _shaped(bot) or not Path(path).is_absolute():
+        raise argparse.ArgumentTypeError("expected BOT=/absolute/working/directory")
+    return Path(path), bot
+
+
+def _inventory_parser(name, description):
+    parser = argparse.ArgumentParser(prog=name, description=description)
+    parser.add_argument("--seen", type=Path, default=_seen_path())
+    parser.add_argument("--ledger", type=Path, default=Path(common.ledger_path()))
+    roots = _session_roots(os.environ)
+    parser.add_argument("--omp-sessions", type=Path, default=roots["omp"])
+    parser.add_argument("--claude-projects", type=Path, default=roots["claude"])
+    parser.add_argument("--bot-root", action="append", type=_bot_root, default=[], metavar="BOT=DIR")
+    return parser
+
+
+def _discover(args, start, end):
+    return session_inventory.discover({"omp": args.omp_sessions, "claude": args.claude_projects},
+                                      dict(args.bot_root), start, end)
 
 
 def check_main(argv=None):
-    parser = argparse.ArgumentParser(prog="observer-check", description="Read-only 24-hour run coverage")
-    parser.add_argument("--seen", type=Path, default=_seen_path())
-    parser.add_argument("--ledger", type=Path, default=Path(common.ledger_path()))
-    args = parser.parse_args(argv)
+    args = _inventory_parser("observer-check", "Read-only 24-hour run coverage").parse_args(argv)
     end = time.time_ns()
     start = end - DAY_NS
     try:
-        traced, legacy = _phoenix_traces(start, end)
-        bots = coverage(args.seen, args.ledger, traced, start, end)
-    except (OSError, urllib.error.URLError, ValueError, KeyError, TypeError) as error:
+        sessions = _discover(args, start, end)
+        traced, native, legacy = _phoenix_traces(start, end)
+        bots = coverage(args.seen, args.ledger, traced, start, end, sessions, native)
+    except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"observer-check: cannot measure coverage: {error}", file=sys.stderr)
         return 2
     print(json.dumps({"from": _iso(start), "until": _iso(end), "journal_present": args.seen.is_file(),
                       "by_bot": bots, "legacy_ledger_traces": legacy}, sort_keys=True))
+    return 0
+
+
+def scan_main(argv=None):
+    args = _inventory_parser("observer-scan", "Print unwrapped session ledger candidates without writing to disk").parse_args(argv)
+    end = time.time_ns()
+    try:
+        journal = _journal(args.seen)
+        ledgered = _ledgered(args.ledger)
+        sessions = _discover(args, end - DAY_NS, end)
+    except (OSError, ValueError) as error:
+        print(f"observer-scan: cannot inventory sessions: {error}", file=sys.stderr)
+        return 2
+    for rid, session in sorted(sessions.items()):
+        if rid in journal or rid in ledgered:
+            continue
+        row = dict(run_id=rid, ts=_iso(session.mtime_ns), start_ns=session.mtime_ns, end_ns=session.mtime_ns,
+                   harness=session.harness, bot=session.bot, run_status="unknown", outcome="pending",
+                   duration_s=None, company="unknown", item=None, dispatch=None, task="unknown", role="unknown",
+                   model_requested="", model_actual="", provider="", attempt=1,
+                   flags=["unwrapped_session", "session_mtime"])
+        print(json.dumps(row, sort_keys=True))
     return 0
