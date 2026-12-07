@@ -11,12 +11,15 @@ import hashlib
 import json
 import os
 import sys
+from time import monotonic
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import flag_writer  # noqa: E402
 import guard_rules  # noqa: E402
 
 MODES = {"pre": "PreToolUse", "post": "PostToolUse"}
+TURN_BOUNDARIES = {"UserPromptSubmit", "Stop"}
+CALL_TTL_SECONDS = 15 * 60  # Fallback when Claude never emits a closing event.
 
 
 def _record(finding, payload, mode, env):
@@ -42,11 +45,11 @@ def _record(finding, payload, mode, env):
 
 def _note_unattributed(payload, env, previous, snap, window, stderr):
     if previous is None or snap is None:
-        return
+        return False
     old, new = previous["digests"], snap["digests"]
     drift = sorted(p for p in old.keys() | new.keys() if old.get(p) != new.get(p))
     if not drift:
-        return
+        return False
     try:
         flag_writer.append_flag({
             "flag": "unattributed_change", "rule": "post-check", "decision": "note",
@@ -56,12 +59,15 @@ def _note_unattributed(payload, env, previous, snap, window, stderr):
         }, env=env)
     except OSError as exc:
         print("conductor guard: could not write the unattributed change to the ledger (%s)" % exc, file=stderr)
+    return True
 
 
 def _track(payload, mode, env, stderr):
     """Pair Pre/Post by tool ID; a shared worktree diff cannot prove authorship within an overlap."""
-    batch = payload.get("hook_event_name") == "PostToolBatch"
-    if not batch and payload.get("tool_name") not in guard_rules.POST_TOOLS:
+    event = payload.get("hook_event_name")
+    batch, boundary = event == "PostToolBatch", event in TURN_BOUNDARIES
+    cleanup = batch or boundary
+    if not cleanup and payload.get("tool_name") not in guard_rules.POST_TOOLS:
         return []
     call_id = payload.get("tool_use_id") or ""
     name = "calls-" + flag_writer.session_token(payload.get("session_id"))
@@ -70,50 +76,78 @@ def _track(payload, mode, env, stderr):
             state = stored or {"calls": {}, "observed": None, "overlap": False}
             calls, previous = state["calls"], state["observed"]
             if mode == "pre":
-                state.pop("last_finding", None)
                 before = guard_rules.snapshot(payload, env)
-                if calls:
+                now = monotonic()
+                # Retire old IDs before deciding whether this call overlaps another. Untimed snapshots
+                # from older installs are also stale; their lifetimes cannot be established.
+                expired = [key for key, call in calls.items()
+                           if call is None or "started" not in call or not 0 <= now - call["started"] < CALL_TTL_SECONDS]
+                for key in expired:
+                    del calls[key]
+                if expired or not calls:
+                    window = "before open tool calls expired" if expired else "between tool calls"
+                    _note_unattributed(payload, env, previous, before, window, stderr)
+                    if before is not None:
+                        state["observed"] = before
+                if not calls:
+                    state["overlap"] = False
+                elif not call_id or call_id not in calls:
                     state["overlap"] = True
-                else:
-                    _note_unattributed(payload, env, previous, before, "between tool calls", stderr)
-                    state["observed"] = before
-                calls[call_id] = before
+                if not call_id or call_id not in calls:
+                    calls[call_id] = {"started": now, "before": before, "agent_id": payload.get("agent_id")}
                 save(state)
                 return []
 
             # A repeated Post can retry a failed ledger append, but must not re-diff later changes.
             last = state.get("last_finding")
-            if not batch and last and call_id == last["id"]:
+            if not cleanup and last and call_id == last["id"]:
                 return last["findings"]
 
-            if batch:
-                # A permission denial may fire Pre but neither Post nor PostToolUseFailure.
-                finished = {c.get("tool_use_id") for c in payload.get("tool_calls", [])} & calls.keys()
+            matched = call_id in calls
+            orphan = False
+            if cleanup:
+                if boundary:
+                    # A main-agent turn can end while a subagent is still running in this session.
+                    agent = payload.get("agent_id")
+                    finished = {key for key, call in calls.items() if (call or {}).get("agent_id") == agent}
+                    window = "before %s closed the tool call window without a matching Post event" % event
+                else:
+                    finished = {c.get("tool_use_id") for c in payload.get("tool_calls", [])} & calls.keys()
+                    window = "before the tool batch finished without a matching Post event"
                 if not finished:
                     return []
                 for key in finished:
                     del calls[key]
-                window = "before the tool batch finished without a matching Post event"
             elif state["overlap"]:
                 calls.pop(call_id, None)
                 window = "while tool calls overlapped"
-            elif call_id in calls:
-                before = calls.pop(call_id)
+            elif matched:
+                call = calls.pop(call_id)
+                before = call["before"] if call is not None and "started" in call else call
                 window = None if before is not None or not call_id else "without a usable Pre snapshot"
             elif not call_id and not calls:
                 before, window = previous, None  # older payloads without a tool ID
             else:
-                state["overlap"] = bool(calls)
+                orphan = True
                 window = "without a matching Pre snapshot"
 
             snap = guard_rules.snapshot(payload, env)
             if window:
-                _note_unattributed(payload, env, previous or {"digests": {}}, snap, window, stderr)
-                findings = [] if snap is not None or batch else [guard_rules.unavailable_finding("no worktree snapshot")]
+                drift = _note_unattributed(payload, env, previous or {"digests": {}}, snap, window, stderr)
+                if orphan and calls and drift:
+                    # This Post proves no overlap interval. Keep its observed drift unattributed, but
+                    # let the one still-open call be checked for changes after this observation.
+                    key = next(iter(calls))
+                    call = calls[key]
+                    if call is not None and "started" in call:
+                        call["before"] = snap
+                    else:
+                        calls[key] = snap
+                findings = [] if snap is not None or cleanup else [guard_rules.unavailable_finding("no worktree snapshot")]
             else:
                 findings = guard_rules.evaluate_post(payload, env, before)
-                if call_id and findings:
-                    state["last_finding"] = {"id": call_id, "findings": findings}
+            if not cleanup and matched and call_id:
+                state["last_finding"] = {"id": call_id, "findings": findings}
             if snap is not None:
                 state["observed"] = snap
             if not calls:
@@ -122,7 +156,7 @@ def _track(payload, mode, env, stderr):
             return findings
     except OSError as exc:
         print("conductor guard: could not track tool call snapshots (%s)" % exc, file=stderr)
-        return [] if mode == "pre" or batch else [guard_rules.unavailable_finding("tool call state is unavailable")]
+        return [] if mode == "pre" or cleanup else [guard_rules.unavailable_finding("tool call state is unavailable")]
 
 
 def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
