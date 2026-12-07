@@ -178,7 +178,8 @@ def json_depth_ok(raw, limit=None):
 
 
 def _json_groups(raw):
-    """[[line, ...], ...] for a JSON object/array (one group per top-level entry / element), or None if not JSON.
+    """[[line, ...], ...] for a JSON value, or None if not JSON: an object is ONE group (a record), an array has one
+    group per element. Empty containers print as `key: []` / `key: {}` so no group is ever empty.
 
     Container elements of a list get their index in the key (`prs[1].status`) so a record's lines stay one record;
     literal number text is kept (`0.10`, `-0`, `1e3`) and duplicate keys survive.
@@ -193,9 +194,13 @@ def _json_groups(raw):
 
     def walk(prefix, value, out):
         if isinstance(value, _Pairs):
+            if not value:
+                out.append("%s: {}" % (prefix or "value"))
             for k, v in value:
                 walk("%s.%s" % (prefix, k) if prefix else str(k), v, out)
         elif isinstance(value, list):
+            if not value:
+                out.append("%s: []" % (prefix or "value"))
             for i, v in enumerate(value):
                 walk("%s[%d]" % (prefix, i) if isinstance(v, (_Pairs, list)) else (prefix or "item"), v, out)
         elif value is None:
@@ -207,9 +212,11 @@ def _json_groups(raw):
 
     groups = []
     if isinstance(data, _Pairs):
+        # one object is one record: its fields keep their order and stay together (a "pr" and its "status")
+        lines = []
         for k, v in data:
-            lines = []
             walk(str(k), v, lines)
+        if lines:
             groups.append(lines)
     elif isinstance(data, list):
         for i, v in enumerate(data):
@@ -243,8 +250,16 @@ def _indented(line):
     return line[:1] in (" ", "\t")
 
 
+def _independent(line):
+    """A line that carries its own subject (url, PR ref, sha, path, id) and its own predicate (a word besides them)."""
+    text = line[MARKER_RE.match(line).end():]
+    found, masked = _scan(text)
+    return any(t in ("url", "pr_ref", "sha", "path", "id") for _, t, _ in found) and bool(re.search(r"[^\W\d_]{2,}", masked))
+
+
 def _units_of(para):
-    """Split one paragraph (list of non-blank lines) into units. When unsure the whole paragraph is one unit."""
+    """Split one paragraph (list of non-blank lines) into units. Unless every unit is provably self-contained the
+    whole paragraph stays one unit; key:value lines are one record and are never split."""
     if _is_header(para[0]):
         return [para]
     if any(_indented(l) for l in para[1:]):
@@ -254,8 +269,11 @@ def _units_of(para):
                 units[-1].append(l)
             else:
                 units.append([l])
-        return units
-    if all(LIST_MARK_RE.match(l) or KV_RE.match(l) for l in para) and not any(l.rstrip().endswith(":") for l in para):
+        if all(len(u) > 1 or _independent(u[0]) for u in units):
+            return units
+        return [para]
+    if (len(para) > 1 and all(LIST_MARK_RE.match(l) for l in para) and not any(l.rstrip().endswith(":") for l in para)
+            and all(_independent(l) for l in para)):
         return [[l] for l in para]
     return [para]
 
@@ -285,6 +303,8 @@ def _make_groups(raw_groups, source_lines=None):
     """Build group dicts; raise ValueError if any line cannot be proved to be a verbatim source line."""
     groups = []
     for raw in raw_groups:
+        if not raw:
+            continue
         lines = list(raw)
         if source_lines is not None:                      # plain text: drop one list/heading marker on the first line
             rest = lines[0][MARKER_RE.match(lines[0]).end():]
@@ -623,6 +643,7 @@ NOTES = {
     "input_too_long": "đầu vào dài hơn %d ký tự, không phân tích và không gọi MiniMax, giữ nguyên bản gốc ở trên." % MAX_INPUT_CHARS,
     "input_too_deep": "JSON lồng quá sâu (hơn %d tầng), không phân tích, giữ nguyên bản gốc ở trên." % MAX_JSON_DEPTH,
     "grouping_failed": "không chứng minh được các nhóm dòng là nguyên văn, nên giữ nguyên bản gốc ở trên.",
+    "internal_error": "gặp lỗi không mong đợi (%s) khi xử lý, nên giữ nguyên bản gốc ở trên.",
     "too_many_groups": "đầu vào có hơn %d nhóm dòng, không gọi MiniMax, giữ nguyên bản gốc ở trên." % MAX_GROUPS,
 }
 PLAN_NOTE = "bố cục MiniMax trả về không hợp lệ (%s), nên giữ nguyên bản gốc ở trên."
@@ -663,10 +684,26 @@ def preflight(raw):
 
 
 def run_glue(raw, kind, model_call=None, dry_run=False, source=None, skip=None):
-    """skip=(reason, note): do everything except call the model and return the original with that note."""
+    """skip=(reason, note): do everything except call the model and return the original with that note.
+
+    Never raises for an input problem or an internal error: anything unexpected returns the original text with one note.
+    """
     if kind not in KINDS:
         raise ValueError("kind must be one of %s" % ", ".join(KINDS))
     source = source or {"label": "stdin"}
+    try:
+        return _run_glue(raw, kind, model_call, dry_run, source, skip)
+    except Exception as exc:
+        result = {"kind": kind, "model": MODEL, "facts": [], "groups": [], "mismatches": [], "reason": "internal_error",
+                  "pointer": pointer_line(raw, source)}
+        if dry_run:
+            result.update(status="dry_run", text="")
+        else:
+            result.update(status="fallback", text=_fallback(raw, NOTES["internal_error"] % type(exc).__name__, source))
+        return result
+
+
+def _run_glue(raw, kind, model_call, dry_run, source, skip):
     result = {"kind": kind, "model": MODEL, "facts": [], "groups": [], "mismatches": [], "reason": None,
               "pointer": pointer_line(raw, source)}
 
@@ -689,8 +726,9 @@ def run_glue(raw, kind, model_call=None, dry_run=False, source=None, skip=None):
         return fall(*skip)
 
     model_call = model_call or omp_model_call
+    prompt = build_prompt(kind, groups)
     try:
-        reply = model_call(build_prompt(kind, groups))
+        reply = model_call(prompt)
     except ModelError as exc:
         key = "model_" + exc.reason
         return fall(key if key in NOTES else "model_failed", NOTES.get(key, NOTES["model_failed"]))
@@ -756,22 +794,23 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print("report-glue: %s" % exc, file=sys.stderr)
         return 2
-    skip = None
-    if source.get("via") and not args.dry_run:
-        # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt.
-        # If that fails the reader would have nothing to open, so the model is NOT called.
-        via = source["via"]
-        try:
-            source = {"label": save_original(raw), "via": via}
-        except OSError as exc:
-            reason = exc.strerror or type(exc).__name__
-            source = {"label": "%s (không lưu được bản gốc: %s)" % (via, reason), "via": None}
-            skip = ("original_unsaved", "không lưu được bản gốc (%s), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên." % reason)
-    result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source, skip=skip)
-    if args.dry_run or args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-    else:
-        sys.stdout.write(result["text"])
+    try:
+        skip = None
+        if source.get("via") and not args.dry_run:
+            # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt.
+            # If that fails the reader would have nothing to open, so the model is NOT called.
+            via = source["via"]
+            try:
+                source = {"label": save_original(raw), "via": via}
+            except Exception as exc:
+                reason = getattr(exc, "strerror", None) or type(exc).__name__
+                source = {"label": "%s (không lưu được bản gốc: %s)" % (via, reason), "via": None}
+                skip = ("original_unsaved", "không lưu được bản gốc (%s), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên." % reason)
+        result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source, skip=skip)
+        out = json.dumps(result, ensure_ascii=False, indent=2) + "\n" if args.dry_run or args.json else result["text"]
+    except Exception as exc:  # last resort: still honour the contract (original + one note + pointer)
+        out = _fallback(raw, NOTES["internal_error"] % type(exc).__name__, source)
+    sys.stdout.write(out)
     return 0
 
 
