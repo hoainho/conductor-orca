@@ -1,6 +1,29 @@
-{"title": "Chuyển tiếp giữa bot",
+{
+ "title": "Chuyển tiếp giữa bot",
  "sections": [
-  {"id": "main", "label": "Nội dung chính", "hint": "ý chính của tin"},
-  {"id": "detail", "label": "Chi tiết", "hint": "các ý còn lại"},
-  {"id": "links", "label": "Liên kết", "hint": "PR, commit, tệp, mã"},
-  {"id": "ask", "label": "Yêu cầu bên nhận", "hint": "điều bên nhận được nhờ"}]}
+  {
+   "id": "main",
+   "label": "Nội dung chính",
+   "hint": "ý chính của tin"
+  },
+  {
+   "id": "detail",
+   "label": "Chi tiết",
+   "hint": "các ý còn lại"
+  },
+  {
+   "id": "links",
+   "label": "Liên kết",
+   "hint": "PR, commit, tệp, mã"
+  },
+  {
+   "id": "ask",
+   "label": "Yêu cầu bên nhận",
+   "hint": "điều bên nhận được nhờ"
+  }
+ ],
+ "leads": {
+  "L1": "Nguyên văn từ bản gốc:",
+  "L2": "Các nhóm dòng sau, giữ nguyên thứ tự:"
+ }
+}

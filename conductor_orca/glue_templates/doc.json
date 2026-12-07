@@ -1,5 +1,24 @@
-{"title": "Tài liệu",
+{
+ "title": "Tài liệu",
  "sections": [
-  {"id": "summary", "label": "Tóm tắt", "hint": "ý tổng quát"},
-  {"id": "detail", "label": "Chi tiết", "hint": "các ý chi tiết"},
-  {"id": "refs", "label": "Tham chiếu", "hint": "URL, tệp, PR, commit, mã"}]}
+  {
+   "id": "summary",
+   "label": "Tóm tắt",
+   "hint": "ý tổng quát"
+  },
+  {
+   "id": "detail",
+   "label": "Chi tiết",
+   "hint": "các ý chi tiết"
+  },
+  {
+   "id": "refs",
+   "label": "Tham chiếu",
+   "hint": "URL, tệp, PR, commit, mã"
+  }
+ ],
+ "leads": {
+  "L1": "Nguyên văn từ bản gốc:",
+  "L2": "Các nhóm dòng sau, giữ nguyên thứ tự:"
+ }
+}

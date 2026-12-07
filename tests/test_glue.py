@@ -285,7 +285,8 @@ class GroupTest(unittest.TestCase):
     def test_lines_are_verbatim_and_ids_sequential(self):
         text = "- #1 merged; #2 blocked\n\n## K\u1ebft qu\u1ea3\n- x\nBuild kh\u00f4ng pass. Deploy not blocked.   \n"
         groups = glue.split_groups(text)
-        self.assertEqual([g["id"] for g in groups], ["G1", "G2", "G3"])
+        self.assertEqual([g["id"] for g in groups], ["G1", "G2"])
+        self.assertEqual(groups[1]["lines"], ["K\u1ebft qu\u1ea3", "- x", "Build kh\u00f4ng pass. Deploy not blocked."])
         source_lines = text.split("\n")
         for g in groups:
             for line, raw in zip(g["lines"], g["raw"]):
@@ -701,7 +702,7 @@ class PromptTest(unittest.TestCase):
     def test_prompt_lists_every_group_with_its_id_and_every_fixed_lead(self):
         groups = glue.split_groups("PR #1:\n merged\n\nx\n\n---")
         p = glue.build_prompt("notice", groups)
-        self.assertIn("G1 [F]: PR #1:\n       merged\n", p)
+        self.assertIn("G1 [F]: PR #1:\n        merged\n", p)  # 7 spaces of prompt indent + the line's own space
         self.assertIn("G2 [F]: x\n", p)
         self.assertIn("G3: ---\n", p)
         for code, text in glue.template_leads("notice").items():
