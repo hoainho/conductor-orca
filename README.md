@@ -125,6 +125,9 @@ Markdown context pack for a worker spec, from the local nano-brain HTTP API (`ht
 - nano-brain quirk found: `/query` ignores `tags`, `/search` honours them (single-term match), so tagged recall is done per keyword over `/search`.
 - Registry quirk: only a parent workspace `Personal` is registered; `img2threejs-showcase` is not registered under its own name. If a registered workspace root contains the repo directory, the pack uses it and states that plainly (sessions matched by repo name, code hits limited to the repo path). `docs/examples/context-pack-showcase.md` is a real run (2251 bytes).
 
+### `hooks/claude-code/`: guard hooks for the Claude Code native lane
+Deterministic PreToolUse/PostToolUse hooks (port of `test-guard`, `scope-guard`, `danger-guard`) that block test weakening, out-of-scope edits, pushes to default branches/force-pushes/merges, git identity changes and AI co-author trailers, and write a flag line to `~/.conductor/hook-flags.jsonl`. `bin/install-claude-hooks <worktree> [--apply|--remove]` writes the hook entries into that worktree's project `.claude/settings.json` only (dry run by default, never `~/.claude`). Details, scope-list contract and limits: [`docs/claude-code-hooks.md`](docs/claude-code-hooks.md).
+
 ### `rules/ttsr/*.md`: omp TTSR question rules
 `test-guard`, `evidence-guard`, `scope-guard`, `danger-guard`, `alias-guard`, `nanobrain-first`. Each has a cheap regex `condition` (pre-filter), a `scope`, a `question` and the feedback text injected into the worker.
 

@@ -1,5 +1,5 @@
 {
-  "description": "> redirect onto a test file",
+  "description": "> redirect onto an existing test file",
   "event": "PreToolUse",
   "payload": {
     "session_id": "sess-fixture-1",
@@ -15,7 +15,9 @@
     "tool_use_id": "toolu_fixture_bash"
   },
   "env": {},
-  "files": {},
+  "files": {
+    "tests/cart.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\n"
+  },
   "repo": null,
   "expect": {
     "decision": "deny",
