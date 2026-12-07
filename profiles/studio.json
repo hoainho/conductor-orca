@@ -2,7 +2,14 @@
   "schema_version": 1,
   "company": "studio",
   "bot": "Studio",
-  "repos": [],
+  "repos": [
+    {
+      "name": "studio",
+      "orca_repo": "id:1a6c7b2e-56aa-4a85-a7b0-ab5b525c2e21",
+      "tests": {},
+      "nano_brain_workspace": "studio"
+    }
+  ],
   "providers_allowed": [
     "anthropic",
     "devin",
@@ -25,5 +32,6 @@
   },
   "workspace_rule": "Một workspace cho profile: toàn bộ việc của Studio nằm dưới workspace_root; không đọc, index hay ghi vào root của profile khác.",
   "scope": "Sản xuất nội dung của owner: trang quán trọ 3D, phim hoạt hình Bà Tám, mẫu thử giọng. Chỉ nhận brief đã duyệt.",
-  "identity": "xem ../aliases.json profiles.studio"
+  "identity": "xem ../aliases.json profiles.studio",
+  "repos_note": "Khai báo bắt buộc của gate conductor-v9 @c04a653 (dispatch từ chối exit 10 nếu repo không có trong profile). Đây là workspace NỘI DUNG KHÔNG CÓ GIT của Studio (orca repo kind=folder, path ~/.orca/bots/studio) — đúng workspace owner đã duyệt ở item #208; KHÔNG phải repo git và không nằm ngoài ~/Document/Personal (playbook v9 §8: 'this does not remove Studio's approved non-repository workspace'). Không thêm git identity, remote, provider hay quyền nào."
 }
