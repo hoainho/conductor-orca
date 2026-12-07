@@ -25,7 +25,8 @@ SCRIPT = "conductor_guard.py"
 MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit"
 TOOL_EVENTS = (("PreToolUse", "pre"), ("PostToolUse", "post"), ("PostToolUseFailure", "post"))
 EVENTS = TOOL_EVENTS + (("PostToolBatch", "post"), ("UserPromptSubmit", "post"), ("Stop", "post"))
-ENV_KEYS = ("CONDUCTOR_SCOPE_FILE", "CONDUCTOR_HOOK_FLAGS")
+DISPATCH_ENV = ("CONDUCTOR_SCRATCH_DIR", "CONDUCTOR_TASK_ID", "CONDUCTOR_DISPATCH_ID",
+                "CONDUCTOR_SCOPE_REQUIRED", "CONDUCTOR_SCOPE_MODE")
 
 
 class InstallError(Exception):
@@ -212,10 +213,10 @@ def _flags_ok(flags_path, home):
 
 
 # ------------------------------------------------------------------ plan / apply / remove
-def plan(worktree, home=None, scope_file=None, flags_path=None, local=False, remove=False):
+def plan(worktree, home=None, scope_file=None, flags_path=None, local=False, remove=False, launch_env=None):
     home = home or os.path.expanduser("~")
     target = _target(worktree, home, local)
-    env_updates = {}
+    env_updates = dict(launch_env or {})
     if scope_file:
         env_updates["CONDUCTOR_SCOPE_FILE"] = os.path.abspath(scope_file)
     if flags_path:
@@ -321,10 +322,17 @@ def main(argv=None):
     parser.add_argument("--remove", action="store_true", help="undo a previous install (restores the original file when untouched since)")
     parser.add_argument("--scope-file", help="path of the scope file the dispatcher writes (sets CONDUCTOR_SCOPE_FILE in the project env)")
     parser.add_argument("--flags-path", help="flag ledger path under ~/.conductor (sets CONDUCTOR_HOOK_FLAGS; default ~/.conductor/hook-flags.jsonl)")
+    parser.add_argument("--launch-env", type=json.loads, metavar="JSON", help="Conductor's Claude dispatch environment")
     parser.add_argument("--local", action="store_true", help="use .claude/settings.local.json (not meant to be committed) instead of settings.json")
     args = parser.parse_args(argv)
     try:
-        result = plan(args.worktree, scope_file=args.scope_file, flags_path=args.flags_path, local=args.local, remove=args.remove)
+        launch_env = args.launch_env
+        if launch_env is not None and (not isinstance(launch_env, dict) or set(launch_env) != set(DISPATCH_ENV)
+                                       or not all(isinstance(value, str) for value in launch_env.values())
+                                       or not args.scope_file or args.local or args.remove):
+            raise InstallError("--launch-env requires the dispatch environment and --scope-file in project settings")
+        result = plan(args.worktree, scope_file=args.scope_file, flags_path=args.flags_path, local=args.local,
+                      remove=args.remove, launch_env=launch_env)
         if args.apply:
             _commit(result)
     except InstallError as exc:

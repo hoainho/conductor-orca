@@ -53,9 +53,7 @@ Every block/flag appends one JSON line to `~/.conductor/hook-flags.jsonl` (`COND
  "tool":"Edit","session_id":"...","cwd":"...","path":"tests/cart.test.ts","reason":"BLOCKED (test_weakening): ...","task":"task_..","dispatch":"ctx_.."}
 ```
 `task`/`dispatch`/`company`/`item` come from `CONDUCTOR_TASK_ID`, `CONDUCTOR_DISPATCH_ID`, `CONDUCTOR_COMPANY`, `CONDUCTOR_ITEM`.
-The raw Bash command is NOT stored: only `command_sha256`, `command_len` and `command_name`; other strings are redacted for token-like values. This is a flag stream, not the Orca ledger: the
-ledger line schema (`schemas/ledger-line.schema.json`) is per dispatch, so the handoff/ledger step folds these flags into
-`flags` by task/dispatch id. A failed ledger write prints a warning but never lets a blocked call through, and a PostToolUse finding is only marked "already reported" after its flag line was written.
+The raw Bash command is NOT stored: only `command_sha256`, `command_len` and `command_name`; other strings are redacted for token-like values. A failed ledger write prints a warning but never lets a blocked call through, and a PostToolUse finding is only marked "already reported" after its flag line was written.
 
 Confinement: from the environment the flag path must stay under `<HOME>/.conductor` (`CONDUCTOR_HOOK_FLAGS` outside it is refused; the installer's `--flags-path` too). The root is verified before anything is created: starting from the home directory, every component is opened one at a time relative to the previous directory descriptor with `O_NOFOLLOW`, created `0700` if missing, and must be owned by the current user and not group/other-writable (a symlinked or group-writable `~/.conductor`, or a symlinked sub-directory, is refused). Files (flag file, lock, state, temp) are opened relative to that descriptor with `O_NOFOLLOW`, must be single-link regular files owned by the current user, and are tightened to `0600` if they were wider. Trust anchor: `$HOME` itself; a hostile `$HOME` is out of scope. Tests inject a path through the `path=` argument or a fake `HOME`.
 
@@ -77,16 +75,23 @@ bin/install-claude-hooks /path/to/worktree --remove --apply                     
 
 ### Install with `bin/dispatch`
 
-Install the hooks in the Claude worker's worktree with `bin/install-claude-hooks <worktree> --local --apply`. Omit `--scope-file` for dispatched workers: each launch must inherit its own scope file path, not reuse a path baked into worktree settings. Set these in the **Claude worker process environment before it can run tools**, so its hooks inherit them:
+`bin/dispatch` does this for native Claude only. Set `task.json`'s `scope` to the spec's exact `files_in_scope` list, for example `{"id":"T-17","role":"implement","scope":["src/a.ts","tests/a.test.ts"]}`. Native Claude writers (`implement`, `debug`, `mechanical`, `chore`) with no nonempty list are refused with exit 2; no scope on other Claude roles denies writes. OMP ignores this field.
+
+For a new worktree, dispatch calls `orca worktree create` without an agent. It applies the project installer to `.claude/settings.json`, writes the private scope and scratch directory, then passes the resolved worktree ID to `orca orchestration worker-start`. For an existing worktree, use one with no open Claude session. The project settings apply to the whole worktree; do not independently open another Claude session there during the assignment. Installer failure stops the launch and leaves a newly created worktree for inspection. `--dry-run` prints the plan; values dependent on the create receipt are placeholders. User and global Claude settings are never changed.
+
+Claude loads this environment from project settings, not from the process that invokes the Orca CLI:
 
 | Environment variable | Value |
 |---|---|
-| `CONDUCTOR_SCOPE_FILE` | Absolute path outside the worker worktree to a dispatcher-written regular file owned by the worker's OS account (prefer mode `0600`), containing the task's canonical `files_in_scope` JSON. |
-| `CONDUCTOR_SCRATCH_DIR` | Absolute path to a dedicated per-task scratch directory. Do not give the task all of `/tmp`. |
-| `CONDUCTOR_TASK_ID` | Orca `taskId`, recorded as `task` in the flag ledger. |
-| `CONDUCTOR_DISPATCH_ID` | Orca `dispatchId`, recorded as `dispatch` in the flag ledger. |
+| `CONDUCTOR_SCOPE_FILE` | Absolute path outside the worker worktree to a mode `0600` file holding canonical `files_in_scope`. |
+| `CONDUCTOR_SCRATCH_DIR` | Absolute path to the launch's private scratch directory, mode `0700`. |
+| `CONDUCTOR_TASK_ID` | Local task key (`task.json`'s `id`, or a generated key). |
+| `CONDUCTOR_DISPATCH_ID` | Unique launch UUID, persisted as `hook_context_id` on the ledger update alongside the actual Orca `task` and `dispatch` IDs. |
+| `CONDUCTOR_HOOK_FLAGS` | Absolute path to the dispatcher's default `~/.conductor/hook-flags.jsonl`. |
 
-**Deployment prerequisite, not automatic:** `bin/dispatch` on the dispatch branch currently passes `CONDUCTOR_DISPATCH_{BOT,ITEM,TASK,ROLE,MODEL_*}` only. `CONDUCTOR_DISPATCH_TASK` is the launch task key, not the Orca `taskId`. The dispatcher/Orca launcher must make the receipt IDs available after allocating them and before letting Claude work; exporting them in the coordinator after launch does not update the worker environment. Missing IDs do not deny a call but prevent exact ledger joins. A dispatched worker missing its scope source is denied writes, by design. `CONDUCTOR_BASE_SHA` is optional; set it to the dispatch base if Post checks should look beyond uncommitted changes.
+Orca provides its IDs in the worker-start receipt, after the agent may already have run a hook. The local keys let dispatch join even those first flags. If no mapping can be recorded, dispatch exits 7, reports the UUID as `unmapped`, and leaves the scope and scratch in place; inspect Orca before retrying. On `dispatch handoff`, once the predecessor is proven exited, matching flag kinds from `~/.conductor/hook-flags.jsonl` are deduplicated into `flags` on the handoff row and refer to `retry_of`. No prompt, path, or raw command is copied. Direct Orca workers are not wrapped by `observer-run`; there is no normal-settle callback to append flags to an observer run row. Those flags remain in the hook stream and can be joined using `hook_context_id` plus the ledger's `quota_task`.
+
+Keep the generated settings and rollback state out of the task commit. After Claude has exited, `bin/install-claude-hooks <worktree> --remove --apply` removes the installation before checking the worktree for scope drift. The guard is not an alternative to Claude workspace trust or managed hook settings.
 
 The Git guard checks local refs and configuration without contacting the remote. Use `refs/heads/<branch>` for an explicit destination when the remote may have ambiguous short ref names.
 

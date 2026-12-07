@@ -1,12 +1,15 @@
 """Bot entry point for a locally supervised, quota-gated Orca dispatch."""
 import argparse
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
+import fcntl
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,6 +18,7 @@ import uuid
 from . import common, ledger, model_route, quota, route_decision, routing
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
+CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
 NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
 
 
@@ -55,10 +59,7 @@ def _show(group, verb, *args):
     return _orca_result(_run(_local(group, verb, *args)))
 
 
-def _preview_route(args):
-    task = common.load_json(Path(args.task_json))
-    if not isinstance(task, dict):
-        raise ValueError("task must be a JSON object")
+def _preview_route(args, task):
     try:
         policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     except (OSError, ValueError):
@@ -78,14 +79,14 @@ def _preview_route(args):
                     os.environ[key] = value
 
 
-def _route(args):
+def _route(args, task_json, task):
     if args.dry_run:
-        route = _preview_route(args)
+        route = _preview_route(args, task)
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
         result = _run([sys.executable, "-I", "-B", BIN / "model-route", "--profile", args.profile, "--item",
-                       str(args.item), "--task", args.task_json])
+                       str(args.item), "--task", "-"], task_json)
         status, output, route = result.returncode, result.stdout, None
         if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3, model_route.EXIT_NEEDS_SPLIT):
             # Older model-route builds used exit 3 for an independence diagnostic.
@@ -186,7 +187,7 @@ def _preflight(args):
         existing = worktree["id"]
         if args.decision is not None and args.worktree != "id:" + existing:
             raise DispatchError("expected the resolved worktree ID on the receipt")
-        return profile, ["--worktree", "id:" + existing], existing
+        return profile, ["--worktree", "id:" + existing], worktree
     except common.ScopeError:
         raise
     except (DispatchError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -268,12 +269,93 @@ def _repeated_repair(round_number):
     raise DispatchError(f"repair round {round_number} already claimed; inspect its dispatch, do not start it again", 7)
 
 
-def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None, repair_path=None):
+def _scope_bytes(task):
+    scope = task.get("scope")
+    if "scope" not in task and task["role"] not in CLAUDE_WRITERS:
+        scope = []  # No allowlist for a read-only task: the hook denies every write.
+    elif not isinstance(scope, list) or not scope:
+        raise DispatchError("Claude dispatch requires a nonempty 'scope' list in task.json (the spec's files_in_scope)")
+    if any(not isinstance(path, str) or not path.strip() or "\x00" in path or path in (".", "..") or
+           os.path.isabs(path) or path != os.path.normpath(path) or path.startswith("../") for path in scope):
+        raise DispatchError("task.json 'scope' must contain canonical repo-relative file paths")
+    payload = json.dumps({"schema_version": 1, "files_in_scope": scope}).encode("utf-8") + b"\n"
+    if len(payload) > 256 * 1024:
+        raise DispatchError("task.json 'scope' exceeds the Claude hook's 256 KiB limit")
+    return payload
+
+
+def _claude_worktree(placement, existing, row, dry_run):
+    if existing is not None:
+        worktree = existing
+    else:
+        mode, repo = placement[1], placement[3]
+        create = _local("worktree", "create", "--name", "conductor-" + row["checkpoint_id"], "--repo", repo,
+                        *(("--no-parent",) if mode == "new-top-level" else ()))
+        print(shlex.join(create), flush=True)
+        if dry_run:
+            return "<created-worktree-id>", Path("<created-worktree-path>")
+        created = _orca_result(_run(create)).get("worktree") or {}
+        worktree = created.get("id", "")
+        if ("id:" + created.get("repoId", "") != repo or created.get("hostId") != "local"
+                or worktree != f"{created.get('repoId')}::{created.get('path')}"):
+            raise DispatchError("Orca did not confirm a local Claude worktree in the requested repo", 7)
+    _, _, path = worktree.partition("::")
+    if not Path(path).is_absolute():
+        raise DispatchError("Orca did not confirm the Claude worker's absolute worktree path", 7)
+    return worktree, Path(path)
+
+
+def _prepare_claude(path, row, scope, dry_run):
+    directory = model_route.state_directory().resolve() / "claude-dispatch" / row["checkpoint_id"]
+    if directory.is_relative_to(path.resolve()):
+        raise DispatchError("Claude scope and scratch must be outside the worker worktree")
+    scope_file, scratch = directory / "scope.json", directory / "scratch"
+    flags_path = Path(common.HOME) / ".conductor" / "hook-flags.jsonl"
+    env = dict(CONDUCTOR_SCRATCH_DIR=str(scratch), CONDUCTOR_TASK_ID=row["quota_task"],
+               CONDUCTOR_DISPATCH_ID=row["checkpoint_id"], CONDUCTOR_SCOPE_MODE="exact", CONDUCTOR_SCOPE_REQUIRED="1")
+    install = [sys.executable, "-I", "-B", str(BIN / "install-claude-hooks"), str(path), "--apply",
+               "--scope-file", str(scope_file), "--flags-path", str(flags_path),
+               "--launch-env", json.dumps(env, separators=(",", ":"))]
+    print(shlex.join(install), flush=True)
+    if dry_run:
+        print(f"write {shlex.quote(str(scope_file))} (0600); mkdir {shlex.quote(str(scratch))} (0700)", flush=True)
+        return
+    result = _run(install)
+    if result.returncode:
+        raise DispatchError("install-claude-hooks failed; no Claude worker started")
+    directory.mkdir(mode=0o700, parents=True)
+    scratch.mkdir(mode=0o700)
+    with os.fdopen(os.open(scope_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+        handle.write(scope)
+    row["hook_context_id"] = row["checkpoint_id"]
+
+
+@contextmanager
+def _idle_claude_worktree(worktree, path, dry_run):
+    check = _local("agent", "list", "--worktree", "id:" + worktree)
+    print(shlex.join(check), flush=True)
+    if dry_run:
+        yield
+        return
+    # Project settings apply to the whole worktree. Serialize checking and starting so
+    # another dispatch cannot overwrite the active worker's scope.
+    locks = model_route.state_directory() / "claude-worktree-locks"
+    locks.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = locks / sha256(os.fsencode(path.resolve())).hexdigest()
+    with os.fdopen(os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "wb") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise DispatchError("another Claude dispatch is preparing this worktree", 7) from exc
+        receipt = _orca_result(_run(check))
+        if receipt.get("truncated") is not False or any(row.get("agent") == "claude" for row in receipt["agents"]):
+            raise DispatchError("existing Claude worktree must have no open Claude agent; use a new worktree")
+        yield
+
+
+def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
+           repair_path=None, placement=(), claude_scope=None):
     agent, model = _harness(selected)
-    cmd = _local("orchestration", "worker-start", *flags(agent, model))
-    # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-    if agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default"))):
-        cmd += ["--effort", routing.level_of(selected)]
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
     if repair_path is not None and not dry_run:
@@ -283,19 +365,40 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             os.close(os.open(repair_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         except FileExistsError:
             _repeated_repair(row["repair_round"])
-    print(shlex.join(cmd), flush=True)
-    if dry_run:
-        return
-    result = _run(cmd, spec)
-    receipt = _orca_result(result, start=True)
-    print(result.stdout, end="", flush=True)
-    dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
-    if state not in ("ready", "starting", "outcome_unknown") or not all(
-            isinstance(value, str) and value for value in (dispatch_id, task_id)):
-        raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
+    worktree_id = existing_worktree
+    guard_worktree = nullcontext()
+    if claude_scope is not None:
+        worktree_id, path = _claude_worktree(placement, existing_worktree, row, dry_run)
+        placement = ["--worktree", "id:" + worktree_id]
+        if existing_worktree is None:
+            placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
+        else:
+            guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
+    cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
+    # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
+    if agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default"))):
+        cmd += ["--effort", routing.level_of(selected)]
+    with guard_worktree:
+        if claude_scope is not None:
+            _prepare_claude(path, row, claude_scope, dry_run)
+        print(shlex.join(cmd), flush=True)
+        if dry_run:
+            return
+        try:
+            result = _run(cmd, spec)
+            receipt = _orca_result(result, start=True)
+            print(result.stdout, end="", flush=True)
+            dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
+            if state not in ("ready", "starting", "outcome_unknown") or not all(
+                    isinstance(value, str) and value for value in (dispatch_id, task_id)):
+                raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
+        except (DispatchError, OSError) as exc:
+            if claude_scope is None:
+                raise
+            raise DispatchError(f"{exc}; Claude hook context {row['hook_context_id']} unmapped; "
+                                "inspect Orca before retrying", 7) from exc
     effective = (receipt.get("launch") or {}).get("effective") or {}
     model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
-    worktree_id = existing_worktree
     if worktree_id is None and model_launched:
         worktree_id = next((effect.get("id") for effect in receipt.get("effects") or ()
                             if isinstance(effect, dict) and effect.get("kind") == "worktree"
@@ -310,7 +413,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                   ts=datetime.now(timezone.utc).isoformat(),
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
     except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
-        raise DispatchError(f"worker start accepted; ledger write failed: {exc}; do not retry blindly", 7) from exc
+        context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
+        raise DispatchError(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
     if model_launched is None:
         raise DispatchError(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
     if state != "ready":
@@ -318,14 +422,20 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 
 
 def _dispatch(args):
-    profile, placement, existing_worktree = _preflight(args)
+    profile, placement, existing = _preflight(args)
+    existing_worktree = existing["id"] if existing is not None else None
     decision = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
+        task_input = route["task"]
     else:
         spec = args.spec_file.read_bytes().decode("utf-8")
-        route = _route(args)
+        task_json = Path(args.task_json).read_text(encoding="utf-8")
+        task_input = json.loads(task_json)
+        if not isinstance(task_input, dict):
+            raise ValueError("task must be a JSON object")
+        route = _route(args, task_json, task_input)
         rules = quota.load_rules()
     task, role, requested = route["task"], route["role"], route["selector"]
     family = rules["models"][route["choice"]]["family"]
@@ -352,6 +462,9 @@ def _dispatch(args):
                                         for entry in rules["chore_chain"]))):
             raise DispatchError("quota target is not in the approved model route")
         _require_provider(profile, policy, role, selected, decision)
+    claude_scope = _scope_bytes(task_input) if _harness(selected)[0] == "claude" else None
+    if claude_scope is not None and existing is not None and existing.get("hostId") != "local":
+        raise DispatchError("Claude hooks can only be installed in a local worktree")
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
@@ -365,9 +478,9 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
-    _start(lambda agent, model: [*placement, "--agent", agent, "--model", model, "--item", str(args.item),
-                                "--spec-file", "-"], row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
-           existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision, repair_path=repair_path)
+    _start(lambda agent, model: ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"],
+           row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
+           dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
 
 
 def _old_row(dispatch):
@@ -383,6 +496,34 @@ def _old_row(dispatch):
     if found is None or not found.get("model_launched"):
         raise DispatchError("no verified dispatch gate ledger row for the predecessor")
     return found
+
+
+def _handoff_hook_flags(old):
+    context_id = old.get("hook_context_id")
+    if not context_id:
+        return []
+    try:
+        dir_fd = os.open(Path(common.HOME) / ".conductor", os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+        try:
+            info = os.fstat(dir_fd)
+            if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                raise OSError("untrusted hook-flags directory")
+            fd = os.open("hook-flags.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
+        with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                raise OSError("untrusted hook-flags file")
+            return sorted({row["flag"] for row in ledger.jsonl_records(handle)
+                           if row.get("schema_version") == 1 and row.get("dispatch") == context_id
+                           and row.get("task") == old["quota_task"] and isinstance(row.get("flag"), str)
+                           and re.fullmatch(r"[a-z][a-z_]{0,63}", row["flag"])})
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        print(f"dispatch: could not read Claude hook flags: {exc}", file=sys.stderr)
+        return []
 
 
 def _handoff(args):
@@ -452,6 +593,8 @@ def _handoff(args):
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota")
     row.update({key: old[key] for key in fields if key in old})
+    if hook_flags := _handoff_hook_flags(old):
+        row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,

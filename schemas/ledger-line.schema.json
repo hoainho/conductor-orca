@@ -21,6 +21,7 @@
     "bot": {"type": "string"},
     "task": {"type": "string"},
     "lineage": {"type": "string", "minLength": 1},
+    "hook_context_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
     "harness": {"enum": ["omp", "claude"]},
     "account": {"type": ["string", "null"]},
     "run_status": {"enum": ["succeeded", "failed", "aborted", "unknown"]},

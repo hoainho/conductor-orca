@@ -19,7 +19,6 @@ from conductor_orca import dispatch, observer, quota
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, pools, usage
 
 ROOT = Path(__file__).resolve().parents[1]
-WT = "fixture::/some worktree"
 SHA = "a" * 40
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
@@ -56,15 +55,37 @@ if args[:3] == ["bot", "item", "show"]:
                                              "events": [] if mode == "missing" else [event, dict(event, id="event_43")]}}))
     sys.exit(0)
 verb = args[1]
-if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send"}:
+if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send", "create", "list"}:
     sys.exit(9)
 with open(os.environ["CALLS"], "a") as handle:
     print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
+if verb == "create":
+    assert args[0] == "worktree" and "--agent" not in args
+    wt = os.environ["FAKE_NEW_WORKTREE"]
+    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "repoId": "fixture", "hostId": "local",
+                                                           "path": wt.split("::", 1)[1]}}}))
+    sys.exit(0)
+if verb == "list":
+    assert args[0] == "agent"
+    agents = [{"agent": "claude"}] if os.environ.get("FAKE_OPEN_CLAUDE") else []
+    print(json.dumps({"ok": True, "result": {"agents": agents, "truncated": False}}))
+    sys.exit(0)
 if verb == "worker-start":
     opt = lambda flag: args[args.index(flag) + 1]
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
+    if os.environ.get("FAKE_NO_START_RECEIPT"):
+        sys.exit(1)
+    if opt("--agent") == "claude" and os.environ.get("GUARD_AT_START"):
+        worktree = Path(os.environ["FAKE_NEW_WORKTREE"].split("::", 1)[1])
+        settings_path = worktree / ".claude/settings.json"
+        settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
+        env = settings.get("env", {})
+        scope = Path(env["CONDUCTOR_SCOPE_FILE"]) if "CONDUCTOR_SCOPE_FILE" in env else None
+        snapshot = {"settings": settings, "scope": json.loads(scope.read_text()) if scope else None,
+                    "scope_mode": scope.stat().st_mode & 0o777 if scope else None}
+        Path(os.environ["GUARD_AT_START"]).write_text(json.dumps(snapshot))
     d = "ctx_new" if "--retry-of" in args else "ctx_old"
     state = os.environ.get("FAKE_START_STATE", "ready") if d == "ctx_old" else "ready"
     effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
@@ -82,7 +103,7 @@ elif verb == "worker-show":
     stopped = Path(os.environ["STOPPED"]).exists()
     receipt = {"dispatch": {"id": "ctx_old", "taskId": "task_orca", "runId": "run_test",
         "capabilityRevokedAt": "stopped-at" if stopped else None, "hostScope": {"kind": "local"}},
-        "worker": {"worktreeId": "fixture::/some worktree"},
+        "worker": {"worktreeId": os.environ["FAKE_NEW_WORKTREE"]},
         "projection": {"liveness": {"verdict": "exited" if stopped else "live", "source": "execution_host"}}}
     print(json.dumps({"ok": True, "result": receipt}))
 elif verb == "dispatch-show":
@@ -90,8 +111,8 @@ elif verb == "dispatch-show":
     print(json.dumps({"ok": True, "result": {"dispatch": {"id": latest}}}))
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
-    wt = os.environ.get("FAKE_NEW_WORKTREE", "fixture::/some worktree") if selector != "name:wrong" else "fixture::/wrong"
-    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture"}}}))
+    wt = os.environ["FAKE_NEW_WORKTREE"] if selector != "name:wrong" else "fixture::/wrong"
+    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture", "hostId": "local"}}}))
 elif verb == "worker-stop":
     if os.environ.get("FAKE_STOP") == "fail":
         print(json.dumps({"ok": False, "error": {"code": "stop_unknown"}}))
@@ -112,6 +133,7 @@ elif verb == "send":
 class DispatchTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.task = self.root / "task json"
         policy = self.root / "policy"
         shutil.copytree(ROOT / "tests/fixtures/policy", policy)
         self.providers = policy / "providers.json"
@@ -128,7 +150,6 @@ class DispatchTest(unittest.TestCase):
         git_env = dict(os.environ, GIT_ALLOW_PROTOCOL="none")
         subprocess.run([*git, "init", "-q"], check=True, env=git_env)
         subprocess.run([*git, "commit", "--allow-empty", "-qm", "fixture"], check=True, env=git_env)
-        self.task = self.root / "task json"
         self.spec = self.root / "spec with spaces.md"
         self.spec.write_text("Original assignment.\n", encoding="utf-8")
         self.checkpoint = self.root / "checkpoint with spaces.md"
@@ -144,6 +165,7 @@ class DispatchTest(unittest.TestCase):
                         CONDUCTOR_OTEL_LOG=str(self.root / "otel.log"), STOPPED=str(self.root / "stopped"),
                         CHECKPOINT=str(self.checkpoint),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
+        self.guard_worktree()
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S"})
         self.write_json(self.env["USAGE"], usage())
 
@@ -154,6 +176,8 @@ class DispatchTest(unittest.TestCase):
         return path
 
     def write_json(self, path, value):
+        if path == self.task and "scope" not in value:
+            value = dict(value, scope=["src/fixture.py"])
         Path(path).write_text(json.dumps(value), encoding="utf-8")
 
     def records(self, name):
@@ -172,13 +196,109 @@ class DispatchTest(unittest.TestCase):
         return self.run_bin("handoff", "--dispatch", "ctx_old", "--task", "task_orca", "--worktree",
                             "name:some worktree", "--checkpoint", str(self.checkpoint), *extra)
 
-    def test_native_claude_copies_spec_and_records_dispatch(self):
+    def guard_worktree(self):
+        worktree = self.root / "Claude worktree"
+        subprocess.run(["git", "init", "-q", str(worktree)], check=True,
+                       env=dict(os.environ, GIT_ALLOW_PROTOCOL="none"))
+        self.env.update(FAKE_NEW_WORKTREE=f"fixture::{worktree}", GUARD_AT_START=str(self.root / "guard-at-start"))
+        return worktree
+
+    def test_claude_dispatch_installs_and_writes_scope_before_worker_start(self):
+        for placement, verb in (("new-child", "create"), ("new-top-level", "create"), ("name:existing", "show")):
+            with self.subTest(placement=placement), tempfile.TemporaryDirectory() as folder:
+                worktree = Path(folder) / "Claude worktree"
+                subprocess.run(["git", "init", "-q", str(worktree)], check=True,
+                               env=dict(os.environ, GIT_ALLOW_PROTOCOL="none"))
+                self.env.update(FAKE_NEW_WORKTREE=f"fixture::{worktree}", GUARD_AT_START=str(Path(folder) / "at-start"))
+                scope = ["src/allowed.py", "tests/test allowed.py"]
+                self.write_json(self.task, {"id": "T-scope", "role": "implement", "tier": "S", "scope": scope})
+                before = len(self.records("CALLS"))
+                result = self.launch("--worktree", placement)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                commands = [c["args"] for c in self.records("CALLS")[before:]]
+                self.assertEqual([command[1] for command in commands], ["show", "list", "worker-start"]
+                                 if verb == "show" else ["create", "worker-start"])
+                prepare, start = commands[0], commands[-1]
+                if verb == "create":
+                    self.assertEqual("--no-parent" in prepare, placement == "new-top-level")
+                self.assertEqual(start[1], "worker-start")
+                self.assertEqual(start[start.index("--worktree") + 1], "id:" + self.env["FAKE_NEW_WORKTREE"])
+                observed = json.loads(Path(self.env["GUARD_AT_START"]).read_text())
+                self.assertEqual(observed["scope"], {"schema_version": 1, "files_in_scope": scope})
+                self.assertEqual(observed["scope_mode"], 0o600)
+                self.assertIn("PreToolUse", observed["settings"]["hooks"])
+                env = observed["settings"]["env"]
+                self.assertEqual(env["CONDUCTOR_TASK_ID"], "T-scope")
+                self.assertEqual(env["CONDUCTOR_DISPATCH_ID"], self.records("ORCA_LEDGER")[-1]["hook_context_id"])
+                self.assertFalse(Path(env["CONDUCTOR_SCOPE_FILE"]).is_relative_to(worktree))
+                self.assertTrue(Path(env["CONDUCTOR_SCRATCH_DIR"]).is_dir())
+                self.assertFalse((worktree / ".claude/settings.local.json").exists())
+
+    def test_claude_dispatch_aborts_after_installer_refusal(self):
+        worktree = self.guard_worktree()
+        self.write_json(self.task, {"id": "T-scope", "role": "implement", "tier": "S", "scope": ["src/allowed.py"]})
+        settings = worktree / ".claude/settings.json"
+        settings.parent.mkdir()
+        settings.write_text("not JSON", encoding="utf-8")
+        result = self.launch()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("install-claude-hooks", result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create"])
+        self.assertEqual(settings.read_text(), "not JSON")
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_claude_writer_refuses_missing_scope_without_creating_worktree(self):
+        self.task.write_text('{"id":"T-missing","role":"implement","tier":"S"}', encoding="utf-8")
+        result = self.launch()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("scope", result.stderr)
+        self.assertIn("task.json", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_claude_dispatch_does_not_replace_scope_of_open_agent(self):
+        worktree = self.guard_worktree()
+        self.env["FAKE_OPEN_CLAUDE"] = "1"
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no open Claude agent", result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "list"])
+        self.assertFalse((worktree / ".claude").exists())
+
+    def test_omp_dispatch_does_not_require_scope_or_prepare_hooks(self):
+        worktree = self.guard_worktree()
+        self.task.write_text('{"id":"T-omp","role":"implement","tier":"S"}', encoding="utf-8")
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         [call] = self.records("CALLS")
+        args = call["args"]
+        self.assertEqual(args[:2], ["orchestration", "worker-start"])
+        self.assertEqual(args[args.index("--worktree") + 1], "new-child")
+        self.assertEqual(args[args.index("--agent") + 1], "omp")
+        self.assertEqual(args[args.index("--model") + 1], "devin/claude-sonnet-5-5:high")
+        self.assertFalse((worktree / ".claude").exists())
+
+    def test_claude_dry_run_prints_prepare_then_start_without_side_effects(self):
+        worktree = self.guard_worktree()
+        self.write_json(self.task, {"role": "implement", "tier": "S", "scope": ["src/allowed.py"]})
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = result.stdout
+        self.assertLess(output.index("worktree create"), output.index("install-claude-hooks"))
+        self.assertLess(output.index("install-claude-hooks"), output.index("worker-start"))
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        self.assertFalse((worktree / ".claude").exists())
+
+    def test_native_claude_copies_spec_and_records_dispatch(self):
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        create, call = self.records("CALLS")
+        self.assertEqual(create["args"][:2], ["worktree", "create"])
         self.assertEqual(call["args"], ["orchestration", "worker-start", "--environment", "local",
-            "--worktree", "new-child", "--repo", "id:fixture", "--agent", "claude", "--model", "claude-sonnet-5-5",
-            "--item", "12", "--spec-file", "-", "--json", "--full"])
+            "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--keep-open", "--agent", "claude", "--model",
+            "claude-sonnet-5-5", "--item", "12", "--spec-file", "-", "--json", "--full"])
         self.assertIn("Original assignment.\n", call["spec"])
         self.assertIn("after every commit or test run", call["spec"])
         self.assertIn("which model wrote which files", call["spec"])
@@ -190,8 +310,7 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("policy_commit", row)
 
     def test_observer_attributes_new_worktree_without_counting_a_dispatch_as_a_run(self):
-        worker = self.root / "worker_tree.with spaces"
-        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worker}"
+        worker = Path(self.env["FAKE_NEW_WORKTREE"].partition("::")[2])
         projects = self.root / "claude-projects"
         session_dir = projects / re.sub(r"[^a-zA-Z0-9-]", "-", str(worker))
         session_dir.mkdir(parents=True)
@@ -278,7 +397,7 @@ class DispatchTest(unittest.TestCase):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
         [row] = self.records("ORCA_LEDGER")
         self.assertTrue(row["auto_default"])
         self.assertEqual(row["auto_default_reasons"], ["low_confidence"])
@@ -391,7 +510,7 @@ class DispatchTest(unittest.TestCase):
         self.env["FAKE_CHOICE"] = "gpt-6.2-sol"
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
-        [call] = self.records("CALLS")
+        _, call = self.records("CALLS")
         self.assertEqual(call["args"][1], "worker-start")
         self.assertEqual(call["args"][-2:], ["--effort", "high"])
         [row] = self.records("ORCA_LEDGER")
@@ -431,7 +550,7 @@ class DispatchTest(unittest.TestCase):
         refused = self.record_decision("--owner-ref", "event_42", approver="owner")
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn("repair_rounds_exhausted", refused.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_renamed_task_cannot_reset_or_reclaim_the_same_lineage_repair_round(self):
         task = {"id": "T-quota", "role": "implement", "send_backs": 3}
@@ -445,7 +564,7 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(stopped.returncode, code, stopped.stderr)
                 self.assertIn(reason, stopped.stderr)
                 self.assertNotIn("worker-start", stopped.stdout)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_editing_the_spec_does_not_reopen_a_claimed_round(self):
         self.write_json(self.task, {"id": "T-repair", "lineage": "T-original", "role": "implement", "send_backs": 1})
@@ -455,7 +574,10 @@ class DispatchTest(unittest.TestCase):
         stopped = self.launch()
         self.assertEqual(stopped.returncode, 7, stopped.stderr)
         self.assertIn("repair round 1 already claimed", stopped.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        [call] = self.records("CALLS")
+        args = call["args"]
+        self.assertEqual(args[:2], ["orchestration", "worker-start"])
+        self.assertEqual(args[args.index("--agent") + 1], "omp")
 
     def test_sibling_task_can_start_at_zero_and_claim_its_own_round_on_same_item(self):
         repair = {"id": "T-A", "role": "implement", "send_backs": 1}
@@ -598,6 +720,16 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old", "ctx_new"])
 
+    def test_missing_worker_start_receipt_preserves_unmapped_hook_context(self):
+        worktree = self.guard_worktree()
+        self.env["FAKE_NO_START_RECEIPT"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        env = json.loads((worktree / ".claude/settings.json").read_text())["env"]
+        self.assertIn(f"Claude hook context {env['CONDUCTOR_DISPATCH_ID']} unmapped", result.stderr)
+        self.assertTrue(Path(env["CONDUCTOR_SCOPE_FILE"]).is_file())
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
     def test_starting_worker_is_logged_but_failed_start_is_not(self):
         self.env["FAKE_START_STATE"] = "failed"
         result = self.launch()
@@ -620,7 +752,7 @@ class DispatchTest(unittest.TestCase):
         result = self.retry()
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("no verified dispatch gate ledger row", result.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_handoff_fences_old_writer_then_retries_same_task_and_loads_checkpoint(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
@@ -632,17 +764,34 @@ class DispatchTest(unittest.TestCase):
         stop = next(i for i, c in enumerate(calls) if c["args"][1] == "worker-stop")
         self.assertLess(stop, len(calls) - 1)
         self.assertEqual(calls[-1]["args"], ["orchestration", "worker-start", "--environment", "local",
-            "--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old", "--worktree", "id:" + WT,
+            "--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old", "--worktree",
+            "id:" + self.env["FAKE_NEW_WORKTREE"],
             "--agent", "omp", "--model", "devin/claude-sonnet-5-5:high", "--json", "--full", "--effort", "high"])
         [initial, retry] = self.records("ORCA_LEDGER")
         resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
-        self.assertIn(str(resume), calls[0]["spec"])
+        self.assertIn(str(resume), calls[1]["spec"])
         self.assertEqual(resume.read_text(), self.env["FAKE_FINAL_CHECKPOINT"])
         self.assertEqual((retry["dispatch"], retry["retry_of"], retry["reason"], retry["sha"], retry["attempt"]),
                          ("ctx_new", "ctx_old", "window_5h", SHA, 2))
         self.assertTrue(retry["auto_default"])
         self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
         self.assertEqual(retry["jev_choice"], "claude-sonnet-5-5")
+
+    def test_handoff_folds_only_predecessor_hook_kinds(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        path = self.root / ".conductor/hook-flags.jsonl"
+        flag = {"schema_version": 1, "task": initial["quota_task"], "dispatch": initial["hook_context_id"],
+                "flag": "test_weakening", "reason": "not exported"}
+        path.write_text("bad record\n" + "".join(json.dumps(row) + "\n" for row in (
+            flag, flag, dict(flag, flag="guard_tamper"), dict(flag, dispatch="other", flag="identity_tamper"),
+            dict(flag, task="other", flag="file_out_of_scope"))))
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original, replacement = self.records("ORCA_LEDGER")
+        self.assertNotIn("flags", original)
+        self.assertEqual(replacement["retry_of"], original["dispatch"])
+        self.assertEqual(replacement["flags"], ["guard_tamper", "test_weakening"])
 
     def test_handoff_retry_of_preserves_predecessor_lineage_and_round(self):
         self.write_json(self.task, {"id": "T-repair-v2", "lineage": "T-original", "role": "implement", "send_backs": 2})
@@ -820,7 +969,7 @@ class DispatchTest(unittest.TestCase):
             results = list(pool.map(lambda _: self.launch("--decision", decision), range(2)))
         self.assertEqual(sorted(r.returncode for r in results), [0, 9], [r.stderr for r in results])
         self.assertIn("already used", next(r.stderr for r in results if r.returncode == 9))
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_start_with_ambiguous_outcome_consumes_decision(self):
         self.escalate()
@@ -831,7 +980,7 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertIn("already used", result.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_jev_high_risk_requires_owner_and_event_and_survives_later_lower_score(self):
         self.env["FAKE_HIGH_RISK"] = "0.8"
@@ -849,7 +998,11 @@ class DispatchTest(unittest.TestCase):
         [row] = self.records("ORCA_LEDGER")
         self.assertIn("high_risk", row["risk_flags"])
         self.assertEqual(row["approver"], "owner")
-        self.assertEqual(self.records("CALLS")[0]["args"][-2:], ["--effort", "high"])
+        create, start = [call["args"] for call in self.records("CALLS")]
+        self.assertEqual(create[:2], ["worktree", "create"])
+        self.assertEqual(start[:2], ["orchestration", "worker-start"])
+        self.assertEqual(start[start.index("--worktree") + 1], "id:" + self.env["FAKE_NEW_WORKTREE"])
+        self.assertEqual(start[-2:], ["--effort", "high"])
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
         retry = self.retry()
         self.assertEqual(retry.returncode, 0, retry.stderr)
@@ -949,11 +1102,11 @@ class DispatchTest(unittest.TestCase):
 
     def test_owner_override_jev_exit_zero_checks_quota_preflight_and_records_actual_model(self):
         self.audit_jev_exit_zero()
-        worktree = "id:" + WT
+        worktree = "id:" + self.env["FAKE_NEW_WORKTREE"]
         decision = self.approved("--owner-ref", "event_42", "--worktree", worktree, approver="owner")
         result = self.launch("--decision", decision, "--worktree", worktree, "--selector", SONNET)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")][-2:], ["show", "worker-start"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")][-3:], ["show", "list", "worker-start"])
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual((row["model_launched"], row["override_by"], row["decision_id"]), (SONNET, "owner", decision))
         self.assertTrue(Path(self.env["QUOTA_STATE"]).exists())
@@ -1147,7 +1300,7 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], usage())
         launched = self.launch("--decision", decision)
         self.assertEqual(launched.returncode, 0, launched.stderr)
-        [call] = self.records("CALLS")
+        _, call = self.records("CALLS")
         self.assertEqual(call["args"][1], "worker-start")
         self.assertNotIn("--retry-of", call["args"])
         self.assertIn("Original assignment.", call["spec"])
@@ -1165,7 +1318,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_record_dry_run_verifies_owner_and_prints_binding_without_claim(self):
         self.audit_jev_exit_zero()
-        worktree = "id:" + WT
+        worktree = "id:" + self.env["FAKE_NEW_WORKTREE"]
         flags = ("--owner-ref", "event_42", "--worktree", worktree)
         self.env["FAKE_ITEM_EVENT"] = "bot"
         invalid = self.record_decision(*flags, "--dry-run", approver="owner")
