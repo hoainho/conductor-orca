@@ -1,0 +1,9 @@
+<Tiêu đề một dòng>
+
+Tóm tắt: <hai đến ba câu>
+
+Chi tiết:
+- <các gạch đầu dòng ngắn, mỗi dữ kiện một ý>
+
+Tham chiếu:
+- <URL, tệp, PR, commit, mã; nếu có>

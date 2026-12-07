@@ -38,6 +38,16 @@ Owner rules of 2026-12-07 (`~/.orca/bots/nho/memory/conductor-strategy.md`); dat
 - Exit `0`: worker ready or dry run succeeded. `2`: bad input, invalid decision, or other model/quota gate error. `3`: quota usage unavailable. `4`: escalate to Nho (either `model-route` exit 4 or its `escalate_to_nho` decision). `5`: wait. `6`: quota exhausted. `7`: inspect the Orca receipt or ledger error; do not repeat a start blindly. `8`: `quota-gate` exit 5, notice to Nho still pending; the quota decision is printed but no worker is started or stopped. Quota state may already reflect the decision.
 - A ready, starting, or outcome-unknown worker with a dispatch receipt gets a pending ledger row, even if Orca `--full` exits 1. Handoff requires the receipt to confirm the selected launch model. `CONDUCTOR_DISPATCH_*` metadata is passed to the Orca CLI process only; the launcher does not forward it to the worker and the observer does not consume it yet.
 
+### `bin/report-glue --in <report file | - | inline JSON> --kind <worker_to_bot|bot_to_bot|notice|doc> [--dry-run] [--json]`
+MiniMax-M4 glue layer (owner rule 2026-12-07: only re-format, a script checks every fact, the original is always attached).
+
+1. **Extract (no LLM):** URLs, PR refs (`#n`, `owner/repo#n`), SHAs (7-40 lowercase hex with a digit and a letter), numbers with a unit or `%` (`30m`, `272K`, `12 tests`, `$2`), paths, status words (ACCEPT, SEND BACK, pass, fail, OK, blocked, merged, done, ...), task/ctx/item/session ids. A JSON input is flattened to `key: value` lines first.
+2. **Re-format:** `omp -p <prompt> --model minimax-code/MiniMax-M4:high --mode json` with a Vietnamese template from `conductor_orca/glue_templates/<kind>.txt`. The prompt forbids adding, dropping or changing facts and judging status. The call is toolless, sessionless, `--offline`, and a run-scoped `--config` overlay turns off `retry.modelFallback`, so a MiniMax failure never spills onto Codex/Devin. `OMP` overrides the binary, `REPORT_GLUE_TIMEOUT` (default 120 s) the timeout, `REPORT_GLUE_DEBUG_DIR` saves omp's raw stdout/stderr.
+3. **Check (no LLM):** every extracted fact must appear verbatim (status words case-insensitive); the output may not contain a URL, SHA, PR ref, path, id, status word or bare number that the input does not. Any mismatch, empty/overlong reply, MiniMax error, timeout, out-of-quota (429/usage limit) or input over 20000 chars prints the **original text unchanged** followed by one `Lưu ý:` line with the reason.
+4. A pointer line `Bản gốc: <path> (sha256 <12>, <n> bytes)` is always appended. Exit 0 whether formatted or fell back; exit 2 for bad usage or unreadable input. `--dry-run` prints facts and the prompt (JSON) and never calls the model.
+
+The model call is injectable: `conductor_orca.glue.run_glue(raw, kind, model_call=fn)`; tests use fakes that drop, alter or invent facts. Not checked: which fact belongs to which sentence, and negation ("not pass").
+
 ### `bin/jev-ask`: Jev call with a log
 Thin wrapper around `conductor.py judge` (same question schema as `playbook.md`).
 

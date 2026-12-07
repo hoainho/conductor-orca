@@ -272,7 +272,7 @@ class RunTest(unittest.TestCase):
         result, _ = self.run_glue(glue.ModelError("quota", "429 usage limit"))
         self.assert_fallback(result)
         self.assertIn("quota", result["text"])
-        self.assertEqual(result["reason"], "quota")
+        self.assertEqual(result["reason"], "model_quota")
 
     def test_unexpected_exception_also_falls_back(self):
         result, _ = self.run_glue(RuntimeError("boom"))
@@ -388,7 +388,8 @@ class OmpCallTest(unittest.TestCase):
         os.environ["OMP"] = write_fake_omp(self.tmp.name, body)
 
     def argv(self):
-        return json.loads(open(self.log).read().splitlines()[-1])
+        with open(self.log) as f:
+            return json.loads(f.read().splitlines()[-1])
 
     def test_command_line_is_model_pinned_toolless_and_has_no_fallback(self):
         self.omp(JSON_OK)
@@ -405,9 +406,18 @@ class OmpCallTest(unittest.TestCase):
     def test_overlay_disables_model_fallback_to_other_providers(self):
         self.omp(JSON_OK + "\nopen(os.environ['FAKE_OMP_LOG'] + '.overlay', 'w').write(open(sys.argv[sys.argv.index('--config') + 1]).read())\n")
         glue.omp_model_call("P")
-        text = open(self.log + ".overlay").read()
+        with open(self.log + ".overlay") as f:
+            text = f.read()
         self.assertIn("modelFallback: false", text)
         self.assertIn("usageAwareFallback: false", text)
+
+    def test_parses_a_real_m4_json_stream(self):
+        # tests/fixtures/omp_json_m4.jsonl: trimmed capture of one live `omp --mode json` run (thinking + text blocks)
+        with open(os.path.join(ROOT, "tests", "fixtures", "omp_json_m4.jsonl")) as f:
+            text = glue.parse_omp_json(f.read())
+        self.assertTrue(text.startswith("Báo cáo worker"))
+        self.assertIn("(không có)", text)
+        self.assertNotIn("thinking", text)
 
     def test_plain_text_stdout_is_not_trusted(self):
         self.omp("print('just words')\n")
@@ -464,7 +474,10 @@ class CliTest(unittest.TestCase):
         return subprocess.run([sys.executable, BIN] + list(args), capture_output=True, text=True, env=env, input=stdin)
 
     def calls(self):
-        return open(self.log).read().splitlines() if os.path.exists(self.log) else []
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return f.read().splitlines()
 
     def test_formatted_output_and_pointer(self):
         r = self.cli("--in", self.report, "--kind", "worker_to_bot")
@@ -519,7 +532,8 @@ class CliTest(unittest.TestCase):
 
     def test_binary_input_is_rejected(self):
         p = os.path.join(self.d, "bin.dat")
-        open(p, "wb").write(b"\xff\xfe\x00\x01")
+        with open(p, "wb") as f:
+            f.write(b"\xff\xfe\x00\x01")
         self.assertEqual(self.cli("--in", p, "--kind", "doc").returncode, 2)
 
 

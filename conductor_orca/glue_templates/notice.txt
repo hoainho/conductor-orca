@@ -1,0 +1,4 @@
+Thông báo
+- Tiêu đề: <một dòng>
+- Nội dung: <hai đến bốn gạch đầu dòng ngắn>
+- Liên kết: <các gạch đầu dòng, nếu có>
