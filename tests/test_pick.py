@@ -1,4 +1,8 @@
 import unittest
+from contextlib import redirect_stderr
+import io
+import json
+from unittest.mock import patch
 
 from conductor_orca import picker
 from tests.o2_fixtures import OMP_CONFIG, PROFILE, PROVIDERS, clone, usage
@@ -56,6 +60,29 @@ class PickTest(unittest.TestCase):
             self.choose(profile=dict(PROFILE, providers_allowed=["devin"]),
                         workers=[{"status": "running", "provider": "devin"}],
                         conductor_running=[{"provider": "devin"}])
+
+    def test_missing_independent_candidates_precedes_both_worker_caps(self):
+        def run(role, workers, remaining):
+            quota = usage(("devin", remaining, 2000), ("anthropic", remaining, 3000), ("openai-codex", .9, 1000))
+            with patch.object(picker, "load_policy", return_value={"profiles": {"personal": PROFILE},
+                                                                   "providers": PROVIDERS}), \
+                    patch.object(picker, "load_omp_config", return_value=OMP_CONFIG), \
+                    patch.object(picker, "live_inputs", return_value=({}, workers, quota)), \
+                    patch.object(picker, "_quota_mode", return_value=None), redirect_stderr(io.StringIO()) as stderr:
+                code = picker.main(["personal", role, "--against", "openai-codex/gpt-6.2-sol:high", "--json"])
+            return code, json.loads(stderr.getvalue())
+
+        devin = [{"status": "running", "provider": "devin"}] * 2
+        for role in ("review", "verify"):
+            for workers in ([], devin, devin * 2):
+                with self.subTest(role=role, workers=len(workers)):
+                    code, report = run(role, workers, 0)
+                    self.assertEqual((code, report["verdict"]), (4, "escalate_to_nho"))
+                    candidates = [x for x in report["detail"]["considered"] if x["vendor"] == "anthropic"]
+                    self.assertEqual({x["provider"] for x in candidates}, {"anthropic", "devin"})
+                    self.assertTrue(all(x["remaining"] == 0 and "quota" in x["reason"] for x in candidates))
+            with self.subTest(role=role, quota_available=True):
+                self.assertEqual(run(role, devin * 2, .9)[0], 3)
 
     def test_minimax_is_only_eligible_for_chore(self):
         omp = clone(OMP_CONFIG)

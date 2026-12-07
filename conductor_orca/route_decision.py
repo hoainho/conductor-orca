@@ -36,15 +36,7 @@ def snapshot(task_path, spec_path, profile, item, repo, worktree):
 
 
 def _audit(task, profile, item):
-    latest, flags, observed = None, set(), 0
-    for row, exact in model_route.audit_rows(task, profile, item, model_route.default_log_path()):
-        flags.update(row["risk_flags"])
-        if "high_risk" in row["escalation_reasons"]:
-            flags.add("high_risk")
-        if row["role"] == "implement":
-            observed = max(observed, int(row["task"].get("send_backs") or 0))
-        if exact:
-            latest = row
+    latest, flags, observed = model_route.audit_history(task, profile, item)
     if latest is None:
         raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
     if block := model_route.repair_block(task, observed):
@@ -88,7 +80,7 @@ def _owner_comment(item, event_id):
 
 
 def _directory():
-    return Path(common.HOME) / ".conductor" / "route-decisions"
+    return model_route.state_directory() / "route-decisions"
 
 
 def _path(decision_id):

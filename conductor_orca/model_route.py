@@ -2,16 +2,17 @@
 
 Low confidence and deviation use the table default; only grantable approvals and
 exhausted repair rounds point to the owner. Unroutable inputs are refused.
-Every decision is appended to ROUTE_LOG.
+Every non-preview decision is appended to the local route decision store.
 """
 import fcntl
 import json
 import math
 import os
+from pathlib import Path
+import pwd
 import time
 
 from . import routing
-from .common import HOME
 
 EXIT_ESCALATE = 4
 EXIT_REFUSED = 2
@@ -38,8 +39,13 @@ class RouteRefused(Exception):
     pass
 
 
+def state_directory():
+    # Environment overrides can relocate operational logs, but not the history enforcing owner gates.
+    return Path(pwd.getpwuid(os.getuid()).pw_dir) / ".conductor"
+
+
 def default_log_path():
-    return os.environ.get("ROUTE_LOG") or os.path.join(HOME, ".conductor", "route-decisions.jsonl")
+    return state_directory() / "route-decisions.jsonl"
 
 
 def assert_jev_may_decide(name, policy):
@@ -87,9 +93,8 @@ def _append(path, record):
         handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def audit_rows(task, profile, item, path):
-    """Yield matching rows and whether they describe this exact task context."""
-    context = {key: task[key] for key in TASK_FIELDS if key in task}
+def audit_rows(profile, item, path):
+    """Yield all route decisions for the item. A caller's task ID is not a lineage boundary."""
     try:
         log = open(path, encoding="utf-8")
     except FileNotFoundError:
@@ -100,11 +105,23 @@ def audit_rows(task, profile, item, path):
             row = json.loads(line)
             if (row.get("schema") == 1 and row.get("question") == QUESTION and
                     row.get("profile") == profile and str(row.get("item")) == str(item)):
-                audited = row["task"]
-                if audited == context:
-                    yield row, True
-                elif task.get("id") and audited.get("id") == task["id"]:
-                    yield row, False
+                yield row
+
+
+def audit_history(task, profile, item, path=None):
+    context = {key: task[key] for key in TASK_FIELDS if key in task}
+    latest, flags, observed = None, set(), 0
+    for row in audit_rows(profile, item, path or default_log_path()):
+        audited = row["task"]
+        if audited == context:
+            latest = row
+        if audited == context or (task.get("id") and audited.get("id") == task["id"]):
+            flags.update(row["risk_flags"])
+        flags.update(OWNER_FLAGS.intersection(row["risk_flags"]))
+        flags.update(OWNER_FLAGS.intersection(row.get("escalation_reasons", ())))
+        if row["role"] == "implement":
+            observed = max(observed, repair_round(audited))
+    return latest, flags, observed
 
 
 def repair_round(task):
@@ -151,31 +168,32 @@ def _fit_context(default, options, task, rules, writer, waiver):
     return default
 
 
-def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None, now=None):
+def task_owner_flags(task, rules):
+    raw = task.get("tags", [])
+    if not isinstance(raw, list) or not all(isinstance(tag, str) for tag in raw):
+        raise ValueError("tags must be an array of strings")
+    tags = set(raw)
+    flags = tags & OWNER_ONLY_TAGS
+    if task.get("high_risk") or tags.intersection(rules.get("high_risk_tags", ())):
+        flags.add("high_risk")
+    return flags
+
+
+def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None, now=None, *, persist=True):
     if ask is None:
         from .jev import ask
     assert_jev_may_decide(QUESTION, policy)
     task = {k: task[k] for k in TASK_FIELDS if k in task}
-    raw_tags = task.get("tags", [])
-    if not isinstance(raw_tags, list) or not all(isinstance(tag, str) for tag in raw_tags):
-        raise ValueError("tags must be an array of strings")
+    owner = task_owner_flags(task, rules)
     default = routing.default_route(task, rules)
     options = rules["roles"][task["role"]]["options"]
     jev_policy = (policy or {}).get("jev") or {}
     min_conf = _number(jev_policy.get("min_confidence"))
     min_conf = 0.7 if min_conf is None else min_conf
     path = log_path or default_log_path()
-    history = os.environ.get("DISPATCH_ROUTE_HISTORY") or path
-    tags = set(raw_tags)
-    owner = tags & OWNER_ONLY_TAGS
-    observed = 0
-    for row, _ in audit_rows(task, profile, item, history):
-        owner.update(OWNER_FLAGS.intersection(row["risk_flags"]))
-        if row["role"] == "implement":
-            observed = max(observed, int(row["task"].get("send_backs") or 0))
+    _, prior_flags, observed = audit_history(task, profile, item, path)
+    owner.update(OWNER_FLAGS.intersection(prior_flags))
     repair = repair_block(task, observed)
-    if task.get("high_risk") or tags.intersection(rules.get("high_risk_tags", ())):
-        owner.add("high_risk")
     refused = []
     context_limited = not default["fallback_chain"]
     if repair != REPAIR_LIMIT:
@@ -227,10 +245,8 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     escalation = None
     if repair == REPAIR_LIMIT:
         escalation, reasons = "owner", [REPAIR_LIMIT, *sorted(owner)]
-    elif refused:
-        reasons = []
     elif owner:
-        escalation, reasons = "owner", sorted(owner) + soft
+        escalation, reasons = (None if refused else "owner"), sorted(owner) + soft
     else:
         reasons = []
     flags = list(dict.fromkeys(default["flags"] + sorted(owner) + refused + ([repair] if repair else [])))
@@ -242,15 +258,17 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
               "risk_flags": flags, "escalate_to": escalation, "escalation_reasons": reasons}
     if repair == REPAIR_LIMIT:
         result["approval_instructions"] = REPAIR_STOP
-    elif escalation == "owner":
-        result["approval_instructions"] = OWNER_INSTRUCTIONS
+    elif owner:
+        result["approval_exit"] = EXIT_ESCALATE
+        result["approval_instructions"] = ("After correcting the refusal, " if refused else "") + OWNER_INSTRUCTIONS
     if refused:
         result["refusal_reasons"] = refused
     if not (escalation or refused) and soft:
         result.update(auto_default=True, auto_default_reasons=soft)
     if "plan_reviewer" in default:
         result["plan_reviewer"] = default["plan_reviewer"]
-    _append(path, dict(result, profile=profile, item=item))
+    if persist:
+        _append(path, dict(result, profile=profile, item=item))
     return result
 
 

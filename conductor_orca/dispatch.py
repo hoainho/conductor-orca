@@ -55,40 +55,58 @@ def _show(group, verb, *args):
     return _orca_result(_run(_local(group, verb, *args)))
 
 
-def _route(args):
-    cmd = [BIN / "model-route", "--profile", args.profile, "--item", str(args.item), "--task", args.task_json]
-    if args.dry_run:
-        # model-route currently always audits the decision and Jev call. A preview
-        # asks the same question but does not persist either log or emit telemetry.
-        with tempfile.TemporaryDirectory(prefix="dispatch-route-") as folder:
-            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", ROUTE_LOG=f"{folder}/route", JEV_LOG=f"{folder}/judge",
-                       DISPATCH_ROUTE_HISTORY=model_route.default_log_path(),
-                       CONDUCTOR_OTEL_LOG=f"{folder}/otel", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="disabled")
-            result = _run(cmd, env=env)
-    else:
-        result = _run(cmd)
-    status = result.returncode
-    route = None
-    if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3, model_route.EXIT_NEEDS_SPLIT):
-        # Older model-route builds used exit 3 for an independence diagnostic.
+def _preview_route(args):
+    task = common.load_json(Path(args.task_json))
+    if not isinstance(task, dict):
+        raise ValueError("task must be a JSON object")
+    try:
+        policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+    except (OSError, ValueError):
+        policy = {}
+    with tempfile.TemporaryDirectory(prefix="dispatch-route-") as folder:
+        overrides = {"JEV_LOG": f"{folder}/judge", "CONDUCTOR_OTEL_LOG": f"{folder}/otel",
+                     "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "disabled"}
+        previous = {key: os.environ.get(key) for key in overrides}
+        os.environ.update(overrides)
         try:
-            route = json.loads(result.stdout)
-        except ValueError:
-            pass
+            return model_route.route(task, quota.load_rules(), policy, profile=args.profile, item=args.item, persist=False)
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
+def _route(args):
+    if args.dry_run:
+        route = _preview_route(args)
+        status = model_route.exit_code(route)
+        output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
+    else:
+        result = _run([sys.executable, "-I", "-B", BIN / "model-route", "--profile", args.profile, "--item",
+                       str(args.item), "--task", args.task_json])
+        status, output, route = result.returncode, result.stdout, None
+        if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3, model_route.EXIT_NEEDS_SPLIT):
+            # Older model-route builds used exit 3 for an independence diagnostic.
+            try:
+                route = json.loads(output)
+            except ValueError:
+                pass
     if isinstance(route, dict):
         reasons = route.get("refusal_reasons")
         if status == 3 and route.get("role") in ("review", "verify") and (
                 "cross_family_impossible" in (route.get("escalation_reasons") or ())):
             reasons = ["cross_family_impossible"]
         if status == model_route.EXIT_NEEDS_SPLIT and model_route.CONTEXT_LIMIT in (reasons or ()):
-            print(result.stdout, end="")
+            print(output, end="")
             raise DispatchError("needs_split: no eligible route fits the task context", status)
         if reasons:
-            print(result.stdout, end="")
+            print(output, end="")
             raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
         target = route.get("escalate_to")
         if status in (0, ESCALATE) and target == "owner":
-            print(result.stdout, end="")
+            print(output, end="")
             if model_route.REPAIR_LIMIT in (route.get("escalation_reasons") or ()):
                 guidance = model_route.REPAIR_STOP
             else:
@@ -175,6 +193,28 @@ def _preflight(args):
         raise common.ScopeError(str(exc)) from exc
 
 
+def _scope_owner_report(args, error):
+    # Scope is still the first gate. Inspect only already-known owner flags; never call Jev or touch a receipt.
+    try:
+        _, history, _ = model_route.audit_history({}, args.profile, args.item)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        history = set()
+    flags = model_route.OWNER_FLAGS.intersection(history)
+    try:
+        task_path = Path(args.task_json)
+        if task_path.is_file():
+            task = common.load_json(task_path)
+            if isinstance(task, dict):
+                flags.update(model_route.task_owner_flags(task, quota.load_rules()))
+    except (OSError, ValueError):
+        pass  # Bad diagnostic input cannot replace the scope refusal.
+    if flags:
+        print(json.dumps({"refusal_reasons": ["scope_refused"], "error": str(error), "escalate_to": None,
+                          "escalation_reasons": sorted(flags), "approval_exit": ESCALATE,
+                          "approval_instructions": "After correcting scope, use a valid scoped receipt or "
+                                                   + model_route.OWNER_INSTRUCTIONS}))
+
+
 def _approved_route(args, rules):
     try:
         task, spec, binding = route_decision.snapshot(
@@ -219,9 +259,9 @@ current step, write the checkpoint, and stop. Never start a second writer.
 """
 
 
-def _repair_path(profile, item, task, round_number):
-    key = sha256(json.dumps([profile, item, task, round_number]).encode("utf-8")).hexdigest()
-    return Path(common.ledger_path()).resolve().parent / "repair-rounds" / key
+def _repair_path(profile, item, lineage, round_number):
+    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
+    return model_route.state_directory() / "repair-rounds" / key
 
 
 def _repeated_repair(round_number):
@@ -283,7 +323,7 @@ def _dispatch(args):
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
     else:
-        spec = args.spec_file.read_text(encoding="utf-8")
+        spec = args.spec_file.read_bytes().decode("utf-8")
         route = _route(args)
         rules = quota.load_rules()
     task, role, requested = route["task"], route["role"], route["selector"]
@@ -294,9 +334,18 @@ def _dispatch(args):
     checkpoint_id = str(uuid.uuid4())
     task_key = str(task.get("id") or checkpoint_id)
     round_number = model_route.repair_round(task)
-    repair_path = _repair_path(args.profile, args.item, task_key, round_number) if round_number else None
-    if repair_path is not None and os.path.lexists(repair_path):
-        _repeated_repair(round_number)
+    repair_path = None
+    if round_number:
+        spec_hash = sha256(spec.encode("utf-8")).hexdigest()
+        repair_path = _repair_path(args.profile, args.item, "spec:" + spec_hash, round_number)
+        if os.path.lexists(repair_path):
+            _repeated_repair(round_number)
+        # Pre-lineage claims used the caller ID. Honour them after an upgrade, including renamed tasks.
+        for row in model_route.audit_rows(args.profile, args.item, model_route.default_log_path()):
+            previous = row["task"]
+            if (previous.get("id") and model_route.repair_round(previous) == round_number and
+                    os.path.lexists(_repair_path(args.profile, args.item, previous["id"], round_number))):
+                _repeated_repair(round_number)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
     if selected != requested:
@@ -450,8 +499,10 @@ def main(argv=None):
         return route_decision.REFUSED
     except common.ScopeError as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
+        if not handoff:
+            _scope_owner_report(args, exc)
         return exc.exit_code
-    except (OSError, ValueError, KeyError, TypeError, quota.GateError, DispatchError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, quota.GateError, model_route.RouteRefused, DispatchError) as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
         return exc.code if isinstance(exc, DispatchError) else 2
     return 0
