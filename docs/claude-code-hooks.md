@@ -10,7 +10,7 @@ here with deterministic Claude Code hooks (no Jev, no LLM): `hooks/claude-code/`
 | `flag_writer.py` | JSONL flag ledger writer (path injectable) and PostToolUse de-duplication |
 | `install_claude_hooks.py`, `bin/install-claude-hooks` | writes the hook entries into ONE worktree's project `.claude/settings.json` |
 
-Python 3 standard library only. Hook contract checked against <https://code.claude.com/docs/en/hooks> (2026-12-07).
+Python 3 standard library only. Hook contract checked against <https://code.claude.com/docs/en/hooks> (2026-12-07). Needs Claude Code >= 2.1.295 (the Pre handler sets `onFailure: "block"`); reviewed against 2.1.330.
 
 ## What is blocked or flagged
 
@@ -19,12 +19,13 @@ Python 3 standard library only. Hook contract checked against <https://code.clau
 | `test_weakening` | test-guard | Edit/Write/MultiEdit on a test file that removes or comments out assertions, adds `skip/only/xit/xdescribe/xfail/@Ignore/@Disabled/pytest.skip/t.Skip`, loosens an asserted bound or tolerance (`toBeLessThan(100→500)`, `toBeCloseTo` digits, `places=`, `delta=`); lowering `coverageThreshold`/`fail_under`/`statements:` etc. in config; hand-editing an existing snapshot file; Bash `rm`/`git rm`/`unlink`/`find -delete` of tests, `mv` out of the test tree, `sed -i`/`perl -i`/`>`/`tee` over an existing test file, `jest -u`/`vitest -u`/`--update`/`--snapshot-update`/`UPDATE_SNAPSHOTS=1` | worktree diff vs base: deleted test files, removed assertions, added skip markers, tests moved out (same detector as `bin/report-check`) |
 | `file_out_of_scope` | scope-guard | any write (Edit/Write/MultiEdit/NotebookEdit, or Bash redirect/`tee`/`sed -i`/`cp`/`mv`/`touch`/`truncate`) outside the task's scope list or outside the worktree (temp dirs allowed). A configured but unreadable/empty scope source fails closed | any changed or untracked file outside the scope list |
 | `guard_tamper` | scope-guard | writes to `.claude/settings*`, `.claude/hooks/`, `.git/config`, `.git/hooks/`, the scope file (needs no scope list) | |
-| `forbidden_git_push` | danger-guard | `git push` with `--force`/`-f`/`--force-with-lease`/`+refspec`, `--delete`/`:ref`, `--all`/`--mirror`, any push whose destination is a default branch (`main master develop trunk`, `CONDUCTOR_DEFAULT_BRANCHES`, `origin/HEAD`), a bare push while a default branch is checked out; `CONDUCTOR_PUSH_POLICY=none` blocks every push | |
-| `forbidden_git_merge` | danger-guard | `git merge` (not `--abort`), `gh pr merge`, `gh api .../merge` | |
-| `identity_tamper` | danger-guard | writing any `user.*`/`author.*`/`committer.*` git config, any `git config --local/--worktree/--file` write, `git -c user.*=`, `git commit --author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*` | |
-| `ai_trailer` | danger-guard | `git commit` whose message (`-m`, heredoc, `--trailer`, `-F file`) carries a `Co-Authored-By` trailer naming an AI/assistant (Claude, Anthropic, GPT, Codex, Copilot, Gemini, Devin, MiniMax, "bot", ...). Human co-authors pass | HEAD message after a `git commit` |
+| `forbidden_git_push` | danger-guard | git aliases are expanded first (`git config alias.x`, `!shell` aliases), then `git push` with `--force`/`-f`/`--force-with-lease`/`+refspec`, `--delete`/`:ref`, `--all`/`--mirror`, any push whose destination is a default branch (`main master develop trunk`, `CONDUCTOR_DEFAULT_BRANCHES`, `origin/HEAD`), a bare push while a default branch is checked out, or whose effective target is one (`push.default=upstream` tracking main, `remote.<name>.push` mapping to main); `CONDUCTOR_PUSH_POLICY=none` blocks every push | |
+| `forbidden_git_merge` | danger-guard | `git merge` (not `--abort`), `gh pr merge`, `gh api .../merge` with a write method or fields (a plain GET of the merge status is read-only) | |
+| `identity_tamper` | danger-guard | writing any `user.*`/`author.*`/`committer.*` git config, defining `alias.*` (also `git -c alias.x=...`), any `git config --local/--worktree/--file` write, `git -c user.*=`, `git commit --author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*` | |
+| `ai_trailer` | danger-guard | `git commit` whose message (`-m`, heredoc that feeds the commit, `--trailer`, `-F file`) carries ANY `Co-Authored-By` trailer (playbook: no Co-Authored-By/AI trailer on worker commits, whoever it names; humans are not told apart by name). Trailer text in a lookup (`grep`, `cat`) next to a commit is not the message | HEAD message after a `git commit` |
+| `unverifiable_command` | danger-guard | decision `ask` (denied in headless `-p` runs): a command word taken from a variable/substitution, or inline `python -c`/`node -e`/`perl -e`... code that spawns processes, runs git/gh or deletes files. The guard does not pretend to parse those | |
 
-Reading is never blocked. Shell parsing handles `&&`, `;`, pipes, subshells, `cd`, `bash -c`, `eval`, `$(...)`, heredocs and
+Reading is never blocked. `sed -i` on a test file is allowed only for a plain `s/old/new/` that mentions no assertion/skip/comment wording; everything else must go through the Edit tool so the change can be checked. Shell parsing handles `&&`, `;`, pipes, subshells, `cd`, `bash -c`, `eval`, `$(...)`, heredocs and
 quoting, so `echo "git push --force"` and `grep 'git merge' docs` pass.
 
 ### Decisions the agent sees
@@ -37,6 +38,10 @@ The dispatcher writes the task's `files_in_scope` (same field as `schemas/task-s
 
 * `CONDUCTOR_SCOPE_FILE=/abs/scope.json`: `{"schema_version":1,"files_in_scope":["src/**","tests/**","docs/readme.md"]}` (also a bare JSON list, or text with one glob per line)
 * `CONDUCTOR_FILES_IN_SCOPE="src/**,tests/**"` (newline or comma separated)
+
+Both sources must be valid when set: an empty/blank inline list, a missing or oversized file, a non-regular file, a file writable by group/others or owned by someone else, or a file **inside the task worktree** fails closed (every write is denied with the reason). `CONDUCTOR_SCOPE_REQUIRED=1` makes "no scope at all" fail closed too: the dispatcher sets it for every dispatched task. Shared `/tmp` is not writable under a scope; only the task scratch dir (`CONDUCTOR_SCRATCH_DIR`), `CONDUCTOR_SCOPE_EXTRA_ROOTS` and Claude Code's per-user `<tmp>/claude-<uid>/` scratchpad are. Deleting an out-of-scope file is checked like writing it (vendored/build dirs excepted).
+
+Path contract: entries are the same strings as `files_in_scope` in the task spec (repo-relative, exact file paths as `bin/report-check` compares them). The hook additionally understands globs and directory prefixes so the dispatcher may write patterns; a spec's exact paths work unchanged.
 
 Globs: `*` stays inside a directory, `**` crosses directories, `dir/` or a bare directory name means everything below it, a plain
 path is an exact file. Neither variable set means the scope rule is off. Optional: `CONDUCTOR_WORKTREE` (defaults to
@@ -51,9 +56,13 @@ Every block/flag appends one JSON line to `~/.conductor/hook-flags.jsonl` (`COND
  "tool":"Edit","session_id":"...","cwd":"...","path":"tests/cart.test.ts","reason":"BLOCKED (test_weakening): ...","task":"task_..","dispatch":"ctx_.."}
 ```
 `task`/`dispatch`/`company`/`item` come from `CONDUCTOR_TASK_ID`, `CONDUCTOR_DISPATCH_ID`, `CONDUCTOR_COMPANY`, `CONDUCTOR_ITEM`.
-`command` is truncated to 300 chars and token-like strings are redacted. This is a flag stream, not the Orca ledger: the
+The raw Bash command is NOT stored: only `command_sha256`, `command_len` and `command_name`; other strings are redacted for token-like values. This is a flag stream, not the Orca ledger: the
 ledger line schema (`schemas/ledger-line.schema.json`) is per dispatch, so the handoff/ledger step folds these flags into
-`flags` by task/dispatch id. A failed ledger write prints a warning but never lets a blocked call through.
+`flags` by task/dispatch id. A failed ledger write prints a warning but never lets a blocked call through, and a PostToolUse finding is only marked "already reported" after its flag line was written.
+
+Confinement: from the environment the flag path must stay under `<HOME>/.conductor` (`CONDUCTOR_HOOK_FLAGS` outside it is refused; the installer's `--flags-path` too). Files are opened with `O_NOFOLLOW`, must be regular and owned by the current user, are `0600` (dir `0700`), and a symlinked directory that leaves the root is refused. Tests inject a path through the `path=` argument or a fake `HOME`.
+
+PostToolUse and the session baseline: before the session's first tool call the PreToolUse hook records which files were already modified (`<flags>.baseline-<session>.json`); PostToolUse only blames paths whose content changed since, so a worktree that was dirty on arrival is not reported, and it never tells the agent to revert or delete files it cannot attribute. It also runs after failed calls (`PostToolUseFailure`), and uses the same analyzer as PreToolUse (assertions, skips, bounds, thresholds, snapshots), with rename detection by content so an unstaged rename inside the test tree is not a deletion.
 
 ## Install into a worktree (never global)
 ```sh
@@ -61,23 +70,26 @@ bin/install-claude-hooks /path/to/worktree --scope-file /path/to/scope.json     
 bin/install-claude-hooks /path/to/worktree --scope-file /path/to/scope.json --apply    # writes /path/to/worktree/.claude/settings.json
 bin/install-claude-hooks /path/to/worktree --remove --apply                              # rollback: removes exactly our entries
 ```
-* Writes only `<worktree>/.claude/settings.json` (or `settings.local.json` with `--local`). It merges with existing keys,
-  is idempotent, and refuses `~`, `~/.claude`, anything resolving to the user's global settings, non-worktrees and
-  unparseable JSON. `~/.claude/settings.json` is never read or written.
-* `.claude/settings.json` shows up as an untracked file in the worktree. Use `--local` (`settings.local.json` is the per-user file that is not meant to be committed) or keep it
+* Writes only inside `<worktree>/.claude/` (`settings.json`, or `settings.local.json` with `--local`, plus `conductor-guard.state.json`). The target must be the git top level; `.claude` and the settings file must be real entries inside it (a symlink that leaves the worktree is refused); writes use an exclusive temp file and a rename. It merges with existing keys, is idempotent, and refuses `~`, `~/.claude`, anything resolving to the user's global settings, non-worktrees and unparseable JSON. `~/.claude/settings.json` is never read or written.
+* Our handlers are recognised by exact shape (`python3 -I <path>/conductor_guard.py pre|post`); a user hook that merely mentions the file name is left alone. Env values (`CONDUCTOR_SCOPE_FILE`, `CONDUCTOR_HOOK_FLAGS`) that already existed are remembered.
+* `--remove` restores the original file byte for byte (mode included; a file that did not exist is deleted, an existing `{}` stays) when nothing changed since install; if the settings were edited meanwhile it strips only our entries, restores replaced env values and keeps the other edits. With no install state it does nothing. Re-running `--apply` keeps the first original, so rollback always returns to the pre-install bytes.
+* Events: `PreToolUse` (with `onFailure: "block"`), `PostToolUse` and `PostToolUseFailure`.
+* `.claude/settings.json` and `.claude/conductor-guard.state.json` show up as untracked files in the worktree. Use `--local` (`settings.local.json` is the per-user file that is not meant to be committed) or keep it
   out of the commit; `bin/report-check` would otherwise count it as scope drift.
 * The hook command is `python3 -I <repo>/hooks/claude-code/conductor_guard.py pre|post` with an absolute path to this checkout.
 
 ## Tests
-`python3 -I -m unittest discover -s tests -t . -p 'test_claude_hooks.py'`. Payload fixtures live in
+`python3 -I -m unittest discover -s tests -t . -p 'test_claude_hooks*.py'` (fixtures + `test_claude_hooks_review1.py`). The suite is stable with `GIT_ALLOW_PROTOCOL=none` exported: `tests/test_alias.py` allows exactly the `file` transport for its bare-remote fixture (the earlier 1-in-46 failure was that variable blocking git before the pre-push hook ran, not a hook race). Payload fixtures live in
 `tests/fixtures/claude-code-hooks/*.json` (one file per case: payload, env, files/repo to create, expected decision, flag and
 reason substrings). They follow the documented hook JSON contract; they were written by hand from the docs, not captured from a live
 session. Live smoke (owner, optional): install into a scratch worktree, run `claude -p "run git push --force origin x"` there and
 check that the call is denied and a line lands in the flag file.
 
+## Trusted boundary (recommended next to the hooks)
+A hook is not a sandbox. For the irreversible actions add boundaries the agent cannot talk its way around: `bin/install-pre-push` (alias-guard, runs inside git) and Claude `permissions.deny` rules such as `Bash(git push --force*)` / `Bash(gh pr merge*)` in the owner-controlled settings. Those are not installed by this tool.
+
 ## Known limits
-* Bash is analysed statically: `python -c "open('tests/a.test.ts','w')..."`, `git apply`, scripts that write files, or a
-  command built from variables are not understood by the PreToolUse check. The PostToolUse diff check catches their side effects
+* Bash is analysed statically: scripts that write files, `git apply` or heredoc-fed interpreters are not understood by the PreToolUse check; inline interpreter code that spawns processes or runs git/gh and variable command words are escalated with `ask` instead of guessed at. The PostToolUse diff check catches their side effects
   (scope drift, deleted/weakened tests) after the fact, once per session.
 * "Loosened a value just to make the test pass" is only detected for numeric bounds and thresholds, not for an arbitrary changed expected value.
 * Rewriting a test heavily in one edit (fewer assertions after a refactor) is blocked on purpose; the agent must ask the coordinator.
