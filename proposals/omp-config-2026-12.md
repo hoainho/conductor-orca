@@ -64,7 +64,7 @@ echo "POLICY_SHA=$(git -C "$POL" rev-parse HEAD)" >> "$HOME/.conductor/quota-rou
 
 Bots start work with `dispatch`, never direct `worker-start`. Low confidence or a Jev deviation alone uses the table default; the ledger retains the reasons and Jev's original choice. No message to Nho. Quota fallback to the same model on Devin, virtual-day rotation, and wait/checkpoint do not need approval, including when the task carries `pools_low`.
 
-Exit 10 means correct the profile, repo, or worktree. Exit 2 means correct the route inputs or policy; no receipt waives independent review. Ask the owner on your bot's own item (`needs-you`) only when `escalate_to: owner` requests a grantable decision (high risk, new permission, prod, review exception), or when the repair budget is spent and the owner must decide whether to stop or re-scope. Send only `escalate_to: nho` technical choices to Nho. If the route returned exit 0, only the owner can override it. Use `id:<repo-id>` for `$REPO` and `id:<repo-id>::<path>`, `new-child`, or `new-top-level` for `$WORKTREE`. Keep both files unchanged when using a receipt.
+Exit 10 means correct the profile, repo, or worktree. Exit 2 means correct the route inputs or policy. Exit 11 (`needs_split`) means no eligible model fits the context; split the task. Ask the owner on your bot's own item (`needs-you`) only when `escalate_to: owner` requests a grantable decision (high risk or one of the `tags` `new_permission`, `prod`, `waive_review`), or when the repair budget is spent and the owner must decide whether to stop or re-scope. Do not ask Nho for a route or use `--approver nho`. Only the owner can override exit 0. Use `id:<repo-id>` for `$REPO`. Pass `$WORKTREE` explicitly when recording: `id:<repo-id>::<path>`, `new-child`, or `new-top-level`. Keep both files unchanged when using a receipt.
 
 For an implementation repair, reuse the original task `id` and advance `send_backs` once per send-back, to a maximum of three repair rounds. The table selects Opus in rounds 2 and 3. Do not reset the count or repeat a round: wait/checkpoint and quota handoff do not start a new round. A receipt cannot extend the repair budget.
 
@@ -76,11 +76,12 @@ For an implementation repair, reuse the original task `id` and advance `send_bac
 # To audit Jev's route without starting a worker, use this instead:
 "$TK/bin/model-route" --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"
 
-# Nho: record only when the exit-4 output says escalate_to: nho.
+# After the owner comments on this item, verify the binding before claiming that event.
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
-  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
+  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" \
+  --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON" --dry-run
 
-# Owner path: after approval on this item, including an exit-0 route override.
+# Record the same binding, including for an approved exit-0 override. Set DECISION_ID from JSON .id.
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
   --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" \
   --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
@@ -90,7 +91,7 @@ For an implementation repair, reuse the original task `id` and advance `send_bac
   --repo "$REPO" --worktree "$WORKTREE" --decision "$DECISION_ID" --selector "$SELECTOR"
 ```
 
-Exit 5 means wait/checkpoint; exit 6 means exhausted. Do not request a routing receipt for either. Exit 9 means the receipt was refused: inspect the diagnostic and never bypass `dispatch`. Exit 7 means inspect Orca before any retry. Review/verify must use another model family than the writer, even through Devin.
+Exit 5 means wait/checkpoint; exit 6 means exhausted. Do not request a routing receipt for either. Exit 9 means the receipt was refused: inspect the diagnostic and never bypass `dispatch`. Exit 7 means inspect Orca before retrying. Only a `review` task tagged `waive_review` with an owner receipt may launch a same-family reviewer in a new session. It cannot skip the review or override scope, preflight, provider permissions or quota. The ledger records `independence_waived_quota: true`. An already-recorded owner event cannot be reused, even if its legacy receipt lacks a worktree.
 
 ## Roll back (owner)
 

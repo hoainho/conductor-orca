@@ -15,6 +15,7 @@ from . import common, model_route
 
 REFUSED = 9
 SELECTOR_PATTERN = r"[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+"
+NHO_DEPRECATED = "deprecated: dùng owner hoặc luật xác định"
 
 
 class DecisionError(Exception):
@@ -53,23 +54,17 @@ def _audit(task, profile, item):
         refused.add("budget_exceeded")
     if refused:
         raise DecisionError("route decision cannot bypass " + ", ".join(sorted(refused)))
-    # Old escalation rows never grant the new, narrower Nho authority.
-    escalation = latest.get("escalate_to", "owner" if latest.get("escalate_to_nho") else None)
-    return escalation, flags
+    return bool(latest.get("escalate_to", latest.get("escalate_to_nho"))), flags
 
 
-def _authority(approver, owner_ref, flags, escalated):
-    if approver not in ("nho", "owner"):
+def _require_owner(approver, owner_ref, flags):
+    if approver == "nho":
+        raise DecisionError(NHO_DEPRECATED)
+    if approver != "owner":
         raise DecisionError("invalid approver")
-    if approver == "nho" and (escalated == "owner" or flags & model_route.OWNER_FLAGS):
-        reason = ", ".join(sorted(flags & model_route.OWNER_FLAGS)) or "this route"
+    if not re.fullmatch(r"\S+", owner_ref or ""):
+        reason = "high_risk" if "high_risk" in flags else "owner approval"
         raise DecisionError(f"{reason} requires --approver owner with --owner-ref (item event ID)")
-    if escalated is None and approver != "owner":
-        raise DecisionError("only the owner may override Jev exit 0")
-    if "high_risk" in flags and (approver != "owner" or not re.fullmatch(r"\S+", owner_ref or "")):
-        raise DecisionError("high_risk requires --approver owner with --owner-ref (item event ID)")
-    if approver == "owner" and not re.fullmatch(r"\S+", owner_ref or ""):
-        raise DecisionError("owner approval requires --owner-ref (item event ID)")
 
 
 def _owner_comment(item, event_id):
@@ -92,10 +87,14 @@ def _owner_comment(item, event_id):
     raise DecisionError("owner event is missing or is not an owner comment on this item")
 
 
+def _directory():
+    return Path(common.HOME) / ".conductor" / "route-decisions"
+
+
 def _path(decision_id):
     if not re.fullmatch(r"[0-9a-f]{32}", decision_id):
         raise DecisionError("invalid decision ID")
-    return Path(common.HOME) / ".conductor" / "route-decisions" / (decision_id + ".json")
+    return _directory() / (decision_id + ".json")
 
 
 def _owner_claim_path(directory, item, event_id):
@@ -134,7 +133,24 @@ def _read_private(path):
         return handle.read()
 
 
+def _reject_legacy_owner_event(directory, item, event_id):
+    try:
+        entries = os.scandir(directory)
+    except FileNotFoundError:
+        return
+    with entries:
+        for entry in entries:
+            if not re.fullmatch(r"[0-9a-f]{32}\.(json|used)", entry.name):
+                continue
+            record = json.loads(_read_private(entry.path))
+            if (record["schema"] == 1 and record["id"] == entry.name.partition(".")[0] and
+                    record["item"] == item and record["approver"] == "owner" and record["owner_ref"] == event_id):
+                raise DecisionError("owner event already claimed by a legacy route decision")
+
+
 def _record(args):
+    if args.approver == "nho":
+        raise DecisionError(NHO_DEPRECATED)
     if args.item < 1:
         raise DecisionError("expected a positive item")
     if not re.fullmatch(SELECTOR_PATTERN, args.selector) or not args.reason.strip():
@@ -149,31 +165,35 @@ def _record(args):
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     escalated, flags = _audit(task, args.profile, args.item)
-    _authority(args.approver, args.owner_ref, flags, escalated)
+    _require_owner(args.approver, args.owner_ref, flags)
+    binding.update(selector=args.selector, approver=args.approver, owner_ref=args.owner_ref)
+    directory = _directory()
+    _reject_legacy_owner_event(directory, args.item, args.owner_ref)
+    claim = _owner_claim_path(directory, args.item, args.owner_ref)
+    if os.path.lexists(claim):
+        raise DecisionError("owner event already claimed by a route decision")
+    text = _owner_comment(args.item, args.owner_ref)
+    if args.dry_run:
+        return dict(binding, dry_run=True)
     decision_id, now = uuid.uuid4().hex, int(time.time())
-    path = _path(decision_id)
-    record = dict(binding, schema=2, id=decision_id, selector=args.selector, approver=args.approver,
-                  reason=args.reason, owner_ref=args.owner_ref, risk_flags=sorted(flags), issued_at=now,
+    path = directory / (decision_id + ".json")
+    record = dict(binding, schema=2, id=decision_id, reason=args.reason, risk_flags=sorted(flags), issued_at=now,
+                  owner_event_text=text, owner_event_sha256=sha256(text.encode("utf-8")).hexdigest(),
                   expires_at=now + int(ttl[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[ttl[2]])
-    if args.approver == "owner":
-        text = _owner_comment(args.item, args.owner_ref)
-        record.update(owner_event_text=text, owner_event_sha256=sha256(text.encode("utf-8")).hexdigest())
-        if not escalated:
-            record["override_by"] = "owner"
+    if not escalated:
+        record["override_by"] = "owner"
     encoded = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.approver == "owner":
-        claim = _owner_claim_path(path.parent, args.item, args.owner_ref)
-        # Reserve before publishing the receipt. An interrupted write must not free the event.
-        try:
-            _publish(claim, decision_id.encode("ascii"))
-        except FileExistsError as exc:
-            raise DecisionError("owner event already claimed by a route decision") from exc
+    # Reserve before publishing the receipt. An interrupted write must not free the event.
+    try:
+        _publish(claim, decision_id.encode("ascii"))
+    except FileExistsError as exc:
+        raise DecisionError("owner event already claimed by a route decision") from exc
     _publish(path, encoded)
     # The per-ID index is append-only and covers the exact receipt bytes. A crash between publishes
     # leaves an unusable receipt; no ID is printed until both entries are durable.
     _publish(path.with_suffix(".sha256"), sha256(encoded).hexdigest().encode("ascii"))
-    return decision_id
+    return dict(binding, id=decision_id)
 
 
 def _available(record, used):
@@ -189,15 +209,18 @@ def load(decision_id, task, binding, expected_selector):
         encoded = _read_private(path)
     except FileNotFoundError as exc:
         raise DecisionError("route decision not found") from exc
+    record = json.loads(encoded)
+    if record.get("id") != decision_id or record.get("schema") not in (1, 2):
+        raise DecisionError("invalid route decision record")
+    if record["schema"] == 1:
+        _available(record, path.with_suffix(".used"))
+        raise DecisionError("schema 1 lacks a verified worktree binding; record with a new owner comment")
     try:
         indexed = _read_private(path.with_suffix(".sha256"))
     except FileNotFoundError as exc:
         raise DecisionError("route decision integrity index missing; record a new decision") from exc
     if sha256(encoded).hexdigest().encode("ascii") != indexed:
         raise DecisionError("route decision integrity hash does not match")
-    record = json.loads(encoded)
-    if record.get("schema") != 2 or record.get("id") != decision_id:
-        raise DecisionError("invalid route decision record")
     _available(record, path.with_suffix(".used"))
     if expected_selector is not None:
         binding = dict(binding, selector=expected_selector)
@@ -205,21 +228,20 @@ def load(decision_id, task, binding, expected_selector):
         if record.get(key) != value or type(record[key]) is not type(value):
             raise DecisionError(f"route decision mismatch: {key}")
     recorded_flags = set(record["risk_flags"])
+    _require_owner(record["approver"], record["owner_ref"], recorded_flags)
     escalated, flags = _audit(task, binding["profile"], binding["item"])
-    _authority(record["approver"], record["owner_ref"], recorded_flags | flags, escalated)
-    if (record.get("override_by") == "owner") != (escalated is None):
+    if (record.get("override_by") == "owner") == escalated:
         raise DecisionError("Jev route status changed; record a new decision")
-    if record["approver"] == "owner":
-        claim = _owner_claim_path(path.parent, binding["item"], record["owner_ref"])
-        try:
-            claimed_id = _read_private(claim)
-        except FileNotFoundError as exc:
-            raise DecisionError("owner event claim missing; record a new decision") from exc
-        if claimed_id != decision_id.encode("ascii"):
-            raise DecisionError("owner event claim does not match this decision")
-        text = _owner_comment(binding["item"], record["owner_ref"])
-        if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
-            raise DecisionError("owner event text changed since the decision was recorded")
+    claim = _owner_claim_path(path.parent, binding["item"], record["owner_ref"])
+    try:
+        claimed_id = _read_private(claim)
+    except FileNotFoundError as exc:
+        raise DecisionError("owner event claim missing; record a new decision") from exc
+    if claimed_id != decision_id.encode("ascii"):
+        raise DecisionError("owner event claim does not match this decision")
+    text = _owner_comment(binding["item"], record["owner_ref"])
+    if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
+        raise DecisionError("owner event text changed since the decision was recorded")
     if new_flags := flags - recorded_flags:
         raise DecisionError("new risk flags require another decision: " + ", ".join(sorted(new_flags)))
     return record
@@ -247,16 +269,17 @@ def main(argv=None):
     record.add_argument("--profile", required=True)
     record.add_argument("--item", required=True, type=int)
     record.add_argument("--repo", required=True)
-    record.add_argument("--worktree", default="new-child", help="placement or stable existing worktree ID (default: new-child)")
+    record.add_argument("--worktree", required=True, help="new-child, new-top-level or a stable existing worktree ID")
     record.add_argument("--spec-file", required=True, type=Path)
     record.add_argument("--selector", required=True)
     record.add_argument("--approver", required=True, choices=("nho", "owner"))
     record.add_argument("--reason", required=True)
     record.add_argument("--owner-ref", help="item event ID; required for --approver owner")
     record.add_argument("--ttl", default="24h", help="positive duration in s, m, h or d (default 24h)")
+    record.add_argument("--dry-run", action="store_true", help="verify owner approval and print binding without claiming it")
     args = parser.parse_args(argv)
     try:
-        print(_record(args))
+        print(json.dumps(_record(args), ensure_ascii=False))
     except common.ScopeError as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return exc.exit_code

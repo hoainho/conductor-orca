@@ -52,7 +52,7 @@ if args[:3] == ["bot", "item", "show"]:
         print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
         sys.exit(1)
     print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
-                                             "events": [] if mode == "missing" else [event]}}))
+                                             "events": [] if mode == "missing" else [event, dict(event, id="event_43")]}}))
     sys.exit(0)
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send"}:
@@ -309,9 +309,9 @@ class DispatchTest(unittest.TestCase):
                 route = json.loads(result.stdout)
                 self.assertEqual(route["escalate_to"], "owner")
                 self.assertIn(tag, route["risk_flags"])
-                refused = self.record_decision()
+                refused = self.record_decision(approver="nho")
                 self.assertEqual(refused.returncode, 2, refused.stderr)
-                self.assertIn("requires --approver owner", refused.stderr)
+                self.assertIn("deprecated: dùng owner hoặc luật xác định", refused.stderr)
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
@@ -632,23 +632,27 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("--agent omp --model devin/claude-haiku-5-5:medium", result.stdout)
 
     def escalate(self):
-        self.env["FAKE_CHOICE"] = "outside-the-table"
+        task = json.loads(self.task.read_bytes())
+        if "prod" not in task.get("tags", ()):
+            task["tags"] = [*task.get("tags", ()), "prod"]
+            self.write_json(self.task, task)
         result = self.launch()
         self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("invalid_choice", json.loads(result.stdout)["escalation_reasons"])
+        self.assertIn("prod", json.loads(result.stdout)["escalation_reasons"])
         self.assertEqual(self.records("CALLS"), [])
 
-    def record_decision(self, *extra, selector=SONNET, approver="nho"):
+    def record_decision(self, *extra, selector=SONNET, approver="owner", worktree="new-child"):
+        placement = ["--worktree", worktree] if worktree is not None else []
         return subprocess.run([sys.executable, "-I", str(ROOT / "bin/route-decision"), "record",
                                "--task", str(self.task), "--profile", "personal", "--item", "12",
                                "--repo", "id:fixture", "--spec-file", str(self.spec), "--selector", selector,
-                               "--approver", approver, "--reason", "Reviewed the escalation", *extra],
+                               "--approver", approver, "--reason", "Reviewed the escalation", *placement, *extra],
                               capture_output=True, text=True, env=self.env)
 
     def approved(self, *extra, **kwargs):
-        result = self.record_decision(*extra, **kwargs)
+        result = self.record_decision("--owner-ref", "event_42", *extra, **kwargs)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout.strip()
+        return json.loads(result.stdout)["id"]
 
     def decision_file(self, decision):
         return self.root / ".conductor" / "route-decisions" / f"{decision}.json"
@@ -666,7 +670,7 @@ class DispatchTest(unittest.TestCase):
         self.assertIn(SOL, call["args"])
         self.assertIn("Original assignment.", call["spec"])
         [row] = self.records("ORCA_LEDGER")
-        self.assertEqual((row["decision_id"], row["approver"], row["model_launched"]), (decision, "nho", SOL))
+        self.assertEqual((row["decision_id"], row["approver"], row["model_launched"]), (decision, "owner", SOL))
         self.assertEqual(len(self.records("ROUTE_LOG")), 1)
         self.assertEqual(record.read_bytes(), original)
 
@@ -734,10 +738,9 @@ class DispatchTest(unittest.TestCase):
         self.escalate()
         self.env["FAKE_HIGH_RISK"] = "0"
         self.escalate()
-        for approver, extra in (("nho", ("--owner-ref", "event_42")), ("owner", ()),
-                                ("owner", ("--owner-ref", " "))):
-            with self.subTest(approver=approver, extra=extra):
-                result = self.record_decision(*extra, approver=approver)
+        for extra in ((), ("--owner-ref", " ")):
+            with self.subTest(extra=extra):
+                result = self.record_decision(*extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("high_risk requires --approver owner with --owner-ref", result.stderr)
         decision = self.approved("--owner-ref", "event_42", approver="owner")
@@ -791,11 +794,12 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_decision_refuses_same_family_review_and_verify_even_through_devin(self):
-        for role in ("review", "verify"):
+        for role, tags, ref, model in (("review", [], "event_42", "claude-opus-5-5"),
+                                        ("verify", ["waive_review"], "event_43", "claude-sonnet-5-5")):
             with self.subTest(role=role):
-                self.write_json(self.task, {"role": role, "writer_model": SONNET})
+                self.write_json(self.task, {"role": role, "writer_model": SONNET, "tags": tags})
                 self.escalate()
-                decision = self.approved(selector="devin/claude-sonnet-5-5:high")
+                decision = self.approved("--owner-ref", ref, selector=f"devin/{model}:high")
                 result = self.launch("--decision", decision)
                 self.assertEqual(result.returncode, 9, result.stderr)
                 self.assertIn("another model family", result.stderr)
@@ -855,13 +859,6 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(len(self.records("ROUTE_LOG")), 1)
         self.assertEqual(self.records("OWNER_CALLS"), [12, 12])
 
-    def test_owner_override_nho_cannot_override_jev_exit_zero_even_with_ref(self):
-        self.audit_jev_exit_zero()
-        result = self.record_decision("--owner-ref", "event_42")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("only the owner may override", result.stderr)
-        self.assertEqual(self.records("CALLS"), [])
-
     def test_owner_override_receipt_rejects_edit_or_forged_copy(self):
         self.escalate()
         decision = self.approved()
@@ -913,15 +910,15 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("--owner-ref", result.stderr)
 
-    def test_owner_override_nho_approval_cannot_replace_a_later_audited_jev_exit_zero(self):
+    def test_owner_receipt_cannot_bypass_a_later_refused_audit(self):
         self.audit_jev_exit_zero()
-        self.escalate()
         decision = self.approved()
-        self.env.pop("FAKE_CHOICE")
-        self.audit_jev_exit_zero()
+        self.env["FAKE_CHOICE"] = "outside-the-table"
+        refused = self.launch()
+        self.assertEqual(refused.returncode, 2, refused.stderr)
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 9, result.stderr)
-        self.assertIn("only the owner may override", result.stderr)
+        self.assertIn("invalid_choice", result.stderr)
         self.assertEqual(self.records("CALLS"), [])
 
     def test_owner_event_claim_refuses_second_record_for_same_task(self):
@@ -951,7 +948,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((winner.returncode, refused.returncode), (0, 2), [r.stderr for r in results])
         self.assertIn("already claimed", refused.stderr)
         self.assertEqual(refused.stdout, "")
-        result = self.launch("--decision", winner.stdout.strip(), "--dry-run")
+        result = self.launch("--decision", json.loads(winner.stdout)["id"], "--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_owner_event_claim_must_match_the_decision_at_dispatch(self):
@@ -969,3 +966,133 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 9, result.stderr)
                 self.assertIn(f"owner event claim {reason}", result.stderr)
                 self.assertNotIn("worker-start", result.stdout)
+
+    def schema_one_receipt(self, *, used=False, expires=None):
+        decision = "1" * 32
+        path = self.decision_file(decision)
+        path.parent.mkdir(parents=True)
+        self.write_json(path, dict(schema=1, id=decision, item=12, profile="personal", repo="id:fixture",
+                                   task_sha256=sha256(self.task.read_bytes()).hexdigest(),
+                                   spec_sha256=sha256(self.spec.read_bytes()).hexdigest(), selector=SONNET,
+                                   approver="owner", owner_ref="event_42", reason="Fixture legacy approval",
+                                   risk_flags=["high_risk"], issued_at=1,
+                                   expires_at=expires if expires is not None else int(time.time() + HOUR)))
+        path.chmod(0o600)
+        if used:
+            os.link(path, path.with_suffix(".used"))
+        return decision
+
+    def test_schema_one_owner_event_cannot_be_claimed_again(self):
+        self.audit_jev_exit_zero()
+        legacy = self.schema_one_receipt(used=True, expires=2)
+        path = self.decision_file(legacy)
+        original = path.read_bytes()
+        result = self.record_decision("--owner-ref", "event_42", approver="owner")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("already claimed", result.stderr)
+        self.assertEqual(set(path.parent.iterdir()), {path, path.with_suffix(".used")})
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_schema_one_used_receipt_is_refused_as_replay(self):
+        decision = self.schema_one_receipt(used=True)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("already used", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_schema_one_unused_receipt_cannot_supply_missing_worktree_binding(self):
+        decision = self.schema_one_receipt()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("schema 1 lacks", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_route_context_runs_capacity_eligible_native_model_or_waits(self):
+        self.write_json(self.task, {"role": "implement", "context_tokens": 600000})
+        native = self.launch("--dry-run")
+        self.assertEqual(native.returncode, 0, native.stderr)
+        self.assertIn("--agent claude --model claude-sonnet-5-5", native.stdout)
+        self.write_json(self.env["USAGE"], usage(anthropic=(.9, .91, 6 * DAY)))
+        wait = self.launch()
+        self.assertEqual(wait.returncode, 5, wait.stderr)
+        self.assertNotIn("needs-you", wait.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_route_context_needs_split_when_only_same_family_would_fit(self):
+        self.write_json(self.task, {"role": "review", "writer_model": SONNET, "context_tokens": 300000})
+        result = self.launch()
+        self.assertEqual(result.returncode, 11, result.stderr)
+        self.assertIn("needs_split", result.stderr)
+        self.assertIsNone(json.loads(result.stdout)["escalate_to"])
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_review_waiver_requires_owner_and_launches_a_fresh_review_after_quota(self):
+        selector = "anthropic/claude-opus-5-5:high"
+        self.write_json(self.task, {"role": "review", "writer_model": SONNET, "tags": ["waive_review"],
+                                    "context_tokens": 300000})
+        stopped = self.launch()
+        self.assertEqual(stopped.returncode, 4, stopped.stderr)
+        self.assertEqual(json.loads(stopped.stdout)["escalate_to"], "owner")
+        record = self.record_decision("--owner-ref", "event_42", "--worktree", "new-child", selector=selector,
+                                      approver="owner")
+        self.assertEqual(record.returncode, 0, record.stderr)
+        decision = json.loads(record.stdout)["id"]
+        self.write_json(self.env["USAGE"], usage(anthropic=(.9, .91, 6 * DAY)))
+        wait = self.launch("--decision", decision)
+        self.assertEqual(wait.returncode, 5, wait.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], usage())
+        launched = self.launch("--decision", decision)
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+        [call] = self.records("CALLS")
+        self.assertEqual(call["args"][1], "worker-start")
+        self.assertNotIn("--retry-of", call["args"])
+        self.assertIn("Original assignment.", call["spec"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["role"], row["model_launched"], row["independence_waived_quota"]),
+                         ("review", selector, True))
+
+    def test_record_missing_worktree_refuses_before_checking_or_claiming_comment(self):
+        self.audit_jev_exit_zero()
+        result = self.record_decision("--owner-ref", "event_42", worktree=None)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--worktree", result.stderr)
+        self.assertEqual(self.records("OWNER_CALLS"), [])
+        self.assertFalse(self.decision_file("unused").parent.exists())
+
+    def test_record_dry_run_verifies_owner_and_prints_binding_without_claim(self):
+        self.audit_jev_exit_zero()
+        worktree = "id:" + WT
+        flags = ("--owner-ref", "event_42", "--worktree", worktree)
+        self.env["FAKE_ITEM_EVENT"] = "bot"
+        invalid = self.record_decision(*flags, "--dry-run", approver="owner")
+        self.assertEqual(invalid.returncode, 2, invalid.stderr)
+        self.assertIn("not an owner comment", invalid.stderr)
+        self.env["FAKE_ITEM_EVENT"] = "owner"
+        preview = self.record_decision(*flags, "--dry-run", approver="owner")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        binding = {"task_sha256": sha256(self.task.read_bytes()).hexdigest(),
+                   "spec_sha256": sha256(self.spec.read_bytes()).hexdigest(), "profile": "personal",
+                   "item": 12, "repo": "id:fixture", "worktree": worktree, "selector": SONNET,
+                   "approver": "owner", "owner_ref": "event_42"}
+        self.assertEqual(json.loads(preview.stdout), dict(binding, dry_run=True))
+        self.assertEqual(self.records("OWNER_CALLS"), [12, 12])
+        self.assertFalse(self.decision_file("unused").parent.exists())
+        result = self.record_decision(*flags, approver="owner")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = json.loads(result.stdout)
+        self.assertEqual(out, dict(binding, id=out["id"]))
+        receipt = json.loads(self.decision_file(out["id"]).read_text())
+        self.assertEqual(out, {key: receipt[key] for key in out})
+        duplicate = self.record_decision(*flags, "--dry-run", approver="owner")
+        self.assertEqual(duplicate.returncode, 2, duplicate.stderr)
+        self.assertIn("already claimed", duplicate.stderr)
+
+    def test_route_decision_nho_is_deprecated(self):
+        self.audit_jev_exit_zero()
+        result = self.record_decision("--worktree", "new-child", approver="nho")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("deprecated: dùng owner hoặc luật xác định", result.stderr)
+        self.assertFalse(self.decision_file("unused").parent.exists())

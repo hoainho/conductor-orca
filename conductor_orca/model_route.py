@@ -15,6 +15,7 @@ from .common import HOME
 
 EXIT_ESCALATE = 4
 EXIT_REFUSED = 2
+EXIT_NEEDS_SPLIT = 11
 MAX_REPAIR_ROUNDS = 3
 QUESTION = "model_route"
 OWNER_INSTRUCTIONS = ("ask the owner on this bot's own item (needs-you); once approved, use "
@@ -23,7 +24,9 @@ OWNER_ONLY_TAGS = {"new_permission", "prod", "waive_review"}
 OWNER_FLAGS = OWNER_ONLY_TAGS | {"high_risk"}
 REPAIR_LIMIT = "repair_rounds_exhausted"
 REPAIR_STOP = "ask the owner on this bot's own item (needs-you) whether to stop or re-scope; no routing receipt can extend the limit"
-UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_unavailable", "invalid_jev_response"}
+CONTEXT_LIMIT = "context_over_pool_limit"
+UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_unavailable", "invalid_jev_response",
+              "invalid_choice"}
 HIGH_RISK_INSTRUCTIONS = ("Probability (0..1) that this task is high-risk: it touches auth/authz, security, data migration "
                           "or deletion, deploys or publishing, credentials, payments, or anything hard to undo.")
 FORBIDDEN = ("acceptance", "merge", "high-risk", "provider policy")
@@ -124,11 +127,38 @@ def repair_block(task, observed):
     return None
 
 
+def review_waiver_requested(task):
+    return task.get("role") == "review" and "waive_review" in (task.get("tags") or ())
+
+
+def _fit_context(default, options, task, rules, writer, waiver):
+    """Replace a capacity-ineligible default with the first eligible native route in table order."""
+    if repair_round(task) >= 2:
+        return default  # The Opus repair route is mandatory; split rather than downgrade.
+    context, level = int(task.get("context_tokens") or 0), task.get("level")
+    independent = task["role"] in rules["independent_roles"]
+    for allow_same_family in (False, True) if waiver else (False,):
+        for key in options:
+            family = rules["models"][key]["family"]
+            if independent and (family == writer) != allow_same_family:
+                continue
+            selector = routing.selector_for(key, rules, level=level)
+            if routing.context_limit(selector, rules) >= context:
+                chain = [c["selector"] for c in routing.candidates(key, rules, context, level)]
+                return dict(default, model=key, selector=selector, fallback_chain=chain,
+                            flags=[flag for flag in default["flags"] if flag not in ("context_over_model_limit", "needs_split")],
+                            reasons=[*default["reasons"], f"{key} fits {context} context tokens"])
+    return default
+
+
 def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None, now=None):
     if ask is None:
         from .jev import ask
     assert_jev_may_decide(QUESTION, policy)
     task = {k: task[k] for k in TASK_FIELDS if k in task}
+    raw_tags = task.get("tags", [])
+    if not isinstance(raw_tags, list) or not all(isinstance(tag, str) for tag in raw_tags):
+        raise ValueError("tags must be an array of strings")
     default = routing.default_route(task, rules)
     options = rules["roles"][task["role"]]["options"]
     jev_policy = (policy or {}).get("jev") or {}
@@ -136,7 +166,7 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     min_conf = 0.7 if min_conf is None else min_conf
     path = log_path or default_log_path()
     history = os.environ.get("DISPATCH_ROUTE_HISTORY") or path
-    tags = set(task.get("tags") or [])
+    tags = set(raw_tags)
     owner = tags & OWNER_ONLY_TAGS
     observed = 0
     for row, _ in audit_rows(task, profile, item, history):
@@ -147,14 +177,22 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     if task.get("high_risk") or tags.intersection(rules.get("high_risk_tags", ())):
         owner.add("high_risk")
     refused = []
+    context_limited = not default["fallback_chain"]
     if repair != REPAIR_LIMIT:
-        if "cross_family_impossible" in default["flags"]:
+        independent = task["role"] in rules["independent_roles"]
+        writer = routing.family_of(task.get("writer_model"), rules) if independent else None
+        waiver = bool(writer) and review_waiver_requested(task)
+        if "cross_family_impossible" in default["flags"] and not waiver:
             refused.append("cross_family_impossible")
         if task.get("budget_exceeded"):
             refused.append("budget_exceeded")
         if repair:
             refused.append(repair)
-    technical, soft = [], []
+        if context_limited and not refused:
+            default = _fit_context(default, options, task, rules, writer, waiver)
+            if not default["fallback_chain"]:
+                refused.append(CONTEXT_LIMIT)
+    soft = [CONTEXT_LIMIT] if context_limited and not refused else []
     state = {"task": task, "default": default["model"], "default_reasons": default["reasons"],
              "table_flags": default["flags"]}
     choice = default["model"]
@@ -176,7 +214,7 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
             else:
                 jev_choice, confidence, risk = parsed
                 if jev_choice not in options:
-                    technical.append("invalid_choice")
+                    refused.append("invalid_choice")
                 elif jev_choice != choice:
                     soft.append("deviates_from_table")
                 if confidence < min_conf:
@@ -184,15 +222,6 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
 
     if risk is not None and risk >= 0.5:
         owner.add("high_risk")
-    if repair != REPAIR_LIMIT and not refused and not default["fallback_chain"]:
-        context = int(task.get("context_tokens") or 0)
-        independent = task["role"] in rules["independent_roles"]
-        writer = routing.family_of(task.get("writer_model"), rules)
-        if any(routing.candidates(key, rules, context, task.get("level"))
-               for key in options if not independent or rules["models"][key]["family"] != writer):
-            technical.append("context_over_pool_limit")
-        else:
-            refused.append("context_over_pool_limit")
     if "sent_back_twice" in default["flags"]:
         soft.append("sent_back_twice")
     escalation = None
@@ -201,12 +230,10 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     elif refused:
         reasons = []
     elif owner:
-        escalation, reasons = "owner", sorted(owner) + technical + soft
-    elif technical:
-        escalation, reasons = "nho", technical + soft
+        escalation, reasons = "owner", sorted(owner) + soft
     else:
         reasons = []
-    flags = list(dict.fromkeys(default["flags"] + sorted(owner) + technical + refused + ([repair] if repair else [])))
+    flags = list(dict.fromkeys(default["flags"] + sorted(owner) + refused + ([repair] if repair else [])))
     result = {"schema": 1, "question": QUESTION, "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
               "task": task, "role": task["role"], "default": choice, "choice": choice, "jev_choice": jev_choice,
               "confidence": confidence, "high_risk_score": risk,
@@ -230,4 +257,6 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
 def exit_code(result):
     if result["escalate_to"]:
         return EXIT_ESCALATE
+    if CONTEXT_LIMIT in result.get("refusal_reasons", ()):
+        return EXIT_NEEDS_SPLIT
     return EXIT_REFUSED if result.get("refusal_reasons") else 0

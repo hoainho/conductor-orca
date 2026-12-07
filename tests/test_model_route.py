@@ -55,7 +55,7 @@ class ModelRouteTest(unittest.TestCase):
         self.assertEqual(model_route.exit_code(got), 0)
 
     def assertEscalates(self, got, reason):
-        self.assertIn(got["escalate_to"], ("owner", "nho"))
+        self.assertEqual(got["escalate_to"], "owner")
         self.assertIn(reason, got["escalation_reasons"])
         self.assertEqual(model_route.exit_code(got), model_route.EXIT_ESCALATE)
 
@@ -97,7 +97,11 @@ class ModelRouteTest(unittest.TestCase):
         self.assertTrue(got["auto_default"])
 
     def test_context_over_pool_limit(self):
-        self.assertRefused(self.route(task={"context_tokens": 1100000}), "context_over_pool_limit")
+        got = self.route(task={"context_tokens": 1100000})
+        self.assertEqual(model_route.exit_code(got), 11)
+        self.assertIsNone(got["escalate_to"])
+        self.assertIn("context_over_pool_limit", got["refusal_reasons"])
+        self.assertIn("needs_split", got["risk_flags"])
         self.assertEqual(model_route.exit_code(self.route(task={"context_tokens": 300000,
                                                                "native_pool_available": False})), 0)
 
@@ -134,8 +138,7 @@ class ModelRouteTest(unittest.TestCase):
 
     def test_choice_outside_the_options_is_not_used(self):
         got = self.route(choice="grok-5")
-        self.assertEscalates(got, "invalid_choice")
-        self.assertEqual(got["escalate_to"], "nho")
+        self.assertRefused(got, "invalid_choice")
         self.assertEqual(got["choice"], "gpt-6.2-sol")
 
     def test_policy_must_list_model_route_in_jev_decides(self):

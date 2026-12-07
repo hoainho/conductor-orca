@@ -69,7 +69,7 @@ def _route(args):
         result = _run(cmd)
     status = result.returncode
     route = None
-    if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3):
+    if status in (0, model_route.EXIT_REFUSED, ESCALATE, 3, model_route.EXIT_NEEDS_SPLIT):
         # Older model-route builds used exit 3 for an independence diagnostic.
         try:
             route = json.loads(result.stdout)
@@ -80,15 +80,16 @@ def _route(args):
         if status == 3 and route.get("role") in ("review", "verify") and (
                 "cross_family_impossible" in (route.get("escalation_reasons") or ())):
             reasons = ["cross_family_impossible"]
+        if status == model_route.EXIT_NEEDS_SPLIT and model_route.CONTEXT_LIMIT in (reasons or ()):
+            print(result.stdout, end="")
+            raise DispatchError("needs_split: no eligible route fits the task context", status)
         if reasons:
             print(result.stdout, end="")
             raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
         target = route.get("escalate_to")
-        if status in (0, ESCALATE) and target in ("owner", "nho"):
+        if status in (0, ESCALATE) and target == "owner":
             print(result.stdout, end="")
-            if target == "nho":
-                guidance = "Nho may choose a permitted technical route"
-            elif model_route.REPAIR_LIMIT in (route.get("escalation_reasons") or ()):
+            if model_route.REPAIR_LIMIT in (route.get("escalation_reasons") or ()):
                 guidance = model_route.REPAIR_STOP
             else:
                 guidance = model_route.OWNER_INSTRUCTIONS
@@ -185,15 +186,17 @@ def _approved_route(args, rules):
         if not key or selected.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
             raise route_decision.DecisionError("selector is not served by the routing table")
         family = rules["models"][key]["family"]
+        waived = False
         if role in rules["independent_roles"]:
             writer_family = routing.family_of(task.get("writer_model"), rules)
-            if not writer_family or writer_family == family:
+            waived = writer_family == family and model_route.review_waiver_requested(task)
+            if not writer_family or (writer_family == family and not waived):
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
         if key not in rules["roles"][role]["options"]:
             raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
-    return spec, {"task": task, "role": role, "selector": selected, "choice": key}, decision
+    return spec, {"task": task, "role": role, "selector": selected, "choice": key, "independence_waived_quota": waived}, decision
 
 
 def _checkpoint_path(checkpoint_id):
@@ -314,6 +317,8 @@ def _dispatch(args):
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
         row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
+        if route["independence_waived_quota"]:
+            row["independence_waived_quota"] = True
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
@@ -401,7 +406,7 @@ def _handoff(args):
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
-              "jev_choice", "repair_round")
+              "jev_choice", "repair_round", "independence_waived_quota")
     row.update({key: old[key] for key in fields if key in old})
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
@@ -431,7 +436,8 @@ def main(argv=None):
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
                      "4: follow the approval diagnostic; 5: wait; 6: exhausted; "
-                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused.")
+                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; "
+                     "11: needs_split (no route fits the task context).")
     args = parser.parse_args(argv[1:] if handoff else argv)
     if not handoff and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
