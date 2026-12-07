@@ -1,6 +1,6 @@
 """Minimal JSON Schema (draft 2020-12 subset) validator, stdlib only, plus schema loading and stamping.
 
-Supported: type (string or list), enum, const, required, properties, additionalProperties (bool or schema),
+Supported: type (string or list), enum, const, required, dependentRequired, properties, additionalProperties (bool or schema),
 items, minItems, uniqueItems, minLength, pattern, minimum, minProperties, $ref (#/definitions/...), oneOf, anyOf.
 Unknown keywords are ignored on purpose so schemas stay readable; the tests pin every keyword used by schemas/.
 """
@@ -94,6 +94,11 @@ def _walk(value, schema, root, path, errors):
         for req in schema.get("required", []):
             if req not in value:
                 errors.append("%s: missing required %r" % (path, req))
+        for key, dependencies in schema.get("dependentRequired", {}).items():
+            if key in value:
+                for req in dependencies:
+                    if req not in value:
+                        errors.append("%s: missing required %r (required by %r)" % (path, req, key))
         props = schema.get("properties", {})
         extra = schema.get("additionalProperties", True)
         for k, v in value.items():

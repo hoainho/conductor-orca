@@ -73,7 +73,8 @@ class ObserverTest(unittest.TestCase):
                "model_requested": "sonnet", "model_actual": "claude-sonnet-test", "provider": "anthropic",
                "account": "slot-1", "attempt": 1, "outcome": "failed", "run_status": "failed",
                "duration_s": 1, "tokens": {"input": 0, "output": 5}, "retry_of": "ctx_2", "virtual_day": 1}
-        for _ in range(2):
+        ledger.append_record(row, path=self.ledger, policy_path=self.policy, omp_config={"modelRoles": {}})
+        with self.assertRaisesRegex(ledger.DuplicateRunError, "duplicate, kept existing"):
             ledger.append_record(row, path=self.ledger, policy_path=self.policy, omp_config={"modelRoles": {}})
         self.assertEqual(len(self.ledger.read_text().splitlines()), 1)
         emitter = mock.Mock(return_value=True)
@@ -95,8 +96,8 @@ class ObserverTest(unittest.TestCase):
         self.ledger.write_text('{"run_id":"one"}\n{"run_id":"one"}\n{"run_id":"old"}\n')
         files = {p: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         result = coverage(self.seen, self.ledger, {"one", "three", "old", "foreign"}, 10, 23)
-        self.assertEqual(result, {"Nick": {"seen": 2, "traced": 1, "ledgered": 1},
-                                  "Yara": {"seen": 1, "traced": 1, "ledgered": 0}})
+        self.assertEqual(result, {"Nick": {"seen": 2, "traced": 1, "ledgered": 1, "native_traced": 0, "unwrapped_sessions": 0},
+                                  "Yara": {"seen": 1, "traced": 1, "ledgered": 0, "native_traced": 0, "unwrapped_sessions": 0}})
         self.assertEqual(files, {p: p.read_bytes() for p in self.root.iterdir() if p.is_file()})
 
     def test_claude_dedupes_assistant_record_fragments(self):

@@ -14,6 +14,7 @@ import json
 import os
 import time
 
+from conductor_orca import ledger, schema
 from conductor_orca.common import exclusive_temp
 from conductor_orca.otel import emit_span
 
@@ -153,7 +154,8 @@ def emit_run(record, endpoint=None, emitter=emit_span):
     """Export the same run summary on initial delivery and ledger replay."""
     run_id = record["run_id"]
     trace_id, span_id = _ids(run_fingerprint(run_id))
-    usage = record.get("tokens") or {}
+    tokens = record.get("tokens")
+    usage = tokens if isinstance(tokens, dict) else {}
     attrs = {
         "conductor.ledger.id": run_id,
         "conductor.bot": record["bot"], "conductor.item": record["item"],
@@ -168,6 +170,7 @@ def emit_run(record, endpoint=None, emitter=emit_span):
         "gen_ai.usage.input_tokens": usage.get("input"), "gen_ai.usage.output_tokens": usage.get("output"),
         "gen_ai.usage.cache_read.input_tokens": usage.get("cache_read"),
         "gen_ai.usage.cache_creation.input_tokens": usage.get("cache_write"),
+        "omp.gen_ai.usage.total_tokens": tokens if type(tokens) is int else None,
     }
     return emitter("conductor.ledger", attrs, profile=record["company"],
                    start_ns=record["start_ns"], end_ns=record["end_ns"],
@@ -191,8 +194,22 @@ def export(ledger_path=DEFAULT_LEDGER, results_pattern=DEFAULT_RESULTS,
         except OSError as error:
             return _result(state_path, state_saved=False, error="checkpoint not writable: %s" % error)
         exported = skipped = failed = unsaved = 0
+        contract = None
         for source, record in _records(ledger_path, results_pattern):
-            run_id = record.get("run_id") if record.get("harness") in ("omp", "claude") else None
+            if ledger.event_type(record) != "run":
+                skipped += 1
+                continue
+            run_id = None
+            if "harness" in record:
+                if contract is None:
+                    contract = schema.load_schema("ledger-line")
+                if schema.validate_node(record, contract, contract):
+                    failed += 1
+                    continue
+                if record["run_status"] == "unknown":
+                    skipped += 1  # transcript discovery never manufactures a span
+                    continue
+                run_id = record["run_id"]
             fingerprint = run_fingerprint(run_id) if run_id else _fingerprint(source, record)
             if fingerprint in sent:
                 skipped += 1

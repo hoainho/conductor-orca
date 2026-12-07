@@ -36,7 +36,7 @@ volume grows until deleted.
 | --- | --- | --- |
 | omp | omp's own OTLP exporter | needs `OTEL_EXPORTER_OTLP_ENDPOINT` (see below); sends nothing without it |
 | Jev | **push**: `bin/jev-ask` emits one `conductor.jev` span per call | metadata only (profile, item, purpose, answer count, confidence numbers, latency, tokens) |
-| Ledger | `bin/observer-run` writes and emits for wrapped attempts; `bin/ledger-span` replays | Legacy unwrapped runs still require explicit ingestion. |
+| Ledger | `bin/observer-run` writes and emits for wrapped attempts; `bin/ledger-span` replays | `bin/observer-scan` generates importable rows for discovered unwrapped sessions. |
 | Claude Code workers | OTLP via per-process env | Use `observer-run` at the launch entry point for run totals and the ledger. |
 | Codex | `[otel]` config plus `OTEL_RESOURCE_ATTRIBUTES` (below) | one isolated turn verified into Phoenix; **not activated** for Orca workers |
 | `~/.conductor/judge.log` | not read | Jev spans are pushed at call time instead |
@@ -229,23 +229,50 @@ exactly-once**:
 
 Output is one JSON object; exit 0 means no error, 2 means lock/checkpoint
 trouble.
+Malformed observer rows count as `failed` without stopping replay. Unwrapped
+session imports and non-run events do not create summary spans.
 
 ## Run coverage (`bin/observer-run`, `bin/observer-check`)
 
 The wrapper journals a new run before process launch, reads only metadata from
 the run's own OMP or Claude Code transcript, and appends a provenance-stamped
-ledger row before attempting OTLP. The ledger serializes and deduplicates by
-`run_id`. A transport failure leaves the row available for `bin/ledger-span`
+ledger row before attempting OTLP. The ledger deduplicates by `(run_id, event_type)`
+(`run` by default); `ledger-append` refuses duplicates with exit 2. Use `verdict`
+or `update` for a separate event, not a replacement run row. When observer run
+provenance is unavailable, the row has null provenance fields and the flag
+`provenance_unavailable`; emission and the child exit code are unaffected. A
+transport failure leaves the row available for `bin/ledger-span`
 replay with the same span IDs and timestamps. The summary has the last observed
 model/provider/account, route-switch count, attempt and optional handoff source
 and virtual day. Native traces can be correlated with `conductor.run_id`; the
 summary is not the parent of independent native traces. Exit 0 is a successful
 process, not an accepted review. Missing usage is unknown, not zero.
 
-`bin/observer-check` queries Phoenix and joins verified summary trace IDs and
-ledger rows to the local journal by run ID. The 24-hour window uses start time;
-in-flight attempts may only be seen. The report is read-only. Legacy/unwrapped
-activity has no denominator in the journal and is not attributed to a bot.
+`bin/observer-check` joins local evidence and Phoenix by run ID, reporting per
+bot:
+
+* `seen`: journaled attempts started in the last 24 hours, plus distinct OMP or
+  Claude Code session IDs modified in that window with no journal entry.
+* `traced`: seen runs with a verified `conductor.ledger` summary trace ID.
+* `ledgered`: seen runs with a run row (verdicts and updates don't count).
+* `native_traced`: seen runs with a non-summary span carrying `conductor.run_id`.
+* `unwrapped_sessions`: the subset of `seen` discovered from session files alone.
+
+The check is read-only. It reads only names and modification times under
+`~/.omp/agent/sessions` and `~/.claude/projects`, respecting `PI_CODING_AGENT_DIR`
+and `CLAUDE_CONFIG_DIR`. `--omp-sessions` and `--claude-projects` override those
+locations. For unwrapped sessions the working directory must match a known bot
+directory or a supplied `--bot-root BOT=/absolute/cwd` (repeatable); otherwise
+the bot is `unknown`. File modification time indicates activity, not when the
+process started or how many times it was resumed. Native spans without a run ID
+cannot be counted as matched.
+
+`bin/observer-scan` accepts the same path and bot options and prints JSON Lines
+for unwrapped sessions that lack a ledger row. It does not write files or send
+telemetry. To import, review the output and pass each JSON object to
+`bin/ledger-append` on stdin. The row records session activity only: no inferred
+duration, model or result, and no retroactive summary span. Ledger provenance
+on import records the configuration at import time, not at session start.
 
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
 
@@ -315,9 +342,10 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 
 ## Known limitations / rollout items
 
-* `events.log` is not ingested and `judge.log` is not tailed. Unwrapped
-  launches, including native Codex, do not auto-ledger. Hard-killed attempts
-  can remain seen-only. Replay is manual unless scheduled by the owner.
+* `events.log` is not ingested and `judge.log` is not tailed. Unwrapped OMP and
+  Claude Code sessions require an explicit import; native Codex is not inventoried.
+  Hard-killed attempts can remain seen-only. Replay is manual unless scheduled
+  by the owner.
 * Single-token string fields remain sender-chosen (see Value rules).
 * Ledger delivery is at-least-once, not exactly-once.
 * SQLite, not Postgres, backs Phoenix.
