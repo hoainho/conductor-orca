@@ -35,6 +35,15 @@
       "remote_prefixes": null,
       "gh_account": null,
       "status": "needs_owner"
+    },
+    "studio": {
+      "bot": "Studio",
+      "git_emails": null,
+      "ssh_aliases": null,
+      "remote_prefixes": null,
+      "gh_account": null,
+      "status": "active",
+      "_note": "Studio không dùng git: workspace_root là thư mục sản xuất nội dung, không có repo git, không commit/push. Identity để null ⇒ alias-guard từ chối mọi alias (đúng: profile này không sở hữu alias nào)."
     }
   },
   "unassigned_ssh_aliases": [

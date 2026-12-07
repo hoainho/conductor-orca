@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "company": "studio",
+  "bot": "Studio",
+  "repos": [],
+  "providers_allowed": [
+    "anthropic",
+    "devin",
+    "openai-codex",
+    "minimax-code"
+  ],
+  "roles_needed": [],
+  "status": "active",
+  "workspace_root": "/Users/hoainho/.orca/bots/studio",
+  "nano_brain_tags": [
+    "company:studio"
+  ],
+  "nano_brain_workspace": "studio",
+  "high_risk_extra": [],
+  "git_identity": "không dùng git: Studio sản xuất nội dung trong workspace_root, không commit/push repo công ty",
+  "tickets": "item Orca",
+  "chat": "chat Home của Studio trong Orca",
+  "tests": {
+    "_note": "không có test script: dự án sản xuất nội dung (3D web + video), kiểm bằng cách chạy thật + đo"
+  },
+  "workspace_rule": "Một workspace cho profile: toàn bộ việc của Studio nằm dưới workspace_root; không đọc, index hay ghi vào root của profile khác.",
+  "scope": "Sản xuất nội dung của owner: trang quán trọ 3D, phim hoạt hình Bà Tám, mẫu thử giọng. Chỉ nhận brief đã duyệt.",
+  "identity": "xem ../aliases.json profiles.studio"
+}
