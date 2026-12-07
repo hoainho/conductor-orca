@@ -2,7 +2,7 @@
 
 Applies on top of v8 to Nick, Vesper, Yara, PixelForge and Studio. Where v8 step 5 ("Subscription fallback", "Implementation models", vendor pinning) or step 6 conflicts, this section wins. Source of the rules: `~/.orca/bots/nho/memory/conductor-strategy.md`. Picture: https://claude.ai/artifact/VmUeFXUpPBtyU4y2k7oGvh
 
-`ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/quota-router` (branch hoainho/quota-router @7b92ab6, PR hoainho/conductor-orca#5, cross-vendor reviewed) for `bin/model-route` and `bin/quota-gate` NOW. `bin/dispatch` becomes mandatory when Nho announces the integrated branch conductor-v9; until then start workers with `orca orchestration worker-start` yourself, using the model and selector these two commands return and the checkpoint rules in §4.
+`ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/conductor-v9` (branch hoainho/conductor-v9 @b2eee82, PR hoainho/conductor-orca#10: quota-router + dispatch gate + observer + report-glue, every part cross-vendor reviewed). From 2026-12-07 every new worker MUST be started with `$ROUTER/bin/dispatch --profile <p> --item <n> --task-json <task.json> --spec-file <spec> --repo <orca repo> [--worktree <selector>] [--dry-run]`: it runs model-route and quota-gate, adds the checkpoint block, starts the worker and writes the ledger. Handoff: `$ROUTER/bin/dispatch handoff --dispatch <old> --task <task> --worktree <selector> --checkpoint <file>`. Exit 4 = send to Nho; distinct exits for wait/exhausted print the reset time.
 
 ## 1. Pools and harness
 - Claude models run natively in Claude Code (`--agent claude --model <claude id>`). GPT, Devin and MiniMax run through OMP (`--agent omp --model <provider/model:level>`).
