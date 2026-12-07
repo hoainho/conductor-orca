@@ -88,7 +88,6 @@
     {
       "name": "conductor",
       "orca_repo": "id:b0c5c196-1805-4890-bbc3-617f6f3f09c2",
-      "github": null,
       "tests": {
         "unit": "python3 tests/run_tests.py"
       },
