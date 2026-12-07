@@ -349,6 +349,7 @@ class DispatchTest(unittest.TestCase):
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual(row["model_launched"], "devin/claude-sonnet-5-5:high")
         self.assertTrue(row["auto_default"])
+        self.assertEqual(self.records("CALLS")[-1]["args"][-2:], ["--effort", "high"])
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "worker-start"])
 
     def test_rotated_day_uses_target_when_native_still_blocked(self):
@@ -544,7 +545,7 @@ class DispatchTest(unittest.TestCase):
         self.assertLess(stop, len(calls) - 1)
         self.assertEqual(calls[-1]["args"], ["orchestration", "worker-start", "--environment", "local",
             "--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old", "--worktree", "id:" + WT,
-            "--agent", "omp", "--model", "devin/claude-sonnet-5-5:high", "--json", "--full"])
+            "--agent", "omp", "--model", "devin/claude-sonnet-5-5:high", "--json", "--full", "--effort", "high"])
         [initial, retry] = self.records("ORCA_LEDGER")
         resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
         self.assertIn(str(resume), calls[0]["spec"])

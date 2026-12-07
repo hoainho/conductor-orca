@@ -231,7 +231,8 @@ def _repeated_repair(round_number):
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None, repair_path=None):
     agent, model = _harness(selected)
     cmd = _local("orchestration", "worker-start", *flags(agent, model))
-    if agent == "claude" and (decision is not None or row.get("auto_default")):
+    # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
+    if agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default"))):
         cmd += ["--effort", routing.level_of(selected)]
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
