@@ -65,13 +65,26 @@ def _route(args):
             result = _run(cmd, env=env)
     else:
         result = _run(cmd)
-    if result.returncode not in (0, 4):
-        raise DispatchError(f"model-route failed (exit {result.returncode})")
-    route = None if result.returncode == 4 else json.loads(result.stdout)
-    if result.returncode == 4 or (isinstance(route, dict) and route.get("escalate_to_nho")):
+    status = result.returncode
+    route = None
+    if status == 0:
+        route = json.loads(result.stdout)
+    elif status == 3:
+        # An independence diagnostic, not exit 3 alone, authorizes escalation;
+        # capacity and quota failures can use the same exit.
+        try:
+            route = json.loads(result.stdout)
+        except ValueError:
+            pass
+    if status == ESCALATE or (isinstance(route, dict) and (
+            (status == 0 and route.get("escalate_to_nho")) or
+            (status == 3 and route.get("role") in ("review", "verify") and
+             "cross_family_impossible" in (route.get("escalation_reasons") or ())))):
         if result.stdout:
             print(result.stdout, end="")
         raise DispatchError("model-route escalated to Nho; no worker started", ESCALATE)
+    if status:
+        raise DispatchError(f"model-route failed (exit {status})")
     if not isinstance(route, dict):
         raise DispatchError("model-route returned no route")
     return route
@@ -193,7 +206,9 @@ def _dispatch(args):
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
     if selected != requested and (selected not in route["fallback_chain"] or (
-            routing.family_of(selected, rules) != family and not (role == "chore" and selected in rules["chore_chain"]))):
+            routing.family_of(selected, rules) != family and not (
+                role == "chore" and any(entry.partition(":")[0] == selected.partition(":")[0]
+                                        for entry in rules["chore_chain"])))):
         raise DispatchError("quota target is not in the approved model route")
     bot = _profile(args.profile, selected)
     if args.worktree in ("new-child", "new-top-level"):

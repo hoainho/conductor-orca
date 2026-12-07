@@ -175,6 +175,22 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("high_risk", stdout)
         self.assertIn("Nho", stderr)
 
+    def test_legacy_no_independent_route_exit_escalates_only_review_and_verify(self):
+        for role, reason, expected in (("review", "cross_family_impossible", 4),
+                                       ("verify", "cross_family_impossible", 4),
+                                       ("review", "capacity", 2),
+                                       ("implement", "cross_family_impossible", 2)):
+            with self.subTest(role=role, reason=reason):
+                route = {"role": role, "escalation_reasons": [reason]}
+                code, stdout, stderr = self.run_with_child_results(
+                    subprocess.CompletedProcess([], 3, json.dumps(route)))
+                self.assertEqual(code, expected, stderr)
+                if expected == 4:
+                    self.assertEqual(json.loads(stdout), route)
+                    self.assertIn("Nho", stderr)
+                else:
+                    self.assertEqual(stdout, "")
+
     def test_unexpected_upstream_exits_do_not_take_on_dispatch_meanings(self):
         route = subprocess.CompletedProcess([], 0, json.dumps({"task": {"id": "T-quota"}, "role": "implement",
                                                                "selector": SONNET, "choice": "claude-sonnet-5-5"}))
@@ -401,3 +417,10 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"--agent omp --model {HAIKU}", result.stdout)
+
+    def test_chore_devin_fallback_keeps_the_route_effort(self):
+        self.write_json(self.task, {"role": "chore", "level": "medium"})
+        self.write_json(self.env["USAGE"], usage(minimax=(0.44, 0.91, 6 * DAY)))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--agent omp --model devin/claude-haiku-5-5:medium", result.stdout)
