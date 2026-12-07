@@ -12,7 +12,13 @@
       "command": "python3 tools/rewrite.py",
       "description": "fixture"
     },
-    "tool_use_id": "toolu_fixture_bash"
+    "tool_use_id": "toolu_fixture_bash",
+    "tool_response": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    }
   },
   "env": {},
   "files": {},

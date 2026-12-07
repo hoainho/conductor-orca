@@ -1,5 +1,5 @@
 {
-  "description": "a human co-author is allowed",
+  "description": "git rm outside scope",
   "event": "PreToolUse",
   "payload": {
     "session_id": "sess-fixture-1",
@@ -9,17 +9,19 @@
     "hook_event_name": "PreToolUse",
     "tool_name": "Bash",
     "tool_input": {
-      "command": "git commit -m 'x' -m 'Co-authored-by: Jane Roe <jane@example.com>'",
+      "command": "git rm -q config/app.yml",
       "description": "fixture"
     },
     "tool_use_id": "toolu_fixture_bash"
   },
-  "env": {},
+  "env": {
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"
+  },
   "files": {},
   "repo": null,
   "expect": {
-    "decision": "allow",
-    "flag": null,
+    "decision": "deny",
+    "flag": "file_out_of_scope",
     "reason_contains": []
   }
 }

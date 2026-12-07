@@ -1,0 +1,41 @@
+{
+  "description": "an existing snapshot file was rewritten",
+  "event": "PostToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "node tools/regen.js",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash",
+    "tool_response": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    }
+  },
+  "env": {},
+  "files": {},
+  "repo": {
+    "init_branch": "feat/z",
+    "commit": {
+      "tests/__snapshots__/a.snap": "exports[`a 1`] = `3`;\n"
+    },
+    "dirty": {
+      "tests/__snapshots__/a.snap": "exports[`a 1`] = `4`;\n"
+    }
+  },
+  "expect": {
+    "decision": "block",
+    "flag": "test_weakening",
+    "reason_contains": [
+      "snapshot"
+    ]
+  }
+}

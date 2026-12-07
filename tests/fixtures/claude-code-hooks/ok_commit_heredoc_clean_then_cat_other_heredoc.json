@@ -1,0 +1,27 @@
+{
+  "description": "a different heredoc carrying trailer text is not the commit",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cat <<'EOF' > notes.txt\nCo-Authored-By: Claude\nEOF\ngit commit -m 'Add notes'",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {
+    "CONDUCTOR_FILES_IN_SCOPE": "notes.txt,src/**"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

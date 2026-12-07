@@ -171,7 +171,9 @@ class InstallPrePushTest(unittest.TestCase):
         sh(["git", "checkout", "-q", "-b", "feat"], wt)
         with redirect_stdout(io.StringIO()):
             alias.install_main([wt, "--profile", "alpha"])
-        env = dict(os.environ, **self.env)
+        # the bare remote is a local path (transport "file"): allow exactly that transport here, so an ambient
+        # GIT_ALLOW_PROTOCOL=none (used for history-reading commands) cannot stop git before the pre-push hook runs
+        env = dict(os.environ, GIT_ALLOW_PROTOCOL="file", **self.env)
         # push URL is a local path -> not in profile prefixes -> refused (exit non-zero, push blocked)
         r = subprocess.run(["git", "push", "origin", "feat"], cwd=wt, env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
