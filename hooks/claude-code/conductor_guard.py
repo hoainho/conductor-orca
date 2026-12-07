@@ -40,6 +40,15 @@ def _record(finding, payload, mode, env):
     return row
 
 
+def _advance_baseline(payload, env, snap, stderr):
+    if snap is None:
+        return
+    try:
+        flag_writer.save_state(_baseline_name(payload), snap, env=env)
+    except OSError as exc:
+        print("conductor guard: could not update the session baseline (%s)" % exc, file=stderr)
+
+
 def _baseline_name(payload):
     return "baseline-" + flag_writer.session_token(payload.get("session_id"))
 
@@ -81,11 +90,15 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
                 baseline = None
             findings = guard_rules.evaluate_post(payload, env, baseline)
             findings, fresh_keys = _unseen(findings, payload, env, stderr)
+            new_snapshot = guard_rules.snapshot(payload, env)
     except Exception as exc:  # noqa: BLE001 - a guard must never crash into "allow" by accident
         print("conductor guard (%s) internal error: %s: %s" % (mode, type(exc).__name__, exc), file=stderr)
         if fail_open:
             return 0
         return 2 if mode == "pre" else 1
+    if mode == "post" and not findings:
+        _advance_baseline(payload, env, new_snapshot, stderr)
+        return 0
     if not findings:
         return 0
     written = True
@@ -100,6 +113,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
             flag_writer.mark_seen(payload.get("session_id"), fresh_keys, env=env)
         except OSError as exc:
             print("conductor guard: could not record the de-duplication state (%s)" % exc, file=stderr)
+    if mode == "post" and written:
+        _advance_baseline(payload, env, new_snapshot, stderr)  # a finding whose flag line failed to write stays visible next time
     reason = "\n".join(f["reason"] for f in findings)
     if mode == "pre":
         verdict = "ask" if all(f.get("decision") == "ask" for f in findings) else "deny"
