@@ -1,0 +1,26 @@
+{
+  "description": "rewording a test keeping the same number of assertions",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "{WT}/tests/cart.test.ts",
+      "old_string": "expect(total).toBe(3);",
+      "new_string": "expect(total).toEqual(3);"
+    },
+    "tool_use_id": "toolu_fixture_edit"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

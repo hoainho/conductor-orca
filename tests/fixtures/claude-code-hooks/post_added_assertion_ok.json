@@ -1,0 +1,35 @@
+{
+  "description": "an added assertion is fine",
+  "event": "PostToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "node tools/gen.js",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash"
+  },
+  "env": {},
+  "files": {},
+  "repo": {
+    "init_branch": "feat/z",
+    "commit": {
+      "tests/cart.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\n",
+      "package.json": "{\"a\":1}\n",
+      "src/a.ts": "export const a = 1;\n"
+    },
+    "dirty": {
+      "tests/cart.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\nexpect(1).toBe(1);\n"
+    }
+  },
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}
