@@ -1,13 +1,14 @@
-"""MiniMax-M4 report glue: the model only chooses layout; code copies every clause verbatim and checks the result.
+"""MiniMax-M4 report glue: the model only chooses layout; code copies every group verbatim and checks the result.
 
-Design (owner rule 2026-12-07, review round 1):
-  1. `split_clauses` cuts the source into verbatim slices (one entity + status + negation + number stays in one slice).
-  2. M4 (injectable `model_call(prompt) -> str`) returns a JSON plan: which clause ids go in which template section, in
-     what order, plus an optional connector sentence that carries no fact, number, status word or negation.
-  3. `assemble` pastes the clause text byte-for-byte. A plan that drops a fact-bearing clause, duplicates one, invents
-     an id, or has a connector with a fact is rejected. Any rejection, model failure, quota exhaustion, size/depth
-     problem returns the original text unchanged with a one-line note. A pointer to the original is always appended.
-No LLM is used for extraction, assembly or checking.
+Design (owner rule 2026-12-07, review rounds 1-2):
+  1. `split_groups` cuts the source into verbatim GROUPS of whole lines (a JSON top-level entry or list element, an
+     indented or header block, a bullet, a paragraph). A group is never split and its lines are never reordered.
+  2. M4 (injectable `model_call(prompt) -> str`) returns a JSON plan: which group ids go in which template section, in
+     what order, plus an optional connector chosen by CODE from a fixed per-template list ("L1", "L2"); no free text.
+  3. `assemble` pastes the group lines byte-for-byte. A plan that drops a group with any word in it, duplicates one,
+     invents an id or a connector is rejected. Any rejection, model failure, quota exhaustion, size/depth problem
+     or unsaved original returns the original text unchanged with a one-line note. A pointer is always appended.
+No LLM is used for extraction, grouping, assembly or checking.
 """
 import hashlib
 import json
@@ -23,8 +24,7 @@ MODEL_PROVIDER, MODEL_NAME = "minimax-code", "MiniMax-M4"
 MAX_READ_BYTES = 1 << 20          # the CLI refuses anything bigger than this (exit 2)
 MAX_INPUT_CHARS = 20000           # above this: original text, no parsing, no model
 MAX_JSON_DEPTH = 32
-MAX_CLAUSES = 150
-MAX_LEAD_CHARS = 160
+MAX_GROUPS = 150
 DEFAULT_TIMEOUT = 120
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "glue_templates")
 
@@ -62,15 +62,16 @@ STATUS_WORDS = ("ACCEPT(?:ED)?|SEND\\s+BACK|PASS(?:ED)?|FAIL(?:ED)?|OK|BLOCKED|M
                 "REJECTED|APPROVED|PENDING|CLOSED")
 UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 SIGN = "[-+−]"
-UNIT_TIGHT = r"%|ms|min(?:s|utes?)?|sec(?:s|onds?)?|hrs?|[smhdKMGTx]|[KMG]i?B"
-UNIT_WORD = (r"\s(?:%|ms|[KMG]i?B|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|tokens?|tests?|files?|lines?|"
-             r"commits?|USD|VND)")
+UNIT_TIGHT = r"%|ms|min(?:s|utes?)?|sec(?:s|onds?)?|hrs?|[smhdKMGTx]|[KMGTP]i?B"
+UNIT_WORD = (r"\s(?:%|ms|[KMGTP]i?B|bytes?|chars?|characters?|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|tokens?|"
+             r"tests?|files?|lines?|commits?|requests?|errors?|warnings?|failures?|rows?|items?|PRs?|USD|VND)")
 
 URL_RE = re.compile(r"https?://[^\s<>\"'`]+")
 ID_RE = re.compile(r"orca_session_id:%s|%s|\b(?:task|ctx|dispatch|disp|msg|run|wt|item)_[A-Za-z0-9]{4,}\b" % (UUID, UUID))
-ID_KV_RE = re.compile(r"^[ \t]*[\w.\[\]-]*?(?:\b(?:id|ID)|_(?:id|ID)|(?<=[a-z])Id)[ \t]*[:=][ \t]*[\"']?([\w:.-]{3,})", re.M)
+ID_KV_RE = re.compile(r"^[ \t]*[\w.\[\]-]*?(?:\b(?:id|ID)|_(?:id|ID)|(?<=[a-z])Id)[ \t]*[:=][ \t]*[\"']?([\w:.-]+)", re.M)
 PR_RE = re.compile(r"(?<![\w/.-])(?:[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*)?#\d+\b")
 PATH_RE = re.compile(r"(?<![\w/.~-])(?:~/|\.{1,2}/|/)?[\w.@+-]+(?:/[\w.@+-]+)+"
+                     r"|(?<![\w/.~-])(?:~|\.{1,2})/[\w.@+-]+"
                      r"|(?<![\w/.~:-])/(?:%s)(?![\w/.-])"
                      r"|(?<![\w/.@-])[\w-]+(?:\.[\w-]+)*\.(?:%s)\b(?![/\w])" % (ABS_ROOTS, FILE_EXTS))
 SHA_RE = re.compile(r"(?<![\w.-])[0-9a-fA-F]{7,40}(?![\w-])")
@@ -78,11 +79,6 @@ ITEM_RE = re.compile(r"\bitem[ \t]*[:=#]?[ \t]*(\d+)\b", re.I)
 NUMBER_RE = re.compile(r"(?<![\w.])(?:\$\d+(?:[.,]\d+)*|%s?\d+(?:[.,]\d+)*(?:%s|%s))(?![\w])" % (SIGN, UNIT_TIGHT, UNIT_WORD))
 STATUS_RE = re.compile(r"\b(?:%s)\b" % STATUS_WORDS, re.I)
 NUM_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])\d+(?:[.,]\d+)*")
-NEG_RE = re.compile(r"(?<!\w)(?:not|no|never|none|nor|neither|cannot|without|không|chưa|chẳng|chả|đừng|chớ|"
-                    r"thiếu|trừ)(?!\w)|n['’]t\b", re.I)
-JUDGE_RE = re.compile(r"(?<!\w)(?:thành công|thất bại|hoàn thành|hoàn tất|xong|lỗi|hỏng|duyệt|"
-                      r"từ chối|chấp nhận|chặn|ổn|tốt|đạt|rớt|trượt|đỗ|sai|đúng|"
-                      r"hết quota|gộp)(?!\w)", re.I)
 TRAIL = ".,;:!?)]}>'\""
 
 
@@ -122,7 +118,8 @@ def _scan(text):
         if v.startswith(("/", "~/", "./", "../")):
             return True
         first = v.split("/", 1)[0].lower()
-        return first in KNOWN_DIRS or bool(re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", v))
+        return (first in KNOWN_DIRS or bool(re.search(r"\.[A-Za-z][A-Za-z0-9]{0,4}$", v))
+                or bool(re.search(r"[^\W\d_]", v)))  # any other "a/b" with a letter; 7/12 and 3/4 are not paths
 
     take(URL_RE, "url", strip=_strip_url)
     take(ID_RE, "id")
@@ -151,6 +148,8 @@ def extract_facts(text):
     return facts
 
 
+# --------------------------------------------------------------------------- JSON input
+
 class _Pairs(list):
     """JSON object as ordered (key, value) pairs, so duplicate keys survive."""
 
@@ -178,87 +177,140 @@ def json_depth_ok(raw, limit=None):
     return True
 
 
-def flatten_input(raw):
-    """Plain text stays as is. A JSON object/array becomes `key: value` lines (literal number text kept)."""
+def _json_groups(raw):
+    """[[line, ...], ...] for a JSON object/array (one group per top-level entry / element), or None if not JSON.
+
+    Container elements of a list get their index in the key (`prs[1].status`) so a record's lines stay one record;
+    literal number text is kept (`0.10`, `-0`, `1e3`) and duplicate keys survive.
+    """
     stripped = raw.strip()
     if not stripped.startswith(("{", "[")):
-        return raw
+        return None
     try:
         data = json.loads(stripped, parse_float=str, parse_int=str, parse_constant=str, object_pairs_hook=_Pairs)
     except (ValueError, RecursionError):
-        return raw
-    lines = []
+        return None
 
-    def walk(prefix, value):
+    def walk(prefix, value, out):
         if isinstance(value, _Pairs):
             for k, v in value:
-                walk("%s.%s" % (prefix, k) if prefix else str(k), v)
+                walk("%s.%s" % (prefix, k) if prefix else str(k), v, out)
         elif isinstance(value, list):
-            for v in value:
-                walk(prefix or "item", v)
+            for i, v in enumerate(value):
+                walk("%s[%d]" % (prefix, i) if isinstance(v, (_Pairs, list)) else (prefix or "item"), v, out)
         elif value is None:
-            lines.append("%s: null" % (prefix or "value"))
+            out.append("%s: null" % (prefix or "value"))
         elif isinstance(value, bool):
-            lines.append("%s: %s" % (prefix or "value", "true" if value else "false"))
+            out.append("%s: %s" % (prefix or "value", "true" if value else "false"))
         else:
-            lines.append("%s: %s" % (prefix or "value", str(value).replace("\n", " ").replace("\r", " ")))
+            out.append("%s: %s" % (prefix or "value", str(value).replace("\n", " ").replace("\r", " ")))
 
-    walk("", data)
-    return "\n".join(lines)
+    groups = []
+    if isinstance(data, _Pairs):
+        for k, v in data:
+            lines = []
+            walk(str(k), v, lines)
+            groups.append(lines)
+    elif isinstance(data, list):
+        for i, v in enumerate(data):
+            lines = []
+            walk("[%d]" % i if isinstance(v, (_Pairs, list)) else "item", v, lines)
+            groups.append(lines)
+    return groups
 
 
-# --------------------------------------------------------------------------- clauses
+def flatten_input(raw):
+    """Plain text stays as is. A JSON object/array becomes `key: value` lines (see _json_groups)."""
+    groups = _json_groups(raw)
+    if groups is None:
+        return raw
+    return "\n".join(line for g in groups for line in g)
+
+
+# --------------------------------------------------------------------------- groups
 
 MARKER_RE = re.compile(r"[ \t]*(?:(?:[-*•][ \t]+|#{1,6}[ \t]+|>[ \t]?)[ \t]*)*")
-SEMI_RE = re.compile(r";(?:\s+|$)")
-SENT_RE = re.compile(r"(?<=[.!?])[ \t]+")
+LIST_MARK_RE = re.compile(r"^[ \t]*(?:[-*•]|\d{1,3}[.)])[ \t]+")
+KV_RE = re.compile(r"^[\w.\[\]-]+:[ \t]+\S")
 
 
-def _cuts(body, regex, accept=None):
-    out, last = [], 0
-    for m in regex.finditer(body):
-        if accept and not accept(body, m):
-            continue
-        out.append((last, m.start() if regex is SEMI_RE else m.start()))
-        last = m.end()
-    out.append((last, len(body)))
-    return out
+def _is_header(line):
+    s = line.strip()
+    return s.endswith(":") or bool(re.match(r"#{1,6}[ \t]+\S", s))
 
 
-def _next_is_sentence_start(body, m):
-    nxt = body[m.end():m.end() + 1]
-    return bool(nxt) and (nxt.isupper() or nxt in "#\"'([")
+def _indented(line):
+    return line[:1] in (" ", "\t")
 
 
-def is_required(text):
-    """A clause that carries any fact, digit, status word or negation must reach the output."""
-    return bool(extract_facts(text) or re.search(r"\d", text) or NEG_RE.search(text))
+def _units_of(para):
+    """Split one paragraph (list of non-blank lines) into units. When unsure the whole paragraph is one unit."""
+    if _is_header(para[0]):
+        return [para]
+    if any(_indented(l) for l in para[1:]):
+        units = [[para[0]]]
+        for l in para[1:]:
+            if _indented(l):
+                units[-1].append(l)
+            else:
+                units.append([l])
+        return units
+    if all(LIST_MARK_RE.match(l) or KV_RE.match(l) for l in para) and not any(l.rstrip().endswith(":") for l in para):
+        return [[l] for l in para]
+    return [para]
 
 
-def split_clauses(text):
-    """[{id, text, start, end, required}]; every `text` is exactly source[start:end]."""
-    clauses = []
-    pos = 0
+def _text_groups(text):
+    paras, cur = [], []
     for line in text.split("\n"):
-        line_start = pos
-        pos += len(line) + 1
-        marker = MARKER_RE.match(line)
-        offset = marker.end()
-        body = line[offset:]
-        for s0, e0 in _cuts(body, SEMI_RE):
-            seg = body[s0:e0]
-            for s1, e1 in _cuts(seg, SENT_RE, _next_is_sentence_start):
-                piece = seg[s1:e1]
-                lead = len(piece) - len(piece.lstrip())
-                piece = piece.strip()
-                if not piece:
-                    continue
-                start = line_start + offset + s0 + s1 + lead
-                clauses.append({"id": "C%d" % (len(clauses) + 1), "text": piece, "start": start, "end": start + len(piece),
-                                "required": is_required(piece)})
-    for c in clauses:
-        assert text[c["start"]:c["end"]] == c["text"], "clause is not a verbatim slice"
-    return clauses
+        line = line.rstrip()
+        if not line.strip():
+            if cur:
+                paras.append(cur)
+                cur = []
+        else:
+            cur.append(line)
+    if cur:
+        paras.append(cur)
+    merged = []
+    for para in paras:
+        if merged and (_is_header(merged[-1][-1]) and merged[-1][-1].rstrip().endswith(":") or _indented(para[0])):
+            merged[-1] = merged[-1] + para      # `PR #1:` then a blank line, or an indented line after a blank line
+        else:
+            merged.append(para)
+    return [unit for para in merged for unit in _units_of(para)]
+
+
+def _make_groups(raw_groups, source_lines=None):
+    """Build group dicts; raise ValueError if any line cannot be proved to be a verbatim source line."""
+    groups = []
+    for raw in raw_groups:
+        lines = list(raw)
+        if source_lines is not None:                      # plain text: drop one list/heading marker on the first line
+            rest = lines[0][MARKER_RE.match(lines[0]).end():]
+            lines[0] = rest if rest.strip() else lines[0].strip()
+            if not all(l in source_lines for l in raw):
+                raise ValueError("group line is not a source line")
+        if not raw[0].endswith(lines[0]) or raw[1:] != lines[1:]:
+            raise ValueError("group is not verbatim")
+        groups.append({"id": "G%d" % (len(groups) + 1), "lines": lines, "raw": list(raw),
+                       "required": bool(re.search(r"\w", "\n".join(lines)))})
+    return groups
+
+
+def split_groups(text):
+    """[{id, lines, raw, required}]; `lines` are the exact source lines (first line minus a list/heading marker).
+
+    Raises ValueError when a group cannot be proved verbatim (the caller then returns the original).
+    """
+    json_groups = _json_groups(text)
+    if json_groups is not None:
+        return _make_groups(json_groups)
+    return _make_groups(_text_groups(text), {l.rstrip() for l in text.split("\n")})
+
+
+def group_text(group):
+    return "\n".join(group["lines"])
 
 
 # --------------------------------------------------------------------------- fact check (defence in depth)
@@ -322,17 +374,25 @@ def template_sections(kind):
     return [(s["id"], s["label"]) for s in _template(kind)["sections"]]
 
 
+def template_leads(kind):
+    return dict(_template(kind)["leads"])
+
+
 def load_template(kind):
     t = _template(kind)
-    return "\n".join([t["title"]] + ["- %s (%s): %s" % (s["id"], s["label"], s["hint"]) for s in t["sections"]])
+    return "\n".join([t["title"]] + ["- %s (%s): %s" % (s["id"], s["label"], s["hint"]) for s in t["sections"]]
+                     + ["%s: %s" % (code, text) for code, text in t["leads"].items()])
 
 
-def build_prompt(kind, clauses):
+def build_prompt(kind, groups):
     with open(os.path.join(TEMPLATE_DIR, "prompt.txt"), encoding="utf-8") as f:
         prompt = f.read()
-    listing = "\n".join("%s%s: %s" % (c["id"], " [F]" if c["required"] else "", c["text"]) for c in clauses) or "(không có)"
-    parts = {"{template}": load_template(kind), "{clauses}": listing}
-    return re.sub(r"\{template\}|\{clauses\}", lambda m: parts[m.group(0)], prompt).rstrip("\n") + "\n"
+    listing = []
+    for g in groups:
+        listing.append("%s%s: %s" % (g["id"], " [F]" if g["required"] else "", g["lines"][0]))
+        listing += ["       " + line for line in g["lines"][1:]]
+    parts = {"{template}": load_template(kind), "{groups}": "\n".join(listing) or "(không có)"}
+    return re.sub(r"\{template\}|\{groups\}", lambda m: parts[m.group(0)], prompt).rstrip("\n") + "\n"
 
 
 def clean_reply(reply):
@@ -341,16 +401,8 @@ def clean_reply(reply):
     return (fenced.group(1) if fenced else text).strip()
 
 
-def lead_ok(lead):
-    if not isinstance(lead, str) or len(lead) > MAX_LEAD_CHARS:
-        return False
-    if re.search(r"[\n\r<>{}\[\]`]|\d", lead):
-        return False
-    return not (extract_facts(lead) or NEG_RE.search(lead) or JUDGE_RE.search(lead))
-
-
-def parse_plan(reply, kind, clauses):
-    """-> [{id, lead, items}] validated against the template and the clause list. Raises PlanError(code)."""
+def parse_plan(reply, kind, groups):
+    """-> [{id, lead, items}] validated against the template and the group list. Raises PlanError(code)."""
     text = clean_reply(reply)
     start = text.find("{")
     if start < 0:
@@ -362,7 +414,8 @@ def parse_plan(reply, kind, clauses):
     if not isinstance(data, dict) or not isinstance(data.get("sections"), list):
         raise PlanError("bad_shape")
     section_ids = {sid for sid, _ in template_sections(kind)}
-    by_id = {c["id"]: c for c in clauses}
+    leads = template_leads(kind)
+    by_id = {g["id"]: g for g in groups}
     seen_sections, used, plan = set(), set(), []
     for sec in data["sections"]:
         if not isinstance(sec, dict) or not isinstance(sec.get("id"), str) or not isinstance(sec.get("items"), list) \
@@ -375,23 +428,23 @@ def parse_plan(reply, kind, clauses):
         seen_sections.add(sec["id"])
         for item in sec["items"]:
             if item not in by_id:
-                raise PlanError("unknown_clause")
+                raise PlanError("unknown_group")
             if item in used:
-                raise PlanError("duplicate_clause")
+                raise PlanError("duplicate_group")
             used.add(item)
         lead = sec.get("lead", "")
-        if lead and not lead_ok(lead):
+        if lead and lead not in leads:
             raise PlanError("bad_lead")
         plan.append({"id": sec["id"], "lead": lead, "items": list(sec["items"])})
-    if any(c["required"] and c["id"] not in used for c in clauses):
-        raise PlanError("missing_clause")
+    if any(g["required"] and g["id"] not in used for g in groups):
+        raise PlanError("missing_group")
     return plan
 
 
-def assemble(kind, clauses, plan, source_text=None):
-    """Paste clause text byte-for-byte under the template's fixed headings. Raises PlanError('not_verbatim')."""
+def assemble(kind, groups, plan):
+    """Paste group lines byte-for-byte under the template's fixed headings. Raises PlanError('not_verbatim')."""
     t = _template(kind)
-    by_id = {c["id"]: c for c in clauses}
+    by_id = {g["id"]: g for g in groups}
     chosen = {p["id"]: p for p in plan}
     out = [t["title"]]
     used = []
@@ -399,17 +452,19 @@ def assemble(kind, clauses, plan, source_text=None):
         out += ["", "%s:" % s["label"]]
         p = chosen.get(s["id"])
         if p and p["lead"]:
-            out.append(p["lead"])
+            out.append(t["leads"][p["lead"]])
         items = p["items"] if p else []
-        for cid in items:
-            out.append("- " + by_id[cid]["text"])
-            used.append(by_id[cid])
+        for gid in items:
+            g = by_id[gid]
+            out.append("- " + g["lines"][0])
+            out += ["  " + line for line in g["lines"][1:]]
+            used.append(g)
         if not items and not (p and p["lead"]):
             out.append("(không có)")
     body = "\n".join(out)
-    lines = set(body.split("\n"))
-    for c in used:
-        if "- " + c["text"] not in lines or (source_text is not None and source_text[c["start"]:c["end"]] != c["text"]):
+    for g in used:
+        block = "\n".join(["- " + g["lines"][0]] + ["  " + line for line in g["lines"][1:]])
+        if block not in body:
             raise PlanError("not_verbatim")
     return body
 
@@ -420,13 +475,34 @@ def _error_reason(blob):
     return "quota" if QUOTA_RE.search(blob) else "failed"
 
 
-def parse_omp_json(stdout):
-    """Text of the final assistant message of an `omp --mode json` run, only if the whole run was a clean M4 success.
+def _text_of(message):
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    return "".join(b.get("text", "") for b in (content or []) if isinstance(b, dict) and b.get("type") == "text")
 
-    Required: every line is JSON; each assistant message is minimax-code/MiniMax-M4 with stopReason "stop" and no error;
-    an `agent_end` event closes the stream (isTerminal not false). Anything else raises ModelError.
+
+def _check_m4_message(m):
+    """Raise ModelError unless `m` is a successful minimax-code/MiniMax-M4 assistant message."""
+    if not isinstance(m, dict) or m.get("role") != "assistant":
+        raise ModelError("failed", "envelope does not end with an assistant message")
+    if m.get("provider") != MODEL_PROVIDER or m.get("model") != MODEL_NAME:
+        raise ModelError("failed", "reply came from %s/%s, not %s/%s" % (m.get("provider"), m.get("model"), MODEL_PROVIDER, MODEL_NAME))
+    err = str(m.get("errorMessage") or "")
+    if err or m.get("stopReason") == "error":
+        raise ModelError(_error_reason(err or "error"), (err or "stopReason error")[:200])
+    if m.get("stopReason") != "stop":
+        raise ModelError("failed", "stopReason %r" % (m.get("stopReason"),))
+
+
+def parse_omp_json(stdout):
+    """Text of the last assistant message of an `omp --mode json` run, only for a completed, clean M4 turn.
+
+    Required: every line is JSON; each assistant `message_end` is a successful minimax-code/MiniMax-M4 message; exactly one
+    `agent_end` (isTerminal true) comes AFTER every message_end and is the last event; its `messages` end with a
+    successful M4 assistant message whose text equals the last message_end. Anything else raises ModelError.
     """
-    assistants, ended = [], False
+    events = []
     for line in stdout.splitlines():
         line = line.strip()
         if not line:
@@ -437,28 +513,28 @@ def parse_omp_json(stdout):
             raise ModelError("failed", "omp stdout is not a clean JSON stream")
         if not isinstance(event, dict):
             raise ModelError("failed", "unexpected stream line")
-        if event.get("type") == "agent_end":
-            if event.get("isTerminal") is False:
-                raise ModelError("failed", "agent_end is not terminal")
-            ended = True
-        message = event.get("message")
-        if event.get("type") == "message_end" and isinstance(message, dict) and message.get("role") == "assistant":
-            assistants.append(message)
-    for m in assistants:
-        if m.get("provider") != MODEL_PROVIDER or m.get("model") != MODEL_NAME:
-            raise ModelError("failed", "reply came from %s/%s, not %s/%s" % (m.get("provider"), m.get("model"), MODEL_PROVIDER, MODEL_NAME))
-        err = str(m.get("errorMessage") or "")
-        if err or m.get("stopReason") == "error":
-            raise ModelError(_error_reason(err or "error"), (err or "stopReason error")[:200])
-        if m.get("stopReason") != "stop":
-            raise ModelError("failed", "stopReason %r" % (m.get("stopReason"),))
-    if not assistants:
-        raise ModelError("failed", "no assistant message in omp json output")
-    if not ended:
+        events.append(event)
+    ends = [i for i, e in enumerate(events) if e.get("type") == "agent_end"]
+    if not ends:
         raise ModelError("failed", "stream ended without agent_end")
-    content = assistants[-1].get("content")
-    text = content if isinstance(content, str) else "".join(
-        b.get("text", "") for b in (content or []) if isinstance(b, dict) and b.get("type") == "text")
+    if len(ends) > 1 or ends[0] != len(events) - 1:
+        raise ModelError("failed", "events after agent_end (a new turn started or the stream is not terminal)")
+    envelope = events[-1]
+    assistants = [e["message"] for e in events[:-1]
+                  if e.get("type") == "message_end" and isinstance(e.get("message"), dict) and e["message"].get("role") == "assistant"]
+    for m in assistants:
+        _check_m4_message(m)
+    if not assistants:
+        raise ModelError("failed", "no assistant message before agent_end")
+    if envelope.get("isTerminal") is not True:
+        raise ModelError("failed", "agent_end is not terminal")
+    messages = envelope.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise ModelError("failed", "agent_end carries no messages")
+    _check_m4_message(messages[-1])
+    text = _text_of(assistants[-1])
+    if _text_of(messages[-1]) != text:
+        raise ModelError("failed", "agent_end does not end with the last message_end")
     if not text.strip():
         raise ModelError("failed", "empty assistant text")
     return text
@@ -546,7 +622,8 @@ NOTES = {
     "input_empty": "đầu vào rỗng, không gọi MiniMax.",
     "input_too_long": "đầu vào dài hơn %d ký tự, không phân tích và không gọi MiniMax, giữ nguyên bản gốc ở trên." % MAX_INPUT_CHARS,
     "input_too_deep": "JSON lồng quá sâu (hơn %d tầng), không phân tích, giữ nguyên bản gốc ở trên." % MAX_JSON_DEPTH,
-    "too_many_clauses": "đầu vào có hơn %d mệnh đề, không gọi MiniMax, giữ nguyên bản gốc ở trên." % MAX_CLAUSES,
+    "grouping_failed": "không chứng minh được các nhóm dòng là nguyên văn, nên giữ nguyên bản gốc ở trên.",
+    "too_many_groups": "đầu vào có hơn %d nhóm dòng, không gọi MiniMax, giữ nguyên bản gốc ở trên." % MAX_GROUPS,
 }
 PLAN_NOTE = "bố cục MiniMax trả về không hợp lệ (%s), nên giữ nguyên bản gốc ở trên."
 
@@ -567,45 +644,53 @@ def _fallback(raw, note, source):
 
 
 def preflight(raw):
-    """(reason, source_text) with reason None when the input may be parsed. Size and depth are checked BEFORE parsing."""
+    """(reason, groups) with reason None when the input may be parsed. Size and depth are checked BEFORE parsing."""
     if not raw.strip():
         return "input_empty", None
     if len(raw) > MAX_INPUT_CHARS:
         return "input_too_long", None
     if raw.lstrip().startswith(("{", "[")) and not json_depth_ok(raw):
         return "input_too_deep", None
-    return None, flatten_input(raw)
+    try:
+        groups = split_groups(raw)
+    except ValueError:
+        return "grouping_failed", None
+    if not groups:
+        return "input_empty", None
+    if len(groups) > MAX_GROUPS:
+        return "too_many_groups", None
+    return None, groups
 
 
-def run_glue(raw, kind, model_call=None, dry_run=False, source=None):
+def run_glue(raw, kind, model_call=None, dry_run=False, source=None, skip=None):
+    """skip=(reason, note): do everything except call the model and return the original with that note."""
     if kind not in KINDS:
         raise ValueError("kind must be one of %s" % ", ".join(KINDS))
     source = source or {"label": "stdin"}
-    result = {"kind": kind, "model": MODEL, "facts": [], "clauses": [], "mismatches": [], "reason": None,
+    result = {"kind": kind, "model": MODEL, "facts": [], "groups": [], "mismatches": [], "reason": None,
               "pointer": pointer_line(raw, source)}
 
     def fall(reason, note):
         result["text"], result["reason"], result["status"] = _fallback(raw, note, source), reason, "fallback"
         return result
 
-    reason, source_text = preflight(raw)
-    clauses = split_clauses(source_text) if reason is None else []
-    if reason is None and len(clauses) > MAX_CLAUSES:
-        reason = "too_many_clauses"
+    reason, groups = preflight(raw)
     if reason is None:
-        result["clauses"] = clauses
-        result["facts"] = extract_facts("\n".join(c["text"] for c in clauses))
+        result["groups"] = groups
+        result["facts"] = extract_facts("\n".join(group_text(g) for g in groups))
     if dry_run:
         result.update(status="dry_run", reason=reason, text="")
         if reason is None:
-            result["prompt"] = build_prompt(kind, clauses)
+            result["prompt"] = build_prompt(kind, groups)
         return result
     if reason is not None:
         return fall(reason, NOTES[reason])
+    if skip:
+        return fall(*skip)
 
     model_call = model_call or omp_model_call
     try:
-        reply = model_call(build_prompt(kind, clauses))
+        reply = model_call(build_prompt(kind, groups))
     except ModelError as exc:
         key = "model_" + exc.reason
         return fall(key if key in NOTES else "model_failed", NOTES.get(key, NOTES["model_failed"]))
@@ -613,8 +698,9 @@ def run_glue(raw, kind, model_call=None, dry_run=False, source=None):
         return fall("model_failed", NOTES["model_failed"])
     if not isinstance(reply, str) or not clean_reply(reply):
         return fall("empty_reply", NOTES["empty_reply"])
+    source_text = "\n".join(group_text(g) for g in groups)
     try:
-        body = assemble(kind, clauses, parse_plan(reply, kind, clauses), source_text)
+        body = assemble(kind, groups, parse_plan(reply, kind, groups))
     except PlanError as exc:
         result["mismatches"] = [{"code": "plan", "type": exc.code, "value": None}]
         return fall("plan_invalid", PLAN_NOTE % exc.code)
@@ -659,10 +745,10 @@ def _read_input(arg):
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="report-glue", description="Lay out a report into a short Vietnamese template with MiniMax-M4 "
-                                     "(clauses are copied verbatim by code), then fact-check; falls back to the original.")
+                                     "(whole line groups are copied verbatim by code), then fact-check; falls back to the original.")
     parser.add_argument("--in", dest="source", required=True, help="report file, '-' for stdin, or inline JSON")
     parser.add_argument("--kind", required=True, choices=KINDS)
-    parser.add_argument("--dry-run", action="store_true", help="print facts, clauses and the prompt; do not call the model")
+    parser.add_argument("--dry-run", action="store_true", help="print facts, groups and the prompt; do not call the model")
     parser.add_argument("--json", action="store_true", help="print the full result record as JSON")
     args = parser.parse_args(argv)
     try:
@@ -670,13 +756,18 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print("report-glue: %s" % exc, file=sys.stderr)
         return 2
+    skip = None
     if source.get("via") and not args.dry_run:
-        # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt
+        # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt.
+        # If that fails the reader would have nothing to open, so the model is NOT called.
+        via = source["via"]
         try:
-            source = {"label": save_original(raw), "via": source["via"]}
+            source = {"label": save_original(raw), "via": via}
         except OSError as exc:
-            source = {"label": "%s (không lưu được bản gốc: %s)" % (source["via"], exc.strerror or type(exc).__name__), "via": None}
-    result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source)
+            reason = exc.strerror or type(exc).__name__
+            source = {"label": "%s (không lưu được bản gốc: %s)" % (via, reason), "via": None}
+            skip = ("original_unsaved", "không lưu được bản gốc (%s), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên." % reason)
+    result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source, skip=skip)
     if args.dry_run or args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:

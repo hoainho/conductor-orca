@@ -1,7 +1,34 @@
-{"title": "Báo cáo worker",
+{
+ "title": "Báo cáo worker",
  "sections": [
-  {"id": "result", "label": "Kết quả", "hint": "trạng thái cuối của việc"},
-  {"id": "work", "label": "Đã làm", "hint": "việc đã thực hiện"},
-  {"id": "evidence", "label": "Bằng chứng", "hint": "test, lệnh, số liệu"},
-  {"id": "links", "label": "Liên kết", "hint": "PR, commit, tệp, mã"},
-  {"id": "rest", "label": "Còn lại hoặc rủi ro", "hint": "việc chưa xong, rủi ro"}]}
+  {
+   "id": "result",
+   "label": "Kết quả",
+   "hint": "trạng thái cuối của việc"
+  },
+  {
+   "id": "work",
+   "label": "Đã làm",
+   "hint": "việc đã thực hiện"
+  },
+  {
+   "id": "evidence",
+   "label": "Bằng chứng",
+   "hint": "test, lệnh, số liệu"
+  },
+  {
+   "id": "links",
+   "label": "Liên kết",
+   "hint": "PR, commit, tệp, mã"
+  },
+  {
+   "id": "rest",
+   "label": "Còn lại hoặc rủi ro",
+   "hint": "việc chưa xong, rủi ro"
+  }
+ ],
+ "leads": {
+  "L1": "Nguyên văn từ bản gốc:",
+  "L2": "Các nhóm dòng sau, giữ nguyên thứ tự:"
+ }
+}
