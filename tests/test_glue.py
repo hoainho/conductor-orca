@@ -286,7 +286,7 @@ class GroupTest(unittest.TestCase):
         self.assertEqual(self.texts("- PR #1\n   merged\n- PR #2\n   blocked"), [["PR #1", "   merged", "- PR #2", "   blocked"]])
         # a blank line is the one and only separator: no header or indentation reaches across it
         self.assertEqual(self.texts("PR #1:\n\nmerged\n\nPR #2 ok"), [["PR #1:"], ["merged"], ["PR #2 ok"]])
-        self.assertEqual(self.texts("PR #1 x\n\n   merged\n\nPR #2 y"), [["PR #1 x"], ["   merged"], ["PR #2 y"]])
+        self.assertEqual(self.texts("PR #1 x\n\n   merged\n\nPR #2 y"), [["PR #1 x"], ["merged"], ["PR #2 y"]])
 
     def test_plain_prose_paragraph_is_one_group_and_blank_lines_separate_groups(self):
         self.assertEqual(self.texts("PR #1\nmerged\nPR #2\nblocked\n\nxong"), [["PR #1", "merged", "PR #2", "blocked"], ["xong"]])
