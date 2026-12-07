@@ -334,13 +334,15 @@ class RunGateTest(unittest.TestCase):
         names = os.listdir(os.path.dirname(self.path))
         self.assertIn("quota-pacing.json", names)
         self.assertEqual([n for n in names if n.endswith(".tmp")], [])
-        state = json.load(open(self.path))
+        with open(self.path) as f:
+            state = json.load(f)
         self.assertEqual(state["schema"], 1)
         self.assertEqual(state["tasks"]["T1"]["pool"], "anthropic")
 
     def test_rotation_sends_one_status_through_the_injected_sender(self):
         self.run_gate(usage())
-        state = json.load(open(self.path))
+        with open(self.path) as f:
+            state = json.load(f)
         for name in RULES["pacing"]["rotation_pools"]:
             state["pools"][name]["day_start_left"] += state["pools"][name]["daily_budget"] + 0.01
         with open(self.path, "w") as f:
@@ -361,7 +363,8 @@ class RunGateTest(unittest.TestCase):
             f.write("{not json")
         d, _ = self.run_gate(usage())
         self.assertEqual(d["action"], "continue")
-        self.assertEqual(json.load(open(self.path))["schema"], 1)
+        with open(self.path) as f:
+            self.assertEqual(json.load(f)["schema"], 1)
 
 
 if __name__ == "__main__":

@@ -1,13 +1,97 @@
-"""CLI entry points (stub)."""
+"""CLI entry points: `quota-gate`, `quota-alert` and `model-route`."""
+import argparse
+import json
+import os
+import sys
+
+from . import quota
+
+
+def _usage(path):
+    if not path:
+        return quota.read_live_usage()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError) as exc:
+        raise quota.UsageError("cannot read usage file: %s" % exc)
+
+
+def _fail(prog, exc):
+    print("%s: %s" % (prog, exc), file=sys.stderr)
+    return getattr(exc, "exit_code", 2)
 
 
 def quota_gate_main(argv=None):
-    raise NotImplementedError
+    p = argparse.ArgumentParser(prog="quota-gate", description="Print the quota decision JSON (shared contract, "
+                                "schema 1) for one role step. No LLM call. Exit 0 decision, 2 bad input, 3 no usage.")
+    p.add_argument("--role", required=True)
+    p.add_argument("--family", required=True, help="claude | gpt | minimax")
+    p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
+    p.add_argument("--task", required=True, help="task id (task boundary = first call for this id, or --boundary)")
+    p.add_argument("--boundary", action="store_true", help="the step starts a new task")
+    p.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
+    p.add_argument("--context-tokens", type=int)
+    p.add_argument("--usage-file", help="omp usage --json output to read instead of running omp usage")
+    p.add_argument("--dry-run", action="store_true", help="read-only: write no state and send nothing")
+    p.add_argument("--no-notify", action="store_true", help="write state but do not message Nho")
+    p.add_argument("--verbose", action="store_true", help="add a `detail` object (flags, triggers, account)")
+    a = p.parse_args(argv)
+    try:
+        rules = quota.load_rules()
+        usage = _usage(a.usage_file)
+        sender = (lambda subject, body: False) if a.no_notify else None
+        decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
+                                          rate_limited=a.rate_limited, boundary=a.boundary,
+                                          context_tokens=a.context_tokens, sender=sender, with_detail=True)
+    except quota.GateError as exc:
+        return _fail("quota-gate", exc)
+    except (OSError, ValueError, KeyError) as exc:
+        return _fail("quota-gate", quota.GateError(str(exc)))
+    if a.verbose:
+        decision = dict(decision, detail=detail)
+    print(json.dumps(decision, ensure_ascii=False))
+    return 0
 
 
 def quota_alert_main(argv=None):
-    raise NotImplementedError
+    p = argparse.ArgumentParser(prog="quota-alert", description="Script-only quota alert: prints (and with --send "
+                                "messages Nho) only when the set of pools under the weekly reserve or over the 5h "
+                                "trigger changes. Exit 0 changed, 1 unchanged, 3 no usage.")
+    p.add_argument("--usage-file")
+    p.add_argument("--print", dest="print_only", action="store_true", help="show the reading; never writes state")
+    p.add_argument("--send", action="store_true", help="also send the alert to bot:Nho as a status message")
+    a = p.parse_args(argv)
+    try:
+        code, text = quota.run_alert(_usage(a.usage_file), quota.load_rules(), send=a.send, print_only=a.print_only)
+    except quota.GateError as exc:
+        return _fail("quota-alert", exc)
+    if text:
+        print(text)
+    return code
 
 
 def model_route_main(argv=None):
-    raise NotImplementedError
+    from . import common, model_route, routing
+    p = argparse.ArgumentParser(prog="model-route", description="Ask Jev the model_route question for one task. "
+                                "Exit 0 route decided, 4 escalate to Nho, 2 bad input or refused.")
+    p.add_argument("--task", required=True, help="task JSON file ('-' for stdin): role, tier, tags, context_tokens, "
+                   "send_backs, writer_model, high_risk, budget_exceeded, pools_low, native_pool_available, summary")
+    p.add_argument("--profile")
+    p.add_argument("--item")
+    a = p.parse_args(argv)
+    try:
+        raw = sys.stdin.read() if a.task == "-" else open(a.task, encoding="utf-8").read()
+        task = json.loads(raw)
+        if not isinstance(task, dict):
+            raise ValueError("task must be a JSON object")
+        try:
+            policy = common.load_json(os.path.join(common.policy_dir(), "providers.json"))
+        except (OSError, ValueError):
+            policy = {}
+        result = model_route.route(task, quota.load_rules(), policy, profile=a.profile, item=a.item)
+    except (OSError, ValueError, routing.RouteError, model_route.RouteRefused) as exc:
+        print("model-route: %s" % exc, file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    return model_route.exit_code(result)

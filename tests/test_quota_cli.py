@@ -130,7 +130,8 @@ class ModelRouteCliTest(CliTest):
         self.assertEqual(r.returncode, 4, r.stderr)
         d = json.loads(r.stdout)
         self.assertIn("jev_unavailable", d["escalation_reasons"])
-        self.assertEqual(len(open(self.env["ROUTE_LOG"]).readlines()), 1)
+        with open(self.env["ROUTE_LOG"]) as f:
+            self.assertEqual(len(f.readlines()), 1)
 
 
 if __name__ == "__main__":

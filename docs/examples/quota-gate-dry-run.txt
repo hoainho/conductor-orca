@@ -1,0 +1,353 @@
+# quota-gate dry run against the live machine (read-only: live `omp usage --json`; --dry-run writes no state and sends nothing)
+# 2026-12-07T04:47:05Z, toolkit 8d1fe7b + working tree
+# state file before: ls: /Users/hoainho/.conductor/quota-pacing.json: No such file or directory
+
+$ bin/quota-gate --role implement --family claude --current anthropic/claude-sonnet-5-5:high --task dry-1 --dry-run --verbose
+{
+ "schema": 1,
+ "action": "continue",
+ "role": "implement",
+ "family": "claude",
+ "current": "anthropic/claude-sonnet-5-5:high",
+ "target": null,
+ "reason": "none",
+ "virtual_day": 0,
+ "pools": {
+  "anthropic": {
+   "left": 0.97,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1171,
+   "used_today": 0.0
+  },
+  "anthropic-fable": {
+   "left": 1.0,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1214,
+   "used_today": 0.0
+  },
+  "devin": {
+   "left": 0.98,
+   "reset_at": "2026-12-13T08:00:00Z",
+   "daily_budget": 0.1186,
+   "used_today": 0.0
+  },
+  "minimax-code": {
+   "left": 0.44,
+   "reset_at": "2026-12-13T09:29:45Z",
+   "daily_budget": 0.0414,
+   "used_today": 0.0
+  },
+  "openai-codex": {
+   "left": 0.0,
+   "reset_at": "2026-12-10T07:27:27Z",
+   "daily_budget": 0.0,
+   "used_today": 0.0
+  }
+ },
+ "notify_nho": false,
+ "ts": "2026-12-07T04:47:05Z",
+ "detail": {
+  "reserve": 0.15,
+  "exhaustion_mode": false,
+  "ledger_flags": [],
+  "tests_required": true,
+  "flags": [],
+  "triggers": {
+   "native": null,
+   "devin": null,
+   "sweep": false
+  },
+  "boundary": true,
+  "native": "anthropic/claude-sonnet-5-5:high",
+  "devin": "devin/claude-sonnet-5-5:high",
+  "pool": "anthropic",
+  "account": "A",
+  "events": []
+ }
+}
+exit=0
+
+$ bin/quota-gate --role implement --family gpt --current openai-codex/gpt-6.2-sol:high --task dry-2 --dry-run --verbose
+{
+ "schema": 1,
+ "action": "handoff",
+ "role": "implement",
+ "family": "gpt",
+ "current": "openai-codex/gpt-6.2-sol:high",
+ "target": "devin/gpt-6-2-sol:high",
+ "reason": "weekly_reserve",
+ "virtual_day": 0,
+ "pools": {
+  "anthropic": {
+   "left": 0.97,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1171,
+   "used_today": 0.0
+  },
+  "anthropic-fable": {
+   "left": 1.0,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1214,
+   "used_today": 0.0
+  },
+  "devin": {
+   "left": 0.98,
+   "reset_at": "2026-12-13T08:00:00Z",
+   "daily_budget": 0.1186,
+   "used_today": 0.0
+  },
+  "minimax-code": {
+   "left": 0.44,
+   "reset_at": "2026-12-13T09:29:45Z",
+   "daily_budget": 0.0414,
+   "used_today": 0.0
+  },
+  "openai-codex": {
+   "left": 0.0,
+   "reset_at": "2026-12-10T07:27:27Z",
+   "daily_budget": 0.0,
+   "used_today": 0.0
+  }
+ },
+ "notify_nho": false,
+ "ts": "2026-12-07T04:47:05Z",
+ "detail": {
+  "reserve": 0.15,
+  "exhaustion_mode": false,
+  "ledger_flags": [],
+  "tests_required": true,
+  "flags": [],
+  "triggers": {
+   "native": "weekly_reserve",
+   "devin": null,
+   "sweep": false
+  },
+  "boundary": true,
+  "native": "openai-codex/gpt-6.2-sol:high",
+  "devin": "devin/gpt-6-2-sol:high",
+  "pool": "devin",
+  "account": "A",
+  "events": []
+ }
+}
+exit=0
+
+$ bin/quota-gate --role plan --family claude --current anthropic/claude-fable-5-2:high --task dry-3 --dry-run --verbose
+{
+ "schema": 1,
+ "action": "continue",
+ "role": "plan",
+ "family": "claude",
+ "current": "anthropic/claude-fable-5-2:high",
+ "target": null,
+ "reason": "none",
+ "virtual_day": 0,
+ "pools": {
+  "anthropic": {
+   "left": 0.97,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1171,
+   "used_today": 0.0
+  },
+  "anthropic-fable": {
+   "left": 1.0,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1214,
+   "used_today": 0.0
+  },
+  "devin": {
+   "left": 0.98,
+   "reset_at": "2026-12-13T08:00:00Z",
+   "daily_budget": 0.1186,
+   "used_today": 0.0
+  },
+  "minimax-code": {
+   "left": 0.44,
+   "reset_at": "2026-12-13T09:29:45Z",
+   "daily_budget": 0.0414,
+   "used_today": 0.0
+  },
+  "openai-codex": {
+   "left": 0.0,
+   "reset_at": "2026-12-10T07:27:27Z",
+   "daily_budget": 0.0,
+   "used_today": 0.0
+  }
+ },
+ "notify_nho": false,
+ "ts": "2026-12-07T04:47:05Z",
+ "detail": {
+  "reserve": 0.15,
+  "exhaustion_mode": false,
+  "ledger_flags": [],
+  "tests_required": true,
+  "flags": [],
+  "triggers": {
+   "native": null,
+   "devin": null,
+   "sweep": false
+  },
+  "boundary": true,
+  "native": "anthropic/claude-fable-5-2:high",
+  "devin": "devin/claude-fable-5-2:high",
+  "pool": "anthropic",
+  "account": "A",
+  "events": []
+ }
+}
+exit=0
+
+$ bin/quota-gate --role chore --family minimax --current minimax-code/MiniMax-M4:high --task dry-4 --dry-run --verbose
+{
+ "schema": 1,
+ "action": "continue",
+ "role": "chore",
+ "family": "minimax",
+ "current": "minimax-code/MiniMax-M4:high",
+ "target": null,
+ "reason": "none",
+ "virtual_day": 0,
+ "pools": {
+  "anthropic": {
+   "left": 0.97,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1171,
+   "used_today": 0.0
+  },
+  "anthropic-fable": {
+   "left": 1.0,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1214,
+   "used_today": 0.0
+  },
+  "devin": {
+   "left": 0.98,
+   "reset_at": "2026-12-13T08:00:00Z",
+   "daily_budget": 0.1186,
+   "used_today": 0.0
+  },
+  "minimax-code": {
+   "left": 0.44,
+   "reset_at": "2026-12-13T09:29:45Z",
+   "daily_budget": 0.0414,
+   "used_today": 0.0
+  },
+  "openai-codex": {
+   "left": 0.0,
+   "reset_at": "2026-12-10T07:27:27Z",
+   "daily_budget": 0.0,
+   "used_today": 0.0
+  }
+ },
+ "notify_nho": false,
+ "ts": "2026-12-07T04:47:05Z",
+ "detail": {
+  "reserve": 0.15,
+  "exhaustion_mode": false,
+  "ledger_flags": [],
+  "tests_required": true,
+  "flags": [],
+  "triggers": {
+   "native": null,
+   "devin": null,
+   "sweep": false
+  },
+  "boundary": true,
+  "native": "minimax-code/MiniMax-M4:high",
+  "devin": "devin/claude-haiku-5-5:high",
+  "pool": "minimax-code",
+  "account": "A",
+  "events": []
+ }
+}
+exit=0
+
+$ bin/quota-gate --role implement --family gpt --current openai-codex/gpt-6.2-sol:high --task dry-5 --context-tokens 400000 --dry-run --verbose
+{
+ "schema": 1,
+ "action": "wait",
+ "role": "implement",
+ "family": "gpt",
+ "current": "openai-codex/gpt-6.2-sol:high",
+ "target": null,
+ "reason": "weekly_reserve",
+ "virtual_day": 0,
+ "pools": {
+  "anthropic": {
+   "left": 0.97,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1171,
+   "used_today": 0.0
+  },
+  "anthropic-fable": {
+   "left": 1.0,
+   "reset_at": "2026-12-14T03:00:00Z",
+   "daily_budget": 0.1214,
+   "used_today": 0.0
+  },
+  "devin": {
+   "left": 0.98,
+   "reset_at": "2026-12-13T08:00:00Z",
+   "daily_budget": 0.1186,
+   "used_today": 0.0
+  },
+  "minimax-code": {
+   "left": 0.44,
+   "reset_at": "2026-12-13T09:29:45Z",
+   "daily_budget": 0.0414,
+   "used_today": 0.0
+  },
+  "openai-codex": {
+   "left": 0.0,
+   "reset_at": "2026-12-10T07:27:27Z",
+   "daily_budget": 0.0,
+   "used_today": 0.0
+  }
+ },
+ "notify_nho": false,
+ "ts": "2026-12-07T04:47:05Z",
+ "detail": {
+  "reserve": 0.15,
+  "exhaustion_mode": false,
+  "ledger_flags": [],
+  "tests_required": true,
+  "flags": [
+   "context_over_devin_limit"
+  ],
+  "triggers": {
+   "native": "weekly_reserve",
+   "devin": null,
+   "sweep": false
+  },
+  "boundary": true,
+  "native": "openai-codex/gpt-6.2-sol:high",
+  "devin": "devin/gpt-6-2-sol:high",
+  "pool": null,
+  "account": "A",
+  "events": []
+ }
+}
+exit=0
+
+$ bin/quota-alert --print
+{
+ "left": {
+  "anthropic": 0.97,
+  "anthropic-fable": 1.0,
+  "devin:A": 0.98,
+  "devin:B": 0.98,
+  "minimax-code": 0.44,
+  "openai-codex:A": 0.0,
+  "openai-codex:B": 0.0
+ },
+ "low": [
+  "openai-codex:A",
+  "openai-codex:B"
+ ],
+ "window_5h_high": [],
+ "all_low": false
+}
+exit=0
+
+# state file after: ls: /Users/hoainho/.conductor/quota-pacing.json: No such file or directory
+# alert state after: ls: /Users/hoainho/.conductor/quota-alert-state.json: No such file or directory

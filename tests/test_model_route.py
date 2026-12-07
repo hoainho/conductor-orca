@@ -118,7 +118,8 @@ class ModelRouteTest(unittest.TestCase):
         self.route()
         self.route(confidence=0.2)
         self.route(error="down")
-        lines = [json.loads(line) for line in open(self.log)]
+        with open(self.log) as f:
+            lines = [json.loads(line) for line in f]
         self.assertEqual(len(lines), 3)
         self.assertEqual([x["escalate_to_nho"] for x in lines], [False, True, True])
         for line in lines:
