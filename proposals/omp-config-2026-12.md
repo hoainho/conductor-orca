@@ -60,25 +60,30 @@ echo "POLICY_SHA=$(git -C "$POL" rev-parse HEAD)" >> "$HOME/.conductor/quota-rou
 "$TK/bin/quota-alert" --print
 ```
 
-## §2. Playbook snippet: resume after Jev escalates
+## §2. Playbook snippet: resume escalation or apply an owner override
 
-Bots start new work with `dispatch`, never with direct `worker-start`. When `dispatch` exits 4, stop and give Nho the JSON escalation output and the exact `$TASK_JSON`, `$SPEC`, `$PROFILE`, `$ITEM` and `$REPO` (use `id:<repo-id>`). Keep both files unchanged. Nho reviews the escalation, selects a permitted `$SELECTOR`, and returns it with the ID printed by the command:
+Bots start new work with `dispatch`, never direct `worker-start`. On exit 4, give Nho the JSON escalation output and the exact `$TASK_JSON`, `$SPEC`, `$PROFILE`, `$ITEM`, `$REPO` and `$WORKTREE`. For exit 0, Nho cannot override Jev; use the owner path only after the owner explicitly approves a replacement route in a comment on that item. Use `id:<repo-id>` for the repo and `id:<repo-id>::<path>` for an existing worktree, or an explicit `new-child` / `new-top-level` placement. Keep both files unchanged.
 
 ```sh
 # Bot: initial quota-gated dispatch
-"$TK/bin/dispatch" --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" --repo "$REPO"
+"$TK/bin/dispatch" --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" \
+  --repo "$REPO" --worktree "$WORKTREE"
+
+# To audit Jev's route without starting a worker, use this instead:
+"$TK/bin/model-route" --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"
 
 # Nho: record the decision after exit 4
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
-  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
+  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
 
-# High risk: instead, record only after the owner approved on the item
+# High risk or override of Jev exit 0: reference the owner's approval comment on the same item.
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
-  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
+  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" \
+  --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
 
 # Bot: resume using the returned decision ID and selector
 "$TK/bin/dispatch" --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" \
-  --repo "$REPO" --decision "$DECISION_ID" --selector "$SELECTOR"
+  --repo "$REPO" --worktree "$WORKTREE" --decision "$DECISION_ID" --selector "$SELECTOR"
 ```
 
 Quota can still stop the launch. Exit 5 waits; exit 6 stops for exhaustion; exit 8 waits for notice resolution. Exit 9 means the decision was refused: ask Nho, never bypass it. Exit 7 means inspect Orca before any further attempt. Review/verify must still use another model family than the writer, even through Devin.

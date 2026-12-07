@@ -158,7 +158,8 @@ def _decision_provider(profile, role, selected):
 
 def _approved_route(args, rules):
     try:
-        task, spec, binding = route_decision.snapshot(args.task_json, args.spec_file, args.profile, args.item, args.repo)
+        task, spec, binding = route_decision.snapshot(
+            args.task_json, args.spec_file, args.profile, args.item, args.repo, args.worktree)
         decision = route_decision.load(args.decision, task, binding, args.selector)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
@@ -278,12 +279,15 @@ def _dispatch(args):
                 raise route_decision.DecisionError("route decision mismatch: worktree repo")
             raise DispatchError("worktree does not belong to the requested repo")
         existing_worktree = worktree["id"]
+        if decision is not None and args.worktree != "id:" + existing_worktree:
+            raise route_decision.DecisionError("route decision mismatch: resolved worktree")
         placement = ["--worktree", "id:" + existing_worktree]
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=bot, role=role,
                model_requested=requested, quota_task=task_key, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
+        row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
     _start(lambda agent, model: [*placement, "--agent", agent, "--model", model, "--item", str(args.item),
                                 "--spec-file", "-"], row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
            existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision)
@@ -365,7 +369,7 @@ def _handoff(args):
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
-    row.update({key: old[key] for key in ("decision_id", "approver", "risk_flags") if key in old})
+    row.update({key: old[key] for key in ("decision_id", "approver", "risk_flags", "override_by", "owner_ref") if key in old})
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
@@ -389,7 +393,7 @@ def main(argv=None):
         parser.add_argument("--task-json", required=True)
         parser.add_argument("--spec-file", required=True, type=Path)
         parser.add_argument("--repo", required=True)
-        parser.add_argument("--decision", help="resume with an unused human route decision ID")
+        parser.add_argument("--decision", help="apply an unused human decision on the audited Jev route")
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "

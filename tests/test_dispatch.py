@@ -38,6 +38,21 @@ ORCA = '''
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
+if args[:3] == ["bot", "item", "show"]:
+    assert args[4:] == ["--environment", "local", "--json"]
+    mode = os.environ.get("FAKE_ITEM_EVENT", "owner")
+    number = int(args[3])
+    with open(os.environ["OWNER_CALLS"], "a") as handle:
+        print(json.dumps(number), file=handle)
+    event = {"id": "event_42", "actor": {"kind": "bot" if mode == "bot" else "owner"},
+             "kind": "status" if mode == "status" else "commented",
+             "data": {"text": "Edited owner comment" if mode == "edited" else "Run this task on Claude Sonnet."}}
+    if mode == "cli-error":
+        print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
+        sys.exit(1)
+    print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
+                                             "events": [] if mode == "missing" else [event]}}))
+    sys.exit(0)
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send"}:
     sys.exit(9)
@@ -115,6 +130,7 @@ class DispatchTest(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.root), GIT_ALLOW_PROTOCOL="none", POLICY_DIR=str(policy),
                         OMP_CONFIG=str(ROOT / "tests/fixtures/omp.yml"), QUOTA_NOW=str(NOW),
                         ORCA=str(self.script("orca", ORCA)), CALLS=str(self.root / "calls"),
+                        OWNER_CALLS=str(self.root / "owner-calls"),
                         OMP=str(self.script("omp", 'import os; from pathlib import Path; print(Path(os.environ["USAGE"]).read_text())')),
                         CONDUCTOR=str(self.script("judge", JUDGE)), USAGE=str(self.root / "usage.json"),
                         ORCA_LEDGER=str(self.root / "ledger.jsonl"), QUOTA_STATE=str(self.root / "quota.json"),
@@ -662,4 +678,94 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertIn("devin is not allowed for role implement", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def audit_jev_exit_zero(self):
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tags": ["backend"]})
+        result = subprocess.run([sys.executable, "-I", str(ROOT / "bin/model-route"), "--task", str(self.task),
+                                 "--profile", "personal", "--item", "12"],
+                                capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["selector"], SOL)
+
+    def test_owner_override_jev_exit_zero_checks_quota_preflight_and_records_actual_model(self):
+        self.audit_jev_exit_zero()
+        worktree = "id:" + WT
+        decision = self.approved("--owner-ref", "event_42", "--worktree", worktree, approver="owner")
+        result = self.launch("--decision", decision, "--worktree", worktree, "--selector", SONNET)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")][-2:], ["show", "worker-start"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["model_launched"], row["override_by"], row["decision_id"]), (SONNET, "owner", decision))
+        self.assertTrue(Path(self.env["QUOTA_STATE"]).exists())
+        self.assertEqual(len(self.records("ROUTE_LOG")), 1)
+        self.assertEqual(self.records("OWNER_CALLS"), [12, 12])
+
+    def test_owner_override_nho_cannot_override_jev_exit_zero_even_with_ref(self):
+        self.audit_jev_exit_zero()
+        result = self.record_decision("--owner-ref", "event_42")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("only the owner may override", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_owner_override_receipt_rejects_edit_or_forged_copy(self):
+        self.escalate()
+        decision = self.approved()
+        original = json.loads(self.decision_file(decision).read_text())
+        forged = "1" * 32
+        self.write_json(self.decision_file(decision), dict(original, selector=SOL))
+        self.write_json(self.decision_file(forged), dict(original, id=forged, selector=SOL))
+        self.decision_file(forged).chmod(0o600)
+        for candidate in (decision, forged):
+            with self.subTest(candidate=candidate):
+                result = self.launch("--decision", candidate, "--selector", SOL)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn("integrity", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_owner_override_decision_rejects_wrong_worktree_before_launch(self):
+        self.escalate()
+        decision = self.approved()
+        result = self.launch("--decision", decision, "--worktree", "new-top-level")
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("mismatch: worktree", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_owner_override_requires_authentic_unchanged_owner_comment_at_record_and_dispatch(self):
+        self.escalate()
+        owner = ("--owner-ref", "event_42")
+        for mode in ("bot", "missing", "status", "cli-error", "wrong-item"):
+            with self.subTest(stage="record", mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                result = self.record_decision(*owner, approver="owner")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("owner", result.stderr)
+        self.env["FAKE_ITEM_EVENT"] = "owner"
+        decision = self.approved(*owner, approver="owner")
+        for mode in ("bot", "missing", "status", "cli-error", "wrong-item", "edited"):
+            with self.subTest(stage="dispatch", mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                result = self.launch("--decision", decision)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn("owner", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_owner_override_without_event_is_refused_even_for_low_risk(self):
+        self.escalate()
+        result = self.record_decision(approver="owner")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--owner-ref", result.stderr)
+
+    def test_owner_override_nho_approval_cannot_replace_a_later_audited_jev_exit_zero(self):
+        self.audit_jev_exit_zero()
+        self.escalate()
+        decision = self.approved()
+        self.env.pop("FAKE_CONFIDENCE")
+        self.audit_jev_exit_zero()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("only the owner may override", result.stderr)
         self.assertEqual(self.records("CALLS"), [])

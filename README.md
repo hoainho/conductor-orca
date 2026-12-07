@@ -38,23 +38,28 @@ Owner rules of 2026-12-07 (`~/.orca/bots/nho/memory/conductor-strategy.md`); dat
 - Exit `0`: worker ready or dry run succeeded. `2`: bad input or other model/quota gate error. `3`: quota usage unavailable. `4`: escalate to Nho (`model-route` exit 4, its `escalate_to_nho` decision, or exit 3 with explicit `cross_family_impossible` for review/verify). `5`: wait. `6`: quota exhausted. `7`: inspect the Orca receipt or ledger error; do not repeat a start blindly. `8`: quota notice to Nho still pending; quota state may already reflect the decision, but no worker is started or stopped. `9`: route decision refused; do not fall back to `worker-start`.
 - A ready, starting, or outcome-unknown worker with a dispatch receipt gets a pending ledger update, even if Orca `--full` exits 1. Handoff requires the receipt to confirm the selected launch model. `observer-check` and `observer-scan` can attribute an unwrapped session's bot using a confirmed new worktree path; an existing or reused path does not establish attribution. This does not wrap a worker or create a run or trace.
 
-After exit 4, give Nho the escalation output and the exact task and spec files, profile, item and repo selector. Do not start the worker directly. Use a stable `id:<repo-id>` selector for the repo. Nho records the decision; for `high_risk`, only record an owner approval with the item event ID:
+After exit 4, give Nho the escalation output, unchanged task and spec files, profile, item, repo, and worktree. Do not start a worker directly. If Jev instead returned exit 0, only the owner may override it. When you need the route without starting a worker, run `bin/model-route --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"` to produce an audit entry. Use a stable `id:<repo-id>` for the repo and either `new-child`, `new-top-level`, or `id:<repo-id>::<path>` for `$WORKTREE`.
 
 ```sh
 # Nho, after reviewing the escalation:
 bin/route-decision record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
-  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
+  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
 
-# High risk: after the owner approved on the item, use this instead:
+# High risk or override of Jev exit 0: use an owner comment that approves this route.
 bin/route-decision record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
-  --repo "$REPO" --spec-file "$SPEC" --selector "$SELECTOR" --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
+  --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" \
+  --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
 
 # Bot, after receiving the ID and selector from Nho:
 bin/dispatch --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" \
-  --repo "$REPO" --decision "$DECISION_ID" --selector "$SELECTOR"
+  --repo "$REPO" --worktree "$WORKTREE" --decision "$DECISION_ID" --selector "$SELECTOR"
 ```
 
-Recording requires a matching escalation in the local `model-route` audit log (`ROUTE_LOG` if overridden); a dry run does not create an audit entry. The decision in `~/.conductor/route-decisions/<id>.json` binds both files by SHA-256. The approver and owner event ID are local attestations, not identity checks; bots do not issue their own approvals. `dispatch` rechecks risk flags, profile, provider role, reviewer family and quota; quota may switch to the same model on Devin. Wait, exhaustion and previews leave the decision unused. The launch attempt consumes it before contacting Orca, even if the receipt is lost. The launch ledger row records `decision_id`, `approver` and `risk_flags`.
+Recording requires a matching entry in the local `model-route` audit log (`ROUTE_LOG` if overridden); a dry run does not create one. Both recording and dispatch check that the owner reference is a comment by Orca's `owner` actor on that item. The receipt preserves the comment text and its SHA-256; a changed or unreadable comment stops dispatch. The operator must select the comment that actually approves the route; the CLI verifies its source and integrity, not the meaning of free-form text.
+
+The receipt in `~/.conductor/route-decisions/<id>.json` binds the repo, worktree, selector, and both files by SHA-256. A separate append-only digest entry detects an edited or unindexed receipt; it is a local integrity check, not identity authentication or protection against rewriting the whole store. Unindexed receipts must be reissued. Use a trusted Orca executable; `ORCA` can substitute one for testing.
+
+`dispatch` still checks risk flags, profile, provider role, reviewer family, worktree and quota; quota may switch to the same model on Devin. Wait, exhaustion and previews leave the decision unused. The launch attempt consumes it before contacting Orca, even if the receipt is lost. The ledger records `decision_id`, `approver`, and `risk_flags`, plus `override_by=owner` for an override of Jev exit 0.
 
 ### `bin/report-glue --in <report file | - | inline JSON> --kind <worker_to_bot|bot_to_bot|notice|doc> [--dry-run] [--json]`
 MiniMax-M4 glue layer (owner rule 2026-12-07). **M4 writes no text.** It only decides which template section each *group of lines* goes in and in what order; code pastes the lines byte-for-byte.

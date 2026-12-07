@@ -1,4 +1,4 @@
-"""Local, append-only human approvals for an audited Jev escalation."""
+"""Append-only human approvals for audited Jev routes."""
 import argparse
 import fcntl
 from hashlib import sha256
@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import time
 import uuid
@@ -21,7 +22,9 @@ class DecisionError(Exception):
     pass
 
 
-def snapshot(task_path, spec_path, profile, item, repo):
+def snapshot(task_path, spec_path, profile, item, repo, worktree):
+    if worktree not in ("new-child", "new-top-level") and not re.fullmatch(r"id:[^:]+::/.*", worktree):
+        raise DecisionError("route decisions require new-child, new-top-level or a stable id:<repo-id>::<path> worktree")
     task_bytes = Path(task_path).read_bytes()
     spec_bytes = spec_path.read_bytes()
     task = json.loads(task_bytes)
@@ -29,12 +32,12 @@ def snapshot(task_path, spec_path, profile, item, repo):
         raise DecisionError("task must be a JSON object")
     return task, spec_bytes.decode("utf-8"), dict(
         task_sha256=sha256(task_bytes).hexdigest(), spec_sha256=sha256(spec_bytes).hexdigest(),
-        profile=profile, item=item, repo=repo)
+        profile=profile, item=item, repo=repo, worktree=worktree)
 
 
-def _risk_flags(task, profile, item):
+def _audit(task, profile, item):
     context = {key: task[key] for key in model_route.TASK_FIELDS if key in task}
-    exact_escalation, flags = False, set()
+    escalated, flags = None, set()
     try:
         with open(model_route.default_log_path(), encoding="utf-8") as log:
             fcntl.flock(log, fcntl.LOCK_SH)
@@ -51,19 +54,46 @@ def _risk_flags(task, profile, item):
                     flags.update(row["risk_flags"])
                     if "high_risk" in row["escalation_reasons"]:
                         flags.add("high_risk")
-                exact_escalation |= exact and row.get("escalate_to_nho") is True
+                if exact:
+                    route_escalated = row.get("escalate_to_nho")
+                    if route_escalated is True or (route_escalated is False and row.get("decided_by") == "jev"):
+                        escalated = route_escalated
     except FileNotFoundError:
         pass
-    if not exact_escalation:
-        raise DecisionError("no recorded escalation for this task, profile and item")
-    return flags
+    if escalated is None:
+        raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
+    return escalated, flags
 
 
-def _authority(approver, owner_ref, flags):
+def _authority(approver, owner_ref, flags, escalated):
     if approver not in ("nho", "owner"):
         raise DecisionError("invalid approver")
+    if not escalated and approver != "owner":
+        raise DecisionError("only the owner may override Jev exit 0")
     if "high_risk" in flags and (approver != "owner" or not re.fullmatch(r"\S+", owner_ref or "")):
         raise DecisionError("high_risk requires --approver owner with --owner-ref (item event ID)")
+    if approver == "owner" and not re.fullmatch(r"\S+", owner_ref or ""):
+        raise DecisionError("owner approval requires --owner-ref (item event ID)")
+
+
+def _owner_comment(item, event_id):
+    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    cmd = [orca, "bot", "item", "show", str(item), "--environment", "local", "--json"]
+    try:
+        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+        reply = json.loads(result.stdout)
+        if reply["ok"] is not True or reply["result"]["item"]["number"] != item:
+            raise DecisionError("Orca did not confirm the item for owner approval")
+        for event in reply["result"]["events"]:
+            if event["id"] == event_id:
+                if event["actor"]["kind"] == "owner" and event["kind"] == "commented":
+                    text = event["data"]["text"]
+                    if isinstance(text, str) and text.strip():
+                        return text
+                break
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        raise DecisionError("could not verify owner approval with Orca") from exc
+    raise DecisionError("owner event is missing or is not an owner comment on this item")
 
 
 def _path(decision_id):
@@ -80,6 +110,29 @@ def _sync_dir(directory):
         os.close(fd)
 
 
+def _publish(path, data):
+    fd, tmp = common.exclusive_temp(path.parent, ".record-")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(tmp, path)  # Publish only a complete file; never replace an existing entry.
+        _sync_dir(path.parent)
+    finally:
+        Path(tmp).unlink()
+
+
+def _read_private(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.geteuid():
+            raise DecisionError("route decision store requires a regular 0600 file owned by the current user")
+        return handle.read()
+
+
 def _record(args):
     if args.item < 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.profile) or not args.repo.strip():
         raise DecisionError("expected a valid profile, positive item and nonempty repo")
@@ -88,27 +141,25 @@ def _record(args):
     ttl = re.fullmatch(r"([1-9][0-9]*)([smhd])", args.ttl)
     if not ttl:
         raise DecisionError("TTL must be a positive duration, e.g. 24h")
-    task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo)
-    flags = _risk_flags(task, args.profile, args.item)
-    _authority(args.approver, args.owner_ref, flags)
+    task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
+    escalated, flags = _audit(task, args.profile, args.item)
+    _authority(args.approver, args.owner_ref, flags, escalated)
     decision_id, now = uuid.uuid4().hex, int(time.time())
     path = _path(decision_id)
-    record = dict(binding, schema=1, id=decision_id, selector=args.selector, approver=args.approver,
+    record = dict(binding, schema=2, id=decision_id, selector=args.selector, approver=args.approver,
                   reason=args.reason, owner_ref=args.owner_ref, risk_flags=sorted(flags), issued_at=now,
                   expires_at=now + int(ttl[1]) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[ttl[2]])
+    if args.approver == "owner":
+        text = _owner_comment(args.item, args.owner_ref)
+        record.update(owner_event_text=text, owner_event_sha256=sha256(text.encode("utf-8")).hexdigest())
+        if not escalated:
+            record["override_by"] = "owner"
+    encoded = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, tmp = common.exclusive_temp(path.parent, ".record-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            os.fchmod(handle.fileno(), 0o600)
-            json.dump(record, handle, ensure_ascii=False)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.link(tmp, path)  # Publish only a complete record; never replace an existing ID.
-        _sync_dir(path.parent)
-    finally:
-        Path(tmp).unlink()
+    _publish(path, encoded)
+    # The per-ID index is append-only and covers the exact receipt bytes. A crash between publishes
+    # leaves an unusable receipt; no ID is printed until both entries are durable.
+    _publish(path.with_suffix(".sha256"), sha256(encoded).hexdigest().encode("ascii"))
     return decision_id
 
 
@@ -122,15 +173,17 @@ def _available(record, used):
 def load(decision_id, task, binding, expected_selector):
     path = _path(decision_id)
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        encoded = _read_private(path)
     except FileNotFoundError as exc:
         raise DecisionError("route decision not found") from exc
-    with os.fdopen(fd, encoding="utf-8") as handle:
-        mode = os.fstat(handle.fileno()).st_mode
-        if not stat.S_ISREG(mode) or stat.S_IMODE(mode) != 0o600:
-            raise DecisionError("route decision must be a regular 0600 file")
-        record = json.load(handle)
-    if record.get("schema") != 1 or record.get("id") != decision_id:
+    try:
+        indexed = _read_private(path.with_suffix(".sha256"))
+    except FileNotFoundError as exc:
+        raise DecisionError("route decision integrity index missing; record a new decision") from exc
+    if sha256(encoded).hexdigest().encode("ascii") != indexed:
+        raise DecisionError("route decision integrity hash does not match")
+    record = json.loads(encoded)
+    if record.get("schema") != 2 or record.get("id") != decision_id:
         raise DecisionError("invalid route decision record")
     _available(record, path.with_suffix(".used"))
     if expected_selector is not None:
@@ -139,8 +192,14 @@ def load(decision_id, task, binding, expected_selector):
         if record.get(key) != value or type(record[key]) is not type(value):
             raise DecisionError(f"route decision mismatch: {key}")
     recorded_flags = set(record["risk_flags"])
-    flags = _risk_flags(task, binding["profile"], binding["item"])
-    _authority(record["approver"], record["owner_ref"], recorded_flags | flags)
+    escalated, flags = _audit(task, binding["profile"], binding["item"])
+    _authority(record["approver"], record["owner_ref"], recorded_flags | flags, escalated)
+    if (record.get("override_by") == "owner") == escalated:
+        raise DecisionError("Jev route status changed; record a new decision")
+    if record["approver"] == "owner":
+        text = _owner_comment(binding["item"], record["owner_ref"])
+        if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
+            raise DecisionError("owner event text changed since the decision was recorded")
     if new_flags := flags - recorded_flags:
         raise DecisionError("new risk flags require another decision: " + ", ".join(sorted(new_flags)))
     return record
@@ -168,11 +227,12 @@ def main(argv=None):
     record.add_argument("--profile", required=True)
     record.add_argument("--item", required=True, type=int)
     record.add_argument("--repo", required=True)
+    record.add_argument("--worktree", default="new-child", help="placement or stable existing worktree ID (default: new-child)")
     record.add_argument("--spec-file", required=True, type=Path)
     record.add_argument("--selector", required=True)
     record.add_argument("--approver", required=True, choices=("nho", "owner"))
     record.add_argument("--reason", required=True)
-    record.add_argument("--owner-ref", help="item event ID for the owner's approval")
+    record.add_argument("--owner-ref", help="item event ID; required for --approver owner")
     record.add_argument("--ttl", default="24h", help="positive duration in s, m, h or d (default 24h)")
     args = parser.parse_args(argv)
     try:
