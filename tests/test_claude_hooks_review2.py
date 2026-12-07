@@ -151,6 +151,32 @@ class LedgerRootTrustTest(unittest.TestCase):
                          ("add the gate", "nick", "12", "implement"))
 
 
+class ConcurrentCreateTest(unittest.TestCase):
+    def test_many_threads_creating_the_ledger_at_once_lose_nothing(self):
+        import threading
+        errors = []
+        old_hook = threading.excepthook
+        threading.excepthook = lambda args: errors.append(repr(args.exc_value))
+        try:
+            for _ in range(40):
+                home = tempfile.mkdtemp()
+                env = {"HOME": home}
+
+                def work(i):
+                    for j in range(5):
+                        flag_writer.append_flag({"flag": "f", "rule": "r", "decision": "deny", "tool": "Bash", "reason": "%d-%d" % (i, j)}, env=env)
+                        flag_writer.mark_seen("s", ["k%d-%d" % (i, j)], env=env)
+
+                threads = [threading.Thread(target=work, args=(i,)) for i in range(6)]
+                [t.start() for t in threads]
+                [t.join() for t in threads]
+                with open(os.path.join(home, ".conductor", "hook-flags.jsonl")) as f:
+                    self.assertEqual(len(f.readlines()), 30)
+        finally:
+            threading.excepthook = old_hook
+        self.assertEqual(errors, [])
+
+
 class ScopeContractTest(unittest.TestCase):
     def test_default_comparison_is_exact_like_report_check(self):
         patterns, error = guard_rules.load_scope({"CONDUCTOR_FILES_IN_SCOPE": "src/a.ts,tests/test_a.py"})
