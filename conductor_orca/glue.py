@@ -1,8 +1,9 @@
 """MiniMax-M4 report glue: the model only chooses layout; code copies every group verbatim and checks the result.
 
 Design (owner rule 2026-12-07, review rounds 1-2):
-  1. `split_groups` cuts the source into verbatim GROUPS of whole lines (a JSON top-level entry or list element, an
-     indented or header block, a bullet, a paragraph). A group is never split and its lines are never reordered.
+  1. `split_groups` cuts the source into verbatim GROUPS of whole lines. Only two kinds exist: a text paragraph (the
+     lines between blank lines) and an element of a root JSON array (a root JSON object is one group). A group is
+     never split and its lines are never reordered.
   2. M4 (injectable `model_call(prompt) -> str`) returns a JSON plan: which group ids go in which template section, in
      what order, plus an optional connector chosen by CODE from a fixed per-template list ("L1", "L2"); no free text.
   3. `assemble` pastes the group lines byte-for-byte. A plan that drops a group with any word in it, duplicates one,
@@ -237,48 +238,10 @@ def flatten_input(raw):
 # --------------------------------------------------------------------------- groups
 
 MARKER_RE = re.compile(r"[ \t]*(?:(?:[-*•][ \t]+|#{1,6}[ \t]+|>[ \t]?)[ \t]*)*")
-LIST_MARK_RE = re.compile(r"^[ \t]*(?:[-*•]|\d{1,3}[.)])[ \t]+")
-KV_RE = re.compile(r"^[\w.\[\]-]+:[ \t]+\S")
-
-
-def _is_header(line):
-    s = line.strip()
-    return s.endswith(":") or bool(re.match(r"#{1,6}[ \t]+\S", s))
-
-
-def _indented(line):
-    return line[:1] in (" ", "\t")
-
-
-def _independent(line):
-    """A line that carries its own subject (url, PR ref, sha, path, id) and its own predicate (a word besides them)."""
-    text = line[MARKER_RE.match(line).end():]
-    found, masked = _scan(text)
-    return any(t in ("url", "pr_ref", "sha", "path", "id") for _, t, _ in found) and bool(re.search(r"[^\W\d_]{2,}", masked))
-
-
-def _units_of(para):
-    """Split one paragraph (list of non-blank lines) into units. Unless every unit is provably self-contained the
-    whole paragraph stays one unit; key:value lines are one record and are never split."""
-    if _is_header(para[0]):
-        return [para]
-    if any(_indented(l) for l in para[1:]):
-        units = [[para[0]]]
-        for l in para[1:]:
-            if _indented(l):
-                units[-1].append(l)
-            else:
-                units.append([l])
-        if all(len(u) > 1 or _independent(u[0]) for u in units):
-            return units
-        return [para]
-    if (len(para) > 1 and all(LIST_MARK_RE.match(l) for l in para) and not any(l.rstrip().endswith(":") for l in para)
-            and all(_independent(l) for l in para)):
-        return [[l] for l in para]
-    return [para]
-
-
 def _text_groups(text):
+    """Group = one paragraph, i.e. the lines between blank lines, in order. A paragraph is NEVER split (bullets,
+    key:value lines, indented lines and continuation lines all stay with their neighbours); a blank line is the only
+    separator, and nothing (header, indentation) reaches across one."""
     paras, cur = [], []
     for line in text.split("\n"):
         line = line.rstrip()
@@ -290,13 +253,7 @@ def _text_groups(text):
             cur.append(line)
     if cur:
         paras.append(cur)
-    merged = []
-    for para in paras:
-        if merged and (_is_header(merged[-1][-1]) and merged[-1][-1].rstrip().endswith(":") or _indented(para[0])):
-            merged[-1] = merged[-1] + para      # `PR #1:` then a blank line, or an indented line after a blank line
-        else:
-            merged.append(para)
-    return [unit for para in merged for unit in _units_of(para)]
+    return paras
 
 
 def _make_groups(raw_groups, source_lines=None):
