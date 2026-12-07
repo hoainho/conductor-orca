@@ -12,6 +12,11 @@ và các tiến trình Orca/OMP/Claude quan sát được. Gate bật không t�
 OMP không gửi OTLP. Không có bằng chứng Collector chết ngày 05/12; không suy ra
 ai đã xóa biến môi trường hay biến đó đã từng tồn tại ở Orca.
 
+Với OMP 19.4.7, [`.env` riêng của OMP](../docs/observability.md#omp) là đủ
+để bật native trace cho tiến trình mới mà không đổi `launchctl` hay restart
+Collector. Cách này không thay thế wrapper và cấu hình Collector tương thích
+khi cần đếm `native_traced` theo từng bot.
+
 Tại mốc review 07/12 11:34:39 +0700, `otel.log` có 147 dòng
 `jev span skipped: boom` và một HTTP 400 ngày 23/11. `boom` là exception do
 `tests/test_jev.py` cố ý tạo; bản cũ không cách ly `CONDUCTOR_OTEL_LOG` nên ghi

@@ -187,6 +187,26 @@ export OTEL_RESOURCE_ATTRIBUTES='conductor.profile=personal'
 omp -p --model @chore 'Reply exactly: observability-ok'
 ```
 
+For all new OMP processes using the default config root, put the following in
+`~/.omp/.env` (verified with OMP 19.4.7). Back up the file if it exists and
+merge only these keys; keep mode `0600`. OMP reads them privately, without
+exporting them to other tools or requiring a restart of Orca, Phoenix, or the
+Collector. The earlier per-process variables still override the dotenv values.
+
+```dotenv
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+OTEL_TRACES_EXPORTER=otlp
+OTEL_LOGS_EXPORTER=none
+OTEL_METRICS_EXPORTER=none
+```
+
+Do not assign a global `conductor.profile`: unlabelled native spans go to
+`conductor-quarantine`. Use `bin/observer-run` to supply verified profile and
+run metadata; `bin/observer-check` can attribute native spans only when the
+running Collector keeps `conductor.run_id`. Restore the saved dotenv keys (or
+remove these entries if newly added) to roll back.
+
 `ops/observability/omp-telemetry-off.yml` disables the exporter for comparisons.
 Measured overhead: indistinguishable from run-to-run model latency
 (on 1.7-3.7 s, off 1.9-2.6 s, 3 runs each).
