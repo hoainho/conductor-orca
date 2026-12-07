@@ -333,7 +333,7 @@ class ScopeTrustTest(unittest.TestCase):
 class PostBaselineTest(unittest.TestCase):
     CASE = {"repo": {"init_branch": "feat/z", "commit": {"package.json": "{}\n", "src/a.ts": "a\n"},
                      "dirty": {"package.json": "{\"preexisting\":1}\n"}},
-            "env": {"CONDUCTOR_FILES_IN_SCOPE": "src/**"},
+            "env": {"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_FILES_IN_SCOPE": "src/**"},
             "payload": {"session_id": "sess-b", "cwd": "{WT}", "hook_event_name": "PreToolUse", "tool_name": "Bash",
                         "tool_input": {"command": "git status"}}}
 
@@ -366,7 +366,7 @@ class PostBaselineTest(unittest.TestCase):
         box = Sandbox(self.CASE)
         box.run(event="PreToolUse")
         _write(box.wt, "scripts/new.sh", "x\n")
-        pl = dict(box.payload, hook_event_name="PostToolUseFailure", tool_input={"command": "false"}, tool_response="exit 1")
+        pl = dict(box.payload, hook_event_name="PostToolUseFailure", tool_input={"command": "false"}, error="Exit code 1", is_interrupt=False)
         out = io.StringIO()
         code = conductor_guard.main(["post"], io.StringIO(json.dumps(pl)), out, io.StringIO(), box.env)
         self.assertEqual(code, 0)

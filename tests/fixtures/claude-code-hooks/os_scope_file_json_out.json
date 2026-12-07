@@ -16,6 +16,7 @@
     "tool_use_id": "toolu_fixture_edit"
   },
   "env": {
+    "CONDUCTOR_SCOPE_MODE": "glob",
     "CONDUCTOR_SCOPE_FILE": "{WT}/../scope-fixture.json"
   },
   "files": {
