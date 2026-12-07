@@ -14,7 +14,8 @@ class JevAskTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.log = os.path.join(self.d, "sub", "judge.log")
-        self.env = mock.patch.dict(os.environ, {"CONDUCTOR": make_fake_conductor(self.d), "JEV_LOG": self.log})
+        self.env = mock.patch.dict(os.environ, {"CONDUCTOR": make_fake_conductor(self.d), "JEV_LOG": self.log,
+                                                "CONDUCTOR_OTEL_LOG": os.path.join(self.d, "otel.log")})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.telemetry = mock.patch("conductor_orca.jev.otel.emit_span")
@@ -61,8 +62,14 @@ class JevAskTest(unittest.TestCase):
         self.assertEqual(e["latency_s"], "not-a-number")
 
     def test_emitter_exception_cannot_affect_result(self):
-        with mock.patch("conductor_orca.jev.otel.emit_span", side_effect=RuntimeError("boom")):
+        host_log = os.path.join(self.d, "simulated-host-otel.log")
+        with mock.patch.object(jev.otel, "DEFAULT_LOG", host_log), \
+                mock.patch.object(jev.otel, "_failure_logged", False), \
+                mock.patch("conductor_orca.jev.otel.emit_span", side_effect=RuntimeError("boom")):
             self.assertEqual(jev.ask(Q, profile="alpha")["model"], "jev-test")
+        self.assertFalse(os.path.exists(host_log), "test telemetry wrote into the host drop log")
+        with open(os.path.join(self.d, "otel.log")) as handle:
+            self.assertIn("jev span skipped:", handle.read())
 
     def test_error_span_carries_no_error_text(self):
         with mock.patch("conductor_orca.jev.otel.emit_span") as emit:

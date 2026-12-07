@@ -1,0 +1,303 @@
+"""Run-level observer for OMP and Claude Code. No prompt or output bodies leave the host."""
+import argparse
+from collections import Counter
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+from . import common, ledger, ledger_span, otel
+
+DEFAULT_SEEN = Path.home() / ".conductor/observer-seen.jsonl"
+OMP_CONFIG = Path(__file__).resolve().parents[1] / "ops/observability/omp-telemetry-on.yml"
+PHOENIX = "http://127.0.0.1:6006/v1/"
+DAY_NS = 86_400_000_000_000
+TOKEN = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}"
+MODEL = r"@?[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}"
+COUNTS = {
+    "omp": {"input": "input", "output": "output", "cache_read": "cacheRead", "cache_write": "cacheWrite"},
+    "claude": {"input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_input_tokens",
+               "cache_write": "cache_creation_input_tokens"},
+}
+
+
+def _seen_path():
+    return Path(os.environ.get("CONDUCTOR_OBSERVER_SEEN") or DEFAULT_SEEN)
+
+
+def _records(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            yield from ledger.jsonl_records(handle)
+    except FileNotFoundError:
+        pass
+
+
+def _shaped(value, shape=TOKEN):
+    return value if isinstance(value, str) and re.fullmatch(shape, value) else None
+
+
+def _usage_rows(harness, path, account):
+    claude = harness == "claude"
+    requests = {}
+    for row in _records(path):
+        if row.get("type") != ("assistant" if claude else "message"):
+            continue
+        message = row.get("message")
+        if not isinstance(message, dict) or (not claude and message.get("role") != "assistant"):
+            continue
+        model = _shaped(message.get("model"), MODEL)
+        if not model:
+            continue
+        provider = "anthropic" if claude else _shaped(message.get("provider"), r"[a-z][a-z0-9_.-]{0,31}")
+        slot = message.get("credentialId")
+        route = model, provider or "", str(slot) if type(slot) is int and slot >= 0 and not claude else account
+        usage = message.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
+        if claude and isinstance(message.get("id"), str):
+            # Claude writes several content fragments of the same response; use its last usage.
+            requests[message["id"]] = route, usage
+        else:
+            yield route, usage
+    yield from requests.values()
+
+
+def usage_summary(harness, transcripts, account):
+    totals = Counter()
+    last = ("", "", None)
+    switches = 0
+    for path in transcripts:
+        for route, usage in _usage_rows(harness, path, account):
+            if last[0] and route != last:
+                switches += 1
+            last = route
+            for public, key in COUNTS[harness].items():
+                value = usage.get(key)
+                if type(value) is int and 0 <= value < (1 << 53):
+                    totals[public] += value
+    return dict(model_actual=last[0], provider=last[1], account=last[2],
+                tokens=dict(totals) or None, route_switches=switches)
+
+
+def _option(command, option):
+    for i, arg in enumerate(command[:-1]):
+        if arg == "--":
+            break
+        if arg == option and i + 1 < len(command):
+            return command[i + 1]
+        if arg.startswith(option + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def _transcripts(harness, command, env, run_id):
+    if harness == "omp":
+        override = _option(command, "--session-dir")
+        if override:
+            return Path(override).glob("*" + run_id + ".jsonl")
+        root = Path(env.get("PI_CODING_AGENT_DIR") or Path.home() / ".omp/agent") / "sessions"
+        return root.glob("*/*" + run_id + ".jsonl")
+    root = Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    return root.glob("*/" + run_id + ".jsonl")
+
+
+def _child_env(run, env):
+    env = dict(env)
+    for key in ("OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+                "OTEL_EXPORTER_OTLP_CERTIFICATE", "OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE"):
+        env.pop(key, None)
+    env.update(
+        OTEL_SDK_DISABLED="false", OTEL_TRACES_EXPORTER="otlp", OTEL_LOGS_EXPORTER="none", OTEL_METRICS_EXPORTER="none",
+        OTEL_EXPORTER_OTLP_PROTOCOL="http/protobuf", OTEL_EXPORTER_OTLP_TRACES_PROTOCOL="http/protobuf",
+        OTEL_EXPORTER_OTLP_ENDPOINT=otel.DEFAULT_ENDPOINT.removesuffix("/v1/traces"),
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=otel.DEFAULT_ENDPOINT,
+        OTEL_RESOURCE_ATTRIBUTES=(f"conductor.profile={run['company']},conductor.bot={run['bot']},"
+                                  f"conductor.run_id={run['run_id']}"),
+        CONDUCTOR_PROFILE=run["company"], CONDUCTOR_OBSERVER_RUN_ID=run["run_id"],
+    )
+    for key in ("NO_PROXY", "no_proxy"):
+        env[key] = ",".join(filter(None, (env.get(key), "127.0.0.1", "::1")))
+    if run["harness"] == "claude":
+        env.update(CLAUDE_CODE_ENABLE_TELEMETRY="1", CLAUDE_CODE_ENHANCED_TELEMETRY_BETA="1",
+                   OTEL_LOG_USER_PROMPTS="0", OTEL_LOG_TOOL_DETAILS="0", OTEL_LOG_TOOL_CONTENT="0",
+                   OTEL_LOG_ASSISTANT_RESPONSES="0")
+    return env
+
+
+def _execute(command, env):
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    with subprocess.Popen(command, env=env) as child:
+        def forward(signum, frame):
+            child.send_signal(signum)
+
+        previous = {sig: signal.signal(sig, forward) for sig in signals}
+        try:
+            return child.wait()
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
+
+
+def _iso(ns):
+    seconds, remainder = divmod(ns, 1_000_000_000)
+    return datetime.fromtimestamp(seconds, timezone.utc).replace(microsecond=remainder // 1000).isoformat()
+
+
+def _parse_token(text):
+    if not _shaped(text):
+        raise argparse.ArgumentTypeError("expected one metadata token (max 64 characters)")
+    return text
+
+
+def _positive(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return value
+
+
+def run_main(argv=None):
+    parser = argparse.ArgumentParser(prog="observer-run", description="Trace and ledger one fresh harness attempt")
+    for key in ("bot", "item", "task", "role"):
+        parser.add_argument("--" + key, required=True, type=_parse_token)
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--model-requested", required=True)
+    for key in ("dispatch", "account", "retry-of"):
+        parser.add_argument("--" + key, type=_parse_token)
+    parser.add_argument("--virtual-day", type=_positive)
+    parser.add_argument("--attempt", type=_positive, default=1)
+    parser.add_argument("--harness", choices=tuple(COUNTS), required=True)
+    parser.add_argument("--run-id", type=uuid.UUID, default=None)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command or not _shaped(args.profile, r"[a-z0-9][a-z0-9-]{0,31}") or not _shaped(args.model_requested, MODEL):
+        parser.error("expected a command, a lowercase profile, and a model selector")
+    if not _shaped(args.role, r"[a-z][a-z_-]{0,31}"):
+        parser.error("expected a lowercase role")
+    # A fresh ID binds the exact transcript to the run. Resuming an old transcript would mix attempts.
+    flags = set()
+    for arg in command[1:]:
+        if arg == "--":
+            break
+        flags.add(arg.split("=", 1)[0])
+    if flags & {"--session-id", "--continue", "-c", "--resume", "-r", "--restore", "--no-session", "--no-session-persistence"}:
+        parser.error("observer-run owns the new session ID and requires session persistence")
+    run_id = str(args.run_id or uuid.uuid4())
+    start_ns = time.time_ns()
+    start_monotonic_ns = time.monotonic_ns()
+    start = dict(run_id=run_id, bot=args.bot, company=args.profile, start_ns=start_ns)
+    try:
+        if ledger.append_once(_seen_path(), start) is not start:
+            parser.error("run ID already started; use a new run ID for a new attempt")
+    except OSError as error:
+        print(f"observer-run: cannot write run journal: {error}", file=sys.stderr)
+        return 2
+    env = _child_env(dict(start, harness=args.harness), os.environ)
+    options = ["--session-id", run_id]
+    if args.harness == "omp":
+        options += ["--config", str(OMP_CONFIG)]
+    try:
+        code = _execute([command[0], *options, *command[1:]], env)
+    except OSError as error:
+        print(f"observer-run: could not launch {args.harness}: {error.strerror}", file=sys.stderr)
+        code = 127
+    duration_ns = time.monotonic_ns() - start_monotonic_ns
+    end_ns = start_ns + duration_ns
+    transcripts = _transcripts(args.harness, command, env, run_id)
+    try:
+        summary = usage_summary(args.harness, transcripts, args.account)
+    except (OSError, UnicodeError) as error:
+        print(f"observer-run: cannot read transcript metadata: {type(error).__name__}", file=sys.stderr)
+        summary = usage_summary(args.harness, (), None)
+    status = "aborted" if code < 0 else "failed" if code else "succeeded"
+    row = dict(start, ts=_iso(end_ns), end_ns=end_ns, duration_s=duration_ns / 1e9,
+               harness=args.harness, task=args.task, item=args.item, role=args.role,
+               dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,
+               retry_of=args.retry_of, virtual_day=args.virtual_day, exit=code, run_status=status,
+               outcome={"aborted": "abandoned", "failed": "failed", "succeeded": "pending"}[status], **summary)
+    try:
+        row = ledger.append_record(row)
+    except (OSError, ValueError, ledger.LedgerError, SystemExit) as error:
+        print(f"observer-run: cannot append run ledger: {error}", file=sys.stderr)
+        return (128 - code if code < 0 else code) or 2
+    if not ledger_span.emit_run(row):
+        print("observer-run: OTLP send failed; run is in the ledger for replay", file=sys.stderr)
+    return 128 - code if code < 0 else code
+
+
+def coverage(seen_path, ledger_path, traced, start_ns, end_ns):
+    seen = {}
+    for row in _records(seen_path):
+        rid, ts, bot = row.get("run_id"), row.get("start_ns"), row.get("bot")
+        if isinstance(rid, str) and isinstance(bot, str) and type(ts) is int and start_ns <= ts < end_ns:
+            seen[rid] = bot
+    ledgered = {r["run_id"] for r in _records(ledger_path) if isinstance(r.get("run_id"), str)}
+    result = {}
+    for rid, bot in seen.items():
+        counts = result.setdefault(bot, {"seen": 0, "traced": 0, "ledgered": 0})
+        counts["seen"] += 1
+        counts["traced"] += rid in traced
+        counts["ledgered"] += rid in ledgered
+    return result
+
+
+def _phoenix_pages(path, params):
+    params = dict(params)
+    while True:
+        url = PHOENIX + path + "?" + urllib.parse.urlencode(params)
+        with otel._OPENER.open(url, timeout=5) as response:
+            data = json.load(response)
+        yield from data["data"]
+        cursor = data.get("next_cursor")
+        if not cursor:
+            break
+        if cursor == params.get("cursor"):
+            raise ValueError("Phoenix cursor did not advance")
+        params["cursor"] = cursor
+
+
+def _phoenix_traces(start_ns, end_ns):
+    matched = set()
+    other = set()
+    for project in _phoenix_pages("projects", {"limit": 100}):
+        if not project["name"].startswith("conductor-"):
+            continue
+        key = urllib.parse.quote(project["id"], safe="")
+        for span in _phoenix_pages(f"projects/{key}/spans", {"name": "conductor.ledger", "limit": 1000,
+                                                              "start_time": _iso(start_ns), "end_time": _iso(end_ns)}):
+            rid = span["attributes"].get("conductor.ledger.id")
+            trace = span["context"]["trace_id"]
+            if isinstance(rid, str) and ledger_span.run_fingerprint(rid)[:32] == trace:
+                matched.add(rid)
+            else:
+                other.add(trace)
+    return matched, len(other)
+
+
+def check_main(argv=None):
+    parser = argparse.ArgumentParser(prog="observer-check", description="Read-only 24-hour run coverage")
+    parser.add_argument("--seen", type=Path, default=_seen_path())
+    parser.add_argument("--ledger", type=Path, default=Path(common.ledger_path()))
+    args = parser.parse_args(argv)
+    end = time.time_ns()
+    start = end - DAY_NS
+    try:
+        traced, legacy = _phoenix_traces(start, end)
+        bots = coverage(args.seen, args.ledger, traced, start, end)
+    except (OSError, urllib.error.URLError, ValueError, KeyError, TypeError) as error:
+        print(f"observer-check: cannot measure coverage: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps({"from": _iso(start), "until": _iso(end), "journal_present": args.seen.is_file(),
+                      "by_bot": bots, "legacy_ledger_traces": legacy}, sort_keys=True))
+    return 0

@@ -31,6 +31,10 @@ def _fingerprint(source, record):
     return hashlib.sha256((source + "\0" + _canonical(record)).encode("utf-8")).hexdigest()
 
 
+def run_fingerprint(run_id):
+    return hashlib.sha256(("observer-run\0" + run_id).encode("utf-8")).hexdigest()
+
+
 def _load_state(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -145,6 +149,32 @@ def _result(state_path, **fields):
     return result
 
 
+def emit_run(record, endpoint=None, emitter=emit_span):
+    """Export the same run summary on initial delivery and ledger replay."""
+    run_id = record["run_id"]
+    trace_id, span_id = _ids(run_fingerprint(run_id))
+    usage = record.get("tokens") or {}
+    attrs = {
+        "conductor.ledger.id": run_id,
+        "conductor.bot": record["bot"], "conductor.item": record["item"],
+        "conductor.task": record["task"], "conductor.dispatch": record.get("dispatch"),
+        "conductor.harness": record["harness"], "conductor.account": record.get("account"),
+        "conductor.ledger.role": record["role"], "conductor.ledger.status": record["run_status"],
+        "conductor.duration_s": record["duration_s"], "conductor.exit_code": record.get("exit"),
+        "conductor.retry_of": record.get("retry_of"), "conductor.virtual_day": record.get("virtual_day"),
+        "conductor.route_switches": record.get("route_switches"), "attempt": record["attempt"],
+        "gen_ai.request.model": record["model_requested"], "gen_ai.response.model": record["model_actual"] or None,
+        "gen_ai.provider.name": record["provider"] or None,
+        "gen_ai.usage.input_tokens": usage.get("input"), "gen_ai.usage.output_tokens": usage.get("output"),
+        "gen_ai.usage.cache_read.input_tokens": usage.get("cache_read"),
+        "gen_ai.usage.cache_creation.input_tokens": usage.get("cache_write"),
+    }
+    return emitter("conductor.ledger", attrs, profile=record["company"],
+                   start_ns=record["start_ns"], end_ns=record["end_ns"],
+                   status="ok" if record["run_status"] == "succeeded" else "error",
+                   endpoint=endpoint, trace_id=trace_id, span_id=span_id)
+
+
 def export(ledger_path=DEFAULT_LEDGER, results_pattern=DEFAULT_RESULTS,
            state_path=DEFAULT_STATE, profile=None, endpoint=None, emitter=emit_span,
            checkpoint_every=20, lock_wait_s=30.0):
@@ -162,20 +192,24 @@ def export(ledger_path=DEFAULT_LEDGER, results_pattern=DEFAULT_RESULTS,
             return _result(state_path, state_saved=False, error="checkpoint not writable: %s" % error)
         exported = skipped = failed = unsaved = 0
         for source, record in _records(ledger_path, results_pattern):
-            fingerprint = _fingerprint(source, record)
+            run_id = record.get("run_id") if record.get("harness") in ("omp", "claude") else None
+            fingerprint = run_fingerprint(run_id) if run_id else _fingerprint(source, record)
             if fingerprint in sent:
                 skipped += 1
                 continue
-            duration = _number(record.get("duration_s") or record.get("latency_s")) or 0
-            end_ns = time.time_ns()
-            trace_id, span_id = _ids(fingerprint)
-            ok = emitter(
-                "conductor.ledger", _attributes(source, record),
-                profile=profile or record.get("profile"),
-                start_ns=end_ns - int(max(0, duration) * 1_000_000_000), end_ns=end_ns,
-                status="error" if (record.get("error") or record.get("status") in ("error", "failed")) else "ok",
-                endpoint=endpoint, trace_id=trace_id, span_id=span_id,
-            )
+            if run_id:
+                ok = emit_run(record, endpoint, emitter)
+            else:
+                duration = _number(record.get("duration_s") or record.get("latency_s")) or 0
+                end_ns = time.time_ns()
+                trace_id, span_id = _ids(fingerprint)
+                ok = emitter(
+                    "conductor.ledger", _attributes(source, record),
+                    profile=profile or record.get("profile"),
+                    start_ns=end_ns - int(max(0, duration) * 1_000_000_000), end_ns=end_ns,
+                    status="error" if (record.get("error") or record.get("status") in ("error", "failed")) else "ok",
+                    endpoint=endpoint, trace_id=trace_id, span_id=span_id,
+                )
             if not ok:
                 failed += 1
                 continue
