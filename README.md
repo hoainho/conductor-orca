@@ -17,6 +17,16 @@ Architecture and contract versioning: [`docs/architecture.md`](docs/architecture
 - `bin/ledger-append [record.json|-]` stamps a valid ledger line with schema/policy/playbook/model-role provenance and appends it to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`).
 - `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. Apply writes only the profile, a null identity entry and the root directory; it prints but never executes the NanoBrain and `orca bot create --offer` commands.
 
+### `bin/report-glue --in <report file | - | inline JSON> --kind <worker_to_bot|bot_to_bot|notice|doc> [--dry-run] [--json]`
+MiniMax-M4 glue layer (owner rule 2026-12-07: only re-format, a script checks every fact, the original is always attached).
+
+1. **Extract (no LLM):** URLs, PR refs (`#n`, `owner/repo#n`), SHAs (7-40 lowercase hex with a digit and a letter), numbers with a unit or `%` (`30m`, `272K`, `12 tests`, `$2`), paths, status words (ACCEPT, SEND BACK, pass, fail, OK, blocked, merged, done, ...), task/ctx/item/session ids. A JSON input is flattened to `key: value` lines first.
+2. **Re-format:** `omp -p <prompt> --model minimax-code/MiniMax-M4:high --mode json` with a Vietnamese template from `conductor_orca/glue_templates/<kind>.txt`. The prompt forbids adding, dropping or changing facts and judging status. The call is toolless, sessionless, `--offline`, and a run-scoped `--config` overlay turns off `retry.modelFallback`, so a MiniMax failure never spills onto Codex/Devin. `OMP` overrides the binary, `REPORT_GLUE_TIMEOUT` (default 120 s) the timeout, `REPORT_GLUE_DEBUG_DIR` saves omp's raw stdout/stderr.
+3. **Check (no LLM):** every extracted fact must appear verbatim (status words case-insensitive); the output may not contain a URL, SHA, PR ref, path, id, status word or bare number that the input does not. Any mismatch, empty/overlong reply, MiniMax error, timeout, out-of-quota (429/usage limit) or input over 20000 chars prints the **original text unchanged** followed by one `Lưu ý:` line with the reason.
+4. A pointer line `Bản gốc: <path> (sha256 <12>, <n> bytes)` is always appended. Exit 0 whether formatted or fell back; exit 2 for bad usage or unreadable input. `--dry-run` prints facts and the prompt (JSON) and never calls the model.
+
+The model call is injectable: `conductor_orca.glue.run_glue(raw, kind, model_call=fn)`; tests use fakes that drop, alter or invent facts. Not checked: which fact belongs to which sentence, and negation ("not pass").
+
 ### `bin/jev-ask`: Jev call with a log
 Thin wrapper around `conductor.py judge` (same question schema as `playbook.md`).
 
