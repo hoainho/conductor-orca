@@ -433,19 +433,46 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("repair_rounds_exhausted", refused.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
 
-    def test_renamed_task_cannot_reset_or_reclaim_the_same_spec_repair_round(self):
+    def test_renamed_task_cannot_reset_or_reclaim_the_same_lineage_repair_round(self):
         task = {"id": "T-quota", "role": "implement", "send_backs": 3}
         self.write_json(self.task, task)
         started = self.launch()
         self.assertEqual(started.returncode, 0, started.stderr)
         for count, code, reason in ((0, 2, "send_backs_decreased"), (3, 7, "repair round 3 already claimed")):
             with self.subTest(count=count):
-                self.write_json(self.task, dict(task, id="T-quota-renamed", send_backs=count))
+                self.write_json(self.task, dict(task, id="T-quota-renamed", lineage=task["id"], send_backs=count))
                 stopped = self.launch()
                 self.assertEqual(stopped.returncode, code, stopped.stderr)
                 self.assertIn(reason, stopped.stderr)
                 self.assertNotIn("worker-start", stopped.stdout)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
+    def test_editing_the_spec_does_not_reopen_a_claimed_round(self):
+        self.write_json(self.task, {"id": "T-repair", "lineage": "T-original", "role": "implement", "send_backs": 1})
+        started = self.launch()
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.spec.write_bytes(self.spec.read_bytes() + b" ")
+        stopped = self.launch()
+        self.assertEqual(stopped.returncode, 7, stopped.stderr)
+        self.assertIn("repair round 1 already claimed", stopped.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
+    def test_sibling_task_can_start_at_zero_and_claim_its_own_round_on_same_item(self):
+        repair = {"id": "T-A", "role": "implement", "send_backs": 1}
+        self.write_json(self.task, repair)
+        started = self.launch()
+        self.assertEqual(started.returncode, 0, started.stderr)
+        sibling = {"id": "T-B", "role": "implement", "send_backs": 0}
+        self.write_json(self.task, sibling)
+        for args in (("--dry-run",), ()):
+            with self.subTest(args=args):
+                result = self.launch(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        self.write_json(self.task, dict(sibling, send_backs=1))
+        repaired = self.launch()
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertEqual([(r["lineage"], r.get("repair_round")) for r in self.records("ORCA_LEDGER")],
+                         [("T-A", 1), ("T-B", None), ("T-B", 1)])
 
     def test_new_dispatch_enables_sweep_even_if_quota_already_knows_task_id(self):
         _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", pools(), None, RULES, NOW)
@@ -616,6 +643,17 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(retry["auto_default"])
         self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
         self.assertEqual(retry["jev_choice"], "claude-sonnet-5-5")
+
+    def test_handoff_retry_of_preserves_predecessor_lineage_and_round(self):
+        self.write_json(self.task, {"id": "T-repair-v2", "lineage": "T-original", "role": "implement", "send_backs": 2})
+        self.prepare_retry()
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        initial, retry = self.records("ORCA_LEDGER")
+        self.assertEqual((initial.get("lineage"), retry.get("lineage")), ("T-original", "T-original"))
+        self.assertEqual((retry["repair_round"], retry["retry_of"], retry["checkpoint_id"]),
+                         (2, initial["dispatch"], initial["checkpoint_id"]))
+        self.assertIn("--retry-of ctx_old", result.stdout)
 
     def test_handoff_for_429_uses_devin_even_when_native_usage_is_healthy(self):
         self.prepare_retry()

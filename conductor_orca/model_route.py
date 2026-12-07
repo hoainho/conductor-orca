@@ -31,8 +31,8 @@ UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_un
 HIGH_RISK_INSTRUCTIONS = ("Probability (0..1) that this task is high-risk: it touches auth/authz, security, data migration "
                           "or deletion, deploys or publishing, credentials, payments, or anything hard to undo.")
 FORBIDDEN = ("acceptance", "merge", "high-risk", "provider policy")
-TASK_FIELDS = ("id", "role", "tier", "tags", "summary", "context_tokens", "send_backs", "writer_model", "high_risk",
-               "budget_exceeded", "pools_low", "native_pool_available", "level")
+TASK_FIELDS = ("id", "lineage", "role", "tier", "tags", "summary", "context_tokens", "send_backs", "writer_model",
+               "high_risk", "budget_exceeded", "pools_low", "native_pool_available", "level")
 
 
 class RouteRefused(Exception):
@@ -94,7 +94,7 @@ def _append(path, record):
 
 
 def audit_rows(profile, item, path):
-    """Yield all route decisions for the item. A caller's task ID is not a lineage boundary."""
+    """Yield all route decisions for the item, including those on sibling lineages."""
     try:
         log = open(path, encoding="utf-8")
     except FileNotFoundError:
@@ -110,6 +110,7 @@ def audit_rows(profile, item, path):
 
 def audit_history(task, profile, item, path=None):
     context = {key: task[key] for key in TASK_FIELDS if key in task}
+    lineage = task_lineage(task)
     latest, flags, observed = None, set(), 0
     for row in audit_rows(profile, item, path or default_log_path()):
         audited = row["task"]
@@ -119,9 +120,18 @@ def audit_history(task, profile, item, path=None):
             flags.update(row["risk_flags"])
         flags.update(OWNER_FLAGS.intersection(row["risk_flags"]))
         flags.update(OWNER_FLAGS.intersection(row.get("escalation_reasons", ())))
-        if row["role"] == "implement":
+        if lineage is not None and row["role"] == "implement" and task_lineage(audited) == lineage:
             observed = max(observed, repair_round(audited))
     return latest, flags, observed
+
+
+def task_lineage(task):
+    value = task.get("lineage", task.get("id"))
+    if isinstance(value, str) and value.strip():
+        return value
+    if "lineage" in task:
+        raise ValueError("lineage must be a nonblank string")
+    return None
 
 
 def repair_round(task):
@@ -139,8 +149,8 @@ def repair_block(task, observed):
         return REPAIR_LIMIT
     if task.get("role") == "implement" and count < observed:
         return "send_backs_decreased"
-    if count and (not isinstance(task.get("id"), str) or not task["id"].strip()):
-        return "repair_round_requires_stable_task_id"
+    if count and task_lineage(task) is None:
+        return "repair_round_requires_stable_lineage"
     return None
 
 
