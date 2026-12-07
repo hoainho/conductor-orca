@@ -1,0 +1,29 @@
+# quota-gate dry run against the live machine (read-only: live `omp usage --json`; --dry-run writes no state and sends nothing)
+# 2026-12-07T05:48:03Z, toolkit 4646697 + working tree (review round 3 fixes)
+# state file before: ls: /Users/hoainho/.conductor/quota-pacing.json: No such file or directory
+
+$ bin/quota-gate --role implement --family claude --current anthropic/claude-sonnet-5-5:high --task dry-1 --dry-run
+{"action": "continue", "target": null, "reason": "none", "virtual_day": 0}
+exit=0
+
+$ bin/quota-gate --role implement --family gpt --current openai-codex/gpt-6.2-sol:high --task dry-2 --dry-run
+{"action": "handoff", "target": "devin/gpt-6-2-sol:high", "reason": "weekly_reserve", "virtual_day": 0}
+exit=0
+
+$ bin/quota-gate --role plan --family claude --current anthropic/claude-fable-5-2:high --task dry-3 --dry-run
+{"action": "continue", "target": null, "reason": "none", "virtual_day": 0}
+exit=0
+
+$ bin/quota-gate --role chore --family minimax --current minimax-code/MiniMax-M4:high --task dry-4 --model-error --dry-run
+{"action": "handoff", "target": "minimax-code/MiniMax-M3.1-Flash:high", "reason": "rate_limit_429", "virtual_day": 0}
+exit=0
+
+$ bin/quota-gate --role implement --family minimax --current minimax-code/MiniMax-M4:high --task dry-5 --model-error --dry-run
+quota-gate: MiniMax serves only chore, not implement (family minimax, current minimax-code/MiniMax-M4:high)
+exit=2
+
+$ bin/quota-gate --role implement --family gpt --current openai-codex/gpt-6.2-sol:high --task dry-6 --context-tokens 400000 --dry-run
+{"action": "wait", "target": null, "reason": "weekly_reserve", "virtual_day": 0}
+exit=0
+
+# state file after: ls: /Users/hoainho/.conductor/quota-pacing.json: No such file or directory

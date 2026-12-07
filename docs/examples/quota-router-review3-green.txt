@@ -1,0 +1,46 @@
+# Regression tests from review round 3 (router-review-r2.md), after the fix (same tests as quota-router-review3-red.txt)
+test_ambient_agent_dir_is_overridden_and_the_candidate_is_read (tests.test_quota_review3.ApplyReadsTheCandidateTest.test_ambient_agent_dir_is_overridden_and_the_candidate_is_read) ... ok
+test_an_omp_that_reads_another_file_is_refused (tests.test_quota_review3.ApplyReadsTheCandidateTest.test_an_omp_that_reads_another_file_is_refused) ... ok
+test_values_not_loaded_from_the_candidate_are_refused (tests.test_quota_review3.ApplyReadsTheCandidateTest.test_values_not_loaded_from_the_candidate_are_refused) ... ok
+test_minimax_outside_chore_is_refused_before_any_state_change (tests.test_quota_review3.ChoreRoleTest.test_minimax_outside_chore_is_refused_before_any_state_change) ... ok
+test_a_missing_5h_window_keeps_its_alert (tests.test_quota_review3.IdentityTest.test_a_missing_5h_window_keeps_its_alert) ... ok
+test_aggregate_spend_of_anonymous_credentials_still_counts (tests.test_quota_review3.IdentityTest.test_aggregate_spend_of_anonymous_credentials_still_counts) ... ok
+test_alert_keys_follow_identity_not_labels (tests.test_quota_review3.IdentityTest.test_alert_keys_follow_identity_not_labels) ... ok
+test_row_order_of_anonymous_credentials_is_not_usage (tests.test_quota_review3.IdentityTest.test_row_order_of_anonymous_credentials_is_not_usage) ... ok
+test_a_sender_dying_after_delivery_is_not_resent_and_is_reported (tests.test_quota_review3.InFlightTest.test_a_sender_dying_after_delivery_is_not_resent_and_is_reported) ... ok
+test_no_virtual_day_when_the_waiting_task_still_cannot_run (tests.test_quota_review3.RotationCommitTest.test_no_virtual_day_when_the_waiting_task_still_cannot_run) ... ok
+test_no_waiver_when_a_known_account_is_missing_from_the_reading (tests.test_quota_review3.WaiverEvidenceTest.test_no_waiver_when_a_known_account_is_missing_from_the_reading) ... ok
+test_proven_exhaustion_passes_reserve_zero_to_chain_order (tests.test_quota_review3.WaiverEvidenceTest.test_proven_exhaustion_passes_reserve_zero_to_chain_order) ... ok
+Ran 12 tests in 1.796s
+OK
+
+# Reviewer probe /private/tmp/conductor-pr5-r2.E2J6RZ/routing-probes.py after the fix (M4 outside chore now raises GateError, so the role loop is wrapped in try/except)
+anonymous [0.9, 0.17] -> [0.17, 0.9] ambiguous True used_today 0.0 action continue selected minimax-code None
+anonymous [0.9, 0.7] -> [0.5, 0.7] ambiguous True used_today 0.2 action handoff selected devin A
+pick: B omitted after reset -> devin/claude-sonnet-5-5:high [] pool mean 0.12 old state True
+pick: B reported after reset -> devin/claude-sonnet-5-5:high [] pool mean 0.485 old state True
+confirmed exhaustion gate continue 0.0
+confirmed exhaustion pick openai-codex/gpt-6.2-sol:high
+300K+429 wait rate_limit_429 virtual_day 0 events [] post-rotation used_today 0.2
+M4-specific error chore handoff minimax-code/MiniMax-M3.1-Flash:high
+M4-specific error implement GateError MiniMax serves only chore, not implement (family minimax, current minimax-code/MiniMax-M4:high)
+M4-specific error review GateError MiniMax serves only chore, not review (family minimax, current minimax-code/MiniMax-M4:high)
+outbox sender stopped 78 saved {'rotate:2026-12-07:1': 'in_flight'} after restart local receipts ['rotate:2026-12-07:1']
+Devin B omitted/returns, both recover [(0, ['devin:1991f8840346'], []), (1, ['devin:1991f8840346'], []), (1, ['devin:1991f8840346'], []), (0, [], [])]
+5h high/missing/still high [(0, [], ['anthropic-fable:8f2272eb1aad', 'anthropic:8f2272eb1aad']), (1, [], ['anthropic-fable:8f2272eb1aad', 'anthropic:8f2272eb1aad']), (1, [], ['anthropic-fable:8f2272eb1aad', 'anthropic:8f2272eb1aad'])]
+
+# Reviewer probe apply-probe.py on COPIES of the live omp config and policy, real omp 19.4.7. One change to the probe's omp shim: its FAIL_KEY test now needs a non-empty key, because the script's new 'omp config path' call has no $3 and the shim compared '' = '' (exit 42):
+#   -  if test "$FAIL_KEY" = "$3"; then exit 42; fi
+#   +  if test -n "$3" && test "$FAIL_KEY" = "$3"; then exit 42; fi
+valid rc 0 original_untouched False order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original', 'omp retry.fallbackChains actual-agent=candidate-home live=original', 'omp update.auto actual-agent=candidate-home live=original']
+  candidate update.auto False chore-chain ['devin/claude-haiku-5-5:high'] rollback 0 byte_equal True backup_mode 0o600
+  omp omp/19.4.7
+policy-reject rc 2 original_untouched True order ['policy-check candidate=yes live=original']
+omp-reject-model rc 42 original_untouched True order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original']
+omp-reject-chain rc 42 original_untouched True order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original', 'omp retry.fallbackChains actual-agent=candidate-home live=original']
+omp-reject-update rc 42 original_untouched True order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original', 'omp retry.fallbackChains actual-agent=candidate-home live=original', 'omp update.auto actual-agent=candidate-home live=original']
+ambient-agent-true rc 0 original_untouched False order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original', 'omp retry.fallbackChains actual-agent=candidate-home live=original', 'omp update.auto actual-agent=candidate-home live=original']
+  candidate update.auto False chore-chain ['devin/claude-haiku-5-5:high'] rollback 0 byte_equal True backup_mode 0o600
+ambient-agent-false rc 0 original_untouched False order ['policy-check candidate=yes live=original', 'omp  actual-agent=candidate-home live=original', 'omp modelRoles actual-agent=candidate-home live=original', 'omp retry.fallbackChains actual-agent=candidate-home live=original', 'omp update.auto actual-agent=candidate-home live=original']
+  candidate update.auto False chore-chain ['devin/claude-haiku-5-5:high'] rollback 0 byte_equal True backup_mode 0o600
+# live ~/.omp/agent/config.yml sha256 unchanged

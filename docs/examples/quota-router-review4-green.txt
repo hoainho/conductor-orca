@@ -1,0 +1,34 @@
+# Round 4 regression tests after the fix (same tests as quota-router-review4-red.txt)
+test_an_old_missing_account_never_turns_into_a_waiver (tests.test_quota_review4.NeverSelfWaiveTest.test_an_old_missing_account_never_turns_into_a_waiver) ... ok
+test_no_eligible_cross_vendor_reviewer_escalates_to_nho_with_numbers (tests.test_quota_review4.NeverSelfWaiveTest.test_no_eligible_cross_vendor_reviewer_escalates_to_nho_with_numbers) ... ok
+test_pick_cli_prints_the_escalation_and_exits_4 (tests.test_quota_review4.NeverSelfWaiveTest.test_pick_cli_prints_the_escalation_and_exits_4) ... ok
+test_writer_route_keeps_reserve_zero_in_exhaustion_mode (tests.test_quota_review4.NeverSelfWaiveTest.test_writer_route_keeps_reserve_zero_in_exhaustion_mode) ... ok
+test_a_rotation_that_grants_budget_still_happens (tests.test_quota_review4.NoEmptyVirtualDayTest.test_a_rotation_that_grants_budget_still_happens) ... ok
+test_repeated_reading_at_the_reserve_never_rotates (tests.test_quota_review4.NoEmptyVirtualDayTest.test_repeated_reading_at_the_reserve_never_rotates) ... ok
+test_hard_limits_are_checked_per_row_before_aggregating (tests.test_quota_review4.SameCredentialEvidenceTest.test_hard_limits_are_checked_per_row_before_aggregating) ... ok
+test_no_usage_from_two_different_credential_sets (tests.test_quota_review4.SameCredentialEvidenceTest.test_no_usage_from_two_different_credential_sets) ... ok
+test_weekly_exhaustion_alert_uses_weekly_evidence_only (tests.test_quota_review4.SameCredentialEvidenceTest.test_weekly_exhaustion_alert_uses_weekly_evidence_only) ... ok
+Ran 9 tests in 0.012s
+OK
+
+# Reviewer probe /private/tmp/conductor-pr5-r3.c9h3R0/boundaries.py, unmodified, after the fix
+waiver: elapsed_s 1 state still has ['A', 'B'] partial ('anthropic', []) with recovered B ('anthropic', [])
+waiver: elapsed_s 172800.0 state still has ['A', 'B'] partial ('anthropic', []) with recovered B ('anthropic', [])
+waiver: elapsed_s 172801.0 state still has ['A', 'B'] partial ('anthropic', []) with recovered B ('anthropic', [])
+300K repeated reading 0.1501 [('continue', 0, 0.0, []), ('continue', 0, 0.0, []), ('continue', 0, 0.0, [])]
+300K repeated reading 0.15 [('continue', 0, 0.0, []), ('continue', 0, 0.0, []), ('continue', 0, 0.0, [])]
+300K repeated reading 0.1499 [('wait', 0, 0.0, []), ('wait', 0, 0.0, []), ('wait', 0, 0.0, [])]
+two accounts, neither eligible: anonymous False action/pool/account handoff devin A
+two accounts, neither eligible: anonymous True action/pool/account handoff devin A
+alert all_low (rc, saved all_low, observed weekly all_low, notification claims all_low) (0, True, True, True) (0, False, False, False)
+
+# Reviewer probe cli-controls.py, unmodified, after the fix
+CLI wrong role implement rc 2 state/lock exists False False
+CLI wrong role review rc 2 state/lock exists False False
+CLI restart child 78 rc 5 notify_unconfirmed ['Xoay ngày ảo 1'] cli sender called False local receipts ['rotate:2026-12-07:1']
+repeat poll at 15%, persisted gate [('continue', 0), ('continue', 0), ('continue', 0)] delivered to local stub []
+Devin midtask versus boundary [('wait', 0, None, 0), ('rotate_day', 1, 'anthropic/claude-sonnet-5-5:high', 1)]
+anonymous rows (0.98, 0.4, 0.4) no spend: used_today 0.0 action continue none
+anonymous rows (0.4, 0.4) no spend: used_today None action continue none
+
+# Full suite: python3 -I -m unittest discover -s tests -t . -> Ran 361 tests, OK (skipped=1)

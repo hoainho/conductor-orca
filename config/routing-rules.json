@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "_comment": "Quota pacing and model routing data (owner rules 2026-12-07, ~/.orca/bots/nho/memory/conductor-strategy.md). Read by conductor_orca.quota, conductor_orca.routing and conductor_orca.model_route. Numbers are fractions of a weekly or 5-hour window (0..1).",
+  "pacing": {
+    "reserve": 0.15,
+    "window_5h_trigger": 0.85,
+    "day_utc_offset_hours": 7,
+    "_rotation": "virtual day: rotate when every pool that can serve the waiting request (its candidates) is spent for the day; computed per request, see quota._rotation_due",
+    "exhaustion_pools": ["anthropic", "openai-codex", "devin"],
+    "devin_sweep": {"hours_before_reset": 36, "min_left": 0.30, "families": ["claude", "gpt"]}
+  },
+  "pools": {
+    "anthropic": {"families": ["claude"], "harness": "claude-code", "context_limit": 1000000},
+    "anthropic-fable": {"families": ["claude"], "harness": "claude-code", "context_limit": 1000000, "bucket_of": "anthropic",
+      "_note": "separate Fable 7-day bucket; the 5-hour window is shared with anthropic"},
+    "openai-codex": {"families": ["gpt"], "harness": "omp", "context_limit": 500000,
+      "account_order": ["hoainho.work", "hoangtam.le"], "account_labels": ["A", "B"]},
+    "minimax-code": {"families": ["minimax"], "harness": "omp", "context_limit": 1000000},
+    "devin": {"families": ["claude", "gpt"], "harness": "omp", "context_limit": 272000}
+  },
+  "native_pool": {"claude": "anthropic", "gpt": "openai-codex", "minimax": "minimax-code"},
+  "fallback_pool": "devin",
+  "default_level": "high",
+  "models": {
+    "claude-fable-5-2": {"family": "claude", "native": "anthropic/claude-fable-5-2", "devin": "devin/claude-fable-5-2", "context": 1000000, "bucket": "anthropic-fable"},
+    "claude-opus-5-5": {"family": "claude", "native": "anthropic/claude-opus-5-5", "devin": "devin/claude-opus-5-5", "context": 1000000},
+    "claude-sonnet-5-5": {"family": "claude", "native": "anthropic/claude-sonnet-5-5", "devin": "devin/claude-sonnet-5-5", "context": 1000000},
+    "claude-haiku-5-5": {"family": "claude", "native": "anthropic/claude-haiku-5-5", "devin": "devin/claude-haiku-5-5", "context": 100000},
+    "gpt-6.2-sol": {"family": "gpt", "native": "openai-codex/gpt-6.2-sol", "devin": "devin/gpt-6-2-sol", "context": 500000},
+    "gpt-6.2-astra": {"family": "gpt", "native": "openai-codex/gpt-6.2-astra", "devin": "devin/gpt-6-2-astra", "context": 272000},
+    "gpt-6.1-terra": {"family": "gpt", "native": "openai-codex/gpt-6.1-terra", "devin": "devin/gpt-6-1-terra", "context": 500000},
+    "MiniMax-M4": {"family": "minimax", "native": "minimax-code/MiniMax-M4", "devin": "devin/claude-haiku-5-5", "context": 1000000,
+      "alternates": ["MiniMax-M3.1-Flash"],
+      "_note": "chore glue: MiniMax-M4 -> MiniMax-M3.1-Flash (same pool, only on an M4-specific error, chosen by quota-gate for role chore) -> devin Claude Haiku 5.5; never Codex. The omp fallbackChains keep M4 -> Haiku only, because omp chains are not role-specific and policy-check forbids MiniMax as an omp fallback target."},
+    "MiniMax-M3.1-Flash": {"family": "minimax", "native": "minimax-code/MiniMax-M3.1-Flash", "devin": "devin/claude-haiku-5-5", "context": 1000000}
+  },
+  "chore_chain": ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high", "devin/claude-haiku-5-5:high"],
+  "roles": {
+    "plan": {"options": {
+      "claude-fable-5-2": "architecture or new design, ambiguous requirements, several services, L tier, or context over 272K tokens",
+      "gpt-6.2-astra": "clearly scoped change inside existing code (S/M tier)"},
+      "l_tier_plan_reviewer": "gpt-6.2-astra"},
+    "implement": {"options": {
+      "gpt-6.2-sol": "clear spec with tests as the oracle; backend, algorithm or bugfix; M/L tier; large context",
+      "claude-sonnet-5-5": "routine S/M work, UI, docs, many small file edits",
+      "claude-opus-5-5": "hard or ambiguous L tier, cross-module refactor, or the task was already sent back twice"}},
+    "debug": {"options": {"gpt-6.2-sol": "find a root cause"}},
+    "research": {"options": {"gpt-6.2-sol": "read code or docs and analyse"}},
+    "verify": {"options": {"gpt-6.2-sol": "writer is not GPT", "claude-sonnet-5-5": "writer is GPT"}},
+    "review": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
+    "security": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
+    "mechanical": {"options": {"gpt-6.1-terra": "large rule-based edits"}},
+    "chore": {"options": {"MiniMax-M4": "chore and report glue; M4-specific error -> MiniMax-M3.1-Flash, pool blocked -> devin Claude Haiku 5.5, never Codex"}}
+  },
+  "independent_roles": ["review", "verify", "security"],
+  "high_risk_tags": ["auth", "authz", "security", "data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"]
+}

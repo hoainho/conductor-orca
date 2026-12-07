@@ -63,6 +63,9 @@ def ask(questions, state=None, profile=None, item=None, purpose=None, model=None
                 out = json.loads(r.stdout)
             except ValueError:
                 error = "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+            else:
+                if not isinstance(out, dict):
+                    error = "judge output is not a JSON object"
     except (OSError, subprocess.TimeoutExpired) as e:
         error = "judge call failed: %s" % e
     wall = round(time.time() - t0, 2)

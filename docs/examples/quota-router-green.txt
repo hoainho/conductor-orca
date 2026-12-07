@@ -1,0 +1,98 @@
+### test_quota.py (after the implementation)
+test_last_36_hours_with_over_30_percent_makes_devin_primary_for_new_tasks (tests.test_quota.DevinSweepTest.test_last_36_hours_with_over_30_percent_makes_devin_primary_for_new_tasks) ... ok
+test_outside_window_or_too_little_left_keeps_native (tests.test_quota.DevinSweepTest.test_outside_window_or_too_little_left_keeps_native) ... ok
+test_sweep_does_not_apply_to_chore (tests.test_quota.DevinSweepTest.test_sweep_does_not_apply_to_chore) ... ok
+test_sweep_never_moves_a_task_already_running_natively (tests.test_quota.DevinSweepTest.test_sweep_never_moves_a_task_already_running_natively) ... ok
+test_rotation_message_payload (tests.test_quota.NotifyTest.test_rotation_message_payload) ... ok
+test_send_status_command_uses_a_body_file_and_bot_nho (tests.test_quota.NotifyTest.test_send_status_command_uses_a_body_file_and_bot_nho) ... ok
+test_account_emails_never_reach_the_parsed_pools (tests.test_quota.ParseUsageTest.test_account_emails_never_reach_the_parsed_pools) ... ok
+test_codex_and_devin_are_read_per_account_in_owner_order (tests.test_quota.ParseUsageTest.test_codex_and_devin_are_read_per_account_in_owner_order) ... ok
+test_reads_every_bucket_per_pool_and_ignores_xai (tests.test_quota.ParseUsageTest.test_reads_every_bucket_per_pool_and_ignores_xai) ... ok
+test_exhaustion_mode_drops_reserve_and_waives_independence (tests.test_quota.RotationTest.test_exhaustion_mode_drops_reserve_and_waives_independence) ... ok
+test_exhaustion_mode_needs_all_three_pools_low (tests.test_quota.RotationTest.test_exhaustion_mode_needs_all_three_pools_low) ... ok
+test_no_rotation_while_one_pool_still_has_budget (tests.test_quota.RotationTest.test_no_rotation_while_one_pool_still_has_budget) ... ok
+test_rotates_when_every_pool_hit_its_daily_threshold (tests.test_quota.RotationTest.test_rotates_when_every_pool_hit_its_daily_threshold) ... ok
+test_corrupt_state_is_replaced_not_trusted (tests.test_quota.RunGateTest.test_corrupt_state_is_replaced_not_trusted) ... ok
+test_dry_run_writes_and_sends_nothing (tests.test_quota.RunGateTest.test_dry_run_writes_and_sends_nothing) ... ok
+test_rotation_sends_one_status_through_the_injected_sender (tests.test_quota.RunGateTest.test_rotation_sends_one_status_through_the_injected_sender) ... ok
+test_state_is_written_atomically_private_and_reloaded (tests.test_quota.RunGateTest.test_state_is_written_atomically_private_and_reloaded) ... ok
+test_a_new_calendar_day_resets_virtual_day_and_snapshots (tests.test_quota.ThresholdMathTest.test_a_new_calendar_day_resets_virtual_day_and_snapshots) ... ok
+test_a_weekly_reset_resnapshots_that_pool (tests.test_quota.ThresholdMathTest.test_a_weekly_reset_resnapshots_that_pool) ... ok
+test_daily_budget_is_left_minus_reserve_over_days_to_reset (tests.test_quota.ThresholdMathTest.test_daily_budget_is_left_minus_reserve_over_days_to_reset) ... ok
+test_days_to_reset_rounds_up_and_never_drops_below_one (tests.test_quota.ThresholdMathTest.test_days_to_reset_rounds_up_and_never_drops_below_one) ... ok
+test_multi_account_budget_is_mean_of_account_budgets (tests.test_quota.ThresholdMathTest.test_multi_account_budget_is_mean_of_account_budgets) ... ok
+test_used_today_is_tracked_from_the_day_start_snapshot (tests.test_quota.ThresholdMathTest.test_used_today_is_tracked_from_the_day_start_snapshot) ... ok
+test_codex_uses_account_b_when_a_is_spent (tests.test_quota.TriggerTest.test_codex_uses_account_b_when_a_is_spent) ... ok
+test_context_over_devin_limit_stays_native_and_is_flagged (tests.test_quota.TriggerTest.test_context_over_devin_limit_stays_native_and_is_flagged) ... ok
+test_contract_shape (tests.test_quota.TriggerTest.test_contract_shape) ... ok
+test_daily_threshold_hands_off (tests.test_quota.TriggerTest.test_daily_threshold_hands_off) ... ok
+test_devin_spelling_keeps_the_thinking_level (tests.test_quota.TriggerTest.test_devin_spelling_keeps_the_thinking_level) ... ok
+test_fable_uses_its_own_weekly_bucket (tests.test_quota.TriggerTest.test_fable_uses_its_own_weekly_bucket) ... ok
+test_handoff_never_changes_family (tests.test_quota.TriggerTest.test_handoff_never_changes_family) ... ok
+test_mid_task_devin_trouble_hands_back_to_native (tests.test_quota.TriggerTest.test_mid_task_devin_trouble_hands_back_to_native) ... ok
+test_minimax_5h_window_is_a_trigger_too (tests.test_quota.TriggerTest.test_minimax_5h_window_is_a_trigger_too) ... ok
+test_rate_limit_429_hands_off (tests.test_quota.TriggerTest.test_rate_limit_429_hands_off) ... ok
+test_returns_to_native_only_at_a_task_boundary (tests.test_quota.TriggerTest.test_returns_to_native_only_at_a_task_boundary) ... ok
+test_weekly_reserve_under_15_percent_hands_off (tests.test_quota.TriggerTest.test_weekly_reserve_under_15_percent_hands_off) ... ok
+test_window_5h_at_85_percent_hands_off_to_devin_same_model (tests.test_quota.TriggerTest.test_window_5h_at_85_percent_hands_off_to_devin_same_model) ... ok
+Ran 37 tests in 0.008s
+OK
+### test_routing.py (after the implementation)
+test_at_the_limit_is_fine (tests.test_routing.ContextLimitTest.test_at_the_limit_is_fine) ... ok
+test_over_devin_272k_means_native_only (tests.test_routing.ContextLimitTest.test_over_devin_272k_means_native_only) ... ok
+test_over_model_limit_must_be_split (tests.test_routing.ContextLimitTest.test_over_model_limit_must_be_split) ... ok
+test_unknown_role_is_refused (tests.test_routing.ContextLimitTest.test_unknown_role_is_refused) ... ok
+test_fallback_is_devin_same_model (tests.test_routing.ImplementTest.test_fallback_is_devin_same_model) ... ok
+test_opus_for_hard_l_cross_module_or_two_send_backs (tests.test_routing.ImplementTest.test_opus_for_hard_l_cross_module_or_two_send_backs) ... ok
+test_plain_l_tier_defaults_to_sol (tests.test_routing.ImplementTest.test_plain_l_tier_defaults_to_sol) ... ok
+test_sol_for_clear_spec_backend_algorithm_bugfix_and_large_context (tests.test_routing.ImplementTest.test_sol_for_clear_spec_backend_algorithm_bugfix_and_large_context) ... ok
+test_sonnet_for_routine_ui_docs_small_files (tests.test_routing.ImplementTest.test_sonnet_for_routine_ui_docs_small_files) ... ok
+test_cross_family_impossible_is_flagged (tests.test_routing.IndependenceTest.test_cross_family_impossible_is_flagged) ... ok
+test_family_of_reads_devin_spelling (tests.test_routing.IndependenceTest.test_family_of_reads_devin_spelling) ... ok
+test_independent_roles_need_the_writer_model (tests.test_routing.IndependenceTest.test_independent_roles_need_the_writer_model) ... ok
+test_review_and_verify_are_always_the_other_family (tests.test_routing.IndependenceTest.test_review_and_verify_are_always_the_other_family) ... ok
+test_chore_chain_is_minimax_then_devin_haiku_never_codex (tests.test_routing.OtherRolesTest.test_chore_chain_is_minimax_then_devin_haiku_never_codex) ... ok
+test_debug_research_are_sol_and_mechanical_is_terra (tests.test_routing.OtherRolesTest.test_debug_research_are_sol_and_mechanical_is_terra) ... ok
+test_astra_for_scoped_s_and_m (tests.test_routing.PlanTest.test_astra_for_scoped_s_and_m) ... ok
+test_fable_for_architecture_new_design_ambiguous_multi_service (tests.test_routing.PlanTest.test_fable_for_architecture_new_design_ambiguous_multi_service) ... ok
+test_fable_for_l_tier_with_astra_reviewing_the_plan (tests.test_routing.PlanTest.test_fable_for_l_tier_with_astra_reviewing_the_plan) ... ok
+test_fable_when_context_is_over_272k (tests.test_routing.PlanTest.test_fable_when_context_is_over_272k) ... ok
+Ran 19 tests in 0.001s
+OK
+### test_model_route.py (after the implementation)
+test_budget_exceeded_or_all_pools_low (tests.test_model_route.ModelRouteTest.test_budget_exceeded_or_all_pools_low) ... ok
+test_choice_outside_the_options_is_not_used (tests.test_model_route.ModelRouteTest.test_choice_outside_the_options_is_not_used) ... ok
+test_clean_decision_does_not_escalate (tests.test_model_route.ModelRouteTest.test_clean_decision_does_not_escalate) ... ok
+test_context_over_pool_limit (tests.test_model_route.ModelRouteTest.test_context_over_pool_limit) ... ok
+test_cross_family_review_impossible (tests.test_model_route.ModelRouteTest.test_cross_family_review_impossible) ... ok
+test_deviation_from_rule_table (tests.test_model_route.ModelRouteTest.test_deviation_from_rule_table) ... ok
+test_every_decision_is_logged (tests.test_model_route.ModelRouteTest.test_every_decision_is_logged) ... ok
+test_high_risk_by_tag_or_by_jev (tests.test_model_route.ModelRouteTest.test_high_risk_by_tag_or_by_jev) ... ok
+test_jev_failure_falls_back_to_the_table_and_escalates (tests.test_model_route.ModelRouteTest.test_jev_failure_falls_back_to_the_table_and_escalates) ... ok
+test_jev_never_decides_acceptance_merge_or_provider_policy (tests.test_model_route.ModelRouteTest.test_jev_never_decides_acceptance_merge_or_provider_policy) ... ok
+test_low_confidence (tests.test_model_route.ModelRouteTest.test_low_confidence) ... ok
+test_policy_must_list_model_route_in_jev_decides (tests.test_model_route.ModelRouteTest.test_policy_must_list_model_route_in_jev_decides) ... ok
+test_question_is_a_conductor_judge_choice_with_criteria (tests.test_model_route.ModelRouteTest.test_question_is_a_conductor_judge_choice_with_criteria) ... ok
+test_sent_back_twice (tests.test_model_route.ModelRouteTest.test_sent_back_twice) ... ok
+Ran 14 tests in 0.005s
+OK
+### test_quota_cli.py (after the implementation)
+test_jev_down_escalates_with_exit_4_and_logs (tests.test_quota_cli.ModelRouteCliTest.test_jev_down_escalates_with_exit_4_and_logs) ... ok
+test_alerts_only_when_the_low_set_changes (tests.test_quota_cli.QuotaAlertCliTest.test_alerts_only_when_the_low_set_changes) ... ok
+test_no_llm_is_called (tests.test_quota_cli.QuotaAlertCliTest.test_no_llm_is_called) ... ok
+test_print_never_writes_state (tests.test_quota_cli.QuotaAlertCliTest.test_print_never_writes_state) ... ok
+test_send_goes_to_bot_nho_only_on_change (tests.test_quota_cli.QuotaAlertCliTest.test_send_goes_to_bot_nho_only_on_change) ... ok
+test_bad_input_is_exit_2 (tests.test_quota_cli.QuotaGateCliTest.test_bad_input_is_exit_2) ... ok
+test_dry_run_is_read_only (tests.test_quota_cli.QuotaGateCliTest.test_dry_run_is_read_only) ... ok
+test_prints_the_contract_json (tests.test_quota_cli.QuotaGateCliTest.test_prints_the_contract_json) ... ok
+test_unreadable_usage_is_exit_3 (tests.test_quota_cli.QuotaGateCliTest.test_unreadable_usage_is_exit_3) ... ok
+Ran 9 tests in 0.560s
+OK
+### test_omp_proposal.py (after the implementation)
+test_check_catches_codex_chore_fallback_and_family_change (tests.test_omp_proposal.OmpProposalTest.test_check_catches_codex_chore_fallback_and_family_change) ... ok
+test_latest_models_per_role (tests.test_omp_proposal.OmpProposalTest.test_latest_models_per_role) ... ok
+test_merge_never_mutates_the_input (tests.test_omp_proposal.OmpProposalTest.test_merge_never_mutates_the_input) ... ok
+test_native_to_devin_same_model_and_chore_never_codex (tests.test_omp_proposal.OmpProposalTest.test_native_to_devin_same_model_and_chore_never_codex) ... ok
+test_update_auto_is_turned_off (tests.test_omp_proposal.OmpProposalTest.test_update_auto_is_turned_off) ... ok
+Ran 5 tests in 0.006s
+OK

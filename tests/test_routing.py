@@ -1,0 +1,134 @@
+import unittest
+
+from conductor_orca import quota, routing
+from tests.quota_fixtures import clone
+
+RULES = quota.load_rules()
+
+
+def route(role, **task):
+    return routing.default_route(dict(task, role=role), RULES)
+
+
+class PlanTest(unittest.TestCase):
+    def test_fable_for_architecture_new_design_ambiguous_multi_service(self):
+        for tag in ("architecture", "new_design", "ambiguous", "multi_service"):
+            with self.subTest(tag=tag):
+                got = route("plan", tier="M", tags=[tag])
+                self.assertEqual((got["model"], got["selector"]), ("claude-fable-5-2", "anthropic/claude-fable-5-2:high"))
+
+    def test_fable_for_l_tier_with_astra_reviewing_the_plan(self):
+        got = route("plan", tier="L")
+        self.assertEqual(got["model"], "claude-fable-5-2")
+        self.assertEqual(got["plan_reviewer"], "openai-codex/gpt-6.2-astra:high")
+
+    def test_fable_when_context_is_over_272k(self):
+        got = route("plan", tier="S", context_tokens=300000)
+        self.assertEqual(got["model"], "claude-fable-5-2")
+        self.assertIn("context_over_devin_limit", got["flags"])
+
+    def test_astra_for_scoped_s_and_m(self):
+        for tier in ("S", "M"):
+            got = route("plan", tier=tier, tags=["scoped"])
+            self.assertEqual(got["model"], "gpt-6.2-astra")
+            self.assertNotIn("plan_reviewer", got)
+
+
+class ImplementTest(unittest.TestCase):
+    def test_sol_for_clear_spec_backend_algorithm_bugfix_and_large_context(self):
+        for tags in (["clear_spec", "tests_oracle"], ["backend"], ["algorithm"], ["bugfix"]):
+            with self.subTest(tags=tags):
+                self.assertEqual(route("implement", tier="M", tags=tags)["model"], "gpt-6.2-sol")
+        self.assertEqual(route("implement", tier="S", context_tokens=400000)["model"], "gpt-6.2-sol")
+
+    def test_sonnet_for_routine_ui_docs_small_files(self):
+        for tags in (["ui"], ["docs"], ["routine"], ["many_small_files"]):
+            with self.subTest(tags=tags):
+                self.assertEqual(route("implement", tier="S", tags=tags)["model"], "claude-sonnet-5-5")
+        self.assertEqual(route("implement", tier="S")["model"], "claude-sonnet-5-5")
+
+    def test_opus_for_hard_l_cross_module_or_two_send_backs(self):
+        self.assertEqual(route("implement", tier="L", tags=["ambiguous"])["model"], "claude-opus-5-5")
+        self.assertEqual(route("implement", tier="L", tags=["hard"])["model"], "claude-opus-5-5")
+        self.assertEqual(route("implement", tier="M", tags=["cross_module_refactor"])["model"], "claude-opus-5-5")
+        got = route("implement", tier="S", tags=["ui"], send_backs=2)
+        self.assertEqual(got["model"], "claude-opus-5-5")
+        self.assertIn("sent_back_twice", got["flags"])
+
+    def test_plain_l_tier_defaults_to_sol(self):
+        self.assertEqual(route("implement", tier="L")["model"], "gpt-6.2-sol")
+
+    def test_fallback_is_devin_same_model(self):
+        got = route("implement", tier="M", tags=["backend"])
+        self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.2-sol:high", "devin/gpt-6-2-sol:high"])
+
+
+class OtherRolesTest(unittest.TestCase):
+    def test_debug_research_are_sol_and_mechanical_is_terra(self):
+        self.assertEqual(route("debug")["model"], "gpt-6.2-sol")
+        self.assertEqual(route("research")["model"], "gpt-6.2-sol")
+        self.assertEqual(route("mechanical")["selector"], "openai-codex/gpt-6.1-terra:high")
+
+    def test_chore_chain_is_minimax_then_devin_haiku_never_codex(self):
+        got = route("chore")
+        self.assertEqual(got["selector"], "minimax-code/MiniMax-M4:high")
+        # review round 2: Flash comes back in the role-aware gate chain (M4-specific error); the omp fallbackChains keep
+        # M4 -> Haiku only, because omp chains are not role-specific and policy-check forbids MiniMax as their target
+        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high",
+                                                 "devin/claude-haiku-5-5:high"])
+        self.assertFalse(any(s.startswith("openai-codex/") for s in got["fallback_chain"]))
+
+
+class IndependenceTest(unittest.TestCase):
+    def test_review_and_verify_are_always_the_other_family(self):
+        cases = [("review", "anthropic/claude-sonnet-5-5:high", "gpt-6.2-astra"),
+                 ("review", "devin/gpt-6-2-sol:high", "claude-opus-5-5"),
+                 ("review", "openai-codex/gpt-6.2-sol:high", "claude-opus-5-5"),
+                 ("verify", "devin/claude-opus-5-5:high", "gpt-6.2-sol"),
+                 ("verify", "gpt-6.2-sol", "claude-sonnet-5-5"),
+                 ("security", "anthropic/claude-opus-5-5:high", "gpt-6.2-astra")]
+        for role, writer, expected in cases:
+            with self.subTest(role=role, writer=writer):
+                got = route(role, writer_model=writer)
+                self.assertEqual(got["model"], expected)
+                self.assertNotEqual(got["family"], routing.family_of(writer, RULES))
+
+    def test_independent_roles_need_the_writer_model(self):
+        got = route("review")
+        self.assertIn("writer_unknown", got["flags"])
+        self.assertIn("cross_family_impossible", got["flags"])
+
+    def test_cross_family_impossible_is_flagged(self):
+        rules = clone(RULES)
+        rules["roles"]["review"]["options"] = {"gpt-6.2-astra": "only GPT available"}
+        got = routing.default_route({"role": "review", "writer_model": "openai-codex/gpt-6.2-sol"}, rules)
+        self.assertIn("cross_family_impossible", got["flags"])
+
+    def test_family_of_reads_devin_spelling(self):
+        self.assertEqual(routing.family_of("devin/gpt-6-2-sol:high", RULES), "gpt")
+        self.assertEqual(routing.family_of("devin/claude-haiku-5-5", RULES), "claude")
+        self.assertEqual(routing.family_of("minimax-code/MiniMax-M4", RULES), "minimax")
+        self.assertIsNone(routing.family_of("xai/grok-5", RULES))
+
+
+class ContextLimitTest(unittest.TestCase):
+    def test_over_devin_272k_means_native_only(self):
+        got = route("implement", tier="M", tags=["backend"], context_tokens=272001)
+        self.assertIn("context_over_devin_limit", got["flags"])
+        self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.2-sol:high"])
+
+    def test_over_model_limit_must_be_split(self):
+        got = route("implement", tier="L", tags=["backend"], context_tokens=600000)
+        self.assertIn("context_over_model_limit", got["flags"])
+        self.assertIn("needs_split", got["flags"])
+
+    def test_at_the_limit_is_fine(self):
+        self.assertEqual(route("implement", tier="M", tags=["backend"], context_tokens=272000)["flags"], [])
+
+    def test_unknown_role_is_refused(self):
+        with self.assertRaises(routing.RouteError):
+            route("merge")
+
+
+if __name__ == "__main__":
+    unittest.main()

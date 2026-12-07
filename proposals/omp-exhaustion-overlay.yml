@@ -1,0 +1,4 @@
+# Run-only overlay for quota-exhaustion mode (quota-gate detail.exhaustion_mode == true): reserve -> 0.
+# Use per run: omp --config /path/to/conductor-orca/proposals/omp-exhaustion-overlay.yml ...  (never edits config.yml)
+retry:
+  usageReservePct: 0

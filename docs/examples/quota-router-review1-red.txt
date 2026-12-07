@@ -1,0 +1,47 @@
+# Regression tests from review round 1, run against 339457d (before the fix)
+test_alert_success_path_makes_no_llm_call (tests.test_quota_review1.AlertReviewTest.test_alert_success_path_makes_no_llm_call) ... FAIL
+test_failed_send_is_not_marked_delivered (tests.test_quota_review1.AlertReviewTest.test_failed_send_is_not_marked_delivered) ... FAIL
+test_healthy_first_run_is_a_silent_baseline (tests.test_quota_review1.AlertReviewTest.test_healthy_first_run_is_a_silent_baseline) ... FAIL
+test_lost_telemetry_is_unknown_not_recovered (tests.test_quota_review1.AlertReviewTest.test_lost_telemetry_is_unknown_not_recovered) ... FAIL
+test_two_concurrent_runs_send_one_alert (tests.test_quota_review1.AlertReviewTest.test_two_concurrent_runs_send_one_alert) ... FAIL
+test_concurrent_gates_deliver_one_rotation_message (tests.test_quota_review1.DeliveryTest.test_concurrent_gates_deliver_one_rotation_message) ... ok
+test_failed_delivery_is_retried_and_delivered_once (tests.test_quota_review1.DeliveryTest.test_failed_delivery_is_retried_and_delivered_once) ... ERROR
+test_chore_chain_drops_candidates_whose_context_is_too_small (tests.test_quota_review1.ExecutionPathTest.test_chore_chain_drops_candidates_whose_context_is_too_small) ... FAIL
+test_chore_over_haiku_context_waits_instead_of_handoff (tests.test_quota_review1.ExecutionPathTest.test_chore_over_haiku_context_waits_instead_of_handoff) ... FAIL
+test_devin_task_whose_context_grew_over_272k_waits (tests.test_quota_review1.ExecutionPathTest.test_devin_task_whose_context_grew_over_272k_waits) ... FAIL
+test_pick_chain_order_prefers_native_like_the_gate (tests.test_quota_review1.ExecutionPathTest.test_pick_chain_order_prefers_native_like_the_gate) ... ERROR
+test_unlisted_provider_is_refused (tests.test_quota_review1.ExecutionPathTest.test_unlisted_provider_is_refused) ... FAIL
+test_independence_waiver_only_in_exhaustion_mode_and_tests_stay_required (tests.test_quota_review1.ExhaustionConsumerTest.test_independence_waiver_only_in_exhaustion_mode_and_tests_stay_required) ... ERROR
+test_jev_ask_rejects_a_non_object_judge_output (tests.test_quota_review1.JevFailClosedTest.test_jev_ask_rejects_a_non_object_judge_output) ... ERROR
+test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) ... 
+  test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) (out={'answers': {'model_route': {'choice': 'gpt-6.2-sol', 'confidence': 0.9}}}) ... FAIL
+  test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) (out={'answers': {'model_route': {'choice': 'gpt-6.2-sol', 'confidence': 1.2}, 'high_risk': {'noul': 0.1}}}) ... FAIL
+  test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) (out={'answers': {'model_route': {'choice': 'gpt-6.2-sol', 'confidence': 0.9}, 'high_risk': {'noul': nan}}}) ... FAIL
+  test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) (out=[]) ... FAIL
+  test_malformed_responses_escalate (tests.test_quota_review1.JevFailClosedTest.test_malformed_responses_escalate) (out={'answers': []}) ... FAIL
+test_policy_denial_escalates_without_calling_jev (tests.test_quota_review1.JevFailClosedTest.test_policy_denial_escalates_without_calling_jev) ... FAIL
+test_apply_steps_never_stage_the_config_in_tmp_and_check_before_swap (tests.test_quota_review1.ProposalReviewTest.test_apply_steps_never_stage_the_config_in_tmp_and_check_before_swap) ... FAIL
+test_merged_config_passes_the_products_policy_check (tests.test_quota_review1.ProposalReviewTest.test_merged_config_passes_the_products_policy_check) ... FAIL
+test_unrelated_fallback_chains_are_kept (tests.test_quota_review1.ProposalReviewTest.test_unrelated_fallback_chains_are_kept) ... FAIL
+test_a_pool_that_reset_after_rotation_counts_its_own_days (tests.test_quota_review1.RotationReviewTest.test_a_pool_that_reset_after_rotation_counts_its_own_days) ... FAIL
+test_exhausted_notice_is_once_per_period_with_a_stable_id (tests.test_quota_review1.RotationReviewTest.test_exhausted_notice_is_once_per_period_with_a_stable_id) ... ERROR
+test_exhaustion_needs_strictly_under_15_and_exits_at_15 (tests.test_quota_review1.RotationReviewTest.test_exhaustion_needs_strictly_under_15_and_exits_at_15) ... FAIL
+test_no_rotation_while_minimax_and_fable_are_untouched (tests.test_quota_review1.RotationReviewTest.test_no_rotation_while_minimax_and_fable_are_untouched) ... FAIL
+test_no_rotation_without_devin_data (tests.test_quota_review1.RotationReviewTest.test_no_rotation_without_devin_data) ... FAIL
+test_one_family_blocked_is_wait_not_system_exhausted (tests.test_quota_review1.RotationReviewTest.test_one_family_blocked_is_wait_not_system_exhausted) ... FAIL
+test_rotation_also_happens_during_a_devin_sweep (tests.test_quota_review1.RotationReviewTest.test_rotation_also_happens_during_a_devin_sweep) ... FAIL
+test_unknown_reset_has_no_invented_seven_day_calendar (tests.test_quota_review1.RotationReviewTest.test_unknown_reset_has_no_invented_seven_day_calendar) ... FAIL
+test_left_and_reset_come_from_the_same_account (tests.test_quota_review1.SweepTest.test_left_and_reset_come_from_the_same_account) ... FAIL
+test_no_sweep_after_the_reset_has_passed (tests.test_quota_review1.SweepTest.test_no_sweep_after_the_reset_has_passed) ... FAIL
+test_sweep_stays_latched_until_that_reset (tests.test_quota_review1.SweepTest.test_sweep_stays_latched_until_that_reset) ... FAIL
+test_429_is_honoured_when_native_telemetry_is_missing (tests.test_quota_review1.TriggerBoundaryTest.test_429_is_honoured_when_native_telemetry_is_missing) ... FAIL
+test_5h_window_is_checked_per_account (tests.test_quota_review1.TriggerBoundaryTest.test_5h_window_is_checked_per_account) ... FAIL
+test_account_label_comes_from_identity_not_row_order (tests.test_quota_review1.TriggerBoundaryTest.test_account_label_comes_from_identity_not_row_order) ... FAIL
+test_codex_b_serves_before_devin_when_a_is_spent (tests.test_quota_review1.TriggerBoundaryTest.test_codex_b_serves_before_devin_when_a_is_spent) ... FAIL
+test_devin_trouble_mid_task_never_returns_to_native (tests.test_quota_review1.TriggerBoundaryTest.test_devin_trouble_mid_task_never_returns_to_native) ... FAIL
+test_fable_respects_the_shared_anthropic_limit (tests.test_quota_review1.TriggerBoundaryTest.test_fable_respects_the_shared_anthropic_limit) ... FAIL
+test_weekly_reserve_is_strictly_under_15_percent (tests.test_quota_review1.TriggerBoundaryTest.test_weekly_reserve_is_strictly_under_15_percent) ... FAIL
+test_a_missing_reading_does_not_erase_the_baseline (tests.test_quota_review1.UsageTrackingTest.test_a_missing_reading_does_not_erase_the_baseline) ... FAIL
+test_one_codex_account_resetting_keeps_the_other_accounts_spend (tests.test_quota_review1.UsageTrackingTest.test_one_codex_account_resetting_keeps_the_other_accounts_spend) ... FAIL
+Ran 39 tests in 0.038s
+FAILED (failures=37, errors=5)
