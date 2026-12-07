@@ -67,6 +67,26 @@ def context_limit(selector, rules):
     return min(pool.get("context_limit", 10 ** 9), model_ctx)
 
 
+def candidates(key, rules, context_tokens=0, level=None, native_available=True):
+    """The one candidate builder shared by quota-gate, the routing table and model-route: the selectors that can serve
+    model `key`, in order (native, same-pool alternates, Devin), each holding `context_tokens` within
+    min(pool limit, model limit). -> [{selector, pool, model, lane}] with lane 'native' or 'devin'."""
+    model = rules["models"][key]
+    keys = [key] + list(model.get("alternates") or [])
+    rows = [(rules["models"][k]["native"], k, "native") for k in keys]
+    if model.get("devin"):
+        rows.append((model["devin"], model_key(model["devin"], rules), "devin"))
+    out, seen = [], set()
+    for base, model_name, lane in rows:
+        sel = "%s:%s" % (base, level or rules.get("default_level", "high"))
+        if sel in seen or (lane == "native" and not native_available):
+            continue
+        seen.add(sel)
+        if int(context_tokens or 0) <= context_limit(sel, rules):
+            out.append({"selector": sel, "pool": provider_of(sel), "model": model_name, "lane": lane})
+    return out
+
+
 def level_of(selector, default="high"):
     head = (selector or "").split(",")[0]
     return head.split(":", 1)[1] if ":" in head else default
@@ -149,12 +169,8 @@ def default_route(task, rules):
         flags.append("high_risk")
     level = task.get("level")
     selector = selector_for(key, rules, level=level)
-    if role == "chore":
-        candidates = list(rules["chore_chain"])
-    else:
-        candidates = [selector] + [s for s in [selector_for(key, rules, "devin", level)] if s]
-    chain = [s for s in candidates if context <= context_limit(s, rules)]   # every candidate must hold the context
-    if role == "chore" and len(chain) < len(candidates):
+    chain = [c["selector"] for c in candidates(key, rules, context, level)]
+    if role == "chore" and len(chain) < len(candidates(key, rules, 0, level)):
         flags.append("context_over_devin_limit")
     out = {"role": role, "model": key, "family": model["family"], "selector": selector,
            "devin_selector": selector_for(key, rules, "devin", level), "fallback_chain": chain,

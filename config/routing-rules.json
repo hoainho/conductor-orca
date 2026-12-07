@@ -5,7 +5,7 @@
     "reserve": 0.15,
     "window_5h_trigger": 0.85,
     "day_utc_offset_hours": 7,
-    "rotation_pools": ["anthropic", "anthropic-fable", "openai-codex", "minimax-code", "devin"],
+    "_rotation": "virtual day: rotate when every pool that can serve the waiting request (its candidates) is spent for the day; computed per request, see quota._rotation_due",
     "exhaustion_pools": ["anthropic", "openai-codex", "devin"],
     "devin_sweep": {"hours_before_reset": 36, "min_left": 0.30, "families": ["claude", "gpt"]}
   },
@@ -30,10 +30,11 @@
     "gpt-6.2-astra": {"family": "gpt", "native": "openai-codex/gpt-6.2-astra", "devin": "devin/gpt-6-2-astra", "context": 272000},
     "gpt-6.1-terra": {"family": "gpt", "native": "openai-codex/gpt-6.1-terra", "devin": "devin/gpt-6-1-terra", "context": 500000},
     "MiniMax-M4": {"family": "minimax", "native": "minimax-code/MiniMax-M4", "devin": "devin/claude-haiku-5-5", "context": 1000000,
-      "_note": "chore glue: MiniMax-M4 -> devin Claude Haiku 5.5; never Codex, and MiniMax is never a fallback target"},
+      "alternates": ["MiniMax-M3.1-Flash"],
+      "_note": "chore glue: MiniMax-M4 -> MiniMax-M3.1-Flash (same pool, only on an M4-specific error, chosen by quota-gate for role chore) -> devin Claude Haiku 5.5; never Codex. The omp fallbackChains keep M4 -> Haiku only, because omp chains are not role-specific and policy-check forbids MiniMax as an omp fallback target."},
     "MiniMax-M3.1-Flash": {"family": "minimax", "native": "minimax-code/MiniMax-M3.1-Flash", "devin": "devin/claude-haiku-5-5", "context": 1000000}
   },
-  "chore_chain": ["minimax-code/MiniMax-M4:high", "devin/claude-haiku-5-5:high"],
+  "chore_chain": ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high", "devin/claude-haiku-5-5:high"],
   "roles": {
     "plan": {"options": {
       "claude-fable-5-2": "architecture or new design, ambiguous requirements, several services, L tier, or context over 272K tokens",
@@ -49,7 +50,7 @@
     "review": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
     "security": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
     "mechanical": {"options": {"gpt-6.1-terra": "large rule-based edits"}},
-    "chore": {"options": {"MiniMax-M4": "chore and report glue; falls to devin Claude Haiku 5.5, never Codex"}}
+    "chore": {"options": {"MiniMax-M4": "chore and report glue; M4-specific error -> MiniMax-M3.1-Flash, pool blocked -> devin Claude Haiku 5.5, never Codex"}}
   },
   "independent_roles": ["review", "verify", "security"],
   "high_risk_tags": ["auth", "authz", "security", "data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"]

@@ -178,7 +178,8 @@ class TriggerTest(unittest.TestCase):
     def test_context_over_devin_limit_stays_native_and_is_flagged(self):
         _, state, _ = decide()
         d, _, _ = decide(p=pools(anthropic=(0.47, 0.17, 6.5 * DAY)), state=state, context_tokens=300000)
-        self.assertEqual((d["action"], d["reason"], d["target"]), ("continue", "daily_threshold", None))
+        # the only pool that can serve 300K (native) is spent: per the owner rule a virtual day opens, still native
+        self.assertEqual((d["action"], d["reason"], d["target"]), ("rotate_day", "virtual_day", None))
         self.assertIn("context_over_devin_limit", LAST["detail"]["flags"])
         d, _, _ = decide(p=pools(anthropic=(0.9, 0.9, 6 * DAY)), context_tokens=300000)
         self.assertEqual((d["action"], d["reason"]), ("wait", "window_5h"))
@@ -219,16 +220,17 @@ class RotationTest(unittest.TestCase):
         self.assertEqual([e["subject"] for e in events], ["Xoay ngày ảo 1"])
 
     def test_no_rotation_while_one_pool_still_has_budget(self):
+        # review round 2: only pools that can serve the request count; here Devin (a Sonnet candidate) has budget
         _, state, _ = decide(p=five(0.8))
         p = five(0.6)
-        p["openai-codex"] = five(0.8)["openai-codex"]
+        p["devin"] = five(0.8)["devin"]
         d, _, events = decide(p=p, state=state)
-        self.assertEqual((d["action"], d["reason"], d["virtual_day"]), ("wait", "daily_threshold", 0))
+        self.assertEqual((d["action"], d["reason"], d["virtual_day"]), ("handoff", "daily_threshold", 0))
         self.assertEqual(events, [])
 
     def test_rotation_sequence_until_exhaustion(self):
         """Spend each pool's whole daily budget, again and again; rotate until weekly quota is gone."""
-        left = dict.fromkeys(RULES["pacing"]["rotation_pools"], 0.6)
+        left = dict.fromkeys(["anthropic", "anthropic-fable", "openai-codex", "minimax-code", "devin"], 0.6)
 
         def current_pools():
             return pools(anthropic=(left["anthropic"], 0.1, 3.5 * DAY), fable=(left["anthropic-fable"], 3.5 * DAY),

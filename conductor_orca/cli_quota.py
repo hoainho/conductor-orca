@@ -32,6 +32,8 @@ def quota_gate_main(argv=None):
     p.add_argument("--task", required=True, help="task id (task boundary = first call for this id, or --boundary)")
     p.add_argument("--boundary", action="store_true", help="the step starts a new task")
     p.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
+    p.add_argument("--model-error", action="store_true",
+                   help="only the current model is unavailable (chore: MiniMax-M4 -> M3.1 Flash in the same pool)")
     p.add_argument("--context-tokens", type=int)
     p.add_argument("--usage-file", help="omp usage --json output to read instead of running omp usage")
     p.add_argument("--dry-run", action="store_true", help="read-only: write no state and send nothing")
@@ -43,7 +45,7 @@ def quota_gate_main(argv=None):
         usage = _usage(a.usage_file)
         sender = (lambda subject, body: False) if a.no_notify else None
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
-                                          rate_limited=a.rate_limited, boundary=a.boundary,
+                                          rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
                                           context_tokens=a.context_tokens, sender=sender, with_detail=True)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
@@ -52,9 +54,13 @@ def quota_gate_main(argv=None):
     if a.verbose:
         decision = dict(decision, detail=detail)
     print(json.dumps(decision, ensure_ascii=False))
-    if detail["notify_pending"] and not (a.dry_run or a.no_notify):
-        print("quota-gate: notice to Nho not delivered yet (retried next run): %s" %
-              ", ".join(detail["notify_pending"]), file=sys.stderr)
+    if (detail["notify_pending"] or detail["notify_unconfirmed"]) and not (a.dry_run or a.no_notify):
+        if detail["notify_pending"]:
+            print("quota-gate: notice to Nho rejected, retried next run: %s" % ", ".join(detail["notify_pending"]),
+                  file=sys.stderr)
+        if detail["notify_unconfirmed"]:
+            print("quota-gate: notice to Nho sent but not confirmed (never resent; check Nho's inbox): %s" %
+                  ", ".join(detail["notify_unconfirmed"]), file=sys.stderr)
         return 5
     return 0
 

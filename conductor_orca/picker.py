@@ -137,13 +137,17 @@ def _actual_implementer_vendor(role, against, extra_rules):
 
 def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
            quota_mode=None, chain_order=False):
-    """quota_mode: the quota router state; only its `exhaustion_mode` (all of Anthropic, Codex, Devin under 15%) waives
-    the different-vendor rule, and the result then carries ledger flag independence_waived_quota. Tests stay required.
-    chain_order: rank eligible selectors by the omp chain (native first, then its Devin fallback) like quota-gate,
-    instead of by most remaining quota."""
+    """quota_mode: the quota router state. The different-vendor rule is waived only when that state is in exhaustion
+    mode AND this call's fresh `usage` still proves it (Anthropic, Codex and Devin pool quota all under 15%); the result
+    then carries ledger flag independence_waived_quota. Tests stay required.
+    chain_order: rank like quota-gate: the omp chain order (native first, then its Devin fallback), skipping a provider
+    whose every account is under the weekly reserve or over the 5h window (the gate's hard limits)."""
+    from . import quota
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
-    waive = bool((quota_mode or {}).get("exhaustion_mode"))
+    rules = quota.load_rules()
+    fresh = quota.parse_usage(usage, rules)
+    waive = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_now(fresh, rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
@@ -180,6 +184,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         remaining, reset = quotas.get(access_provider, (None, None))
         if reason is None and remaining is not None and remaining <= 0:
             reason = "provider quota is exhausted"
+        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules):
+            reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
         considered.append(item)
@@ -196,14 +202,14 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
-    if against_vendor:
+    waived = bool(against_vendor) and selected["vendor"] == against_vendor
+    if waived:
+        reasons.append("independence waived: quota-exhaustion mode confirmed on this reading (tests still required)")
+    elif against_vendor:
         reasons.append("model vendor %s is independent from %s" % (selected["vendor"], against_vendor))
     reasons.append("selected %s with remaining=%s reset=%s; running=%d/%s, provider=%d/%s" % (
         selected["provider"], quota_text, selected["reset"], total, max_total or "unlimited",
         per_provider.get(selected["provider"], 0), max_per_provider or "unlimited"))
-    waived = bool(against_vendor) and selected["vendor"] == against_vendor
-    if waived:
-        reasons.append("independence waived: quota-exhaustion mode (tests still required)")
     return dict(selected, role=role, against=against, reasons=reasons, considered=considered,
                 capacity={"total": total, "per_provider": per_provider},
                 ledger_flags=["independence_waived_quota"] if waived else [], tests_required=True)

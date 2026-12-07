@@ -102,13 +102,17 @@ def _label(accounts, cfg):
         local = (acc.pop("_email", None) or "").split("@")[0]
         index = next((i for i, p in enumerate(prefixes) if local.startswith(p)), None)
         (known if index is not None else other).append((index, acc))
+    for _, acc in known + other:
+        acc["_sort"] = acc.pop("_identity")
     out = []
     for index, acc in sorted(known, key=lambda row: row[0]):
         acc["label"] = labels[index] if index < len(labels) else "A%d" % index
         out.append(acc)
-    for position, (_, acc) in enumerate(sorted(other, key=lambda row: row[1]["id"])):
+    for position, (_, acc) in enumerate(sorted(other, key=lambda row: row[1]["_sort"])):
         acc["label"] = ("X%d" % (position + 1)) if prefixes else chr(ord("A") + position)
         out.append(acc)
+    for acc in out:
+        acc.pop("_sort", None)
     return out
 
 
@@ -118,7 +122,8 @@ def parse_usage(raw, rules):
     emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest."""
     cfg = rules["pools"]
     accounts = {name: [] for name in cfg}
-    for row, entry in enumerate((raw or {}).get("reports") or []):
+    anonymous = {}
+    for entry in (raw or {}).get("reports") or []:
         provider = entry.get("provider")
         if provider not in cfg or cfg[provider].get("bucket_of"):
             continue
@@ -143,9 +148,16 @@ def parse_usage(raw, rules):
             continue
         if meta.get("limitReached") is True:
             left = 0.0
-        identity = meta.get("accountId") or meta.get("email") or "row%d" % row
+        # Stable identity from the source (account id, email, credential id). A credential without any is "anon": one
+        # per provider is unambiguous; several make the pool ambiguous (never told apart by row order).
+        identity = meta.get("accountId") or meta.get("email") or (
+            "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else None)
+        if identity is None:
+            anonymous[provider] = anonymous.get(provider, 0) + 1
+            identity = "anon" if anonymous[provider] == 1 else "anon%d" % anonymous[provider]
         base = {"id": hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12],
-                "_email": meta.get("email"), "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
+                "_email": meta.get("email"), "_identity": str(identity),
+                "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
         accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None))
         for name, value in cfg.items():
             if value.get("bucket_of") == provider and fable is not None:
@@ -157,8 +169,10 @@ def parse_usage(raw, rules):
         rows = _label(rows, cfg[name])
         resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
         used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
+        source = cfg[name].get("bucket_of") or name
         pools[name] = {"left": sum(a["left"] for a in rows) / len(rows), "reset_at": min(resets) if resets else None,
-                       "window_5h_used": min(used) if used else None, "accounts": rows}
+                       "window_5h_used": min(used) if used else None, "accounts": rows,
+                       "ambiguous": anonymous.get(source, 0) > 1}
     return pools
 
 
@@ -244,8 +258,43 @@ def _observe(state, pools, rules, now):
     state["accounts"] = {k: v for k, v in state["accounts"].items() if v["seen"] >= now - KEEP_S}
 
 
-def _provider_low(pool, reserve):
-    return all(acc["left"] < reserve - EPS for acc in pool["accounts"])
+EXPECTED_SEEN_S = 2 * DAY   # an account seen this recently must be in the reading, or the pool's telemetry is incomplete
+
+
+def _complete(name, pools, state, now):
+    """The reading proves the whole pool: present, not ambiguous, and every recently seen account reported."""
+    if name not in pools or pools[name].get("ambiguous"):
+        return False
+    present = {_key(name, acc) for acc in pools[name]["accounts"]}
+    expected = {k for k, st in state["accounts"].items() if st["pool"] == name and st["seen"] >= now - EXPECTED_SEEN_S}
+    return expected <= present
+
+
+def _pool_mean_bounds(name, pools, state, now):
+    """(lower, upper) bound of the pool's quota (mean over its accounts); a missing account counts 0 / its last value."""
+    if name not in pools:
+        return None
+    present = {_key(name, acc): acc["left"] for acc in pools[name]["accounts"]}
+    missing = [st["last_left"] for k, st in state["accounts"].items()
+               if st["pool"] == name and st["seen"] >= now - EXPECTED_SEEN_S and k not in present]
+    n = len(present) + len(missing)
+    return sum(present.values()) / n, (sum(present.values()) + sum(missing)) / n
+
+
+def exhaustion_now(pools, rules):
+    """Stateless check on one fresh reading: Anthropic, Codex and Devin are all present, unambiguous and their pool
+    quota (mean over accounts) is strictly under the reserve. Used by `pick` before any independence waiver."""
+    reserve = float(rules["pacing"]["reserve"])
+    return all(n in pools and not pools[n].get("ambiguous") and pools[n]["left"] < reserve - EPS
+               for n in rules["pacing"]["exhaustion_pools"])
+
+
+def pool_hard(name, pools, rules):
+    """Stateless: every account of the pool is under the weekly reserve or over the 5h window (None if unreported)."""
+    if name not in pools:
+        return False
+    state = {"exhaustion_mode": False}
+    return all(_acc_hard(acc, state, rules) for acc in pools[name]["accounts"])
 
 
 def _period(pools, names):
@@ -256,6 +305,7 @@ def _period(pools, names):
 def _notice(state, events, notice_id, subject, body, now):
     if notice_id in state["notices"]:
         return
+    body = "%s\nMã thông báo (idempotency): %s" % (body, notice_id)
     state["notices"][notice_id] = {"subject": subject, "body": body, "status": "pending", "ts": now}
     events.append({"id": notice_id, "type": "status", "to": "bot:Nho", "subject": subject, "body": body})
 
@@ -273,21 +323,23 @@ def _roll(state, pools, now, rules, events):
         for st in state["accounts"].values():
             st["vday_base"] = 0
         _rebudget(state, rules, now, reset_consumed=True)
-    # Exhaustion mode (playbook 26/11): all of Anthropic, Codex, Devin strictly under the reserve; it ends as soon as one
-    # of them is back at or over it. Missing readings prove neither.
+    # Exhaustion mode (playbook 26/11): the pool quota (mean over accounts) of Anthropic, Codex and Devin is strictly
+    # under the reserve. Entering needs complete telemetry of all three; it ends as soon as one pool provably has >= it.
     names = rules["pacing"]["exhaustion_pools"]
     reserve = float(rules["pacing"]["reserve"])
-    if not state["exhaustion_mode"] and all(n in pools and _provider_low(pools[n], reserve) for n in names):
+    bounds = {n: _pool_mean_bounds(n, pools, state, now) for n in names}
+    if not state["exhaustion_mode"] and all(_complete(n, pools, state, now) and bounds[n][1] < reserve - EPS
+                                            for n in names):
         state["exhaustion_mode"] = True
         _rebudget(state, rules, now)
         _notice(state, events, "exhaustion:%s" % _period(pools, names), "Chế độ cạn quota",
                 exhaustion_message(state, pools, now, rules), now)
-    elif state["exhaustion_mode"] and any(n in pools and not _provider_low(pools[n], reserve) for n in names):
+    elif state["exhaustion_mode"] and any(bounds[n] and bounds[n][0] >= reserve - EPS for n in names):
         state["exhaustion_mode"] = False
         _rebudget(state, rules, now)
     state["tasks"] = {k: v for k, v in state["tasks"].items() if v.get("updated", now) >= now - KEEP_S}
     state["notices"] = {k: v for k, v in state["notices"].items()
-                        if v["status"] == "pending" or v.get("ts", now) >= now - KEEP_S}
+                        if v["status"] != "delivered" or v.get("ts", now) >= now - KEEP_S}
     return state
 
 
@@ -300,34 +352,88 @@ def _acc_hard(acc, state, rules):
 
 
 def _acc_spent(acc, st, state, rules):
-    """For rotation: this account has nothing left for today (daily threshold hit, or at/under the weekly reserve)."""
+    """For rotation: nothing left for today (daily threshold hit, or at/under the weekly reserve). A 429 or 5h block
+    with daily budget left is NOT spent: rotation never skips those."""
     if acc["left"] < _reserve(state, rules) - EPS or acc["left"] <= EPS:
         return True
     return st["budget"] is not None and st["consumed"] >= st["budget"] - EPS
 
 
-def _rotation_due(state, pools, rules):
-    """Every participating pool (Anthropic, Fable, Codex, MiniMax, Devin) is present, has known budgets and is spent."""
-    for name in rules["pacing"]["rotation_pools"]:
-        if name not in pools:
-            return False
-        for acc in pools[name]["accounts"]:
-            st = state["accounts"][_key(name, acc)]
-            if st["budget"] is None or not _acc_spent(acc, st, state, rules):
+def _buckets(cand, rules):
+    """Quota buckets one candidate draws on; they share account ids (Fable: anthropic AND anthropic-fable)."""
+    bucket = rules["models"][cand["model"]].get("bucket") if cand["lane"] == "native" else None
+    return [cand["pool"]] + ([bucket] if bucket else [])
+
+
+def _account_rows(cand, pools, rules):
+    """[(label, [row per bucket] or None if a bucket has no row for that account id)] in A, B order."""
+    names = _buckets(cand, rules)
+    if names[0] not in pools:
+        return None
+    out = []
+    for acc in pools[names[0]]["accounts"]:
+        rows = [(names[0], acc)]
+        for extra in names[1:]:
+            match = next((a for a in (pools.get(extra) or {}).get("accounts", []) if a["id"] == acc["id"]), None)
+            rows = rows + [(extra, match)] if match else None
+            if rows is None:
+                break
+        out.append((acc["label"], rows))
+    return out
+
+
+def _cand_status(cand, pools, state, rules, blocked_429):
+    """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
+    daily budget left serves."""
+    if blocked_429:
+        return {"known": True, "trigger": "rate_limit_429", "hard": True, "account": None}
+    accounts = _account_rows(cand, pools, rules)
+    if accounts is None:
+        return {"known": False, "trigger": None, "hard": False, "account": None}
+    first_hard = soft_label = None
+    for label, rows in accounts:
+        if rows is None:
+            continue                     # a bucket of this account is not reported: it cannot be proven usable
+        hard = next((h for h in (_acc_hard(a, state, rules) for _, a in rows) if h), None)
+        if hard:
+            first_hard = first_hard or hard
+            continue
+        soft = any(state["accounts"][_key(n, a)]["budget"] is not None and
+                   state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
+                   for n, a in rows)
+        if soft:
+            soft_label = soft_label or label
+            continue
+        return {"known": True, "trigger": None, "hard": False, "account": label}
+    if soft_label:
+        return {"known": True, "trigger": "daily_threshold", "hard": False, "account": soft_label}
+    return {"known": True, "trigger": first_hard or "weekly_reserve", "hard": True, "account": None}
+
+
+def _rotation_due(cands, state, pools, rules, now):
+    """Owner rule (07/12, after the PR #5 review): rotate when every pool that can serve the waiting request is spent
+    for the day. Pools that cannot serve it do not count; incomplete telemetry of one that can is no evidence."""
+    if not cands:
+        return False
+    for cand in cands:
+        for name in _buckets(cand, rules):
+            if not _complete(name, pools, state, now):
                 return False
+            for acc in pools[name]["accounts"]:
+                st = state["accounts"][_key(name, acc)]
+                if st["budget"] is None or not _acc_spent(acc, st, state, rules):
+                    return False
     return True
 
 
-def _maybe_rotate(state, pools, rules, now, events):
-    if not _rotation_due(state, pools, rules):
+def _maybe_rotate(cands, state, pools, rules, now, events):
+    if not _rotation_due(cands, state, pools, rules, now):
         return False
     rotated = copy.deepcopy(state)
     rotated["virtual_day"] += 1
     _rebudget(rotated, rules, now, reset_consumed=True)
-    helps = any((st["budget"] or 0) > EPS for st in rotated["accounts"].values()
-                if st["pool"] in rules["pacing"]["rotation_pools"])
-    if not helps:
-        return False
+    if not any(_cand_status(c, pools, rotated, rules, False)["trigger"] is None for c in cands):
+        return False                      # a new day would not let any candidate run (reserve, 5h): do not rotate
     state.clear()
     state.update(rotated)
     subject, body = rotation_message(state, pools, now, rules)
@@ -336,38 +442,6 @@ def _maybe_rotate(state, pools, rules, now, events):
 
 
 # ---------------------------------------------------------------- the decision
-
-def _status(names, pools, state, rules, rate_limited):
-    """Combined status of the buckets a model draws on (Fable: anthropic AND anthropic-fable).
-    {known, trigger, hard, account}: the first account (A, then B) with no hard limit and daily budget left serves."""
-    if rate_limited:
-        return {"known": all(n in pools for n in names), "trigger": "rate_limit_429", "hard": True, "account": None}
-    out = {"known": True, "trigger": None, "hard": False, "account": None}
-    for index, name in enumerate(names):
-        if name not in pools:
-            out["known"] = False
-            continue
-        first_hard = soft_label = ok_label = None
-        for acc in pools[name]["accounts"]:
-            hard = _acc_hard(acc, state, rules)
-            if hard:
-                first_hard = first_hard or hard
-                continue
-            st = state["accounts"][_key(name, acc)]
-            if st["budget"] is not None and st["consumed"] >= st["budget"] - EPS:
-                soft_label = soft_label or acc["label"]
-                continue
-            ok_label = acc["label"]
-            break
-        if ok_label is None and soft_label is None:
-            out.update(trigger=first_hard, hard=True)
-            return out
-        if ok_label is None and not out["trigger"]:
-            out["trigger"] = "daily_threshold"
-        if index == 0:
-            out["account"] = ok_label or soft_label
-    return out
-
 
 def _resolve(family, current, rules):
     if family not in rules["native_pool"]:
@@ -387,68 +461,80 @@ def _resolve(family, current, rules):
     return key
 
 
-def _sweep(state, pools, rules, now, family, rate_limited_devin):
-    """Devin sweep: one Devin account with 0 < reset - now <= 36 h and > 30% left latches the sweep until that reset.
-    -> (active, account label)."""
+def _sweep(state, pools, rules, now, family):
+    """Devin sweep: a Devin account with 0 < reset - now <= 36 h and > 30% left latches the sweep for that account and
+    that reset (it stays through 30% in the same period). If the latched account starts a new period or cannot serve,
+    the other accounts are considered again. -> (active, account label)."""
     cfg = rules["pacing"]["devin_sweep"]
     fallback = rules["fallback_pool"]
+    accounts = (pools.get(fallback) or {}).get("accounts", [])
     latch = state.get("sweep")
-    if latch and now >= latch["until"]:
-        latch = None
-    if latch is None and fallback in pools:
-        for acc in pools[fallback]["accounts"]:
+    if latch:
+        acc = next((a for a in accounts if _key(fallback, a) == latch["key"]), None)
+        same_period = acc is not None and acc["reset_at"] is not None and \
+            abs(acc["reset_at"] - latch["until"]) <= NEW_PERIOD_RESET_SHIFT
+        if now >= latch["until"] or not same_period or _acc_hard(acc, state, rules):
+            latch = None
+    if latch is None:
+        for acc in accounts:
             reset = acc["reset_at"]
             if reset is not None and 0 < reset - now <= cfg["hours_before_reset"] * 3600.0 \
                     and acc["left"] > cfg["min_left"] + EPS and not _acc_hard(acc, state, rules):
                 latch = {"key": _key(fallback, acc), "until": reset}
                 break
     state["sweep"] = latch
-    if latch is None or family not in cfg["families"] or rate_limited_devin or fallback not in pools:
+    if latch is None or family not in cfg["families"]:
         return False, None
-    for acc in pools[fallback]["accounts"]:
-        if _key(fallback, acc) == latch["key"] and not _acc_hard(acc, state, rules):
-            return True, acc["label"]
-    return False, None
+    return True, next(a["label"] for a in accounts if _key(fallback, a) == latch["key"])
 
 
-def _route(ctx, state, pools, rules, sweep):
-    """-> (pool or None, reason, flags, account). `None` means the step cannot run now (wait)."""
-    family, key, on_devin, boundary = ctx["family"], ctx["key"], ctx["on_devin"], ctx["boundary"]
-    model = rules["models"][key]
-    native = rules["native_pool"][family]
-    fallback = rules["fallback_pool"]
-    buckets = [native] + ([model["bucket"]] if model.get("bucket") else [])
-    tokens = ctx["context_tokens"]
+def _route(ctx, state, pools, rules, sweep, cands):
+    """-> (candidate or None, reason, flags, account). `None` means the step cannot run now (wait)."""
+    on_devin, boundary = ctx["on_devin"], ctx["boundary"]
+    model = rules["models"][ctx["key"]]
     flags = []
-    native_ok_ctx = tokens is None or tokens <= routing.context_limit(model["native"], rules)
-    devin_ok_ctx = bool(model.get("devin")) and (
-        tokens is None or tokens <= routing.context_limit(model["devin"], rules))
-    if model.get("devin") and not devin_ok_ctx:
+    native_c = [c for c in cands if c["lane"] == "native"]
+    devin_c = [c for c in cands if c["lane"] == "devin"]
+    if model.get("devin") and not devin_c:
         flags.append("context_over_devin_limit")
-    if not native_ok_ctx:
+    if not any(c["model"] == ctx["key"] and c["lane"] == "native" for c in native_c):
         flags.extend(["context_over_model_limit", "needs_split"])
-    nat = _status(buckets, pools, state, rules, ctx["rate_limited"] and not on_devin)
-    dev = _status([fallback], pools, state, rules, ctx["rate_limited"] and on_devin)
-    if not nat["known"]:
-        flags.append("native_quota_unknown")
+    current_base = ctx["current"].split(":")[0]
+
+    def status(c):
+        pool_429 = ctx["rate_limited"] and c["pool"] == provider_of(ctx["current"])
+        model_429 = ctx["model_error"] and c["selector"].split(":")[0] == current_base
+        return _cand_status(c, pools, state, rules, pool_429 or model_429)
+    nat = [(c, status(c)) for c in native_c]
+    dev = [(c, status(c)) for c in devin_c]
+    nat_trigger = nat[0][1]["trigger"] if nat else None
+    nat_ok = next(((c, st) for c, st in nat if st["known"] and st["trigger"] is None), None)
+    if nat_ok is None:
+        nat_ok = next(((c, st) for c, st in nat if not st["known"] and st["trigger"] is None), None)
+        if nat_ok:
+            flags.append("native_quota_unknown")
+    dev_c, dev_st = dev[0] if dev else (None, None)
     if on_devin and not boundary:            # mid-task on Devin: stay, or wait; never back to native mid-task
-        if not devin_ok_ctx:
+        if dev_c is None:
             flags.append("needs_split")
             return None, "none", flags, None
-        if dev["hard"] or not dev["known"]:
-            return None, dev["trigger"] or "none", flags, None
-        return fallback, "devin_sweep" if sweep[0] else (dev["trigger"] or "none"), flags, sweep[1] or dev["account"]
-    if boundary and sweep[0] and devin_ok_ctx and not dev["hard"]:
-        return fallback, "devin_sweep", flags, sweep[1]
-    if not native_ok_ctx:
+        if dev_st["hard"] or not dev_st["known"]:
+            return None, dev_st["trigger"] or "none", flags, None
+        if dev_st["trigger"] and not sweep[0]:
+            return None, dev_st["trigger"], flags, None      # Devin over its own daily threshold: checkpoint, wait
+        return dev_c, "devin_sweep" if sweep[0] else "none", flags, sweep[1] or dev_st["account"]
+    if boundary and sweep[0] and dev_c and not dev_st["hard"]:
+        return dev_c, "devin_sweep", flags, sweep[1]
+    if nat_ok:
+        return nat_ok[0], "none" if nat_ok[0] is native_c[0] else (nat_trigger or "none"), flags, nat_ok[1]["account"]
+    if not native_c:
         return None, "none", flags, None
-    if nat["trigger"] is None:
-        return native, "none", flags, nat["account"]
-    if devin_ok_ctx and dev["known"] and dev["trigger"] is None:
-        return fallback, nat["trigger"], flags, dev["account"]
-    if not nat["hard"] and not devin_ok_ctx:
-        return native, nat["trigger"], flags, nat["account"]   # too big for Devin: stay native (flagged) or split
-    return None, nat["trigger"], flags, None
+    if dev_c and dev_st["known"] and dev_st["trigger"] is None:
+        return dev_c, nat_trigger, flags, dev_st["account"]
+    soft = next(((c, st) for c, st in nat if not st["hard"]), None)
+    if soft and not devin_c:
+        return soft[0], nat_trigger, flags, soft[1]["account"]   # too big for Devin: stay native (flagged) or split
+    return None, nat_trigger or "none", flags, None
 
 
 def _system_exhausted(pools, rules):
@@ -465,26 +551,26 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None):
-    """-> (decision, new_state, new events, detail). Pure: no I/O."""
+           context_tokens=None, model_error=False):
+    """-> (decision, new_state, new events, detail). Pure: no I/O.
+    rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
+    model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool)."""
     key = _resolve(family, current, rules)
     events = []
     state = _roll(state, pools, now, rules, events)
-    rotated = _maybe_rotate(state, pools, rules, now, events)
+    level = routing.level_of(current, rules.get("default_level", "high"))
+    cands = routing.candidates(key, rules, context_tokens or 0, level)
+    rotated = _maybe_rotate(cands, state, pools, rules, now, events)
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
-    sweep = _sweep(state, pools, rules, now, family, rate_limited and on_devin)
+    sweep = _sweep(state, pools, rules, now, family)
     task = state["tasks"].get(task_id)
-    ctx = {"family": family, "key": key, "on_devin": on_devin, "boundary": bool(boundary) or task is None,
-           "rate_limited": bool(rate_limited), "context_tokens": context_tokens}
-    pool, reason, flags, account = _route(ctx, state, pools, rules, sweep)
-    native = rules["native_pool"][family]
-    level = routing.level_of(current, rules.get("default_level", "high"))
-    native_sel = routing.selector_for(key, rules, "native", level)
-    devin_sel = routing.selector_for(key, rules, "devin", level)
-    current_pool = fallback if on_devin else native
+    ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
+           "boundary": bool(boundary) or task is None, "rate_limited": bool(rate_limited),
+           "model_error": bool(model_error), "context_tokens": context_tokens}
+    cand, reason, flags, account = _route(ctx, state, pools, rules, sweep, cands)
     target = None
-    if pool is None:
+    if cand is None:
         if _system_exhausted(pools, rules):
             action, reason = "exhausted", "all_exhausted"
             names = rules["pacing"]["exhaustion_pools"]
@@ -493,16 +579,16 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         else:
             action = "wait"
     else:
-        if pool != current_pool:
-            target = devin_sel if pool == fallback else native_sel
+        if cand["selector"].split(":")[0] != current.split(":")[0]:
+            target = cand["selector"]
         if rotated:
             action, reason = "rotate_day", "virtual_day"
-        elif target is not None and pool == fallback:
-            action = "handoff"
+        elif target is None or (on_devin and ctx["boundary"] and cand["lane"] == "native"):
+            action = "continue"          # same selector, or a new task starting back on native
         else:
-            action = "continue"
-        same = task is not None and task.get("pool") == pool
-        state["tasks"][task_id] = {"pool": pool, "family": family, "since": task["since"] if same else now,
+            action = "handoff"
+        same = task is not None and task.get("pool") == cand["pool"]
+        state["tasks"][task_id] = {"pool": cand["pool"], "family": family, "since": task["since"] if same else now,
                                    "updated": now}
     decision = {"schema": SCHEMA, "action": action, "role": role, "family": family, "current": current,
                 "target": target, "reason": reason, "virtual_day": state["virtual_day"],
@@ -511,8 +597,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     detail = {"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
               "ledger_flags": ["independence_waived_quota"] if state["exhaustion_mode"] else [],
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
-              "sweep": sweep[0], "native": native_sel, "devin": devin_sel, "pool": pool,
-              "account": account if pool is not None else None}
+              "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
+              "pool": cand["pool"] if cand else None, "account": account if cand else None}
     return decision, state, events, detail
 
 
@@ -576,28 +662,61 @@ def exhausted_message(state, pools, now, rules):
     return "\n".join(body + _pool_lines(state, pools, now))
 
 
-def send_status(subject, body, runner=None):
-    """One status message to bot Nho through the Orca CLI (ORCA overrides the binary). Returns True on success."""
+DELIVERED, REJECTED, UNKNOWN = "delivered", "rejected", "unknown"
+
+
+def send_status(subject, body, key=None, runner=None):
+    """One status message to bot Nho through the Orca CLI (ORCA overrides the binary). The idempotency key is already
+    in the body (last line). -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
+    'unknown' (timeout or an unreadable failure: the message may have been delivered, so it is never resent)."""
     runner = runner or subprocess.run
     fd, path = exclusive_temp(tempfile.gettempdir(), "quota-nho-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(body)
         cmd = [os.environ.get("ORCA", "orca"), "orchestration", "send", "--to", "bot:Nho", "--type", "status",
-               "--subject", subject, "--body-file", path]
+               "--subject", subject, "--body-file", path, "--json"]
         try:
             result = runner(cmd, capture_output=True, text=True, timeout=60)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            print("quota: send to Nho failed: %s" % exc, file=sys.stderr)
-            return False
-        if result.returncode:
-            print("quota: send to Nho failed: %s" % (result.stderr or result.stdout).strip()[:300], file=sys.stderr)
-        return result.returncode == 0
+        except subprocess.TimeoutExpired as exc:
+            print("quota: send to Nho timed out (result unknown): %s" % exc, file=sys.stderr)
+            return UNKNOWN
+        except OSError as exc:
+            print("quota: send to Nho could not start: %s" % exc, file=sys.stderr)
+            return REJECTED
+        if result.returncode == 0:
+            return DELIVERED
+        print("quota: send to Nho failed: %s" % (result.stderr or result.stdout).strip()[:300], file=sys.stderr)
+        try:
+            answer = json.loads(result.stdout)
+        except ValueError:
+            return UNKNOWN
+        return REJECTED if isinstance(answer, dict) and answer.get("ok") is False else UNKNOWN
     finally:
         try:
             os.unlink(path)
         except OSError:
             pass
+
+
+def call_sender(sender, subject, body, key):
+    """Normalise a sender's answer: True/'delivered', False/'rejected', anything else or an exception 'unknown'.
+    Senders taking (subject, body, key) receive the idempotency key."""
+    import inspect
+    try:
+        try:
+            takes_key = len(inspect.signature(sender).parameters) >= 3
+        except (TypeError, ValueError):
+            takes_key = False
+        answer = sender(subject, body, key) if takes_key else sender(subject, body)
+    except Exception as exc:  # the message may or may not have gone out
+        print("quota: sender raised (result unknown): %s" % exc, file=sys.stderr)
+        return UNKNOWN
+    if answer is True or answer == DELIVERED:
+        return DELIVERED
+    if answer is False or answer == REJECTED:
+        return REJECTED
+    return UNKNOWN
 
 
 # ---------------------------------------------------------------- state files, the gate and the outbox
@@ -648,27 +767,25 @@ class _Locked:
 
 
 def _deliver(state, path, sender):
-    """Send every pending notice, oldest first; mark it delivered and persist only after the sender succeeded."""
+    """Send every pending notice, oldest first, with its idempotency key. delivered -> done; rejected -> stays pending
+    (retried next run); unknown -> 'unconfirmed', never resent automatically (no duplicate), reported until Nho or the
+    owner confirms. The state is persisted after every attempt."""
     for notice_id, notice in sorted(state["notices"].items(), key=lambda kv: kv[1].get("ts", 0)):
         if notice["status"] != "pending":
             continue
-        try:
-            ok = bool(sender(notice["subject"], notice["body"]))
-        except Exception as exc:  # a broken sender must not lose the notice
-            print("quota: send to Nho failed: %s" % exc, file=sys.stderr)
-            ok = False
-        if ok:
-            notice["status"] = "delivered"
-            write_state(path, state)
+        outcome = call_sender(sender, notice["subject"], notice["body"], notice_id)
+        notice["status"] = {DELIVERED: "delivered", UNKNOWN: "unconfirmed"}.get(outcome, "pending")
+        notice["attempts"] = notice.get("attempts", 0) + 1
+        write_state(path, state)
 
 
-def _pending(state):
+def _pending(state, status="pending"):
     return [n["subject"] for n in sorted(state["notices"].values(), key=lambda n: n.get("ts", 0))
-            if n["status"] == "pending"]
+            if n["status"] == status]
 
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
-             rate_limited=False, boundary=False, context_tokens=None, with_detail=False):
+             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     detail['notify_pending'] lists notices not yet delivered (the CLI then exits 5)."""
     path = state_path or default_state_path()
@@ -677,7 +794,8 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     if not pools:
         raise UsageError("omp usage reported no known pool")
     args = (role, family, current, task_id, pools)
-    kwargs = {"rate_limited": rate_limited, "boundary": boundary, "context_tokens": context_tokens}
+    kwargs = {"rate_limited": rate_limited, "boundary": boundary, "context_tokens": context_tokens,
+              "model_error": model_error}
     if dry_run:
         decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
     else:
@@ -685,7 +803,8 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
             decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
             write_state(path, state)
             _deliver(state, path, sender or send_status)
-    detail = dict(detail, events=[e["subject"] for e in events], notify_pending=_pending(state))
+    detail = dict(detail, events=[e["subject"] for e in events], notify_pending=_pending(state),
+                  notify_unconfirmed=_pending(state, "unconfirmed"))
     return (decision, detail) if with_detail else decision
 
 
@@ -696,21 +815,21 @@ def alert_state_path():
 
 
 def alert_reading(pools, rules):
-    """Which pools (per account for multi-account pools) are under the weekly reserve or over the 5-hour trigger."""
+    """Which accounts are under the weekly reserve or over the 5-hour trigger. Pools with an owner account order (Codex)
+    or several accounts are keyed per account ('openai-codex:A') even when only one account reports."""
     reserve, trigger = float(rules["pacing"]["reserve"]), float(rules["pacing"]["window_5h_trigger"])
     left, low, high = {}, [], []
     for name, pool in sorted(pools.items()):
-        rows = pool["accounts"] if len(pool["accounts"]) > 1 else [dict(pool["accounts"][0], label=None)]
-        for row in rows:
-            key = "%s:%s" % (name, row["label"]) if row.get("label") else name
+        per_account = len(pool["accounts"]) > 1 or bool(rules["pools"][name].get("account_order"))
+        for row in pool["accounts"]:
+            key = "%s:%s" % (name, row["label"]) if per_account else name
             left[key] = round(row["left"], 4)
             if row["left"] < reserve - EPS:
                 low.append(key)
             if row.get("window_5h_used") is not None and row["window_5h_used"] >= trigger - EPS:
                 high.append(key)
-    names = rules["pacing"]["exhaustion_pools"]
-    return {"left": left, "low": low, "window_5h_high": high, "unknown": sorted(set(rules["pools"]) - set(pools)),
-            "all_low": all(n in pools and _provider_low(pools[n], reserve) for n in names)}
+    return {"left": left, "low": low, "window_5h_high": high, "seen": sorted(left),
+            "unknown": sorted(set(rules["pools"]) - set(pools)), "all_low": exhaustion_now(pools, rules)}
 
 
 def alert_message(reading, previous, rules, now):
@@ -751,25 +870,34 @@ def run_alert(usage, rules, path=None, now=None, sender=None, send=False, print_
         previous = load_state(path)
         delivered = (previous or {}).get("delivered")
         if previous:
+            # An account or pool without a new sample keeps its previous alert state: unknown is not recovered.
+            unseen = set(previous.get("seen") or []) - set(reading["seen"])
             for field in ("low", "window_5h_high"):
-                carried = [k for k in previous.get(field) or [] if k.split(":")[0] in reading["unknown"]]
+                carried = [k for k in previous.get(field) or [] if k in unseen or k.split(":")[0] in reading["unknown"]]
                 reading[field] = sorted(set(reading[field]) | set(carried))
-            if any(n in reading["unknown"] for n in rules["pacing"]["exhaustion_pools"]):
+            reading["seen"] = sorted(set(reading["seen"]) | unseen)
+            incomplete = {k.split(":")[0] for k in unseen} | set(reading["unknown"])
+            if incomplete & set(rules["pacing"]["exhaustion_pools"]):
                 reading["all_low"] = bool(previous.get("all_low"))
+            if unseen:
+                reading["unknown"] = sorted(set(reading["unknown"]) | unseen)
         signature = {k: reading[k] for k in ALERT_KEYS}
         if previous is None and not (reading["low"] or reading["window_5h_high"] or reading["all_low"]):
             delivered = signature                     # first run, nothing to report: silent baseline
         if delivered == signature:
-            write_state(path, dict(signature, schema=STATE_SCHEMA, delivered=delivered, ts=iso(now)))
+            write_state(path, dict(signature, schema=STATE_SCHEMA, delivered=delivered, seen=reading["seen"],
+                                   ts=iso(now)))
             return 1, ""
         text = alert_message(reading, delivered, rules, now)
-        ok = True
+        outcome = DELIVERED
         if send:
-            try:
-                ok = bool((sender or send_status)("Cảnh báo quota", text))
-            except Exception as exc:
-                print("quota-alert: send failed: %s" % exc, file=sys.stderr)
-                ok = False
-        write_state(path, dict(signature, schema=STATE_SCHEMA, delivered=signature if ok else delivered,
+            key = "alert:" + hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:12]
+            text = "%s\nMã thông báo (idempotency): %s" % (text, key)
+            outcome = call_sender(sender or send_status, "Cảnh báo quota", text, key)
+        # rejected: keep the old delivered state (retried next run); unknown: never resend, but exit 5
+        new_delivered = delivered if outcome == REJECTED else signature
+        write_state(path, dict(signature, schema=STATE_SCHEMA, delivered=new_delivered, seen=reading["seen"],
                                ts=iso(now)))
-        return (0 if ok else 5), text
+        if outcome == UNKNOWN:
+            print("quota-alert: send result unknown, not resent (check Nho's inbox)", file=sys.stderr)
+        return (0 if outcome == DELIVERED else 5), text

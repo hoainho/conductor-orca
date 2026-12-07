@@ -123,11 +123,10 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
             task["role"] in rules.get("independent_roles", []) and writer_family == family):
         reasons.append("cross_family_impossible")
     context = int(task.get("context_tokens") or 0)
-    pool = rules["native_pool"][family]
-    limit = min(rules["models"][choice].get("context", 10 ** 9), rules["pools"][pool]["context_limit"])
-    devin_limit = rules["pools"][rules["fallback_pool"]]["context_limit"]
-    if context > limit or (context > devin_limit and task.get("native_pool_available") is False):
-        reasons.append("context_over_pool_limit")
+    available = routing.candidates(choice, rules, context, task.get("level"),
+                                   native_available=task.get("native_pool_available") is not False)
+    if not available:
+        reasons.append("context_over_pool_limit")       # no selector that can actually serve holds the context
     if task.get("budget_exceeded") or task.get("pools_low"):
         reasons.append("budget_or_pools_low")
     if choice != default["model"]:
@@ -141,23 +140,12 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
               "task": task, "role": task["role"], "default": default["model"], "choice": choice,
               "confidence": confidence, "high_risk_score": risk, "decided_by": decided_by,
               "selector": routing.selector_for(choice, rules, level=task.get("level")),
-              "fallback_chain": _chain_for(choice, task, rules),
+              "fallback_chain": [c["selector"] for c in routing.candidates(choice, rules, context, task.get("level"))],
               "risk_flags": flags, "escalate_to_nho": bool(reasons), "escalation_reasons": reasons}
     if "plan_reviewer" in default and choice == default["model"]:
         result["plan_reviewer"] = default["plan_reviewer"]
     _append(log_path or default_log_path(), dict(result, profile=profile, item=item))
     return result
-
-
-def _chain_for(key, task, rules):
-    if task["role"] == "chore":
-        return list(rules["chore_chain"])
-    level = task.get("level")
-    chain = [routing.selector_for(key, rules, level=level)]
-    devin = routing.selector_for(key, rules, "devin", level)
-    if devin and int(task.get("context_tokens") or 0) <= rules["pools"][rules["fallback_pool"]]["context_limit"]:
-        chain.append(devin)
-    return chain
 
 
 def exit_code(result):

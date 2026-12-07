@@ -8,7 +8,7 @@ directory or Orca automations. Source: owner rules of 2026-12-07 (`~/.orca/bots/
 | File | Change | Why |
 |---|---|---|
 | `~/.omp/agent/config.yml` `modelRoles` | latest models: Sol 6.2 for implement/debug/research/verify/default/task/web, Astra 6.2 for plan/review/security/slow/advisor, Terra 6.1 for mechanical/vision/commit/tiny/smol, MiniMax-M4 for chore. `judge`, `jev`, `memory` unchanged. | routing table in `config/routing-rules.json` |
-| `retry.fallbackChains` | chains keyed on `openai-codex`, `anthropic`, `minimax-code`, `devin` are replaced (each removal is listed by the merge); chains for other providers are kept. Each native model falls back to **Devin running the same model** (`openai-codex/gpt-6.2-sol` → `devin/gpt-6-2-sol`, `anthropic/claude-sonnet-5-5` → `devin/claude-sonnet-5-5`, …). Chore: `MiniMax-M4` → `devin/claude-haiku-5-5`, **never Codex**, and MiniMax is never a fallback target (`bin/policy-check` rule `minimax_fallback`). `devin/*` has no fallback (Devin is the last pool; no cross-family fallback). | today chore falls to Codex and implement falls from Devin to Codex |
+| `retry.fallbackChains` | only chains that conflict with the managed ones (same model, or a glob such as `openai-codex/*` that matches one) are removed and listed; chains for other models and role keys are kept. Each native model falls back to **Devin running the same model** (`openai-codex/gpt-6.2-sol` → `devin/gpt-6-2-sol`, `anthropic/claude-sonnet-5-5` → `devin/claude-sonnet-5-5`, …). Chore in omp: `MiniMax-M4` → `devin/claude-haiku-5-5`, **never Codex**; MiniMax is never an omp fallback target (`bin/policy-check` rule `minimax_fallback`, because omp chains are not role-specific). The `M4 → M3.1 Flash` step lives in the role-aware gate instead: `bin/quota-gate --role chore --model-error` on M4 returns `minimax-code/MiniMax-M3.1-Flash` (same pool), a pool-level block (`--rate-limited`, quota) goes to Haiku. `devin/*` has no fallback (Devin is the last pool; no cross-family fallback). | today chore falls to Codex and implement falls from Devin to Codex |
 | `update.auto` | `true` → `false` | owner: upgrade omp only on purpose (the binary auto-updated on 2026-12-07 11:38) |
 | `~/.orca/bots/nho/policy/providers.json` | `jev.decides` gains `model_route` (`proposals/providers-json.patch`) | owner: Jev decides the model route; until applied, `bin/model-route` escalates every decision with `jev_not_authorized_by_policy` |
 | Orca automation "Cảnh báo quota dưới 15%" | run `bin/quota-alert --send` (script only, no LLM call) instead of the LLM run gated by `ops/quota-precheck.py` | owner: hourly quota alert without an LLM |
@@ -28,28 +28,19 @@ as fallback) call `bin/pick --chain-order` or follow `bin/quota-gate`.
 ## Apply (owner)
 
 Run in one `zsh`/`bash` session, top to bottom. Every step stops on error (`set -eu`); nothing touches the live
-config until the candidate passed the merge checks, `bin/policy-check` and `omp`'s own loader.
+config until the candidate passed the merge checks, `bin/policy-check` and `omp`'s own loader
+(`proposals/apply-omp-config.sh`, tested with a failing and a passing `omp` in `tests/test_quota_review2.py`).
 
 ```sh
 set -eu
 umask 077
 TK=/Users/hoainho/Document/Personal/conductor-orca      # this repo, at the merged commit
-CFG=$HOME/.omp/agent/config.yml
 POL=$HOME/.orca/bots/nho/policy
-STAMP=$(date +%Y%m%d-%H%M%S)
-BACKUP=$CFG.bak-$STAMP
-echo "BACKUP=$BACKUP" > "$HOME/.conductor/quota-router-apply-$STAMP.env"   # keep for rollback
 
-# 1. omp config: back up, build the candidate NEXT TO the live file (same filesystem, mode 0600), check, then swap
-cp -p "$CFG" "$BACKUP"
-CANDIDATE=$(mktemp "$CFG.candidate.XXXXXX")                         # created 0600 by mktemp, never in /tmp
-python3 "$TK/proposals/omp_config_merge.py" "$CFG" > "$CANDIDATE"   # exit 1 on any rule violation: stop
-OMP_CONFIG="$CANDIDATE" "$TK/bin/policy-check" --json              # must print "verdict": "pass" and exit 0
-diff -u "$CFG" "$CANDIDATE" || true                                 # review the change
-chmod --reference="$CFG" "$CANDIDATE" 2>/dev/null || chmod 600 "$CANDIDATE"
-mv -f "$CANDIDATE" "$CFG"                                           # atomic rename on the same filesystem
-omp config get modelRoles >/dev/null && omp config get retry.fallbackChains >/dev/null \
-  && test "$(omp config get update.auto)" = false                   # omp loads it; else roll back (below)
+# 1. omp config: every check runs BEFORE the swap (merge rules, bin/policy-check, omp's own loader on the candidate in
+#    a throw-away HOME); the script stops at the first failure and leaves the live config untouched.
+"$TK/proposals/apply-omp-config.sh"                                 # prints the backup path and the rollback record
+STAMP=$(ls -t "$HOME"/.conductor/quota-router-apply-*.env | head -1 | sed 's/.*apply-\(.*\)\.env/\1/')
 
 # 2. providers.json (policy is a git repo): add model_route to jev.decides; remember the commit
 git -C "$POL" apply --check "$TK/proposals/providers-json.patch"

@@ -242,6 +242,7 @@ class ProposalTest(unittest.TestCase):               # item 8
         config = {"modelRoles": {"default": "openai-codex/gpt-6.2-sol:high"},
                   "retry": {"fallbackChains": {"openai-codex/gpt-6-luna": ["devin/gpt-6-luna:high"],
                                                "default": ["devin/gpt-6-2-sol:high"],
+                                               "anthropic/private-model": ["devin/private-model:high"],
                                                "openai-codex/*": ["anthropic/claude-sonnet-5-5:high"]}}}
         merged, _ = mod.merge(config, frag)
         chains = merged["retry"]["fallbackChains"]

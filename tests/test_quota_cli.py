@@ -73,7 +73,7 @@ class QuotaGateCliTest(CliTest):
         self.assertEqual(self.gate().returncode, 0)
         self.write_usage(five(0.6))
         with open(self.orca, "w") as f:
-            f.write("#!/bin/sh\nexit 1\n")                      # Orca refuses the message
+            f.write("#!/bin/sh\necho '{\"ok\": false}'\nexit 1\n")   # Orca refuses the message explicitly
         r = self.gate()
         self.assertEqual(r.returncode, 5)
         self.assertEqual(json.loads(r.stdout)["action"], "rotate_day")

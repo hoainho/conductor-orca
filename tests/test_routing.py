@@ -72,8 +72,10 @@ class OtherRolesTest(unittest.TestCase):
     def test_chore_chain_is_minimax_then_devin_haiku_never_codex(self):
         got = route("chore")
         self.assertEqual(got["selector"], "minimax-code/MiniMax-M4:high")
-        # review round 1: MiniMax is never a fallback target (policy-check minimax_fallback), so M3.1 Flash is gone
-        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high", "devin/claude-haiku-5-5:high"])
+        # review round 2: Flash comes back in the role-aware gate chain (M4-specific error); the omp fallbackChains keep
+        # M4 -> Haiku only, because omp chains are not role-specific and policy-check forbids MiniMax as their target
+        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high",
+                                                 "devin/claude-haiku-5-5:high"])
         self.assertFalse(any(s.startswith("openai-codex/") for s in got["fallback_chain"]))
 
 

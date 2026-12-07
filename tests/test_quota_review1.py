@@ -112,10 +112,11 @@ class SweepTest(unittest.TestCase):                  # review item 3
 
 
 class RotationReviewTest(unittest.TestCase):         # review item 4
-    def test_no_rotation_while_minimax_and_fable_are_untouched(self):
+    def test_untouched_minimax_and_fable_do_not_block_a_sonnet_rotation(self):
+        # review round 2 / owner rule 07/12: only pools that can serve the waiting request count (was the opposite)
         _, s, _, _ = go(allp(.8))
         d, _, e, _ = go(allp(.6, mini=.8, fable=.8), s)
-        self.assertEqual((d["virtual_day"], e), (0, []))
+        self.assertEqual((d["virtual_day"], [x["subject"] for x in e]), (1, ["Xoay ngày ảo 1"]))
 
     def test_no_rotation_without_devin_data(self):
         _, s, _, _ = go(allp(.8))
@@ -207,9 +208,11 @@ class DeliveryTest(unittest.TestCase):               # review item 4 (delivery)
 
 class ExhaustionConsumerTest(unittest.TestCase):    # review item 4 (ledger flag consumer)
     def choose(self, mode):
+        # review round 2: the waiver also needs this call's fresh usage to prove exhaustion (all three under 15%)
+        low = usage(anthropic=(.1, .1, 4 * DAY), codex=((A, .12, 4 * DAY),), devin=(("d@x", .1, 4 * DAY),))
         return picker.choose(PROFILE, "review", against="openai-codex/gpt-6.1-sol:high", providers=PROVIDERS,
                              omp_config=OMP_CONFIG, status={"blocked": []}, workers=[], conductor_running=[],
-                             usage=pick_usage(("openai-codex", .1, 1000)), quota_mode=mode)
+                             usage=low, quota_mode=mode)
 
     def test_independence_waiver_only_in_exhaustion_mode_and_tests_stay_required(self):
         got = self.choose({"exhaustion_mode": True})
@@ -223,9 +226,10 @@ class ExhaustionConsumerTest(unittest.TestCase):    # review item 4 (ledger flag
 class ExecutionPathTest(unittest.TestCase):          # review item 5
     def test_chore_chain_drops_candidates_whose_context_is_too_small(self):
         got = routing.default_route({"role": "chore", "context_tokens": 272001}, RULES)
-        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high"])
+        self.assertEqual(got["fallback_chain"], ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high"])
         self.assertEqual(routing.default_route({"role": "chore"}, RULES)["fallback_chain"],
-                         ["minimax-code/MiniMax-M4:high", "devin/claude-haiku-5-5:high"])
+                         ["minimax-code/MiniMax-M4:high", "minimax-code/MiniMax-M3.1-Flash:high",
+                          "devin/claude-haiku-5-5:high"])
 
     def test_chore_over_haiku_context_waits_instead_of_handoff(self):
         d, _, _, x = go(cur=M, fam="minimax", role="chore", context_tokens=180000, rate_limited=True)
@@ -374,11 +378,17 @@ class ProposalReviewTest(unittest.TestCase):         # review item 8
         self.assertNotIn("openai-codex/*", chains)
 
     def test_apply_steps_never_stage_the_config_in_tmp_and_check_before_swap(self):
+        # review round 2: the order is proven by running the script (test_quota_review2.ProposalTest); here only that
+        # the documented apply goes through that script and never stages the config in /tmp
         with open(os.path.join(ROOT, "proposals", "omp-config-2026-12.md")) as f:
             doc = f.read()
         self.assertNotIn("> /tmp/", doc)
         self.assertIn("umask 077", doc)
-        self.assertLess(doc.index("policy-check"), doc.index("mv -f"))
+        self.assertIn("proposals/apply-omp-config.sh", doc)
+        with open(os.path.join(ROOT, "proposals", "apply-omp-config.sh")) as f:
+            script = f.read()
+        self.assertLess(script.index("policy-check"), script.index("mv -f"))
+        self.assertLess(script.index("omp config get update.auto"), script.index("mv -f"))
 
 
 if __name__ == "__main__":

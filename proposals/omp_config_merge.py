@@ -4,11 +4,12 @@
   python3 proposals/omp_config_merge.py ~/.omp/agent/config.yml > "$CANDIDATE"   (see omp-config-2026-12.md)
 
 modelRoles: the fragment's keys replace the same keys (others such as judge, jev, memory stay).
-retry.fallbackChains: chains keyed on openai-codex, anthropic, minimax-code or devin are replaced by the fragment's;
-other chains are kept. update.auto: set from the fragment. Every other key is kept.
+retry.fallbackChains: chains that conflict with the fragment's (same model, or a glob matching one) are removed and
+listed; other chains (other models, role keys) are kept. update.auto: set from the fragment. Every other key is kept.
 Prints the merged YAML on stdout and the change list on stderr; exit 1 (nothing on stdout) on any violation.
 """
 import copy
+import fnmatch
 import os
 import sys
 
@@ -17,22 +18,35 @@ import yaml
 FRAGMENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "omp-config-2026-12.yml")
 
 
-MANAGED_PROVIDERS = ("openai-codex", "anthropic", "minimax-code", "devin")
-
-
 def _provider(selector):
     return str(selector).split(",")[0].split(":")[0].split("/")[0]
 
 
 def _family(selector):
-    s = str(selector).lower()
-    return "claude" if "claude" in s else "gpt" if "gpt" in s else "minimax" if "minimax" in s else s
+    """Model family from the model id (provider prefix and thinking level dropped). Unknown models are their own family,
+    so the same model id on another provider (anthropic/x -> devin/x) is the same family."""
+    model = str(selector).split(",")[0].split(":")[0].split("/")[-1].lower()
+    return "claude" if "claude" in model else "gpt" if "gpt" in model else "minimax" if "minimax" in model else model
+
+
+def _base(key):
+    return str(key).split(":")[0]
+
+
+def conflicts(key, managed_keys):
+    """An existing chain key conflicts with the managed chains if it names the same model or one of the two is a glob
+    that matches the other (`openai-codex/*` vs `openai-codex/gpt-6.2-sol`). Role keys (`default`) never conflict."""
+    if "/" not in str(key):
+        return False
+    base = _base(key)
+    return any(base == _base(m) or fnmatch.fnmatchcase(_base(m), base) or fnmatch.fnmatchcase(base, _base(m))
+               for m in managed_keys)
 
 
 def merge(config, fragment):
-    """modelRoles: the fragment's keys replace the same keys. retry.fallbackChains: every existing chain keyed on a
-    managed provider (it would conflict with the new native -> Devin chains) is removed on purpose and listed; chains
-    keyed on anything else are kept; then the fragment's chains are added. update: set from the fragment."""
+    """modelRoles: the fragment's keys replace the same keys. retry.fallbackChains: an existing chain that conflicts
+    with a managed chain is removed on purpose and listed; every other chain (other models, other providers, role
+    keys) is kept; then the fragment's chains are added. update: set from the fragment."""
     out = copy.deepcopy(config or {})
     changes = []
     roles = out.setdefault("modelRoles", {})
@@ -45,9 +59,11 @@ def merge(config, fragment):
         retry = out.setdefault("retry", {})
         merged = {}
         for key, values in (retry.get("fallbackChains") or {}).items():
-            if _provider(key) in MANAGED_PROVIDERS and key not in chains:
-                changes.append("retry.fallbackChains[%s] removed (managed provider): %s" % (key, values))
-            elif key not in chains:
+            if key in chains:
+                continue
+            if conflicts(key, chains):
+                changes.append("retry.fallbackChains[%s] removed (conflicts with a managed chain): %s" % (key, values))
+            else:
                 merged[key] = values
         for key, values in chains.items():
             if (retry.get("fallbackChains") or {}).get(key) != values:
@@ -67,7 +83,10 @@ def check(merged):
     """Owner rules the merged config must satisfy (bin/policy-check is still run on the result). -> violations."""
     problems = []
     chains = (merged.get("retry") or {}).get("fallbackChains") or {}
+    roles = merged.get("modelRoles") or {}
     for key, values in chains.items():
+        if "/" not in str(key):                      # an omp role key: check the selector the role resolves to
+            key = str(roles.get(key) or key).split(",")[0]
         for value in values or []:
             if _provider(value) == "minimax-code":
                 problems.append("fallback %s -> %s: MiniMax is never a fallback target" % (key, value))
