@@ -39,6 +39,7 @@ NUMBERS = [  # int or double only; anything else (for example a sentence) is del
     "codex.turn.token_usage.reasoning_output_tokens", "codex.usage.total_tokens", "codex.usage.reasoning_output_tokens",
     "conductor.answer_count", "conductor.latency_s", "conductor.confidence_min", "conductor.confidence_mean",
     "conductor.requests", "conductor.duration_s", "conductor.cost_api_equiv_usd", "conductor.exit_code",
+    "conductor.virtual_day", "conductor.route_switches",
 ]
 BOOLEANS = ["success"]
 STATUS_CODES = ["http.response.status_code", "http.status_code"]  # int, or a string of exactly 100-599
@@ -49,7 +50,7 @@ PROVIDER = "^[a-z][a-z0-9_.-]{0,31}$"
 LOWER = "^[a-z][a-z_-]{0,31}$"
 STOP = "^(end_turn|stop|tool_use|toolUse|tool_calls|max_tokens|length|stop_sequence|content_filter|refusal|pause_turn|error|aborted|timeout|completed|cancelled)$"
 STRINGS = {  # key -> full-match regex (known values or a single-token shape); mismatch -> "other"
-    "gen_ai.request.model": MODEL, "gen_ai.response.model": MODEL, "model": MODEL,
+    "gen_ai.request.model": "^@?[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$", "gen_ai.response.model": MODEL, "model": MODEL,
     "gen_ai.provider.name": PROVIDER, "gen_ai.system": PROVIDER,
     "gen_ai.operation.name": "^(chat|invoke_agent|execute_tool|text_completion|embeddings|generate_content)$",
     "stop_reason": STOP, "conductor.stop_reason": STOP,
@@ -61,6 +62,10 @@ STRINGS = {  # key -> full-match regex (known values or a single-token shape); m
     "error.type": "^[A-Za-z][A-Za-z0-9_.]{0,63}$",
     "conductor.item": TOKEN, "conductor.purpose": TOKEN,
     "conductor.ledger.id": TOKEN, "conductor.ledger.role": LOWER, "conductor.ledger.status": LOWER,
+    "conductor.bot": TOKEN, "conductor.task": TOKEN, "conductor.dispatch": TOKEN,
+    "conductor.retry_of": TOKEN, "conductor.account": TOKEN,
+    "conductor.harness": "^(omp|claude)$",
+    "conductor.run_id": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
 }
 
 # ---- span names (known values; everything else is "unclassified" and then dropped) ------------
@@ -72,6 +77,7 @@ SAFE_NAMES = ("chat|invoke_agent|execute_tool|conductor[.](jev|ledger)|"
 RESOURCE_KEEP = ["conductor.profile", "conductor.capture_content", "openinference.project.name", "service.name",
                  "service.version", "telemetry.sdk.name", "telemetry.sdk.language", "telemetry.sdk.version",
                  "os.type", "host.arch", "process.runtime.name", "process.runtime.version"]
+RESOURCE_KEEP += ["conductor.run_id", "conductor.bot"]
 RESOURCE_SHAPE = ["service.name", "service.version", "telemetry.sdk.name", "telemetry.sdk.language",
                   "telemetry.sdk.version", "os.type", "host.arch", "process.runtime.name", "process.runtime.version"]
 RESOURCE_TOKEN = "^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$"
@@ -83,7 +89,12 @@ def rx(keys):
 
 def span_statements():
     sa = lambda k: 'span.attributes["%s"]' % k
+    correlation = [
+        'set(%s, resource.attributes["%s"]) where resource.attributes["%s"] != nil' % (sa(k), k, k)
+        for k in ("conductor.run_id", "conductor.bot")
+    ]
     out = ['keep_matching_keys(span.attributes, "%s")' % rx(NUMBERS + BOOLEANS + STATUS_CODES + list(STRINGS))]
+    out.extend(correlation)
     for k in NUMBERS:
         out.append('delete_key(span.attributes, "%s") where %s != nil and not (IsInt(%s) or IsDouble(%s))' % (k, sa(k), sa(k), sa(k)))
     for k in BOOLEANS:
@@ -111,6 +122,9 @@ def resource_statements():
     out = ['keep_matching_keys(resource.attributes, "%s")' % rx(RESOURCE_KEEP)]
     for k in RESOURCE_SHAPE:
         out.append('set(%s, "other") where %s != nil and not (IsString(%s) and IsMatch(%s, "%s"))' % (ra(k), ra(k), ra(k), ra(k), RESOURCE_TOKEN))
+    for k in ("conductor.run_id", "conductor.bot"):
+        out.append('delete_key(resource.attributes, "%s") where %s != nil and not (IsString(%s) and IsMatch(%s, "%s"))'
+                   % (k, ra(k), ra(k), ra(k), STRINGS[k]))
     return out
 
 
@@ -241,8 +255,8 @@ def docs_fragment():
     lines += ["| `%s` | `%s` |" % (k, v) for k, v in STRINGS.items()]
     lines += ["", "**Span names** (known values; anything else becomes `unclassified` and the span is dropped; a leading "
               "`chat `, `invoke_agent ` or `execute_tool ` suffix is collapsed to the bare kind): `%s`" % SAFE_NAMES, "",
-              "**Resource attributes kept**: " + code(RESOURCE_KEEP) + "; string values of all except the three "
-              "Collector-derived `conductor.*`/`openinference.*` ones must match `%s` or become `other`." % RESOURCE_TOKEN, "", END]
+              "**Resource attributes kept**: " + code(RESOURCE_KEEP) + ". Service/runtime values must match `%s` or become `other`. "
+              "`conductor.run_id` and `conductor.bot` use the matching span rules above and are copied onto native spans." % RESOURCE_TOKEN, "", END]
     return "\n".join(lines)
 
 

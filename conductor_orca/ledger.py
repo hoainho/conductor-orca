@@ -42,6 +42,33 @@ def _roles_hash(omp_config):
     return hashlib.sha256(canonical).hexdigest()
 
 
+def jsonl_records(handle):
+    for line in handle:
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            yield value
+
+
+def append_once(path, value):
+    """Return the first row for a run ID; dedupe and append under the same flock."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    run_id = value.get("run_id")
+    with open(path, "a+" if run_id else "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        if run_id:
+            handle.seek(0)
+            for existing in jsonl_records(handle):
+                if existing.get("run_id") == run_id:
+                    return existing
+        handle.write(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return value
+
+
 def append_record(record, path=None, policy_path=None, omp_config=None):
     path = path or ledger_path()
     policy_path = policy_path or policy_dir()
@@ -52,16 +79,7 @@ def append_record(record, path=None, policy_path=None, omp_config=None):
     errors = validate(value, "ledger-line")
     if errors:
         raise LedgerError("invalid ledger record: " + "; ".join(errors))
-    parent = os.path.dirname(os.path.abspath(path))
-    os.makedirs(parent, exist_ok=True)
-    line = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
-    with open(path, "a", encoding="utf-8") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        handle.write(line)
-        handle.flush()
-        os.fsync(handle.fileno())
-        fcntl.flock(handle, fcntl.LOCK_UN)
-    return value
+    return append_once(path, value)
 
 
 def main(argv=None):
