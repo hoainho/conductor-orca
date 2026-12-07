@@ -37,8 +37,10 @@ umask 077
 TK=/Users/hoainho/Document/Personal/conductor-orca      # this repo, at the merged commit
 POL=$HOME/.orca/bots/nho/policy
 
-# 1. omp config: every check runs BEFORE the swap (merge rules, bin/policy-check, omp's own loader on the candidate in
-#    a throw-away HOME); the script stops at the first failure and leaves the live config untouched.
+# 1. omp config: every check runs BEFORE the swap (merge rules, bin/policy-check, then omp itself in a clean cwd with
+#    HOME and PI_CODING_AGENT_DIR set to a throw-away dir holding only the candidate: `omp config path` must be that
+#    dir and modelRoles / retry.fallbackChains / update.auto as loaded by omp must equal the candidate); the script
+#    stops at the first failure and leaves the live config untouched.
 "$TK/proposals/apply-omp-config.sh"                                 # prints the backup path and the rollback record
 STAMP=$(ls -t "$HOME"/.conductor/quota-router-apply-*.env | head -1 | sed 's/.*apply-\(.*\)\.env/\1/')
 

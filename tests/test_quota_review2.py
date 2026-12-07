@@ -277,11 +277,13 @@ class ProposalTest(unittest.TestCase):               # item 8
             before = f.read()
         fakebin = os.path.join(home, "bin")
         os.makedirs(fakebin)
+        from tests.test_quota_review3 import FAKE_OMP    # round 3: the fake reads the agent dir like omp 19.4
         with open(os.path.join(fakebin, "omp"), "w") as f:
-            f.write("#!/bin/sh\n%s\n" % ('case "$3" in update.auto) echo false;; *) echo ok;; esac' if omp_ok else "exit 1"))
+            f.write(FAKE_OMP if omp_ok else "#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(fakebin, "omp"), 0o755)
         r = subprocess.run(["sh", os.path.join(ROOT, "proposals", "apply-omp-config.sh")], capture_output=True,
                            text=True, env=dict(os.environ, HOME=home, PATH=fakebin + os.pathsep + os.environ["PATH"],
+                                               FAKE_OMP_TRACE=os.path.join(home, "trace"),
                                                POLICY_DIR=os.path.join(ROOT, "tests", "fixtures", "policy")))
         with open(live) as f:
             after = f.read()

@@ -138,16 +138,17 @@ def _actual_implementer_vendor(role, against, extra_rules):
 def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
            quota_mode=None, chain_order=False):
     """quota_mode: the quota router state. The different-vendor rule is waived only when that state is in exhaustion
-    mode AND this call's fresh `usage` still proves it (Anthropic, Codex and Devin pool quota all under 15%); the result
-    then carries ledger flag independence_waived_quota. Tests stay required.
+    mode AND this call's fresh `usage` proves it against the accounts the state knows (no known account or pool
+    missing, none ambiguous, Anthropic, Codex and Devin pool quota all under 15%); the result then carries ledger flag
+    independence_waived_quota. Tests stay required.
     chain_order: rank like quota-gate: the omp chain order (native first, then its Devin fallback), skipping a provider
-    whose every account is under the weekly reserve or over the 5h window (the gate's hard limits)."""
+    whose every account is under the effective weekly reserve (0 once exhaustion is proven) or over the 5h window."""
     from . import quota
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
     rules = quota.load_rules()
     fresh = quota.parse_usage(usage, rules)
-    waive = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_now(fresh, rules)
+    waive = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_proven(fresh, quota_mode, rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
@@ -184,7 +185,7 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         remaining, reset = quotas.get(access_provider, (None, None))
         if reason is None and remaining is not None and remaining <= 0:
             reason = "provider quota is exhausted"
-        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules):
+        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=waive):
             reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}

@@ -5,7 +5,9 @@
 #   2. build the candidate next to it (mktemp, 0600, same filesystem; never in /tmp)
 #   3. merge checks (omp_config_merge.py exit 1 on a rule violation)
 #   4. bin/policy-check on the candidate (POLICY_DIR as for the live policy)
-#   5. omp's own loader on the candidate, in a throw-away HOME: modelRoles, retry.fallbackChains, update.auto=false
+#   5. omp's own loader on the candidate: a throw-away HOME holding only the candidate, PI_CODING_AGENT_DIR pointed at
+#      it (an inherited one is overridden), a clean empty cwd (no project .omp layer); `omp config path` must be that
+#      directory and modelRoles, retry.fallbackChains and update.auto as loaded by omp must equal the candidate's
 #   6. atomic rename over the live config; the backup path is recorded for rollback
 set -eu
 umask 077
@@ -22,11 +24,26 @@ trap cleanup EXIT
 cp -p "$CFG" "$BACKUP"
 python3 "$TK/proposals/omp_config_merge.py" "$CFG" > "$CANDIDATE"
 OMP_CONFIG="$CANDIDATE" "$TK/bin/policy-check" --json > /dev/null
-mkdir -p "$CHECKHOME/.omp/agent"
-cp "$CANDIDATE" "$CHECKHOME/.omp/agent/config.yml"
-HOME="$CHECKHOME" omp config get modelRoles > /dev/null
-HOME="$CHECKHOME" omp config get retry.fallbackChains > /dev/null
-test "$(HOME="$CHECKHOME" omp config get update.auto | tr -d '[:space:]')" = false
+
+AGENT="$CHECKHOME/.omp/agent"
+mkdir -p "$AGENT" "$CHECKHOME/cwd" "$CHECKHOME/out"
+cp "$CANDIDATE" "$AGENT/config.yml"
+omp_candidate() { (cd "$CHECKHOME/cwd" && env HOME="$CHECKHOME" PI_CODING_AGENT_DIR="$AGENT" omp "$@"); }
+WANT=$(cd "$AGENT" && pwd -P)
+GOT=$(omp_candidate config path)
+GOT=$(cd "$GOT" && pwd -P)
+if [ "$GOT" != "$WANT" ]; then
+  echo "apply-omp-config: omp reads $GOT, not the candidate $WANT; refusing" >&2
+  exit 1
+fi
+omp_candidate config get modelRoles --json > "$CHECKHOME/out/roles.json"
+omp_candidate config get retry.fallbackChains --json > "$CHECKHOME/out/chains.json"
+omp_candidate config get update.auto --json > "$CHECKHOME/out/update.json"
+python3 "$TK/proposals/omp_config_merge.py" --verify-loaded "$CANDIDATE" \
+  modelRoles="$CHECKHOME/out/roles.json" retry.fallbackChains="$CHECKHOME/out/chains.json" \
+  update.auto="$CHECKHOME/out/update.json"
+python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["value"] is False else 1)' "$CHECKHOME/out/update.json"
+
 chmod 600 "$CANDIDATE"
 mv -f "$CANDIDATE" "$CFG"
 mkdir -p "$HOME/.conductor"

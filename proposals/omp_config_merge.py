@@ -10,6 +10,7 @@ Prints the merged YAML on stdout and the change list on stderr; exit 1 (nothing 
 """
 import copy
 import fnmatch
+import json
 import os
 import sys
 
@@ -99,7 +100,38 @@ def check(merged):
     return problems
 
 
+def verify_loaded(candidate, loaded):
+    """`loaded` maps an omp key (modelRoles, retry.fallbackChains, update.auto) to the JSON `omp config get <key>
+    --json` printed. -> mismatches between what omp loaded and the candidate file."""
+    with open(candidate) as handle:
+        data = yaml.safe_load(handle) or {}
+    problems = []
+    for key, text in loaded.items():
+        expected = data
+        for part in key.split("."):
+            expected = (expected or {}).get(part) if isinstance(expected, dict) else None
+        try:
+            value = json.loads(text).get("value")
+        except (ValueError, AttributeError):
+            problems.append("%s: omp output is not JSON" % key)
+            continue
+        if value != expected:
+            problems.append("%s: omp loaded %r, candidate has %r" % (key, value, expected))
+    return problems
+
+
 def main(argv):
+    if len(argv) >= 2 and argv[1] == "--verify-loaded":
+        # omp_config_merge.py --verify-loaded CANDIDATE KEY=FILE ...   (exit 1 on any mismatch)
+        loaded = {}
+        for item in argv[3:]:
+            key, path = item.split("=", 1)
+            with open(path) as handle:
+                loaded[key] = handle.read()
+        problems = verify_loaded(argv[2], loaded)
+        for line in problems:
+            print("PROBLEM: " + line, file=sys.stderr)
+        return 1 if problems else 0
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 64

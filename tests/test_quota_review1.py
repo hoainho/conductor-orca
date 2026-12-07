@@ -332,7 +332,8 @@ class AlertReviewTest(unittest.TestCase):            # review item 7
         loss = usage()
         loss["reports"] = [e for e in loss["reports"] if e["provider"] != "anthropic"]
         self.assertEqual(self.alert(loss), 1)
-        self.assertIn("anthropic", quota.load_state(self.path)["low"])
+        # round 3: alert keys are stable ids ("anthropic:<id>"), the label is display only
+        self.assertTrue(any(k.startswith("anthropic:") for k in quota.load_state(self.path)["low"]))
 
     def test_two_concurrent_runs_send_one_alert(self):
         self.alert(usage())
@@ -388,7 +389,7 @@ class ProposalReviewTest(unittest.TestCase):         # review item 8
         with open(os.path.join(ROOT, "proposals", "apply-omp-config.sh")) as f:
             script = f.read()
         self.assertLess(script.index("policy-check"), script.index("mv -f"))
-        self.assertLess(script.index("omp config get update.auto"), script.index("mv -f"))
+        self.assertLess(script.index("config get update.auto"), script.index("mv -f"))
 
 
 if __name__ == "__main__":
