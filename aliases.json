@@ -22,17 +22,38 @@
     },
     "playpark": {
       "bot": "Vesper",
-      "git_emails": null,
+      "git_emails": [
+        "nick.nguyen@playpark.com"
+      ],
       "ssh_aliases": null,
       "remote_prefixes": null,
       "gh_account": null,
-      "status": "needs_owner"
+      "status": "active",
+      "_note": "owner 2026-12-07: nick.nguyen@playpark.com is Playpark's company email; shared with playpark-poc-133 (same company, same bot Vesper). SSH alias/GitHub org pending."
     },
     "smartosc": {
       "bot": "Yara",
       "git_emails": null,
       "ssh_aliases": null,
       "remote_prefixes": null,
+      "gh_account": null,
+      "status": "needs_owner",
+      "_note": "owner 2026-12-07: identity pending; no commit/push until set."
+    },
+    "playpark-poc-133": {
+      "bot": "Vesper",
+      "git_emails": [],
+      "ssh_aliases": [],
+      "remote_prefixes": [],
+      "gh_account": null,
+      "status": "needs_owner",
+      "_note": "superseded 2026-12-07 by profile playpark (owner: Vesper owns everything under ~/Document/playpark); the email moved to playpark."
+    },
+    "playpark-poc-134": {
+      "bot": "Vesper",
+      "git_emails": null,
+      "ssh_aliases": [],
+      "remote_prefixes": [],
       "gh_account": null,
       "status": "needs_owner"
     },

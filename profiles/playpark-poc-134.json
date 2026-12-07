@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "company": "playpark-poc-134",
+  "bot": "Vesper",
+  "repos": [
+    {
+      "name": "azur-dashboard-134",
+      "orca_repo": "id:8980aae2-4eab-4948-9c08-e915f1cecadf",
+      "nano_brain_workspace": "playpark-poc-134",
+      "tests": {}
+    }
+  ],
+  "providers_allowed": ["openai-codex"],
+  "roles_needed": ["implement"],
+  "status": "needs_owner",
+  "workspace_root": "/Users/hoainho/Document/playpark/ UW-Proposal/POC/azur-dashboard-134",
+  "nano_brain_tags": ["company:playpark", "item:134"],
+  "nano_brain_workspace": "playpark-poc-134",
+  "high_risk_extra": [],
+  "git_identity": {"name": "nick", "email": "nick.nguyen@playpark.com"},
+  "scope": "Item 134, e2757 and e2795: Vesper only; local CMS and Shortlink with synthetic data in this exact repository only. Native Codex via ChatGPT subscription only. No parent or sibling repository, shared memory, paid API, fallback provider, remote, push, publish or deploy. A picker decision alone is not permission to dispatch."
+}

@@ -3,8 +3,16 @@
   "company": "playpark",
   "bot": "Vesper",
   "repos": [],
-  "providers_allowed": null,
-  "git_identity": null,
+  "providers_allowed": [
+    "openai-codex",
+    "devin",
+    "anthropic",
+    "minimax-code"
+  ],
+  "git_identity": {
+    "name": "nick",
+    "email": "nick.nguyen@playpark.com"
+  },
   "tickets": null,
   "chat": null,
   "high_risk_extra": [],
@@ -14,11 +22,13 @@
   "nano_brain_tags": [
     "company:playpark"
   ],
-  "status": "needs_owner",
-  "_missing": "repos (none on the MacBook; maybe on the Mac mini), which providers may read this code, git email, ticket system, chat workspace. Until providers_allowed is set the bot dispatches nothing. Also: which ssh alias / git email / GitHub org belongs to this profile, and its test commands.",
-  "identity": "see ../aliases.json; needs owner",
+  "status": "active",
+  "_missing": "SSH alias / GitHub org, ticket system and chat workspace: owner will add later. Until an SSH alias/remote prefix is set, do not push; local commits use git_identity.",
+  "identity": "see ../aliases.json (playpark)",
   "workspace_root": "/Users/hoainho/Document/playpark",
-  "workspace_root_note": "created 2026-11-23 (empty); owner fills the profile on 2026-12-01",
+  "workspace_root_note": "Owner decision 2026-12-07: Vesper owns local work on every file and repository under workspace_root.",
   "workspace_rule": "One workspace per profile: its repos, git identity, Orca worktrees and nano-brain workspaces all live under workspace_root; nothing from another profile's root is read, indexed or written.",
-  "nano_brain_workspace": "playpark"
+  "nano_brain_workspace": "playpark",
+  "_owner_decision_2026_12_07": "Any repo under ~/Document/playpark; every provider allowed per playbook v9 (MiniMax chores only); test/build/lint follow each repo.",
+  "repos_note": "any git repo under workspace_root (owner 2026-12-07)"
 }

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "company": "playpark-poc-133",
+  "bot": "Vesper",
+  "repos": [
+    {
+      "name": "pptrack-next-starter",
+      "orca_repo": "id:f555f6c0-14f2-496e-9616-4a33aa45bcae",
+      "nano_brain_workspace": "playpark",
+      "tests": {
+        "baseline": "git diff --exit-code HEAD && git diff --cached --exit-code HEAD",
+        "unit": "npm test",
+        "build": "npm run build"
+      }
+    }
+  ],
+  "providers_allowed": [
+    "devin",
+    "openai-codex"
+  ],
+  "roles_needed": [
+    "implement"
+  ],
+  "status": "needs_owner",
+  "workspace_root": "/Users/hoainho/Document/playpark/ UW-Proposal/POC",
+  "nano_brain_tags": [
+    "company:playpark"
+  ],
+  "nano_brain_workspace": "playpark",
+  "high_risk_extra": [],
+  "git_identity": {
+    "name": "nick",
+    "email": "nick.nguyen@playpark.com"
+  },
+  "scope": "Local starter and test integration for item 133; item 145 only in the exact Landing worktree /Users/hoainho/orca/workspaces/pptrack-next-starter/azur-landing-145 based on c7aa013 for POC #144, using synthetic demo data and permitted Landing assets. No item 134, remote, push or deploy. Authorized by handoff msg_f855695fabed.",
+  "_superseded_by": "playpark",
+  "_missing": "Superseded 2026-12-07: dispatch POC 133 work under profile playpark (same folder, same identity, every provider)."
+}
