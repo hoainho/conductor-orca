@@ -15,8 +15,13 @@ class LedgerError(Exception):
     pass
 
 
+class DuplicateRunError(LedgerError):
+    pass
+
+
 def _policy_commit(path):
-    result = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"], capture_output=True, text=True,
+                            env=dict(os.environ, GIT_ALLOW_PROTOCOL="none"))
     if result.returncode or not re.fullmatch(r"[0-9a-fA-F]{40,64}", result.stdout.strip()):
         raise LedgerError("cannot resolve policy git commit: %s" % (result.stderr or result.stdout).strip()[:300])
     return result.stdout.strip()
@@ -35,33 +40,74 @@ def _playbook_version(path):
 
 
 def _roles_hash(omp_config):
-    roles = omp_config.get("modelRoles")
+    roles = omp_config.get("modelRoles") if isinstance(omp_config, dict) else None
     if not isinstance(roles, dict):
         raise LedgerError("omp config has no modelRoles object")
     canonical = json.dumps(roles, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
 
 
+def _provenance(policy_path, omp_config):
+    if omp_config is None:
+        try:
+            import yaml
+        except ImportError as exc:
+            raise LedgerError("PyYAML is required to read OMP config") from exc
+        try:
+            omp_config = load_omp_config()
+        except yaml.YAMLError as exc:
+            raise LedgerError("invalid OMP YAML config") from exc
+    return dict(policy_commit=_policy_commit(policy_path), playbook_version=_playbook_version(policy_path),
+                model_roles_hash=_roles_hash(omp_config))
+
+
+def event_type(record):
+    return record.get("event_type", "run")
+
+
+def jsonl_records(handle):
+    for line in handle:
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            yield value
+
+
+def append_once(path, value):
+    """Append under a lock; reject rather than replace a run/event that already exists."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    run_id = value.get("run_id")
+    event = event_type(value)
+    with open(path, "a+" if run_id else "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        if run_id:
+            handle.seek(0)
+            for existing in jsonl_records(handle):
+                if existing.get("run_id") == run_id and event_type(existing) == event:
+                    raise DuplicateRunError("duplicate, kept existing %s event for run %s" % (event, run_id))
+        handle.write(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    return value
+
+
 def append_record(record, path=None, policy_path=None, omp_config=None):
     path = path or ledger_path()
     policy_path = policy_path or policy_dir()
     value = stamp(record)
-    value["policy_commit"] = _policy_commit(policy_path)
-    value["playbook_version"] = _playbook_version(policy_path)
-    value["model_roles_hash"] = _roles_hash(omp_config if omp_config is not None else load_omp_config())
     errors = validate(value, "ledger-line")
     if errors:
         raise LedgerError("invalid ledger record: " + "; ".join(errors))
-    parent = os.path.dirname(os.path.abspath(path))
-    os.makedirs(parent, exist_ok=True)
-    line = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
-    with open(path, "a", encoding="utf-8") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        handle.write(line)
-        handle.flush()
-        os.fsync(handle.fileno())
-        fcntl.flock(handle, fcntl.LOCK_UN)
-    return value
+    try:
+        value.update(_provenance(policy_path, omp_config))
+    except (LedgerError, OSError, ValueError, TypeError):
+        if "harness" not in value:
+            raise
+        value.update(policy_commit=None, playbook_version=None, model_roles_hash=None,
+                     flags=[*value.get("flags", []), "provenance_unavailable"])
+    return append_once(path, value)
 
 
 def main(argv=None):

@@ -109,7 +109,7 @@ def _emit_span(profile, item, purpose, model, out, latency, error=None, confiden
                        start_ns=end_ns - int(latency * 1_000_000_000), end_ns=end_ns,
                        status="error" if error else "ok")
     except Exception as exc:  # malformed metadata must never affect the judge result
-        otel._log_failure("jev span skipped: %s" % exc)
+        otel._log_failure("jev span skipped: %s" % type(exc).__name__)
 
 
 def main(argv=None):

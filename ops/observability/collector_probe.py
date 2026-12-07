@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 IMAGE = "otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea"
 PORT = 14318
 MARK = "SYNTHPAYLOAD"
+RUN_ID = "21de2851-f65d-4be3-bb49-31a006381ba5"
 
 OVERLAY = """exporters:
   file/probe:
@@ -181,6 +182,12 @@ CASES = {
     "codex-internal": ({"service.name": "codex_exec", "conductor.profile": "personal"}, "build_prompt", {}, False, None, "dropped"),
     "codex-turn": ({"service.name": "codex_exec", "conductor.profile": "personal"}, "session_task.turn",
                    {"codex.turn.token_usage.input_tokens": 7, "model": "synthetic-model-1"}, False, None, "kept"),
+    "native-run": ({"service.name": "claude-code", "conductor.profile": "client-a", "conductor.run_id": RUN_ID,
+                    "conductor.bot": "Vesper"}, "claude_code.llm_request", {}, False, None, "native-run"),
+    "observer-summary": ({"service.name": "conductor-orca", "conductor.profile": "personal"}, "conductor.ledger",
+                         {"conductor.ledger.id": RUN_ID, "conductor.bot": "Nick", "conductor.task": "task_1",
+                          "conductor.retry_of": "ctx_previous", "conductor.virtual_day": 2, "conductor.account": "22",
+                          "gen_ai.request.model": "@chore", "gen_ai.response.model": "model-b"}, False, None, "observer-summary"),
 }
 STRING_KEYS = list(CASES["sentence-values"][2])
 
@@ -243,7 +250,7 @@ def check(spans, cases, known):
         add(key, "capture_content=false (sender flag ignored)", res.get("conductor.capture_content") == "false")
         add(key, "no payload marker anywhere in exported span/resource/scope", MARK not in s["raw"])
         add(key, "status code kept, status text empty", sp["status"].get("code") in (2, "STATUS_CODE_ERROR") and not sp["status"].get("message"))
-        add(key, "name safe", sp["name"] in ("chat", "invoke_agent", "execute_tool", "claude_code.llm_request", "session_task.turn"))
+        add(key, "name safe", sp["name"] in ("chat", "invoke_agent", "execute_tool", "claude_code.llm_request", "session_task.turn", "conductor.ledger"))
         add(key, "events carry no attributes, NO LINKS at egress",
             all(not e.get("attributes") for e in sp.get("events", [])) and not sp.get("links"))
         add(key, "no identity fields", not any(k in attrs for k in identity))
@@ -257,6 +264,11 @@ def check(spans, cases, known):
             add(key, "resource service.name sentence normalized", res.get("service.name") == "other")
         elif key == "codex-turn":
             add(key, "codex turn token metadata kept", attrs.get("codex.turn.token_usage.input_tokens") in ("7", 7) and attrs.get("model") == "synthetic-model-1")
+        elif key == "native-run":
+            add(key, "native span carries validated run and bot ID", attrs.get("conductor.run_id") == RUN_ID and attrs.get("conductor.bot") == "Vesper")
+        elif key == "observer-summary":
+            add(key, "summary carries model, account and handoff/rotation metadata",
+                all(str(attrs.get(k)) == str(v) for k, v in extra.items()))
         else:
             add(key, "model/tokens/status/duration kept",
                 attrs.get("gen_ai.request.model") == "synthetic-model-1" and attrs.get("gen_ai.usage.input_tokens") in ("11", 11)
