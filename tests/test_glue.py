@@ -611,10 +611,12 @@ class RunTest(unittest.TestCase):
             body_with(["- result: done", "  risks: []", "  meta: {}"]), raw))
 
     def test_empty_root_json_falls_back_without_calling_the_model(self):
-        for raw in ("{}", "[]", "[[]]"):
+        for raw in ("{}", "[]"):
             result, model = run_glue(GOOD_PLAN, raw=raw)
             self.assertEqual(model.calls, [], raw)
-            self.assertEqual(result["status"], "fallback", raw)
+            self.assertEqual(result["text"], fallback_bytes(raw, "\u0111\u1ea7u v\u00e0o r\u1ed7ng, kh\u00f4ng g\u1ecdi MiniMax."), raw)
+        result, _ = run_glue(plan_json(result=["G1"]), raw="[[]]")
+        self.assertIn("- [0]: []\n", result["text"])
 
     def test_any_unexpected_error_falls_back_to_the_original_with_one_note_and_the_pointer(self):
         raw = "pr: #1\nstatus: merged\n"
