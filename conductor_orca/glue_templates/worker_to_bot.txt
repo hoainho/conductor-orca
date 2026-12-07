@@ -1,6 +1,0 @@
-Báo cáo worker
-- Kết quả: <một dòng, chép nguyên trạng thái từ bản gốc>
-- Đã làm: <các gạch đầu dòng ngắn>
-- Bằng chứng (test, lệnh, số liệu): <các gạch đầu dòng>
-- Liên kết (PR, commit, tệp): <các gạch đầu dòng>
-- Còn lại hoặc rủi ro: <các gạch đầu dòng>

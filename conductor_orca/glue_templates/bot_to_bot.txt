@@ -1,5 +1,0 @@
-Chuyển tiếp giữa bot
-- Nội dung chính: <một đến hai dòng>
-- Chi tiết: <các gạch đầu dòng ngắn>
-- Liên kết (PR, commit, tệp, mã): <các gạch đầu dòng>
-- Bên nhận được yêu cầu: <chép nguyên từ bản gốc, nếu có>

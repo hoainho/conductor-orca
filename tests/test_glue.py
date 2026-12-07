@@ -94,7 +94,7 @@ class ExtractTest(unittest.TestCase):
         self.assertIn("result: done", text)
         self.assertIn("files: a/b.py", text)
         self.assertIn("meta.pr: #7", text)
-        self.assertNotIn("none", text)
+        self.assertIn("none: null", text)
         self.assertEqual(glue.flatten_input("plain text"), "plain text")
         self.assertEqual(glue.flatten_input("{ not json"), "{ not json")
 
@@ -261,7 +261,7 @@ def plan_json(**sections):
     return json.dumps({"sections": out}, ensure_ascii=False)
 
 
-GOOD_PLAN = plan_json(result=["C1"], done=["C3"], evidence=["C4"], links=["C2"], rest=[])
+GOOD_PLAN = plan_json(result=["C1"], work=["C3"], evidence=["C4"], links=["C2"], rest=[])
 GOOD_BODY = (
     "B\u00e1o c\u00e1o worker\n\n"
     "K\u1ebft qu\u1ea3:\n- Task task_e4f1a0178747 (dispatch ctx_a3811a7c8199, item 201) is done: ACCEPT.\n\n"
@@ -323,7 +323,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(model.calls), 1)
 
     def test_model_may_reorder_and_regroup_but_clauses_stay_whole(self):
-        plan = plan_json(links=["C4", "C2"], result=["C1"], done=["C3"])
+        plan = plan_json(links=["C4", "C2"], result=["C1"], work=["C3"])
         result, _ = run_glue(plan)
         self.assertEqual(result["status"], "formatted")
         lines = result["text"].splitlines()
@@ -333,7 +333,7 @@ class RunTest(unittest.TestCase):
             self.assertIn("- " + c["text"], lines)
 
     def test_connector_sentences_without_facts_are_allowed(self):
-        result, _ = run_glue(plan_json(result=("T\u00f3m l\u1ea1i nh\u01b0 sau", ["C1"]), done=["C3"], evidence=["C4"], links=["C2"]))
+        result, _ = run_glue(plan_json(result=("T\u00f3m l\u1ea1i nh\u01b0 sau", ["C1"]), work=["C3"], evidence=["C4"], links=["C2"]))
         self.assertEqual(result["status"], "formatted")
         self.assertIn("K\u1ebft qu\u1ea3:\nT\u00f3m l\u1ea1i nh\u01b0 sau\n- Task task_e4f1a0178747", result["text"])
 
@@ -408,7 +408,7 @@ class RunTest(unittest.TestCase):
         self.assert_plan_rejected(plan_json(bogus=["C1", "C2", "C3", "C4"]), "unknown_section")
         self.assert_plan_rejected(plan_json(result=["C9"]), "unknown_clause")
         self.assert_plan_rejected(plan_json(result=["C1", "C1", "C2", "C3", "C4"]), "duplicate_clause")
-        self.assert_plan_rejected(plan_json(result=["C1"], done=["C1", "C2", "C3", "C4"]), "duplicate_clause")
+        self.assert_plan_rejected(plan_json(result=["C1"], work=["C1", "C2", "C3", "C4"]), "duplicate_clause")
         self.assert_plan_rejected(plan_json(result=["C1", "C2", "C3"]), "missing_clause")
         self.assert_plan_rejected(json.dumps({"sections": [{"id": "result", "items": "C1"}]}), "bad_shape")
         self.assert_plan_rejected(json.dumps({"sections": [{"id": "result", "items": [1, 2]}]}), "bad_shape")
@@ -439,7 +439,7 @@ class RunTest(unittest.TestCase):
 
         def reply(prompt):
             n["i"] += 1
-            return GOOD_PLAN if n["i"] % 2 else plan_json(result=["C1"], done=["C3"], evidence=["C4"], links=[])
+            return GOOD_PLAN if n["i"] % 2 else plan_json(result=["C1"], work=["C3"], evidence=["C4"], links=[])
 
         statuses = [run_glue(reply)[0]["status"] for _ in range(4)]
         self.assertEqual(statuses, ["formatted", "fallback", "formatted", "fallback"])
@@ -477,11 +477,11 @@ class RunTest(unittest.TestCase):
 
     def test_json_input_clauses_are_the_flattened_lines(self):
         raw = json.dumps({"result": "done", "pr": "#7", "pct": "50%", "exit": -1})
-        result, _ = run_glue(plan_json(result=["C1", "C2", "C3", "C4"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["C1", "C2", "C3", "C4"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "formatted")
         for line in ("- result: done", "- pr: #7", "- pct: 50%", "- exit: -1"):
             self.assertIn(line + "\n", result["text"])
-        result, _ = run_glue(plan_json(result=["C1", "C2", "C3"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["C1", "C2", "C3"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "fallback")
 
     def test_empty_input_skips_the_model(self):
@@ -530,12 +530,12 @@ class SizeAndDepthTest(unittest.TestCase):
 
     def test_brackets_inside_strings_do_not_count_as_depth(self):
         raw = json.dumps({"a": "[" * 500, "b": "\\" + '"' + "[" * 100})
-        result, _ = run_glue(plan_json(result=["C1", "C2"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["C1", "C2"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "formatted")
 
     def test_reasonable_nesting_still_works(self):
         raw = json.dumps({"a": {"b": {"c": [1, [2, {"d": "x"}]]}}})
-        result, _ = run_glue(plan_json(result=["C1", "C2", "C3", "C4", "C5"]), raw=raw, kind="notice")
+        result, _ = run_glue(plan_json(body=["C1", "C2", "C3"]), raw=raw, kind="notice")
         self.assertEqual(result["status"], "formatted")
 
     def test_dry_run_also_guards_size(self):
@@ -826,7 +826,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.saved(), [])
 
     def test_json_flag_prints_a_record(self):
-        r = self.cli("--in", self.report, "--kind", "notice", "--json", reply=plan_json(result=["C1", "C2", "C3", "C4"]))
+        r = self.cli("--in", self.report, "--kind", "notice", "--json", reply=plan_json(body=["C1", "C2", "C3", "C4"]))
         out = json.loads(r.stdout)
         self.assertEqual((out["status"], out["kind"]), ("formatted", "notice"))
         self.assertIn("text", out)

@@ -1,0 +1,4 @@
+{"title": "Thông báo",
+ "sections": [
+  {"id": "body", "label": "Nội dung", "hint": "nội dung thông báo"},
+  {"id": "links", "label": "Liên kết", "hint": "đường dẫn, mã tham chiếu"}]}
