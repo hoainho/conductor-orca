@@ -186,7 +186,7 @@ class ScopeContractTest(unittest.TestCase):
         self.assertFalse(guard_rules.scope_match("src/a.ts/x", patterns, {}))
         self.assertFalse(guard_rules.scope_match("src/a.ts", ["src/**"], {}))
         self.assertTrue(guard_rules.scope_match("src/a.ts", ["src/**"], {"CONDUCTOR_SCOPE_MODE": "glob"}))
-        self.assertTrue(guard_rules.scope_match("./src/a.ts", ["src/a.ts"], {}))
+        self.assertFalse(guard_rules.scope_match("./src/a.ts", ["src/a.ts"], {}), "paths are compared as given, like report-check")
 
     def test_exact_mode_agrees_with_report_check_on_the_same_spec(self):
         import yaml

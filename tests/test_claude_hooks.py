@@ -68,6 +68,8 @@ class Sandbox:
                                                              repo.get("commit_message", "base")], check=True, capture_output=True)
             for key, value in (repo.get("config") or {}).items():
                 _git(self.wt, "config", "--local", key, value)
+            for key, value in (repo.get("add_config") or {}).items():
+                _git(self.wt, "config", "--local", "--add", key, value)
             for rel, content in (repo.get("dirty") or {}).items():
                 if content is None:
                     os.remove(os.path.join(self.wt, rel))
