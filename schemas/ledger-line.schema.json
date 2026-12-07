@@ -16,6 +16,8 @@
     "dispatch": {"type": ["string", "null"]},
     "run_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
     "event_type": {"enum": ["run", "verdict", "update"]},
+    "worktree_path": {"type": "string", "minLength": 1},
+    "worktree_created": {"type": "boolean"},
     "bot": {"type": "string"},
     "task": {"type": "string"},
     "harness": {"enum": ["omp", "claude"]},

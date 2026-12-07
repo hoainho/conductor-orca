@@ -262,10 +262,12 @@ The check is read-only. It reads only names and modification times under
 `~/.omp/agent/sessions` and `~/.claude/projects`, respecting `PI_CODING_AGENT_DIR`
 and `CLAUDE_CONFIG_DIR`. `--omp-sessions` and `--claude-projects` override those
 locations. For unwrapped sessions the working directory must match a known bot
-directory or a supplied `--bot-root BOT=/absolute/cwd` (repeatable); otherwise
-the bot is `unknown`. File modification time indicates activity, not when the
-process started or how many times it was resumed. Native spans without a run ID
-cannot be counted as matched.
+directory, a new worktree confirmed by a dispatch receipt in the ledger, or a
+supplied `--bot-root BOT=/absolute/cwd` (repeatable); otherwise the bot is
+`unknown`. An explicit `--bot-root` overrides dispatch attribution. An existing
+placement or reuse of a previously created path does not establish bot ownership.
+File modification time indicates activity, not when the process started or how
+many times it was resumed. Native spans without a run ID cannot be counted as matched.
 
 `bin/observer-scan` accepts the same path and bot options and prints JSON Lines
 for unwrapped sessions that lack a ledger row. It does not write files or send
@@ -273,6 +275,11 @@ telemetry. To import, review the output and pass each JSON object to
 `bin/ledger-append` on stdin. The row records session activity only: no inferred
 duration, model or result, and no retroactive summary span. Ledger provenance
 on import records the configuration at import time, not at session start.
+
+Dispatch ledger updates provide path attribution only. They do not count as
+observer runs, write a run journal, or emit a trace. Orca `worker-start --agent`
+does not accept per-launch environment or command overrides; wrapping the actual
+worker process for telemetry requires support at the Orca launcher.
 
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
 

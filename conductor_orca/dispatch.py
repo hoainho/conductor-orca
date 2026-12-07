@@ -162,17 +162,13 @@ current step, write the checkpoint, and stop. Never start a second writer.
 """
 
 
-def _start(flags, row, selected, spec=None, dry_run=False):
+def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False):
     agent, model = _harness(selected)
     cmd = _local("orchestration", "worker-start", *flags(agent, model))
-    meta = {"CONDUCTOR_DISPATCH_" + key.upper(): str(value) for key, value in {
-        "bot": row["bot"], "item": row["item"], "task": row["task"], "role": row["role"],
-        "model_requested": row["model_requested"], "model_selected": selected, "model_actual": "unknown",
-    }.items()}
-    print(shlex.join(["env", *(f"{key}={value}" for key, value in meta.items()), *cmd]), flush=True)
+    print(shlex.join(cmd), flush=True)
     if dry_run:
         return
-    result = _run(cmd, spec, dict(os.environ, **meta))
+    result = _run(cmd, spec)
     receipt = _orca_result(result, start=True)
     print(result.stdout, end="", flush=True)
     dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
@@ -181,6 +177,15 @@ def _start(flags, row, selected, spec=None, dry_run=False):
         raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
     effective = (receipt.get("launch") or {}).get("effective") or {}
     model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
+    worktree_id = existing_worktree
+    if worktree_id is None and model_launched:
+        worktree_id = next((effect.get("id") for effect in receipt.get("effects") or ()
+                            if isinstance(effect, dict) and effect.get("kind") == "worktree"
+                            and effect.get("action") in ("created_child", "created_top_level")), None)
+    if isinstance(worktree_id, str):
+        repo, _, path = worktree_id.partition("::")
+        if repo and Path(path).is_absolute():
+            row.update(worktree_path=path, worktree_created=existing_worktree is None)
     try:
         ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=dispatch_id,
                                   task=task_id, provider=common.provider_of(selected), selected=selected,
@@ -211,6 +216,7 @@ def _dispatch(args):
                                         for entry in rules["chore_chain"])))):
         raise DispatchError("quota target is not in the approved model route")
     bot = _profile(args.profile, selected)
+    existing_worktree = None
     if args.worktree in ("new-child", "new-top-level"):
         placement = ["--worktree", args.worktree, "--repo", args.repo]
     else:
@@ -219,13 +225,14 @@ def _dispatch(args):
                    _show("repo", "show", "--repo", args.repo)["repo"]["id"])
         if worktree["repoId"] != repo_id:
             raise DispatchError("worktree does not belong to the requested repo")
-        placement = ["--worktree", "id:" + worktree["id"]]
+        existing_worktree = worktree["id"]
+        placement = ["--worktree", "id:" + existing_worktree]
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=bot, role=role,
                model_requested=requested, quota_task=task_key, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
     _start(lambda agent, model: [*placement, "--agent", agent, "--model", model, "--item", str(args.item),
                                 "--spec-file", "-"], row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
-           args.dry_run)
+           existing_worktree=existing_worktree, dry_run=args.dry_run)
 
 
 def _old_row(dispatch):
@@ -307,7 +314,8 @@ def _handoff(args):
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
-                                "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected)
+                                "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
+           existing_worktree=worktree_id)
 
 
 def main(argv=None):

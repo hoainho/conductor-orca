@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from conductor_orca import dispatch, quota
+from conductor_orca import dispatch, observer, quota
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, pools, usage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,9 +37,8 @@ args = sys.argv[1:]
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send"}:
     sys.exit(9)
-meta = {key: value for key, value in os.environ.items() if key.startswith("CONDUCTOR_DISPATCH_")}
 with open(os.environ["CALLS"], "a") as handle:
-    print(json.dumps(dict(args=args, meta=meta, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
+    print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
 if verb == "worker-start":
     opt = lambda flag: args[args.index(flag) + 1]
@@ -49,6 +49,10 @@ if verb == "worker-start":
     effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
     receipt = {"dispatchId": d, "taskId": "task_orca", "runId": "run_test", "state": state,
         "launch": {"effective": effective}}
+    worktree = opt("--worktree")
+    action = {"new-child": "created_child", "new-top-level": "created_top_level"}.get(worktree)
+    if action and os.environ.get("FAKE_NEW_WORKTREE"):
+        receipt["effects"] = [{"kind": "worktree", "action": action, "id": os.environ["FAKE_NEW_WORKTREE"]}]
     if state == "outcome_unknown":
         receipt.update(stage="turn_start_unobserved", turnStart="unobserved")
     print(json.dumps({"ok": True, "result": receipt}))
@@ -65,7 +69,7 @@ elif verb == "dispatch-show":
     print(json.dumps({"ok": True, "result": {"dispatch": {"id": latest}}}))
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
-    wt = "fixture::/some worktree" if selector != "name:wrong" else "fixture::/wrong"
+    wt = os.environ.get("FAKE_NEW_WORKTREE", "fixture::/some worktree") if selector != "name:wrong" else "fixture::/wrong"
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture"}}}))
 elif verb == "worker-stop":
     if os.environ.get("FAKE_STOP") == "fail":
@@ -147,8 +151,6 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(call["args"], ["orchestration", "worker-start", "--environment", "local",
             "--worktree", "new-child", "--repo", "id:fixture", "--agent", "claude", "--model", "claude-sonnet-5-5",
             "--item", "12", "--spec-file", "-", "--json", "--full"])
-        self.assertEqual(call["meta"]["CONDUCTOR_DISPATCH_BOT"], "Nick")
-        self.assertEqual(call["meta"]["CONDUCTOR_DISPATCH_MODEL_REQUESTED"], SONNET)
         self.assertIn("Original assignment.\n", call["spec"])
         self.assertIn("after every commit or test run", call["spec"])
         self.assertIn("which model wrote which files", call["spec"])
@@ -158,6 +160,38 @@ class DispatchTest(unittest.TestCase):
                          ("ctx_old", 12, "implement", SONNET, "unknown"))
         self.assertEqual(row["model_launched"], SONNET)
         self.assertIn("policy_commit", row)
+
+    def test_observer_attributes_new_worktree_without_counting_a_dispatch_as_a_run(self):
+        worker = self.root / "worker_tree.with spaces"
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worker}"
+        projects = self.root / "claude-projects"
+        session_dir = projects / re.sub(r"[^a-zA-Z0-9-]", "-", str(worker))
+        session_dir.mkdir(parents=True)
+        session = session_dir / "b1605855-5d28-4efe-ad71-7a08a4016038.jsonl"
+        session.write_bytes(b"\xffnot a readable transcript")
+        now = int(NOW * 1_000_000_000)
+        os.utime(session, ns=(now - 1, now - 1))
+        args = ["--claude-projects", str(projects), "--omp-sessions", str(self.root / "omp-sessions"),
+                "--ledger", self.env["ORCA_LEDGER"], "--seen", str(self.root / "seen")]
+
+        def observe(command):
+            with contextlib.redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(command(args), 0)
+            return json.loads(stdout.getvalue())
+
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with patch.dict(os.environ, HOME=str(self.root)), patch.object(observer.time, "time_ns", return_value=now), \
+                patch.object(observer, "_phoenix_traces", return_value=(set(), set(), 0)):
+            candidate = observe(observer.scan_main)
+            self.assertEqual((candidate["bot"], candidate["run_status"], candidate["dispatch"]), ("Nick", "unknown", None))
+            self.assertEqual(observe(observer.check_main)["by_bot"], {
+                "Nick": {"seen": 1, "traced": 0, "ledgered": 0, "native_traced": 0, "unwrapped_sessions": 1}})
+            # An explicit reuse makes the directory unsafe to attribute automatically.
+            result = self.launch("--worktree", "name:some worktree")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(observe(observer.scan_main)["bot"], "unknown")
+        self.assertFalse((self.root / "seen").exists())
 
     def run_with_child_results(self, *results):
         args = ["--profile", "personal", "--item", "12", "--task-json", str(self.task),

@@ -333,9 +333,29 @@ def _inventory_parser(name, description):
     return parser
 
 
+def _dispatch_roots(path):
+    roots = {}
+    for row in _records(path):
+        if row.get("dispatch_event") not in ("dispatch", "handoff") or ledger.event_type(row) != "update":
+            continue
+        value = row.get("worktree_path")
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            continue
+        worktree = Path(value)
+        # An existing placement or another creation at the same path makes the
+        # directory ambiguous; the ledger is not evidence about individual runs.
+        if row.get("worktree_created") is True and worktree not in roots:
+            roots[worktree] = _shaped(row.get("bot")) or "unknown"
+        else:
+            roots[worktree] = "unknown"
+    return roots
+
+
 def _discover(args, start, end):
+    bot_roots = _dispatch_roots(args.ledger)
+    bot_roots.update(args.bot_root)
     return session_inventory.discover({"omp": args.omp_sessions, "claude": args.claude_projects},
-                                      dict(args.bot_root), start, end)
+                                      bot_roots, start, end)
 
 
 def check_main(argv=None):
