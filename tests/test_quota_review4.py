@@ -13,7 +13,7 @@ from unittest import mock
 from conductor_orca import picker, quota
 from tests.o2_fixtures import PROFILE, PROVIDERS
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, pools, usage
-from tests.test_quota_review2 import A, B, G, M, go
+from tests.test_quota_review2 import A, B, F, G, M, go
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -124,6 +124,37 @@ class SameCredentialEvidenceTest(unittest.TestCase):  # condition 3
         self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
         d, _, _, _ = go(minimax_rows([(.30, None), (.30, None)]), s, NOW + 1, role="chore", fam="minimax", cur=M)
         self.assertIsNone(d["pools"]["minimax-code"]["used_today"])    # still unknown for the rest of the day
+
+    def test_fable_never_combines_anonymous_weekly_buckets_or_the_five_hour_window(self):
+        def decide(rows):
+            raw = usage()
+            raw["reports"] = [r for r in raw["reports"] if r["provider"] != "anthropic"]
+            for shared, fable, used in rows:
+                limits = [_limit("anthropic:7d", "7d", shared, NOW + 5 * DAY),
+                          _limit("anthropic:5h", "5h", 1 - used, NOW + HOUR)]
+                if fable is not None:
+                    limits.append(_limit("anthropic:7d:fable", "7d", fable, NOW + 5 * DAY, tier="fable"))
+                raw["reports"].append({"provider": "anthropic", "metadata": {}, "limits": limits})
+            d, _, _, _ = go(quota.parse_usage(raw, RULES), cur=F, role="plan")
+            return d["action"], d["target"]
+
+        for rows in (((.90, .01, .10), (.01, .90, .10)),
+                     ((.90, .90, .95), (.90, .01, .10)),
+                     ((.01, .90, .10), (.90, None, .10))):
+            with self.subTest(rows=rows):
+                self.assertEqual(decide(rows), ("handoff", "devin/claude-fable-5-2:high"))
+        self.assertEqual(decide(((.90, None, .10), (.90, .90, .10))), ("continue", None))
+
+    def test_anonymous_membership_transition_does_not_reuse_old_daily_baseline(self):
+        state = None
+        for step, readings in enumerate(((.98,), (.98, .40), (.40,), (.30,), (.90,))):
+            d, state, _, _ = go(minimax_rows([(left, .10) for left in readings]), state, NOW + step,
+                                role="chore", fam="minimax", cur=M)
+            with self.subTest(readings=readings):
+                self.assertEqual(d["pools"]["minimax-code"]["used_today"], None if step else 0)
+                self.assertEqual(d["action"], "continue")
+        d, _, _, _ = go(minimax_rows([(.85, .10)]), state, NOW + DAY, role="chore", fam="minimax", cur=M)
+        self.assertEqual(d["pools"]["minimax-code"]["used_today"], 0)
 
     def test_weekly_exhaustion_alert_uses_weekly_evidence_only(self):
         tmp = tempfile.mkdtemp()

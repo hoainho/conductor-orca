@@ -28,7 +28,7 @@ class CliTest(unittest.TestCase):
         self.env = dict(os.environ, QUOTA_STATE=os.path.join(d, "state", "pacing.json"),
                         QUOTA_ALERT_STATE=os.path.join(d, "state", "alert.json"), QUOTA_NOW=str(NOW),
                         ORCA=self.orca, ORCA_LOG=self.orca_log, OMP=os.path.join(d, "no-omp"),
-                        ROUTE_LOG=os.path.join(d, "route.jsonl"), JEV_LOG=os.path.join(d, "judge.log"),
+                        ROUTE_LOG=os.path.join(d, ".conductor", "route-decisions.jsonl"), JEV_LOG=os.path.join(d, "judge.log"),
                         CONDUCTOR_OTEL_LOG=os.path.join(d, "otel.log"),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")  # never reach the live collector
 
@@ -134,6 +134,10 @@ class QuotaAlertCliTest(CliTest):
 
 
 class ModelRouteCliTest(CliTest):
+    def run_bin(self, name, *args):
+        return subprocess.run([sys.executable, "-I", "-B", os.path.join(ROOT, "tests", "route_cli_fixture.py"),
+                               self.tmp.name, name, *args], capture_output=True, text=True, env=self.env)
+
     def test_jev_down_refuses_without_requesting_approval_and_logs(self):
         task = os.path.join(self.tmp.name, "task.json")
         with open(task, "w") as f:

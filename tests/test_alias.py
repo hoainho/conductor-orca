@@ -172,6 +172,7 @@ class InstallPrePushTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             alias.install_main([wt, "--profile", "alpha"])
         env = dict(os.environ, **self.env)
+        env["GIT_ALLOW_PROTOCOL"] = "file"  # Only this disposable bare repo is a permitted push target.
         # push URL is a local path -> not in profile prefixes -> refused (exit non-zero, push blocked)
         r = subprocess.run(["git", "push", "origin", "feat"], cwd=wt, env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)

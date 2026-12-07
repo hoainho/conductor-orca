@@ -24,6 +24,7 @@ SHA = "a" * 40
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 HAIKU = "devin/claude-haiku-5-5:high"
+ROUTE_CLI = ROOT / "tests/route_cli_fixture.py"
 
 JUDGE = '''
 import json, os, sys
@@ -139,7 +140,7 @@ class DispatchTest(unittest.TestCase):
                         OMP=str(self.script("omp", 'import os; from pathlib import Path; print(Path(os.environ["USAGE"]).read_text())')),
                         CONDUCTOR=str(self.script("judge", JUDGE)), USAGE=str(self.root / "usage.json"),
                         ORCA_LEDGER=str(self.root / "ledger.jsonl"), QUOTA_STATE=str(self.root / "quota.json"),
-                        ROUTE_LOG=str(self.root / "route.jsonl"), JEV_LOG=str(self.root / "judge.jsonl"),
+                        ROUTE_LOG=str(self.root / ".conductor/route-decisions.jsonl"), JEV_LOG=str(self.root / "judge.jsonl"),
                         CONDUCTOR_OTEL_LOG=str(self.root / "otel.log"), STOPPED=str(self.root / "stopped"),
                         CHECKPOINT=str(self.checkpoint),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
@@ -160,7 +161,7 @@ class DispatchTest(unittest.TestCase):
         return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
 
     def run_bin(self, *args):
-        return subprocess.run([sys.executable, "-I", str(ROOT / "bin/dispatch"), *args],
+        return subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "dispatch", *args],
                               capture_output=True, text=True, env=self.env)
 
     def launch(self, *extra):
@@ -299,6 +300,23 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(preview.returncode, 4, preview.stderr)
         self.assertIn("high_risk", json.loads(preview.stdout)["escalation_reasons"])
 
+    def test_environment_cannot_redirect_sticky_owner_history(self):
+        self.env["FAKE_HIGH_RISK"] = "0.8"
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tags": ["prod"]})
+        self.assertEqual(self.launch().returncode, 4)
+        self.env["FAKE_HIGH_RISK"] = "0.0"
+        self.write_json(self.task, {"id": "T-quota", "role": "implement"})
+        self.assertEqual(self.launch("--dry-run").returncode, 4)
+        elsewhere = self.root / "caller-controlled"
+        self.env.update(DISPATCH_ROUTE_HISTORY=str(elsewhere / "history"), ROUTE_LOG=str(elsewhere / "route"),
+                        HOME=str(elsewhere), ORCA_LEDGER=str(elsewhere / "ledger"))
+        for args in ((), ("--dry-run",)):
+            with self.subTest(args=args):
+                result = self.launch(*args)
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertEqual(set(json.loads(result.stdout)["escalation_reasons"]), {"high_risk", "prod"})
+        self.assertEqual(self.records("CALLS"), [])
+
     def test_permission_prod_and_review_waiver_cannot_use_nho_receipts(self):
         self.env["FAKE_CONFIDENCE"] = "0.64"
         for tag in ("new_permission", "prod", "waive_review"):
@@ -415,6 +433,20 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("repair_rounds_exhausted", refused.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
 
+    def test_renamed_task_cannot_reset_or_reclaim_the_same_spec_repair_round(self):
+        task = {"id": "T-quota", "role": "implement", "send_backs": 3}
+        self.write_json(self.task, task)
+        started = self.launch()
+        self.assertEqual(started.returncode, 0, started.stderr)
+        for count, code, reason in ((0, 2, "send_backs_decreased"), (3, 7, "repair round 3 already claimed")):
+            with self.subTest(count=count):
+                self.write_json(self.task, dict(task, id="T-quota-renamed", send_backs=count))
+                stopped = self.launch()
+                self.assertEqual(stopped.returncode, code, stopped.stderr)
+                self.assertIn(reason, stopped.stderr)
+                self.assertNotIn("worker-start", stopped.stdout)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
     def test_new_dispatch_enables_sweep_even_if_quota_already_knows_task_id(self):
         _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", pools(), None, RULES, NOW)
         self.write_json(self.env["QUOTA_STATE"], state)
@@ -446,6 +478,35 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
         self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+
+    def test_scope_refusal_reports_pending_owner_gate_without_judging_or_starting(self):
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "tags": ["new_permission"]})
+        stopped = self.launch("--repo", "id:other")
+        self.assertEqual(stopped.returncode, 10, stopped.stderr)
+        self.assertTrue(stopped.stderr.startswith("dispatch: scope refused"))
+        report = json.loads(stopped.stdout)
+        self.assertEqual(report["refusal_reasons"], ["scope_refused"])
+        self.assertIn("new_permission", report["escalation_reasons"])
+        self.assertEqual(report["approval_exit"], 4)
+        self.assertIn("needs-you", report["approval_instructions"])
+        for key in ("JEV_LOG", "ROUTE_LOG", "QUOTA_STATE", "CALLS"):
+            self.assertFalse(Path(self.env[key]).exists(), key)
+        fixed = self.launch()
+        self.assertEqual(fixed.returncode, 4, fixed.stderr)
+        self.assertIn("needs-you", fixed.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_budget_refusal_reports_pending_owner_gate_without_masking_refusal(self):
+        self.write_json(self.task, {"id": "T-quota", "role": "implement", "budget_exceeded": True, "tags": ["prod"]})
+        stopped = self.launch()
+        self.assertEqual(stopped.returncode, 2, stopped.stderr)
+        self.assertIn("budget_exceeded", stopped.stderr)
+        report = json.loads(stopped.stdout)
+        self.assertEqual(report["refusal_reasons"], ["budget_exceeded"])
+        self.assertIn("prod", report["escalation_reasons"])
+        self.assertEqual(report["approval_exit"], 4)
+        self.assertIn("needs-you", report["approval_instructions"])
+        self.assertEqual(self.records("CALLS"), [])
 
     def test_route_decision_cannot_authorize_another_repo(self):
         self.escalate()
@@ -644,7 +705,7 @@ class DispatchTest(unittest.TestCase):
 
     def record_decision(self, *extra, selector=SONNET, approver="owner", worktree="new-child"):
         placement = ["--worktree", worktree] if worktree is not None else []
-        return subprocess.run([sys.executable, "-I", str(ROOT / "bin/route-decision"), "record",
+        return subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "route-decision", "record",
                                "--task", str(self.task), "--profile", "personal", "--item", "12",
                                "--repo", "id:fixture", "--spec-file", str(self.spec), "--selector", selector,
                                "--approver", approver, "--reason", "Reviewed the escalation", *placement, *extra],
@@ -841,7 +902,8 @@ class DispatchTest(unittest.TestCase):
 
     def audit_jev_exit_zero(self, task_id="T-quota"):
         self.write_json(self.task, {"id": task_id, "role": "implement", "tags": ["backend"]})
-        result = subprocess.run([sys.executable, "-I", str(ROOT / "bin/model-route"), "--task", str(self.task),
+        result = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
+                                 "--task", str(self.task),
                                  "--profile", "personal", "--item", "12"],
                                 capture_output=True, text=True, env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)

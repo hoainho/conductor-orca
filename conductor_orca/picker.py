@@ -162,7 +162,9 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
-    if max_total and total >= max_total:
+    total_full = bool(max_total and total >= max_total)
+    independent = role in ("review", "verify")
+    if total_full and not independent:
         raise CapacityError("worker capacity reached: %d/%d total" % (total, max_total))
 
     allowed_providers = set(profile.get("providers_allowed") or [])
@@ -175,6 +177,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     max_per_provider = _limit(limits, "max_workers_per_provider")
     for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
         access_provider = provider_of(selector)
+        provider_count = per_provider.get(access_provider, 0)
+        provider_full = max_per_provider and provider_count >= max_per_provider
         vendor = vendor_of(selector, extra_rules)
         reason = None
         if access_provider not in allowed_providers:
@@ -189,14 +193,17 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "same model vendor %s as --against" % vendor
         elif access_provider in blocked:
             reason = "provider is blocked by conductor status"
-        elif max_per_provider and per_provider.get(access_provider, 0) >= max_per_provider:
-            reason = "provider capacity reached: %d/%d" % (per_provider.get(access_provider, 0), max_per_provider)
-            capacity_rejected = True
         remaining, reset = quotas.get(access_provider, (None, None))
-        if reason is None and remaining is not None and remaining <= 0:
-            reason = "provider quota is exhausted"
-        if reason is None and chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=exhausted):
-            reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
+        # A review candidate blocked by policy or quota would still be unavailable after freeing a slot.
+        if reason is None and (independent or not provider_full):
+            if remaining is not None and remaining <= 0:
+                reason = "provider quota is exhausted"
+            elif chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=exhausted):
+                reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
+        if reason is None and (total_full or provider_full):
+            reason = ("worker capacity reached: %d/%d total" % (total, max_total) if total_full else
+                      "provider capacity reached: %d/%d" % (provider_count, max_per_provider))
+            capacity_rejected = True
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
         considered.append(item)
@@ -206,6 +213,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
                              reset if reset is not None else float("inf"), order, item))
     if not eligible:
         if capacity_rejected:
+            if total_full:
+                raise CapacityError("worker capacity reached: %d/%d total" % (total, max_total))
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
         if against_vendor:

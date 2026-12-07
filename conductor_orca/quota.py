@@ -116,6 +116,10 @@ def _label(accounts, cfg):
     return out
 
 
+def _account_id(provider, identity):
+    return hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12]
+
+
 def parse_usage(raw, rules):
     """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
     providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
@@ -152,10 +156,11 @@ def parse_usage(raw, rules):
         # per provider is unambiguous; several make the pool ambiguous (never told apart by row order).
         identity = meta.get("accountId") or meta.get("email") or (
             "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else None)
-        if identity is None:
+        unnamed = identity is None
+        if unnamed:
             anonymous[provider] = anonymous.get(provider, 0) + 1
             identity = "anon" if anonymous[provider] == 1 else "anon%d" % anonymous[provider]
-        base = {"id": hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12],
+        base = {"id": _account_id(provider, identity), "anonymous": unnamed,
                 "_email": meta.get("email"), "_identity": str(identity),
                 "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
         accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None))
@@ -166,27 +171,27 @@ def parse_usage(raw, rules):
     for name, rows in accounts.items():
         if not rows:
             continue
+        left = sum(a["left"] for a in rows) / len(rows)
         source = cfg[name].get("bucket_of") or name
-        if anonymous.get(source, 0) > 1:
-            # Several credentials without a stable id: they cannot be told apart across readings (row order is not an
-            # identity). One aggregate account carries the pool quota (mean, later reset = smaller daily budget) and
-            # every row's own (weekly, 5h) pair: hard limits are checked on each row, both windows together, before
-            # the aggregate may serve. `sig` (the number of rows) tells whether two readings are the same set.
-            resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
-            used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
-            rows = [{"id": hashlib.sha256(("%s|aggregate" % source).encode()).hexdigest()[:12], "label": "?",
-                     "aggregate": True, "left": sum(a["left"] for a in rows) / len(rows),
-                     "reset_at": max(resets) if resets else None,
-                     "window_5h_used": min(used) if len(used) == len(rows) else None,
-                     "rows": [{"left": a["left"], "window_5h_used": a["window_5h_used"]} for a in rows],
-                     "sig": len(rows)}]
+        unnamed = [a for a in rows if a["anonymous"]]
+        if unnamed and anonymous.get(source, 0) > 1:
+            # Keep known credentials separate. Anonymous rows have no cross-reading identity, but their IDs can
+            # join buckets within this one reading, even when a row doesn't report a Fable bucket.
+            rows = _label([a for a in rows if not a["anonymous"]], cfg[name])
+            resets = [a["reset_at"] for a in unnamed if a["reset_at"] is not None]
+            used = [a["window_5h_used"] for a in unnamed if a["window_5h_used"] is not None]
+            rows.append({"id": _account_id(source, "aggregate"), "label": "?", "anonymous": True,
+                         "aggregate": True, "left": sum(a["left"] for a in unnamed) / len(unnamed),
+                         "reset_at": max(resets) if resets else None,
+                         "window_5h_used": min(used) if len(used) == len(unnamed) else None,
+                         "rows": [{k: a[k] for k in ("id", "left", "window_5h_used")} for a in unnamed]})
         else:
             rows = _label(rows, cfg[name])
         resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
         used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
-        pools[name] = {"left": sum(a["left"] for a in rows) / len(rows), "reset_at": min(resets) if resets else None,
+        pools[name] = {"left": left, "reset_at": min(resets) if resets else None,
                        "window_5h_used": min(used) if used else None, "accounts": rows,
-                       "ambiguous": anonymous.get(source, 0) > 1}
+                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
     return pools
 
 
@@ -223,7 +228,7 @@ def day_key(now, rules):
 
 def new_state():
     return {"schema": STATE_SCHEMA, "day": None, "virtual_day": 0, "exhaustion_mode": False, "accounts": {},
-            "sweep": None, "tasks": {}, "notices": {}}
+            "sweep": None, "tasks": {}, "notices": {}, "anonymous_sets": {}}
 
 
 def _reserve(state, rules):
@@ -241,7 +246,7 @@ def _budget(st, state, rules, now):
 
 def _rebudget(state, rules, now, reset_consumed=False):
     for st in state["accounts"].values():
-        if reset_consumed:
+        if reset_consumed and (st.get("incomparable_day") is None or st["incomparable_day"] != state["day"]):
             st["consumed"] = 0.0
         st["budget"] = _budget(st, state, rules, now)
 
@@ -253,21 +258,43 @@ def _new_period(st, acc):
     return acc["left"] > st["last_left"] + NEW_PERIOD_LEFT_JUMP
 
 
+def _anonymous_history(state, name, pool, rules, today):
+    count = pool["anonymous_count"]
+    previous = state["anonymous_sets"].get(name)
+    if previous is None:
+        # Legacy aggregate means could also include named accounts. Treat them as incomparable for the day.
+        source = rules["pools"][name].get("bucket_of") or name
+        single = state["accounts"].get(f"{name}/{_account_id(source, 'anon')}")
+        aggregate = state["accounts"].get(f"{name}/{_account_id(source, 'aggregate')}")
+        if single or aggregate:
+            previous = {"count": aggregate["sig"] if aggregate else 1,
+                        "unknown_day": state["day"] if aggregate else None}
+    unknown = (state["day"] == today and previous is not None and
+               (previous["count"] != count or previous["unknown_day"] == today))
+    state["anonymous_sets"][name] = {"count": count, "unknown_day": today if unknown else None}
+    return unknown
+
+
 def _observe(state, pools, rules, now):
     """Fold one reading into the per-account state. Accounts missing from the reading keep their baseline."""
+    today = day_key(now, rules)
     for name, pool in pools.items():
+        unknown = _anonymous_history(state, name, pool, rules, today)
         for acc in pool["accounts"]:
             key = _key(name, acc)
             st = state["accounts"].get(key)
-            if st is not None and acc.get("aggregate") and st.get("sig") != acc.get("sig"):
-                # a different set of anonymous credentials: the difference of two means is not usage
-                st.update(consumed=None, last_left=acc["left"], reset_at=acc["reset_at"], sig=acc.get("sig"),
-                          seen=now)
+            if acc["anonymous"] and unknown:
+                # Different or unproven membership: a change in the reported mean is not consumption.
+                if st is None or st.get("incomparable_day") != today:
+                    st = state["accounts"][key] = {"pool": name, "vday_base": state["virtual_day"],
+                                                   "incomparable_day": today, "consumed": None}
+                st.update(label=acc["label"], last_left=acc["left"], reset_at=acc["reset_at"], seen=now)
+                st["budget"] = _budget(st, state, rules, now)
                 continue
             if st is None or _new_period(st, acc):
                 st = state["accounts"][key] = {"pool": name, "label": acc["label"], "last_left": acc["left"],
                                                "reset_at": acc["reset_at"], "consumed": 0.0,
-                                               "vday_base": state["virtual_day"], "seen": now, "sig": acc.get("sig")}
+                                               "vday_base": state["virtual_day"], "seen": now}
                 st["budget"] = _budget(st, state, rules, now)
                 continue
             if st["consumed"] is not None:           # unknown stays unknown until the day ends
@@ -429,6 +456,21 @@ def _account_rows(cand, pools, rules):
         out.append((acc["label"], rows))
     return out
 
+def _hard_limits(rows, state, rules):
+    for _, account in rows:
+        if reason := _acc_hard(account, state, rules):
+            return reason
+    if len(rows) > 1 and rows[0][1].get("aggregate"):
+        # A shared Anthropic row and its Fable row must both be usable; separate best rows prove nothing.
+        usable = None
+        for _, account in rows:
+            ids = {row["id"] for row in account["rows"] if _row_hard(row, state, rules) is None}
+            usable = ids if usable is None else usable & ids
+            if not usable:
+                return "weekly_reserve"
+    return None
+
+
 
 def _cand_status(cand, pools, state, rules, blocked_429):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
@@ -442,7 +484,7 @@ def _cand_status(cand, pools, state, rules, blocked_429):
     for label, rows in accounts:
         if rows is None:
             continue                     # a bucket of this account is not reported: it cannot be proven usable
-        hard = next((h for h in (_acc_hard(a, state, rules) for _, a in rows) if h), None)
+        hard = _hard_limits(rows, state, rules)
         if hard:
             first_hard = first_hard or hard
             continue
@@ -592,9 +634,10 @@ def _system_exhausted(pools, rules):
 def _pool_view(name, pool, state):
     rows = [state["accounts"][_key(name, acc)] for acc in pool["accounts"]]
     budgets = [r["budget"] for r in rows]
+    unknown = state["anonymous_sets"][name]["unknown_day"] == state["day"]
     return {"left": round(pool["left"], 4), "reset_at": iso(pool["reset_at"]),
             "daily_budget": None if None in budgets else round(sum(budgets) / len(budgets), 4),
-            "used_today": None if any(r["consumed"] is None for r in rows)
+            "used_today": None if unknown or any(r["consumed"] is None for r in rows)
             else round(sum(r["consumed"] for r in rows) / len(rows), 4)}
 
 
