@@ -42,7 +42,9 @@ Owner rules of 2026-12-07 (`~/.orca/bots/nho/memory/conductor-strategy.md`); dat
 
 For `escalate_to: owner`, ask the owner on your bot's own item (`needs-you`) and use the approval comment's event ID. `--approver nho` is deprecated. Only the owner may override an exit-0 route. To audit without starting a worker, use `bin/model-route --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"` (not `dispatch --dry-run`). Keep the task and spec files unchanged. Use `id:<repo-id>` for `$REPO`. Pass `--worktree` explicitly when recording: `new-child`, `new-top-level`, or `id:<repo-id>::<path>`.
 
-Increase `send_backs` for repairs on the same item: rounds 1–3 are allowed, with Opus required at rounds 2–3. The item retains the highest count when the task `id` changes, and dispatch reserves each round for the item's spec before starting. Quota waits and dry runs do not claim it, and quota handoff stays in the same round. After the final round, ask the owner whether to stop or re-scope; do not reset the counter or record another routing receipt.
+For repairs, keep the same `lineage` in `task.json` and increase `send_backs`. `lineage` defaults to the task `id`; if you rename a task, carry its original lineage explicitly. Sibling tasks on the same item have their own lineage and can start at zero. Dispatch tracks counts and claims each round once per profile, item and lineage, even if the spec changes. Rounds 1–3 are allowed, with Opus required at rounds 2–3; after the final round, ask the owner whether to stop or re-scope. Quota waits and dry runs do not claim a round. Handoff (`--retry-of` in Orca) carries the predecessor's lineage, round and checkpoint automatically.
+
+Giving the same work a new task ID without carrying its lineage is a process violation. Dispatch cannot distinguish that from a genuine sibling task; reviewers can trace it in the dispatch audit ledger, which records the original task ID (`quota_task`) and effective `lineage`.
 
 ```sh
 # Preview and verify the owner's comment without claiming it. Check every binding field.

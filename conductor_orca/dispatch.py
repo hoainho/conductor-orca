@@ -333,19 +333,12 @@ def _dispatch(args):
     _require_provider(profile, policy, role, requested, decision)
     checkpoint_id = str(uuid.uuid4())
     task_key = str(task.get("id") or checkpoint_id)
+    lineage = model_route.task_lineage(task) or task_key
     round_number = model_route.repair_round(task)
-    repair_path = None
-    if round_number:
-        spec_hash = sha256(spec.encode("utf-8")).hexdigest()
-        repair_path = _repair_path(args.profile, args.item, "spec:" + spec_hash, round_number)
-        if os.path.lexists(repair_path):
-            _repeated_repair(round_number)
-        # Pre-lineage claims used the caller ID. Honour them after an upgrade, including renamed tasks.
-        for row in model_route.audit_rows(args.profile, args.item, model_route.default_log_path()):
-            previous = row["task"]
-            if (previous.get("id") and model_route.repair_round(previous) == round_number and
-                    os.path.lexists(_repair_path(args.profile, args.item, previous["id"], round_number))):
-                _repeated_repair(round_number)
+    # A default lineage retains the task-ID claim format used before spec-hash claims.
+    repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
+    if repair_path is not None and os.path.lexists(repair_path):
+        _repeated_repair(round_number)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
     if selected != requested:
@@ -359,7 +352,7 @@ def _dispatch(args):
             raise DispatchError("quota target is not in the approved model route")
         _require_provider(profile, policy, role, selected, decision)
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
-               model_requested=requested, quota_task=task_key, context_tokens=task.get("context_tokens"),
+               model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
     if round_number:
         row["repair_round"] = round_number
@@ -452,6 +445,7 @@ def _handoff(args):
         Path(temp).unlink(missing_ok=True)
     row = dict(dispatch_event="handoff", company=old["company"], bot=profile["bot"], item=old["item"], task=args.task,
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
+               lineage=old.get("lineage", old["quota_task"]),
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
