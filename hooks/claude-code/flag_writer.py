@@ -94,10 +94,17 @@ def _dir_fd(parent, env, explicit):
 
 
 def _open_file(dirfd, name, flags):
-    try:
-        fd = os.open(name, flags | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600, dir_fd=dirfd)
-    except OSError as exc:
-        raise _wrap(exc, name)
+    fd = None
+    for attempt in range(8):
+        try:
+            fd = os.open(name, flags | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600, dir_fd=dirfd)
+            break
+        except FileNotFoundError:
+            # macOS can report ENOENT for O_CREAT|O_NOFOLLOW while another process creates the same file: retry
+            if not flags & os.O_CREAT or attempt == 7:
+                raise
+        except OSError as exc:
+            raise _wrap(exc, name)
     info = os.fstat(fd)
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1:
         os.close(fd)
