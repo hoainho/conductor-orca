@@ -1,6 +1,6 @@
-# Playbook v9 — quota and routing (IN FORCE for PixelForge from 2026-12-07; other bots when announced)
+# Playbook v9 — quota and routing (IN FORCE for every bot from 2026-12-07)
 
-Applies on top of v8. Where v8 step 5 ("Subscription fallback", "Implementation models", vendor pinning) or step 6 conflicts, this section wins. Source of the rules: `~/.orca/bots/nho/memory/conductor-strategy.md`. Picture: https://claude.ai/artifact/VmUeFXUpPBtyU4y2k7oGvh
+Applies on top of v8 to Nick, Vesper, Yara, PixelForge and Studio. Where v8 step 5 ("Subscription fallback", "Implementation models", vendor pinning) or step 6 conflicts, this section wins. Source of the rules: `~/.orca/bots/nho/memory/conductor-strategy.md`. Picture: https://claude.ai/artifact/VmUeFXUpPBtyU4y2k7oGvh
 
 `ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/quota-router` (branch hoainho/quota-router @7b92ab6, PR hoainho/conductor-orca#5, cross-vendor reviewed) for `bin/model-route` and `bin/quota-gate` NOW. `bin/dispatch` becomes mandatory when Nho announces the integrated branch conductor-v9; until then start workers with `orca orchestration worker-start` yourself, using the model and selector these two commands return and the checkpoint rules in §4.
 
