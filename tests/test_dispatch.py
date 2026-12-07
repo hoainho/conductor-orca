@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -6,15 +8,17 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from conductor_orca import quota
-from tests.quota_fixtures import DAY, NOW, RULES, pools, usage
+from conductor_orca import dispatch, quota
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, pools, usage
 
 ROOT = Path(__file__).resolve().parents[1]
 WT = "fixture::/some worktree"
 SHA = "a" * 40
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
+HAIKU = "devin/claude-haiku-5-5:high"
 
 JUDGE = '''
 import json, os, sys
@@ -41,9 +45,14 @@ if verb == "worker-start":
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
     d = "ctx_new" if "--retry-of" in args else "ctx_old"
-    receipt = {"dispatch": {"id": d, "taskId": "task_orca", "runId": "run_test"},
-        "worker": {"startOptions": {"launch": {"effective": {"agent": opt("--agent"), "model": opt("--model")}}}}}
+    state = os.environ.get("FAKE_START_STATE", "ready") if d == "ctx_old" else "ready"
+    effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
+    receipt = {"dispatchId": d, "taskId": "task_orca", "runId": "run_test", "state": state,
+        "launch": {"effective": effective}}
+    if state == "outcome_unknown":
+        receipt.update(stage="turn_start_unobserved", turnStart="unobserved")
     print(json.dumps({"ok": True, "result": receipt}))
+    sys.exit(0 if state == "ready" else 1)
 elif verb == "worker-show":
     stopped = Path(os.environ["STOPPED"]).exists()
     receipt = {"dispatch": {"id": "ctx_old", "taskId": "task_orca", "runId": "run_test",
@@ -52,7 +61,8 @@ elif verb == "worker-show":
         "projection": {"liveness": {"verdict": "exited" if stopped else "live", "source": "execution_host"}}}
     print(json.dumps({"ok": True, "result": receipt}))
 elif verb == "dispatch-show":
-    print(json.dumps({"ok": True, "result": {"dispatch": {"id": os.environ.get("FAKE_LATEST", "ctx_old")}}}))
+    latest = "ctx_newer" if Path(os.environ["STOPPED"]).exists() and os.environ.get("FAKE_LATEST_AFTER_STOP") else os.environ.get("FAKE_LATEST", "ctx_old")
+    print(json.dumps({"ok": True, "result": {"dispatch": {"id": latest}}}))
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
     wt = "fixture::/some worktree" if selector != "name:wrong" else "fixture::/wrong"
@@ -63,7 +73,16 @@ elif verb == "worker-stop":
         sys.exit(1)
     if os.environ.get("FAKE_STOP") != "unproven":
         Path(os.environ["STOPPED"]).touch()
-    print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_old", "state": "stopped", "processAction": "closed_agent_terminal"}}))
+    if os.environ.get("FAKE_FINAL_CHECKPOINT"):
+        Path(os.environ["CHECKPOINT"]).write_text(os.environ["FAKE_FINAL_CHECKPOINT"])
+    receipt = {"dispatchId": "ctx_old", "state": "stopped", "processAction": "closed_agent_terminal"}
+    if os.environ.get("FAKE_STOP") == "helper_live":
+        receipt["helpers"] = [{"dispatchId": "ctx_helper", "state": "outcome_unknown"}]
+    print(json.dumps({"ok": True, "result": receipt}))
+elif verb == "send":
+    if os.environ.get("FAKE_NOTICE_DELIVERED"):
+        sys.exit(0)
+    sys.exit(1)  # model an undelivered notice without contacting Orca
 '''
 
 
@@ -91,6 +110,7 @@ class DispatchTest(unittest.TestCase):
                         ORCA_LEDGER=str(self.root / "ledger.jsonl"), QUOTA_STATE=str(self.root / "quota.json"),
                         ROUTE_LOG=str(self.root / "route.jsonl"), JEV_LOG=str(self.root / "judge.jsonl"),
                         CONDUCTOR_OTEL_LOG=str(self.root / "otel.log"), STOPPED=str(self.root / "stopped"),
+                        CHECKPOINT=str(self.checkpoint),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S"})
         self.write_json(self.env["USAGE"], usage())
@@ -139,6 +159,48 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["model_launched"], SONNET)
         self.assertIn("policy_commit", row)
 
+    def run_with_child_results(self, *results):
+        args = ["--profile", "personal", "--item", "12", "--task-json", str(self.task),
+                "--spec-file", str(self.spec), "--repo", "id:fixture"]
+        with patch.object(dispatch, "_run", side_effect=results), contextlib.redirect_stdout(io.StringIO()) as stdout, \
+                contextlib.redirect_stderr(io.StringIO()) as stderr:
+            code = dispatch.main(args)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_successful_route_exit_with_escalation_flag_still_stops(self):
+        route = subprocess.CompletedProcess([], 0, json.dumps({"escalate_to_nho": True,
+                                                               "escalation_reasons": ["high_risk"]}))
+        code, stdout, stderr = self.run_with_child_results(route)
+        self.assertEqual(code, 4, stderr)
+        self.assertIn("high_risk", stdout)
+        self.assertIn("Nho", stderr)
+
+    def test_unexpected_upstream_exits_do_not_take_on_dispatch_meanings(self):
+        route = subprocess.CompletedProcess([], 0, json.dumps({"task": {"id": "T-quota"}, "role": "implement",
+                                                               "selector": SONNET, "choice": "claude-sonnet-5-5"}))
+        for results in ((subprocess.CompletedProcess([], 5, ""),),
+                        (route, subprocess.CompletedProcess([], 4, ""))):
+            with self.subTest(results=results):
+                code, stdout, stderr = self.run_with_child_results(*results)
+                self.assertEqual(code, 2, stderr)
+                self.assertNotIn("worker-start", stdout)
+
+    def test_quota_usage_unavailable_does_not_start_worker(self):
+        self.write_json(self.env["USAGE"], {"reports": []})
+        result = self.launch()
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_undelivered_quota_notice_does_not_start_worker(self):
+        self.write_json(self.env["USAGE"], usage(anthropic=(0, 1, 6 * DAY), codex=(("a@x", 0, 6 * DAY),),
+                                                devin=(("d@x", 0, 6 * DAY),)))
+        result = self.launch()
+        self.assertEqual(result.returncode, 8, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["action"], "exhausted")
+        self.assertIn("notice to Nho", result.stderr)
+        self.assertEqual({c["args"][1] for c in self.records("CALLS")}, {"send"})
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
     def test_low_confidence_prints_escalation_without_touching_quota_or_orca(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         result = self.launch()
@@ -168,17 +230,33 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["model_launched"], "devin/claude-sonnet-5-5:high")
 
     def test_rotated_day_uses_target_when_native_still_blocked(self):
-        raw = pools(anthropic=(0.9, 0.91, 6 * DAY))
-        _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", raw, None, RULES, NOW)
-        for key in RULES["pacing"]["rotation_pools"]:
-            state["pools"][key]["day_start_left"] += state["pools"][key]["daily_budget"] + 0.001
+        baseline = pools(anthropic=(.8, .91, 4 * DAY), codex=(("a@x", .8, 4 * DAY),),
+                         devin=(("d@x", .8, 4 * DAY),), fable=(.8, 4 * DAY), minimax=(.8, .1, 4 * DAY))
+        _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", baseline, None, RULES, NOW)
         self.write_json(self.env["QUOTA_STATE"], state)
-        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+        self.write_json(self.env["USAGE"], usage(anthropic=(.6, .91, 4 * DAY), codex=(("a@x", .6, 4 * DAY),),
+                                                devin=(("d@x", .6, 4 * DAY),), fable=(.6, 4 * DAY),
+                                                minimax=(.6, .1, 4 * DAY)))
+        self.env["FAKE_NOTICE_DELIVERED"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["send", "worker-start"])
+        self.assertEqual(json.loads(Path(self.env["QUOTA_STATE"]).read_text())["virtual_day"], 1)
+
+    def test_new_dispatch_enables_sweep_even_if_quota_already_knows_task_id(self):
+        _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", pools(), None, RULES, NOW)
+        self.write_json(self.env["QUOTA_STATE"], state)
+        self.write_json(self.env["USAGE"], usage(devin=(("d@x", .9, 30 * HOUR),)))
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
-        self.assertEqual(self.records("CALLS"), [])
-        self.assertEqual(json.loads(Path(self.env["QUOTA_STATE"]).read_text())["virtual_day"], 0)
+
+    def test_new_dispatch_rejects_worktree_in_another_repo(self):
+        result = self.launch("--worktree", "name:some worktree", "--repo", "id:other")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("does not belong to the requested repo", result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show"])
 
     def test_wait_and_exhausted_have_distinct_exit_codes_and_resets(self):
         for code, raw, reason in (
@@ -200,8 +278,46 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
 
+    def test_nonready_start_with_dispatch_receipt_is_logged_and_can_handoff(self):
+        self.env["FAKE_START_STATE"] = "outcome_unknown"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("do not start it again", result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch"], row["task"], row["model_launched"], row["outcome"]),
+                         ("ctx_old", "task_orca", SONNET, "pending"))
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old", "ctx_new"])
+
+    def test_starting_worker_is_logged_but_failed_start_is_not(self):
+        self.env["FAKE_START_STATE"] = "failed"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        self.env["FAKE_START_STATE"] = "starting"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch"], row["outcome"]), ("ctx_old", "pending"))
+
+    def test_start_with_wrong_model_is_logged_but_not_authorized_for_handoff(self):
+        self.env["FAKE_START_MODEL"] = "claude-opus-5-5"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("did not confirm the selected launch model", result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["dispatch"], "ctx_old")
+        self.assertIsNone(row["model_launched"])
+        result = self.retry()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no verified dispatch gate ledger row", result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+
     def test_handoff_fences_old_writer_then_retries_same_task_and_loads_checkpoint(self):
         self.prepare_retry()
+        self.env["FAKE_FINAL_CHECKPOINT"] = "Updated by the old worker during stop.\n"
         result = self.retry()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.records("CALLS")
@@ -213,9 +329,17 @@ class DispatchTest(unittest.TestCase):
         [initial, retry] = self.records("ORCA_LEDGER")
         resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
         self.assertIn(str(resume), calls[0]["spec"])
-        self.assertEqual(resume.read_text(), self.checkpoint.read_text())
+        self.assertEqual(resume.read_text(), self.env["FAKE_FINAL_CHECKPOINT"])
         self.assertEqual((retry["dispatch"], retry["retry_of"], retry["reason"], retry["sha"], retry["attempt"]),
                          ("ctx_new", "ctx_old", "window_5h", SHA, 2))
+
+    def test_handoff_for_429_uses_devin_even_when_native_usage_is_healthy(self):
+        self.prepare_retry()
+        self.write_json(self.env["USAGE"], usage())
+        result = self.retry("--rate-limited")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["reason"], "rate_limit_429")
 
     def test_handoff_does_not_start_after_failed_or_unproven_stop(self):
         self.prepare_retry()
@@ -242,10 +366,38 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
         self.assertFalse((self.root / "checkpoints").exists())
 
-    def test_new_dispatch_does_not_switch_model_family_for_quota(self):
+    def test_handoff_checks_latest_again_after_stop(self):
+        self.prepare_retry()
+        self.env["FAKE_LATEST_AFTER_STOP"] = "1"
+        result = self.retry()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("no longer the latest attempt", result.stderr)
+        self.assertTrue(Path(self.env["STOPPED"]).exists())
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
+        self.assertNotIn("worker-start", result.stdout)
+        self.assertFalse((self.root / "checkpoints").exists())
+
+    def test_handoff_refuses_replacement_if_a_helper_may_still_be_live(self):
+        self.prepare_retry()
+        self.env["FAKE_STOP"] = "helper_live"
+        result = self.retry()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("did not confirm a clean worker stop", result.stderr)
+        self.assertTrue(Path(self.env["STOPPED"]).exists())
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
+        self.assertNotIn("worker-start", result.stdout)
+
+    def test_handoff_refuses_a_different_task_before_stop(self):
+        self.prepare_retry()
+        result = self.retry("--task", "task_other")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("does not match the requested task", result.stderr)
+        self.assertNotIn("worker-stop", result.stdout)
+        self.assertNotIn("worker-start", result.stdout)
+
+    def test_new_chore_uses_approved_haiku_fallback_when_minimax_is_blocked(self):
         self.write_json(self.task, {"role": "chore"})
         self.write_json(self.env["USAGE"], usage(minimax=(0.44, 0.91, 6 * DAY)))
         result = self.launch("--dry-run")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("not in the approved model route", result.stderr)
-        self.assertNotIn("worker-start", result.stdout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"--agent omp --model {HAIKU}", result.stdout)

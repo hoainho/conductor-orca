@@ -14,7 +14,7 @@ import uuid
 from . import common, ledger, quota, routing
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
-WAIT, EXHAUSTED = 5, 6
+NO_USAGE, ESCALATE, WAIT, EXHAUSTED, NOTICE_PENDING = 3, 4, 5, 6, 8
 
 
 class DispatchError(Exception):
@@ -33,8 +33,9 @@ def _local(group, verb, *args):
             "--environment", "local", *args, "--json", *(["--full"] if group == "orchestration" else [])]
 
 
-def _orca_result(result):
-    if result.returncode:
+def _orca_result(result, *, start=False):
+    # --full exits 1 even when Orca holds the task or hasn't observed its turn yet.
+    if result.returncode and not (start and result.returncode == 1):
         if result.stdout:
             print(result.stdout, end="", file=sys.stderr)
         raise DispatchError("Orca refused or did not confirm the command; inspect its receipt before retrying", 7)
@@ -43,6 +44,8 @@ def _orca_result(result):
     except ValueError as exc:
         raise DispatchError("Orca returned no readable receipt; do not retry blindly", 7) from exc
     if not isinstance(value, dict) or not value.get("ok") or not isinstance(value.get("result"), dict):
+        if result.stdout:
+            print(result.stdout, end="", file=sys.stderr)
         raise DispatchError("Orca returned no confirmed result; do not retry blindly", 7)
     return value["result"]
 
@@ -62,26 +65,36 @@ def _route(args):
             result = _run(cmd, env=env)
     else:
         result = _run(cmd)
-    if result.returncode:
+    if result.returncode not in (0, 4):
+        raise DispatchError(f"model-route failed (exit {result.returncode})")
+    route = None if result.returncode == 4 else json.loads(result.stdout)
+    if result.returncode == 4 or (isinstance(route, dict) and route.get("escalate_to_nho")):
         if result.stdout:
             print(result.stdout, end="")
-        if result.returncode == 4:
-            raise DispatchError("model-route escalated to Nho; no worker started", 4)
-        raise DispatchError("model-route failed", result.returncode)
-    return json.loads(result.stdout)
+        raise DispatchError("model-route escalated to Nho; no worker started", ESCALATE)
+    if not isinstance(route, dict):
+        raise DispatchError("model-route returned no route")
+    return route
 
 
-def _quota(role, family, current, task, context, *, boundary=False, dry_run=False):
+def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
     if boundary:
         cmd += ["--boundary"]
+    if rate_limited:
+        cmd += ["--rate-limited"]
     if dry_run:
         cmd += ["--dry-run"]
     result = _run(cmd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else None)
+    if result.returncode == 3:
+        raise DispatchError("quota usage unavailable", NO_USAGE)
+    if result.returncode == 5:
+        print(result.stdout, end="")
+        raise DispatchError("quota notice to Nho is pending; no worker started or stopped", NOTICE_PENDING)
     if result.returncode:
-        raise DispatchError("quota-gate failed", result.returncode)
+        raise DispatchError(f"quota-gate failed (exit {result.returncode})")
     decision = json.loads(result.stdout)
     if (decision["schema"], decision["role"], decision["family"], decision["current"]) != (1, role, family, current):
         raise DispatchError("quota-gate returned a decision for a different route")
@@ -147,20 +160,25 @@ def _start(flags, row, selected, spec=None, dry_run=False):
     if dry_run:
         return
     result = _run(cmd, spec, dict(os.environ, **meta))
-    receipt = _orca_result(result)
+    receipt = _orca_result(result, start=True)
     print(result.stdout, end="", flush=True)
+    dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
+    if state not in ("ready", "starting", "outcome_unknown") or not all(
+            isinstance(value, str) and value for value in (dispatch_id, task_id)):
+        raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
+    effective = (receipt.get("launch") or {}).get("effective") or {}
+    model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
     try:
-        dispatch = receipt["dispatch"]
-        actual = receipt["worker"]["startOptions"]["launch"]["effective"]
-        model_launched = selected if (actual.get("agent"), actual.get("model")) == (agent, model) else None
-        ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=dispatch["id"],
-                                  task=dispatch["taskId"], provider=common.provider_of(selected), selected=selected,
+        ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=dispatch_id,
+                                  task=task_id, provider=common.provider_of(selected), selected=selected,
                                   ts=datetime.now(timezone.utc).isoformat(),
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
     except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
         raise DispatchError(f"worker start accepted; ledger write failed: {exc}; do not retry blindly", 7) from exc
     if model_launched is None:
-        raise DispatchError("Orca did not confirm the selected launch model; inspect the dispatch", 7)
+        raise DispatchError(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
+    if state != "ready":
+        raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
 def _dispatch(args):
@@ -174,7 +192,8 @@ def _dispatch(args):
     task_key = str(task.get("id") or checkpoint_id)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
-    if selected != requested and (selected not in route["fallback_chain"] or routing.family_of(selected, rules) != family):
+    if selected != requested and (selected not in route["fallback_chain"] or (
+            routing.family_of(selected, rules) != family and not (role == "chore" and selected in rules["chore_chain"]))):
         raise DispatchError("quota target is not in the approved model route")
     bot = _profile(args.profile, selected)
     if args.worktree in ("new-child", "new-top-level"):
@@ -234,7 +253,8 @@ def _handoff(args):
     current = old["model_launched"]
     rules = quota.load_rules()
     family = routing.family_of(current, rules)
-    selected, reason = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"])
+    selected, reason = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
+                              rate_limited=args.rate_limited)
     key = routing.model_key(current, rules, family)
     if (not key or family not in ("claude", "gpt") or selected == current or
             selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
@@ -284,6 +304,7 @@ def main(argv=None):
         parser.add_argument("--dispatch", required=True)
         parser.add_argument("--task", required=True)
         parser.add_argument("--checkpoint", required=True, type=Path)
+        parser.add_argument("--rate-limited", action="store_true", help="the current provider returned 429 / usage limit")
     else:
         parser.add_argument("--profile", required=True)
         parser.add_argument("--item", required=True, type=int)
@@ -291,7 +312,9 @@ def main(argv=None):
         parser.add_argument("--spec-file", required=True, type=Path)
         parser.add_argument("--repo", required=True)
         parser.add_argument("--dry-run", action="store_true", help="ask Jev and read quota, but do not dispatch or persist state")
-        parser.epilog = "For an existing task: dispatch handoff --help. Exit 4: ask Nho; 5: wait; 6: exhausted; 7: inspect Orca receipt."
+    parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
+                     "4: ask Nho; 5: wait; 6: exhausted; 7: inspect Orca receipt, do not repeat blindly; "
+                     "8: quota notice to Nho is pending.")
     args = parser.parse_args(argv[1:] if handoff else argv)
     try:
         if not handoff and args.item < 1:
