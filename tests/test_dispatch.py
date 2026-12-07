@@ -30,7 +30,7 @@ import json, os, sys
 assert sys.argv[1] == "judge"
 args = dict(zip(sys.argv[2::2], sys.argv[3::2]))
 state = json.loads(args["--state"])
-print(json.dumps({"answers": {"model_route": {"choice": state["default"],
+print(json.dumps({"answers": {"model_route": {"choice": os.environ.get("FAKE_CHOICE", state["default"]),
     "confidence": float(os.environ.get("FAKE_CONFIDENCE", "0.97"))},
     "high_risk": {"noul": float(os.environ.get("FAKE_HIGH_RISK", "0"))}}}))
 '''
@@ -104,8 +104,6 @@ elif verb == "worker-stop":
         receipt["helpers"] = [{"dispatchId": "ctx_helper", "state": "outcome_unknown"}]
     print(json.dumps({"ok": True, "result": receipt}))
 elif verb == "send":
-    if os.environ.get("FAKE_NOTICE_DELIVERED"):
-        sys.exit(0)
     sys.exit(1)  # model an undelivered notice without contacting Orca
 '''
 
@@ -117,7 +115,13 @@ class DispatchTest(unittest.TestCase):
         shutil.copytree(ROOT / "tests/fixtures/policy", policy)
         self.providers = policy / "providers.json"
         providers = json.loads(self.providers.read_text())
+        providers["roles"]["debug"] = "find a root cause"
+        providers["providers"]["openai-codex"]["allowed_roles"].append("debug")
         self.write_json(self.providers, dict(providers, jev={"decides": ["model_route"]}))
+        self.profile = policy / "profiles" / "personal.json"
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile, dict(profile, repos=[
+            {"orca_repo": "id:fixture", "name": "fixture", "tests": {}, "nano_brain_workspace": "fixture"}]))
         git = ["git", "-C", str(policy), "-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
                "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false"]
         git_env = dict(os.environ, GIT_ALLOW_PROTOCOL="none")
@@ -219,18 +223,18 @@ class DispatchTest(unittest.TestCase):
     def run_with_child_results(self, *results):
         args = ["--profile", "personal", "--item", "12", "--task-json", str(self.task),
                 "--spec-file", str(self.spec), "--repo", "id:fixture"]
-        with patch.object(dispatch, "_run", side_effect=results), contextlib.redirect_stdout(io.StringIO()) as stdout, \
-                contextlib.redirect_stderr(io.StringIO()) as stderr:
+        with patch.dict(os.environ, self.env), patch.object(dispatch, "_run", side_effect=results), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout, contextlib.redirect_stderr(io.StringIO()) as stderr:
             code = dispatch.main(args)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def test_successful_route_exit_with_escalation_flag_still_stops(self):
-        route = subprocess.CompletedProcess([], 0, json.dumps({"escalate_to_nho": True,
+        route = subprocess.CompletedProcess([], 0, json.dumps({"escalate_to": "owner",
                                                                "escalation_reasons": ["high_risk"]}))
         code, stdout, stderr = self.run_with_child_results(route)
         self.assertEqual(code, 4, stderr)
         self.assertIn("high_risk", stdout)
-        self.assertIn("Nho", stderr)
+        self.assertIn("needs-you", stderr)
 
     def test_legacy_no_independent_route_exit_escalates_only_review_and_verify(self):
         for role, reason, expected in (("review", "cross_family_impossible", 4),
@@ -244,7 +248,7 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(code, expected, stderr)
                 if expected == 4:
                     self.assertEqual(json.loads(stdout), route)
-                    self.assertIn("Nho", stderr)
+                    self.assertIn("needs-you", stderr)
                 else:
                     self.assertEqual(stdout, "")
 
@@ -264,25 +268,70 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(self.records("CALLS"), [])
 
-    def test_undelivered_quota_notice_does_not_start_worker(self):
+    def test_quota_exhausted_stops_without_messaging_nho(self):
         self.write_json(self.env["USAGE"], usage(anthropic=(0, 1, 6 * DAY), codex=(("a@x", 0, 6 * DAY),),
                                                 devin=(("d@x", 0, 6 * DAY),)))
         result = self.launch()
-        self.assertEqual(result.returncode, 8, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["action"], "exhausted")
-        self.assertIn("notice to Nho", result.stderr)
-        self.assertEqual({c["args"][1] for c in self.records("CALLS")}, {"send"})
+        self.assertEqual(result.returncode, 6, result.stderr)
+        self.assertIn("quota exhausted", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
         self.assertEqual(self.records("ORCA_LEDGER"), [])
+        self.assertFalse(json.loads(Path(self.env["QUOTA_STATE"]).read_text())["notices"])
 
-    def test_low_confidence_prints_escalation_without_touching_quota_or_orca(self):
+    def test_low_confidence_dispatches_default_and_audits_jev_without_nho(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertTrue(row["auto_default"])
+        self.assertEqual(row["auto_default_reasons"], ["low_confidence"])
+        self.assertEqual(row["jev_choice"], "claude-sonnet-5-5")
+        self.assertEqual(row["model_launched"], SONNET)
+
+    def test_low_confidence_with_high_risk_stops_and_points_to_owner(self):
+        self.env.update(FAKE_CONFIDENCE="0.69", FAKE_HIGH_RISK="0.8")
+        result = self.launch()
         self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("low_confidence", result.stdout)
-        self.assertIn("Nho", result.stderr)
+        self.assertIn("high_risk", json.loads(result.stdout)["risk_flags"])
+        self.assertIn("needs-you", result.stderr)
+        self.assertIn("--approver owner", result.stderr)
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
         self.assertEqual(self.records("CALLS"), [])
         self.assertEqual(self.records("ORCA_LEDGER"), [])
+        self.env.pop("FAKE_HIGH_RISK")
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 4, preview.stderr)
+        self.assertIn("high_risk", json.loads(preview.stdout)["escalation_reasons"])
+
+    def test_permission_prod_and_review_waiver_cannot_use_nho_receipts(self):
+        self.env["FAKE_CONFIDENCE"] = "0.64"
+        for tag in ("new_permission", "prod", "waive_review"):
+            with self.subTest(tag=tag):
+                self.write_json(self.task, {"id": tag, "role": "implement", "tags": [tag]})
+                result = self.launch()
+                self.assertEqual(result.returncode, 4, result.stderr)
+                route = json.loads(result.stdout)
+                self.assertEqual(route["escalate_to"], "owner")
+                self.assertIn(tag, route["risk_flags"])
+                refused = self.record_decision()
+                self.assertEqual(refused.returncode, 2, refused.stderr)
+                self.assertIn("requires --approver owner", refused.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_no_independent_reviewer_goes_to_owner_and_nho_cannot_override(self):
+        self.write_json(self.task, {"role": "review"})
+        self.env["FAKE_CONFIDENCE"] = "0.64"
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("cross_family_impossible", json.loads(result.stdout)["escalation_reasons"])
+        self.assertIn("needs-you", result.stderr)
+        refused = self.record_decision(selector=SOL)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("requires --approver owner", refused.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_dry_run_uses_real_gate_but_no_persistent_writes_or_orca_calls(self):
         for role, expected in (("debug", SOL), ("chore", "minimax-code/MiniMax-M4:high")):
@@ -295,12 +344,15 @@ class DispatchTest(unittest.TestCase):
                     self.assertFalse(Path(self.env[key]).exists(), key)
 
     def test_new_dispatch_uses_same_model_devin_in_omp(self):
+        self.env["FAKE_CONFIDENCE"] = "0.69"
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
         result = self.launch("--worktree", "name:some worktree")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual(row["model_launched"], "devin/claude-sonnet-5-5:high")
+        self.assertTrue(row["auto_default"])
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "worker-start"])
 
     def test_rotated_day_uses_target_when_native_still_blocked(self):
         baseline = pools(anthropic=(.8, .91, 4 * DAY), codex=(("a@x", .8, 4 * DAY),),
@@ -310,12 +362,27 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], usage(anthropic=(.6, .91, 4 * DAY), codex=(("a@x", .6, 4 * DAY),),
                                                 devin=(("d@x", .6, 4 * DAY),), fable=(.6, 4 * DAY),
                                                 minimax=(.6, .1, 4 * DAY)))
-        self.env["FAKE_NOTICE_DELIVERED"] = "1"
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
-        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["send", "worker-start"])
-        self.assertEqual(json.loads(Path(self.env["QUOTA_STATE"]).read_text())["virtual_day"], 1)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
+        state = json.loads(Path(self.env["QUOTA_STATE"]).read_text())
+        self.assertEqual(state["virtual_day"], 1)
+        self.assertFalse(state["notices"])
+
+    def test_two_send_backs_launch_opus_and_keep_jev_choice(self):
+        self.write_json(self.task, {"role": "implement", "send_backs": 2, "level": "high"})
+        self.env["FAKE_CHOICE"] = "gpt-6.2-sol"
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [call] = self.records("CALLS")
+        self.assertEqual(call["args"][1], "worker-start")
+        self.assertEqual(call["args"][-2:], ["--effort", "high"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-5:high")
+        self.assertTrue(row["auto_default"])
+        self.assertEqual(row["auto_default_reasons"], ["deviates_from_table", "sent_back_twice"])
+        self.assertEqual(row["jev_choice"], "gpt-6.2-sol")
 
     def test_new_dispatch_enables_sweep_even_if_quota_already_knows_task_id(self):
         _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", pools(), None, RULES, NOW)
@@ -326,10 +393,51 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
 
     def test_new_dispatch_rejects_worktree_in_another_repo(self):
+        profile = json.loads(self.profile.read_text())
+        other = dict(profile["repos"][0], name="other", orca_repo="id:other")
+        self.write_json(self.profile, dict(profile, repos=profile["repos"] + [other]))
         result = self.launch("--worktree", "name:some worktree", "--repo", "id:other")
-        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.returncode, 4, result.stderr)
         self.assertIn("does not belong to the requested repo", result.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show"])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_auto_default_cannot_dispatch_outside_profile_scope(self):
+        self.env["FAKE_CONFIDENCE"] = "0.64"
+        for flag, value in (("--repo", "id:other"), ("--profile", "another-profile")):
+            with self.subTest(flag=flag):
+                result = self.launch(flag, value)
+                self.assertEqual(result.returncode, 4, result.stderr)
+                self.assertIn("scope refused", result.stderr)
+                self.assertIn("needs-you", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+        self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+
+    def test_route_decision_cannot_authorize_another_repo(self):
+        self.escalate()
+        refused = self.record_decision("--repo", "id:other")
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("is not in profile personal", refused.stderr)
+        decision = self.approved("--owner-ref", "event_42", approver="owner")
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile, dict(profile, repos=[]))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("route decision scope refused", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+
+    def test_auto_default_cannot_launch_provider_outside_its_role(self):
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["anthropic"]["allowed_roles"].remove("implement")
+        self.write_json(self.providers, providers)
+        self.env["FAKE_CONFIDENCE"] = "0.64"
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("anthropic is not allowed for role implement", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_wait_and_exhausted_have_distinct_exit_codes_and_resets(self):
         for code, raw, reason in (
@@ -389,6 +497,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
 
     def test_handoff_fences_old_writer_then_retries_same_task_and_loads_checkpoint(self):
+        self.env["FAKE_CONFIDENCE"] = "0.69"
         self.prepare_retry()
         self.env["FAKE_FINAL_CHECKPOINT"] = "Updated by the old worker during stop.\n"
         result = self.retry()
@@ -405,6 +514,9 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(resume.read_text(), self.env["FAKE_FINAL_CHECKPOINT"])
         self.assertEqual((retry["dispatch"], retry["retry_of"], retry["reason"], retry["sha"], retry["attempt"]),
                          ("ctx_new", "ctx_old", "window_5h", SHA, 2))
+        self.assertTrue(retry["auto_default"])
+        self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
+        self.assertEqual(retry["jev_choice"], "claude-sonnet-5-5")
 
     def test_handoff_for_429_uses_devin_even_when_native_usage_is_healthy(self):
         self.prepare_retry()
@@ -483,10 +595,10 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("--agent omp --model devin/claude-haiku-5-5:medium", result.stdout)
 
     def escalate(self):
-        self.env["FAKE_CONFIDENCE"] = "0.64"
+        self.env["FAKE_CHOICE"] = "outside-the-table"
         result = self.launch()
         self.assertEqual(result.returncode, 4, result.stderr)
-        self.assertIn("low_confidence", json.loads(result.stdout)["escalation_reasons"])
+        self.assertIn("invalid_choice", json.loads(result.stdout)["escalation_reasons"])
         self.assertEqual(self.records("CALLS"), [])
 
     def record_decision(self, *extra, selector=SONNET, approver="nho"):
@@ -764,7 +876,7 @@ class DispatchTest(unittest.TestCase):
         self.audit_jev_exit_zero()
         self.escalate()
         decision = self.approved()
-        self.env.pop("FAKE_CONFIDENCE")
+        self.env.pop("FAKE_CHOICE")
         self.audit_jev_exit_zero()
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 9, result.stderr)

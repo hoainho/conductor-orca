@@ -344,7 +344,7 @@ def _notice(state, events, notice_id, subject, body, now):
     events.append({"id": notice_id, "type": "status", "to": "bot:Nho", "subject": subject, "body": body})
 
 
-def _roll(state, pools, now, rules, events):
+def _roll(state, pools, now, rules, events, notify):
     if not isinstance(state, dict) or state.get("schema") != STATE_SCHEMA:
         state = new_state()
     state = copy.deepcopy(state)
@@ -369,8 +369,9 @@ def _roll(state, pools, now, rules, events):
                                             for n in names):
         state["exhaustion_mode"] = True
         _rebudget(state, rules, now)
-        _notice(state, events, "exhaustion:%s" % _period(pools, names), "Chế độ cạn quota",
-                exhaustion_message(state, pools, now, rules), now)
+        if notify:
+            _notice(state, events, "exhaustion:%s" % _period(pools, names), "Chế độ cạn quota",
+                    exhaustion_message(state, pools, now, rules), now)
     elif state["exhaustion_mode"] and any(bounds[n] and bounds[n][0] >= reserve - EPS for n in names):
         state["exhaustion_mode"] = False
         _rebudget(state, rules, now)
@@ -598,13 +599,14 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False):
+           context_tokens=None, model_error=False, notify=True):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
-    model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool)."""
+    model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
+    not quota decisions or pacing state transitions."""
     key = _resolve(family, current, rules, role)
     events = []
-    state = _roll(state, pools, now, rules, events)
+    state = _roll(state, pools, now, rules, events, notify)
     level = routing.level_of(current, rules.get("default_level", "high"))
     cands = routing.candidates(key, rules, context_tokens or 0, level)
     fallback = rules["fallback_pool"]
@@ -623,17 +625,19 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         trial_route = _route(ctx, trial, pools, rules, _sweep(trial, pools, rules, now, family), cands)
         if trial_route[0] is not None and trial_route[4]:
             state, rotated = trial, True
-            subject, body = rotation_message(state, pools, now, rules)
-            _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
+            if notify:
+                subject, body = rotation_message(state, pools, now, rules)
+                _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
     sweep = _sweep(state, pools, rules, now, family)
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
             action, reason = "exhausted", "all_exhausted"
-            names = rules["pacing"]["exhaustion_pools"]
-            _notice(state, events, "exhausted:%s" % _period(pools, names), "Hết quota tuần",
-                    exhausted_message(state, pools, now, rules), now)
+            if notify:
+                names = rules["pacing"]["exhaustion_pools"]
+                _notice(state, events, "exhausted:%s" % _period(pools, names), "Hết quota tuần",
+                        exhausted_message(state, pools, now, rules), now)
         else:
             action = "wait"
     else:
@@ -847,9 +851,9 @@ def _pending(state, status="pending"):
 
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
-             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False):
+             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
-    detail['notify_pending'] lists notices not yet delivered (the CLI then exits 5)."""
+    notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
     now = now_ts() if now is None else now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
@@ -858,14 +862,15 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
         raise UsageError("omp usage reported no known pool")
     args = (role, family, current, task_id, pools)
     kwargs = {"rate_limited": rate_limited, "boundary": boundary, "context_tokens": context_tokens,
-              "model_error": model_error}
+              "model_error": model_error, "notify": notify}
     if dry_run:
         decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
     else:
         with _Locked(path):
             decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
             write_state(path, state)
-            _deliver(state, path, sender or send_status)
+            if notify:
+                _deliver(state, path, sender or send_status)
     detail = dict(detail, events=[e["subject"] for e in events], notify_pending=_pending(state),
                   notify_unconfirmed=_pending(state, "unconfirmed"))
     return (decision, detail) if with_detail else decision

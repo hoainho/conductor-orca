@@ -11,10 +11,10 @@ import sys
 import tempfile
 import uuid
 
-from . import common, ledger, quota, route_decision, routing
+from . import common, ledger, model_route, quota, route_decision, routing
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
-NO_USAGE, ESCALATE, WAIT, EXHAUSTED, NOTICE_PENDING = 3, 4, 5, 6, 8
+NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
 
 
 class DispatchError(Exception):
@@ -61,15 +61,14 @@ def _route(args):
         # asks the same question but does not persist either log or emit telemetry.
         with tempfile.TemporaryDirectory(prefix="dispatch-route-") as folder:
             env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", ROUTE_LOG=f"{folder}/route", JEV_LOG=f"{folder}/judge",
+                       DISPATCH_ROUTE_HISTORY=model_route.default_log_path(),
                        CONDUCTOR_OTEL_LOG=f"{folder}/otel", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="disabled")
             result = _run(cmd, env=env)
     else:
         result = _run(cmd)
     status = result.returncode
     route = None
-    if status == 0:
-        route = json.loads(result.stdout)
-    elif status == 3:
+    if status in (0, ESCALATE, 3):
         # An independence diagnostic, not exit 3 alone, authorizes escalation;
         # capacity and quota failures can use the same exit.
         try:
@@ -77,12 +76,14 @@ def _route(args):
         except ValueError:
             pass
     if status == ESCALATE or (isinstance(route, dict) and (
-            (status == 0 and route.get("escalate_to_nho")) or
+            (status == 0 and route.get("escalate_to")) or
             (status == 3 and route.get("role") in ("review", "verify") and
              "cross_family_impossible" in (route.get("escalation_reasons") or ())))):
         if result.stdout:
             print(result.stdout, end="")
-        raise DispatchError("model-route escalated to Nho; no worker started", ESCALATE)
+        guidance = ("Nho may choose a permitted technical route" if isinstance(route, dict) and
+                    route.get("escalate_to") == "nho" else model_route.OWNER_INSTRUCTIONS)
+        raise DispatchError(f"no worker started; {guidance}", ESCALATE)
     if status:
         raise DispatchError(f"model-route failed (exit {status})")
     if not isinstance(route, dict):
@@ -91,7 +92,7 @@ def _route(args):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False):
-    cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task]
+    cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
     if boundary:
@@ -103,9 +104,6 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     result = _run(cmd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else None)
     if result.returncode == 3:
         raise DispatchError("quota usage unavailable", NO_USAGE)
-    if result.returncode == 5:
-        print(result.stdout, end="")
-        raise DispatchError("quota notice to Nho is pending; no worker started or stopped", NOTICE_PENDING)
     if result.returncode:
         raise DispatchError(f"quota-gate failed (exit {result.returncode})")
     decision = json.loads(result.stdout)
@@ -132,28 +130,40 @@ def _harness(selector):
     raise DispatchError(f"unsupported subscription provider: {provider}")
 
 
-def _profile(profile, selected):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", profile):
-        raise DispatchError("invalid profile name")
-    path = Path(common.policy_dir()) / "profiles" / (profile + ".json")
-    value = common.load_json(path)
-    if value.get("status") != "active" or common.provider_of(selected) not in (value.get("providers_allowed") or ()):
-        raise DispatchError(f"profile {profile} does not allow {common.provider_of(selected)}")
-    return value["bot"]
-
-
-def _decision_provider(profile, role, selected):
-    try:
-        bot = _profile(profile, selected)
-        provider = common.provider_of(selected)
-        policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+def _require_provider(profile, policy, role, selected, decision=None):
+    provider = common.provider_of(selected)
+    if provider not in (profile.get("providers_allowed") or ()):
+        message = f"profile {profile['company']} does not allow {provider}"
+    else:
         capability = (policy.get("providers") or {}).get(provider) or {}
         allowed = capability.get("allowed_roles")
-        if not isinstance(allowed, list) or role not in allowed:
-            raise route_decision.DecisionError(f"{provider} is not allowed for role {role}")
-    except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise route_decision.DecisionError(str(exc)) from exc
-    return bot
+        if isinstance(allowed, list) and role in allowed:
+            return
+        message = f"{provider} is not allowed for role {role}"
+    if decision is not None:
+        raise route_decision.DecisionError(message)
+    raise DispatchError(f"{message}; ask the owner on this bot's own item (needs-you) to correct policy", ESCALATE)
+
+
+def _preflight(args, decision):
+    try:
+        profile = common.load_active_profile(args.profile)
+        repo = args.repo if args.repo.startswith("id:") else "id:" + _show("repo", "show", "--repo", args.repo)["repo"]["id"]
+        common.require_profile_repo(profile, repo)
+        if args.worktree in ("new-child", "new-top-level"):
+            return profile, ["--worktree", args.worktree, "--repo", repo], None
+        worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]
+        if "id:" + worktree["repoId"] != repo:
+            raise DispatchError("worktree does not belong to the requested repo")
+        existing = worktree["id"]
+        if decision is not None and args.worktree != "id:" + existing:
+            raise DispatchError("resolved worktree differs from the receipt")
+        return profile, ["--worktree", "id:" + existing], existing
+    except (DispatchError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        if decision is not None:
+            raise route_decision.DecisionError(f"route decision scope refused: {exc}") from exc
+        raise DispatchError(f"scope refused: {exc}; ask the owner on this bot's own item (needs-you) to correct scope",
+                            ESCALATE) from exc
 
 
 def _approved_route(args, rules):
@@ -171,10 +181,11 @@ def _approved_route(args, rules):
             writer_family = routing.family_of(task.get("writer_model"), rules)
             if not writer_family or writer_family == family:
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
-        bot = _decision_provider(args.profile, role, selected)
+        if key not in rules["roles"][role]["options"]:
+            raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
-    return spec, {"task": task, "role": role, "selector": selected, "choice": key}, decision, bot
+    return spec, {"task": task, "role": role, "selector": selected, "choice": key}, decision
 
 
 def _checkpoint_path(checkpoint_id):
@@ -200,7 +211,7 @@ current step, write the checkpoint, and stop. Never start a second writer.
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None):
     agent, model = _harness(selected)
     cmd = _local("orchestration", "worker-start", *flags(agent, model))
-    if decision is not None and agent == "claude":
+    if agent == "claude" and (decision is not None or row.get("auto_default")):
         cmd += ["--effort", routing.level_of(selected)]
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
@@ -242,52 +253,41 @@ def _dispatch(args):
     decision = None
     if args.decision is not None:
         rules = quota.load_rules()
-        spec, route, decision, bot = _approved_route(args, rules)
+        spec, route, decision = _approved_route(args, rules)
     else:
         spec = args.spec_file.read_text(encoding="utf-8")
+    profile, placement, existing_worktree = _preflight(args, decision)
+    if decision is None:
         route = _route(args)
         rules = quota.load_rules()
     task, role, requested = route["task"], route["role"], route["selector"]
     family = rules["models"][route["choice"]]["family"]
     _harness(requested)
+    policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+    _require_provider(profile, policy, role, requested, decision)
     checkpoint_id = str(uuid.uuid4())
     task_key = str(task.get("id") or checkpoint_id)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
                               boundary=True, dry_run=args.dry_run)
-    if decision is not None:
-        if selected != requested:
+    if selected != requested:
+        if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
                 raise route_decision.DecisionError("quota target is not the approved model on Devin")
-            bot = _decision_provider(args.profile, role, selected)
-    else:
-        if selected != requested and (selected not in route["fallback_chain"] or (
-                routing.family_of(selected, rules) != family and not (
-                    role == "chore" and any(entry.partition(":")[0] == selected.partition(":")[0]
-                                            for entry in rules["chore_chain"])))):
+        elif selected not in route["fallback_chain"] or (routing.family_of(selected, rules) != family and not (
+                role == "chore" and any(entry.partition(":")[0] == selected.partition(":")[0]
+                                        for entry in rules["chore_chain"]))):
             raise DispatchError("quota target is not in the approved model route")
-        bot = _profile(args.profile, selected)
-    existing_worktree = None
-    if args.worktree in ("new-child", "new-top-level"):
-        placement = ["--worktree", args.worktree, "--repo", args.repo]
-    else:
-        worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]
-        repo_id = (args.repo[3:] if args.repo.startswith("id:") else
-                   _show("repo", "show", "--repo", args.repo)["repo"]["id"])
-        if worktree["repoId"] != repo_id:
-            if decision is not None:
-                raise route_decision.DecisionError("route decision mismatch: worktree repo")
-            raise DispatchError("worktree does not belong to the requested repo")
-        existing_worktree = worktree["id"]
-        if decision is not None and args.worktree != "id:" + existing_worktree:
-            raise route_decision.DecisionError("route decision mismatch: resolved worktree")
-        placement = ["--worktree", "id:" + existing_worktree]
-    row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=bot, role=role,
+        _require_provider(profile, policy, role, selected, decision)
+    row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason)
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
         row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
+    else:
+        row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
+                    if key in route})
     _start(lambda agent, model: [*placement, "--agent", agent, "--model", model, "--item", str(args.item),
                                 "--spec-file", "-"], row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
            existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision)
@@ -323,6 +323,8 @@ def _handoff(args):
         raise DispatchError("old dispatch does not match the requested task")
     if ctx["hostScope"]["kind"] != "local" or predecessor["worker"]["worktreeId"] != worktree_id:
         raise DispatchError("old dispatch does not own the requested local worktree")
+    profile = common.load_active_profile(old["company"])
+    common.require_profile_repo(profile, "id:" + worktree["repoId"])
 
     def require_latest():
         latest = _show("orchestration", "dispatch-show", "--task", args.task).get("dispatch")
@@ -339,7 +341,7 @@ def _handoff(args):
     if (not key or family not in ("claude", "gpt") or selected == current or
             selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
         raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
-    bot = _profile(old["company"], selected)
+    _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
     path = _checkpoint_path(old["checkpoint_id"])
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
@@ -365,11 +367,12 @@ def _handoff(args):
         os.replace(temp, path)
     finally:
         Path(temp).unlink(missing_ok=True)
-    row = dict(dispatch_event="handoff", company=old["company"], bot=bot, item=old["item"], task=args.task,
+    row = dict(dispatch_event="handoff", company=old["company"], bot=profile["bot"], item=old["item"], task=args.task,
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
-    row.update({key: old[key] for key in ("decision_id", "approver", "risk_flags", "override_by", "owner_ref") if key in old})
+    fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons", "jev_choice")
+    row.update({key: old[key] for key in fields if key in old})
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
@@ -397,8 +400,8 @@ def main(argv=None):
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
-                     "4: ask Nho; 5: wait; 6: exhausted; 7: inspect Orca receipt, do not repeat blindly; "
-                     "8: quota notice to Nho is pending; 9: route decision refused.")
+                     "4: follow the approval or scope diagnostic; 5: wait; 6: exhausted; "
+                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused.")
     args = parser.parse_args(argv[1:] if handoff else argv)
     if not handoff and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")

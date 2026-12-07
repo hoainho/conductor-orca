@@ -62,7 +62,9 @@ echo "POLICY_SHA=$(git -C "$POL" rev-parse HEAD)" >> "$HOME/.conductor/quota-rou
 
 ## §2. Playbook snippet: resume escalation or apply an owner override
 
-Bots start new work with `dispatch`, never direct `worker-start`. On exit 4, give Nho the JSON escalation output and the exact `$TASK_JSON`, `$SPEC`, `$PROFILE`, `$ITEM`, `$REPO` and `$WORKTREE`. For exit 0, Nho cannot override Jev; use the owner path only after the owner explicitly approves a replacement route in a comment on that item. Use `id:<repo-id>` for the repo and `id:<repo-id>::<path>` for an existing worktree, or an explicit `new-child` / `new-top-level` placement. Keep both files unchanged.
+Bots start work with `dispatch`, never direct `worker-start`. Low confidence, a Jev deviation, or two send-backs alone uses the table default (Opus for implementation after two send-backs) and records the reasons and Jev's original choice in the ledger. No message to Nho. Quota fallback to the same model on Devin, virtual-day rotation, and wait/checkpoint do not need approval.
+
+On exit 4 with `escalate_to: owner`, ask the owner on your bot's own item (`needs-you`); use their approval comment's event ID. For a scope or provider-policy error, correct the underlying policy or inputs before retrying. A receipt cannot waive scope, provider roles, or independent review. Send only `escalate_to: nho` technical routes to Nho. If the route returned exit 0, only the owner can override it. Use `id:<repo-id>` for `$REPO` and `id:<repo-id>::<path>`, `new-child`, or `new-top-level` for `$WORKTREE`. Keep both files unchanged.
 
 ```sh
 # Bot: initial quota-gated dispatch
@@ -72,11 +74,11 @@ Bots start new work with `dispatch`, never direct `worker-start`. On exit 4, giv
 # To audit Jev's route without starting a worker, use this instead:
 "$TK/bin/model-route" --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"
 
-# Nho: record the decision after exit 4
+# Nho: record only when the exit-4 output says escalate_to: nho.
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
   --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" --approver nho --reason "$REASON" --ttl 24h
 
-# High risk or override of Jev exit 0: reference the owner's approval comment on the same item.
+# Owner path: after approval on this item, including an exit-0 route override.
 "$TK/bin/route-decision" record --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM" \
   --repo "$REPO" --worktree "$WORKTREE" --spec-file "$SPEC" --selector "$SELECTOR" \
   --approver owner --owner-ref "$OWNER_EVENT" --reason "$REASON"
@@ -86,7 +88,7 @@ Bots start new work with `dispatch`, never direct `worker-start`. On exit 4, giv
   --repo "$REPO" --worktree "$WORKTREE" --decision "$DECISION_ID" --selector "$SELECTOR"
 ```
 
-Quota can still stop the launch. Exit 5 waits; exit 6 stops for exhaustion; exit 8 waits for notice resolution. Exit 9 means the decision was refused: ask Nho, never bypass it. Exit 7 means inspect Orca before any further attempt. Review/verify must still use another model family than the writer, even through Devin.
+Exit 5 means wait/checkpoint; exit 6 means exhausted. Do not request a routing receipt for either. Exit 9 means the receipt was refused: inspect the diagnostic and never bypass `dispatch`. Exit 7 means inspect Orca before any retry. Review/verify must use another model family than the writer, even through Devin.
 
 ## Roll back (owner)
 

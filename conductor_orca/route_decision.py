@@ -1,6 +1,5 @@
 """Append-only human approvals for audited Jev routes."""
 import argparse
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -36,39 +35,27 @@ def snapshot(task_path, spec_path, profile, item, repo, worktree):
 
 
 def _audit(task, profile, item):
-    context = {key: task[key] for key in model_route.TASK_FIELDS if key in task}
-    escalated, flags = None, set()
-    try:
-        with open(model_route.default_log_path(), encoding="utf-8") as log:
-            fcntl.flock(log, fcntl.LOCK_SH)
-            for line in log:
-                row = json.loads(line)
-                if (row.get("schema") != 1 or row.get("question") != model_route.QUESTION or
-                        row.get("profile") != profile or str(row.get("item")) != str(item)):
-                    continue
-                audited = row["task"]
-                exact = audited == context
-                same_id = task.get("id") and audited.get("id") == task["id"]
-                if exact or same_id:
-                    # A later, lower Jev score (or a revision of a named task) does not erase known risk.
-                    flags.update(row["risk_flags"])
-                    if "high_risk" in row["escalation_reasons"]:
-                        flags.add("high_risk")
-                if exact:
-                    route_escalated = row.get("escalate_to_nho")
-                    if route_escalated is True or (route_escalated is False and row.get("decided_by") == "jev"):
-                        escalated = route_escalated
-    except FileNotFoundError:
-        pass
-    if escalated is None:
+    latest, flags = None, set()
+    for row, exact in model_route.audit_rows(task, profile, item, model_route.default_log_path()):
+        flags.update(row["risk_flags"])
+        if "high_risk" in row["escalation_reasons"]:
+            flags.add("high_risk")
+        if exact:
+            latest = row
+    if latest is None:
         raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
-    return escalated, flags
+    # Old escalation rows never grant the new, narrower Nho authority.
+    escalation = latest.get("escalate_to", "owner" if latest.get("escalate_to_nho") else None)
+    return escalation, flags
 
 
 def _authority(approver, owner_ref, flags, escalated):
     if approver not in ("nho", "owner"):
         raise DecisionError("invalid approver")
-    if not escalated and approver != "owner":
+    if approver == "nho" and (escalated == "owner" or flags & model_route.OWNER_FLAGS):
+        reason = ", ".join(sorted(flags & model_route.OWNER_FLAGS)) or "this route"
+        raise DecisionError(f"{reason} requires --approver owner with --owner-ref (item event ID)")
+    if escalated is None and approver != "owner":
         raise DecisionError("only the owner may override Jev exit 0")
     if "high_risk" in flags and (approver != "owner" or not re.fullmatch(r"\S+", owner_ref or "")):
         raise DecisionError("high_risk requires --approver owner with --owner-ref (item event ID)")
@@ -149,6 +136,11 @@ def _record(args):
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     escalated, flags = _audit(task, args.profile, args.item)
     _authority(args.approver, args.owner_ref, flags, escalated)
+    if not args.repo.startswith("id:"):
+        raise DecisionError("record requires a stable repo id:<repo-id>")
+    common.require_profile_repo(common.load_active_profile(args.profile), args.repo)
+    if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
+        raise DecisionError("worktree does not belong to the requested repo")
     decision_id, now = uuid.uuid4().hex, int(time.time())
     path = _path(decision_id)
     record = dict(binding, schema=2, id=decision_id, selector=args.selector, approver=args.approver,
@@ -206,7 +198,7 @@ def load(decision_id, task, binding, expected_selector):
     recorded_flags = set(record["risk_flags"])
     escalated, flags = _audit(task, binding["profile"], binding["item"])
     _authority(record["approver"], record["owner_ref"], recorded_flags | flags, escalated)
-    if (record.get("override_by") == "owner") == escalated:
+    if (record.get("override_by") == "owner") != (escalated is None):
         raise DecisionError("Jev route status changed; record a new decision")
     if record["approver"] == "owner":
         claim = _owner_claim_path(path.parent, binding["item"], record["owner_ref"])

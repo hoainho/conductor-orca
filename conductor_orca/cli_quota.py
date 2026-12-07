@@ -37,16 +37,15 @@ def quota_gate_main(argv=None):
     p.add_argument("--context-tokens", type=int)
     p.add_argument("--usage-file", help="omp usage --json output to read instead of running omp usage")
     p.add_argument("--dry-run", action="store_true", help="read-only: write no state and send nothing")
-    p.add_argument("--no-notify", action="store_true", help="write state but do not message Nho")
+    p.add_argument("--no-notify", action="store_true", help="write quota state without queuing or sending notices")
     p.add_argument("--verbose", action="store_true", help="add a `detail` object (flags, triggers, account)")
     a = p.parse_args(argv)
     try:
         rules = quota.load_rules()
         usage = _usage(a.usage_file)
-        sender = (lambda subject, body: False) if a.no_notify else None
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
-                                          context_tokens=a.context_tokens, sender=sender, with_detail=True)
+                                          context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
     except (OSError, ValueError, KeyError) as exc:
@@ -86,7 +85,7 @@ def quota_alert_main(argv=None):
 def model_route_main(argv=None):
     from . import common, model_route, routing
     p = argparse.ArgumentParser(prog="model-route", description="Ask Jev the model_route question for one task. "
-                                "Exit 0 route decided, 4 escalate to Nho, 2 bad input or refused.")
+                                "Exit 0 route decided, 4 approval required, 2 bad input or refused.")
     p.add_argument("--task", required=True, help="task JSON file ('-' for stdin): role, tier, tags, context_tokens, "
                    "send_backs, writer_model, high_risk, budget_exceeded, pools_low, native_pool_available, summary")
     p.add_argument("--profile")
