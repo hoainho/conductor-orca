@@ -133,8 +133,7 @@ def scope_match(rel, patterns, env):
     """Exact repo-relative paths by default, the same comparison bin/report-check makes; globs only with CONDUCTOR_SCOPE_MODE=glob."""
     if (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob":
         return path_in_scope(rel, patterns)
-    rel = os.path.normpath(rel).replace(os.sep, "/")
-    return rel in {os.path.normpath(p.strip()).replace(os.sep, "/") for p in patterns if p.strip()}
+    return rel in set(patterns)  # byte-for-byte, as bin/report-check compares; load_scope refuses entries that are not canonical
 
 
 def load_scope(env, worktree=None):
@@ -170,6 +169,11 @@ def load_scope(env, worktree=None):
     patterns = [p for p in patterns if p.strip()]
     if not patterns:
         return None, "the task's scope list is empty; refusing to treat that as 'everything is allowed'"
+    if (env.get("CONDUCTOR_SCOPE_MODE") or "") != "glob":
+        bad = [p for p in patterns if p != os.path.normpath(p) or os.path.isabs(p) or p == "." or p.startswith("../")]
+        if bad:
+            return None, ("the scope list has entries that are not canonical repo-relative paths (%s); bin/report-check compares them "
+                          "verbatim, so the dispatcher must write them as `dir/file.ext` without './', '..', '//' or a trailing '/'" % ", ".join(bad[:5]))
     return patterns, None
 
 
@@ -664,11 +668,11 @@ def _branch_name(ref):
 def _git_config(cwd, key, env, all_values=False, overrides=()):
     """Effective value: `git -c key=value` of THIS invocation wins over the repository's configuration."""
     mine = [c.split("=", 1)[1] for c in overrides if "=" in c and c.split("=", 1)[0].lower() == key.lower()]
-    if mine:
-        return mine if all_values else mine[-1]
     rc, out = run_git(cwd, ["config", "--get-all" if all_values else "--get", key], env)
     values = [v for v in out.splitlines() if v.strip()] if rc == 0 else []
-    return values if all_values else (values[0] if values else "")
+    if all_values:
+        return values + mine  # multi-valued keys (remote.<r>.push): -c adds to the repository's values, git uses all of them
+    return mine[-1] if mine else (values[0] if values else "")
 
 
 def _push_finding(args, cwd, env, overrides=()):
@@ -700,6 +704,8 @@ def _push_finding(args, cwd, env, overrides=()):
             return "a +refspec (%s) is a force-push" % spec
         if spec.startswith(":"):
             return "pushing an empty source (%s) deletes a remote branch" % spec
+        if "*" in spec:
+            return "the wildcard refspec %s cannot be proven to stay off the default branch" % spec
         dst = _branch_name(spec.split(":", 1)[1] if ":" in spec else spec)
         if dst == "HEAD" and ":" not in spec:
             dst = current
@@ -712,11 +718,15 @@ def _push_finding(args, cwd, env, overrides=()):
         if why:
             return why
     if not refspecs:
-        remote = pos[0] if pos else (_git_config(cwd, "branch.%s.remote" % current, env, overrides=overrides) if current else "") or "origin"
+        remote = pos[0] if pos else ((current and _git_config(cwd, "branch.%s.pushRemote" % current, env, overrides=overrides))
+                                     or _git_config(cwd, "remote.pushDefault", env, overrides=overrides)
+                                     or (current and _git_config(cwd, "branch.%s.remote" % current, env, overrides=overrides)) or "origin")
         for spec in _git_config(cwd, "remote.%s.push" % remote, env, all_values=True, overrides=overrides):
             why = check(spec)
             if why:
                 return "remote.%s.push is configured: %s" % (remote, why)
+        if _git_config(cwd, "push.default", env, overrides=overrides).lower() == "matching":
+            return "push.default=matching pushes every branch that exists on both sides, the default branch included"
         if current:
             if _git_config(cwd, "push.default", env, overrides=overrides).lower() in ("upstream", "tracking"):
                 merge = _branch_name(_git_config(cwd, "branch.%s.merge" % current, env, overrides=overrides))
@@ -821,6 +831,36 @@ def _label_only_sed(scripts):
     return bool(scripts) and all(SED_SUBST_RE.fullmatch(sc.strip()) and not SED_DANGER_RE.search(sc) for sc in scripts)
 
 
+OPAQUE_INTERPRETERS = re.compile(r"^(?:python[0-9.]*|node|nodejs|deno|bun|perl|ruby|php)$")
+SAFE_PY_MODULES = {"unittest", "pytest", "pip", "venv", "py_compile", "compileall", "json.tool", "ensurepip"}
+BUILD_RUNNERS = {"make", "gmake", "just", "rake", "ant", "mvn", "gradle"}
+PKG_SCRIPT_VERBS = {"run", "run-script", "exec", "x", "dlx", "start"}
+
+
+def _opaque_executor(cmd, words, args):
+    """Commands that run a program the guard cannot read (a file, a build target, a package script)."""
+    if "/" in words[0] and not words[0].startswith(("/bin/", "/usr/bin/", "/usr/local/bin/", "/opt/homebrew/bin/", "/sbin/", "/usr/sbin/")):
+        return "the executable %s" % words[0]
+    if OPAQUE_INTERPRETERS.match(cmd) and args and not any(a in INLINE_FLAGS or a in ("--version", "-V", "-h", "--help") for a in args):
+        if "-m" in args and args.index("-m") + 1 < len(args) and args[args.index("-m") + 1].split(".")[0] in {m.split(".")[0] for m in SAFE_PY_MODULES}:
+            return None
+        positional = [a for a in args if not a.startswith("-")]
+        return "a program run by %s" % cmd if positional or "-" in args else None
+    if cmd in SHELLS and "-c" not in args and any(not a.startswith("-") for a in args):
+        return "the script run by %s" % cmd
+    if cmd in BUILD_RUNNERS:
+        return "the build tool %s" % cmd
+    if cmd in ("npm", "yarn", "pnpm", "bun") and args:
+        verb = args[0]
+        if verb in PKG_SCRIPT_VERBS and not (verb in ("run", "run-script") and len(args) > 1 and args[1] == "test"):
+            return "a package script run by %s" % cmd
+    if cmd in ("npx", "bunx", "pnpx") and args and os.path.basename(args[0]) not in RUNNERS | {"tsc", "eslint", "prettier"}:
+        return "the package binary run by %s" % cmd
+    if cmd in ("go", "cargo", "dotnet") and args and args[0] == "run":
+        return "the program run by %s run" % cmd
+    return None
+
+
 def _ask(reason):
     return _finding("unverifiable_command", "danger-guard", "NEEDS REVIEW (unverifiable_command): " + reason, decision="ask")
 
@@ -874,6 +914,11 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             for opener, body in _heredoc_bodies(command):
                 if re.search(r"\b%s\b" % re.escape(cmd), opener):
                     queue = _flatten(body) + queue  # the program of a shell fed by a heredoc is analysed like any other command line
+        if (env.get("CONDUCTOR_PUSH_POLICY") or "").lower() == "none" and cmd not in ("git", "gh"):
+            what = _opaque_executor(cmd, words, args)
+            if what:
+                findings.append(_ask("pushing is disabled for this task (CONDUCTOR_PUSH_POLICY=none) and the guard cannot prove that %s will not push; "
+                                     "approve it explicitly or run it through a recognised test runner" % what))
         if INLINE_CODE_RE.match(cmd) and not any(a in INLINE_FLAGS for a in args):
             for opener, body in _heredoc_bodies(command):
                 if re.search(r"\b%s\b" % re.escape(cmd), opener) and INLINE_RISK_RE.search(body):

@@ -230,7 +230,7 @@ def plan(worktree, home=None, scope_file=None, flags_path=None, local=False, rem
         original = base64.b64decode(state["original_b64"]) if state.get("original_b64") is not None else None
         if current is not None and state.get("exact") and _sha(current) == state.get("installed_sha256"):
             result["note"] = "restored the original file byte for byte"
-            result["write"], result["delete"], result["restore_mode"] = original, original is None, state.get("mode")
+            result["write"], result["delete"] = original, original is None  # the mode stays what the file has NOW: rollback never widens one the user tightened
             result["after"] = _parse(target["path"], original)
         else:
             after = _stripped(before, state, ours)
