@@ -1628,6 +1628,93 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def append_route_row(self, **changes):
+        with open(self.env["ROUTE_LOG"], "a", encoding="utf-8") as handle:
+            print(json.dumps(dict(self.records("ROUTE_LOG")[-1], **changes)), file=handle)
+
+    def inherit_waiver(self, *flags):
+        """The row an earlier build wrote for the current task after another task of the item asked for a waiver."""
+        reasons = sorted([*flags, "waive_review"])
+        self.append_route_row(risk_flags=reasons, escalate_to="owner", escalation_reasons=reasons)
+
+    def receipt(self, decision):
+        return json.loads(self.decision_file(decision).read_bytes())
+
+    def test_a_receipt_recorded_over_an_inherited_waiver_survives_a_clean_audit(self):
+        self.audit_jev_exit_zero()
+        self.inherit_waiver()
+        history = Path(self.env["ROUTE_LOG"]).read_bytes()
+        decision = self.approved()
+        self.assertEqual((self.receipt(decision)["override_by"], self.receipt(decision)["risk_flags"]), ("owner", []))
+        self.assertEqual(self.launch("--decision", decision, "--dry-run").returncode, 0)
+        self.audit_jev_exit_zero()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(Path(self.env["ROUTE_LOG"]).read_bytes().startswith(history))
+
+    def test_an_inherited_waiver_row_does_not_void_an_earlier_receipt(self):
+        self.audit_jev_exit_zero()
+        decision = self.approved()
+        self.inherit_waiver()
+        history = Path(self.env["ROUTE_LOG"]).read_bytes()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(self.env["ROUTE_LOG"]).read_bytes(), history)
+
+    def test_a_receipt_an_earlier_build_recorded_over_an_inherited_waiver_still_launches(self):
+        # "prod": a sibling added a real risk after the copied row and before that build recorded the receipt.
+        for audit_again, sibling in ((False, []), (True, []), (False, ["prod"])):
+            with self.subTest(audit_again=audit_again, sibling=sibling):
+                shutil.rmtree(self.root / ".conductor", ignore_errors=True)
+                self.audit_jev_exit_zero()
+                self.inherit_waiver()
+                if sibling:
+                    row = self.records("ROUTE_LOG")[-1]
+                    self.append_route_row(task=dict(row["task"], id="T-sibling"), risk_flags=sibling,
+                                          escalation_reasons=sibling)
+                decision = self.approved()
+                # That build read the copied row as an escalation: no override_by, and the waiver among the flags.
+                record = dict(self.receipt(decision), risk_flags=[*sibling, "waive_review"])
+                record.pop("override_by", None)
+                path = self.decision_file(decision)
+                path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+                path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest(), encoding="ascii")
+                if audit_again:
+                    self.audit_jev_exit_zero()
+                result = self.launch("--decision", decision)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_receipt_for_an_escalation_is_refused_when_the_route_no_longer_escalates(self):
+        self.escalate()
+        decision = self.approved()
+        self.append_route_row(escalate_to=None, escalation_reasons=[])
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("Jev route status changed", result.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_a_real_risk_beside_an_inherited_waiver_stays_an_escalation(self):
+        for flag in ("high_risk", "prod", "new_permission"):
+            with self.subTest(flag=flag):
+                shutil.rmtree(self.root / ".conductor", ignore_errors=True)
+                self.audit_jev_exit_zero()
+                self.inherit_waiver(flag)
+                decision = self.approved()
+                self.assertNotIn("override_by", self.receipt(decision))
+                self.assertEqual(self.receipt(decision)["risk_flags"], [flag])
+                result = self.launch("--decision", decision)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_receipt_over_an_inherited_waiver_is_refused_once_the_route_really_escalates(self):
+        self.audit_jev_exit_zero()
+        self.inherit_waiver()
+        decision = self.approved()
+        self.append_route_row(risk_flags=["high_risk"], escalate_to="owner", escalation_reasons=["high_risk"])
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("Jev route status changed", result.stderr)
+        self.assertEqual(self.starts(), [])
+
     def test_record_missing_worktree_refuses_before_checking_or_claiming_comment(self):
         self.audit_jev_exit_zero()
         result = self.record_decision("--owner-ref", "event_42", worktree=None)

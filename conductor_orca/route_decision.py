@@ -35,6 +35,14 @@ def snapshot(task_path, spec_path, profile, item, repo, worktree):
         profile=profile, item=item, repo=repo, worktree=worktree)
 
 
+def _copied_waiver(task, flags):
+    """Earlier builds copied another task's review waiver onto later rows, and from them into receipts.
+
+    Both are immutable, so the copy is recognised when read: a waiver this task does not ask for.
+    """
+    return model_route.REVIEW_WAIVER in flags and model_route.REVIEW_WAIVER not in (task.get("tags") or ())
+
+
 def _audit(task, profile, item):
     latest, flags, observed = model_route.audit_history(task, profile, item)
     if latest is None:
@@ -46,7 +54,10 @@ def _audit(task, profile, item):
         refused.add("budget_exceeded")
     if refused:
         raise DecisionError("route decision cannot bypass " + ", ".join(sorted(refused)))
-    return bool(latest.get("escalate_to", latest.get("escalate_to_nho"))), flags
+    reasons = latest["escalation_reasons"]
+    copied_only = (_copied_waiver(task, reasons) and
+                   model_route.OWNER_FLAGS.intersection(reasons) == {model_route.REVIEW_WAIVER})
+    return bool(latest.get("escalate_to", latest.get("escalate_to_nho"))) and not copied_only, flags
 
 
 def _require_owner(approver, owner_ref, flags):
@@ -237,7 +248,9 @@ def load(decision_id, task, binding, expected_selector):
     recorded_flags = set(record["risk_flags"])
     _require_owner(record["approver"], record["owner_ref"], recorded_flags)
     escalated, flags = _audit(task, binding["profile"], binding["item"])
-    if (record.get("override_by") == "owner") == escalated:
+    overrode = record.get("override_by") == "owner"
+    # A receipt without override_by that holds a copied waiver may have read its escalation from that copy alone.
+    if overrode == escalated and (overrode or not _copied_waiver(task, recorded_flags)):
         raise DecisionError("Jev route status changed; record a new decision")
     claim = _owner_claim_path(path.parent, binding["item"], record["owner_ref"])
     try:
