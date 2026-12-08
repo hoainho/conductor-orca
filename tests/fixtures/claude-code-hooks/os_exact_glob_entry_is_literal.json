@@ -1,5 +1,5 @@
 {
-  "description": "without CONDUCTOR_SCOPE_MODE=glob a pattern entry matches nothing",
+  "description": "a pattern covers only what it matches: lib/** does not cover src/a.ts",
   "event": "PreToolUse",
   "payload": {
     "session_id": "sess-fixture-1",
@@ -16,7 +16,7 @@
     "tool_use_id": "toolu_fixture_edit"
   },
   "env": {
-    "CONDUCTOR_FILES_IN_SCOPE": "src/**"
+    "CONDUCTOR_FILES_IN_SCOPE": "lib/**"
   },
   "files": {},
   "repo": null,

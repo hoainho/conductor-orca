@@ -184,7 +184,10 @@ class ScopeContractTest(unittest.TestCase):
         self.assertTrue(guard_rules.scope_match("src/a.ts", patterns, {}))
         self.assertFalse(guard_rules.scope_match("src/b.ts", patterns, {}))
         self.assertFalse(guard_rules.scope_match("src/a.ts/x", patterns, {}))
-        self.assertFalse(guard_rules.scope_match("src/a.ts", ["src/**"], {}))
+        # Contract change (task 31ec56fc): a pattern is a pattern in every mode, for the hooks and report-check alike.
+        self.assertTrue(guard_rules.scope_match("src/a.ts", ["src/**"], {}))
+        self.assertFalse(guard_rules.scope_match("lib/a.ts", ["src/**"], {}))
+        self.assertFalse(guard_rules.scope_match("src/a.ts", ["src"], {}), "a literal entry never covers what is under it")
         self.assertTrue(guard_rules.scope_match("src/a.ts", ["src/**"], {"CONDUCTOR_SCOPE_MODE": "glob"}))
         self.assertFalse(guard_rules.scope_match("./src/a.ts", ["src/a.ts"], {}), "paths are compared as given, like report-check")
 

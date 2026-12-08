@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 
+from . import scope as scope_rules
 from .common import load_json, load_yaml
 from .schema import validate
 
@@ -226,7 +227,7 @@ def check_report(worker_report, task_spec, worktree=None, base=None):
     scope = set(task_spec.get("files_in_scope") or [])
     reported = set(worker_report.get("files_changed") or [])
     for path in reported:
-        if path not in scope:
+        if not scope_rules.matches(path, scope):
             _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
     if worker_report.get("tests_removed") != 0:
         _error(errors, "tests_removed", "tests_removed must be zero", count=worker_report.get("tests_removed"))
@@ -237,8 +238,8 @@ def check_report(worker_report, task_spec, worktree=None, base=None):
         else:
             try:
                 actual, untracked = git_changes(worktree, base)
-                for path in sorted(actual - scope):
-                    if path not in reported:
+                for path in sorted(actual):
+                    if path not in reported and not scope_rules.matches(path, scope):
                         _error(errors, "file_out_of_scope",
                                "actual Git change %s is outside files_in_scope" % path,
                                path=path, source="git")

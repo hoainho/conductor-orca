@@ -233,6 +233,8 @@ class DispatchTest(unittest.TestCase):
                 self.assertFalse(Path(env["CONDUCTOR_SCOPE_FILE"]).is_relative_to(worktree))
                 self.assertTrue(Path(env["CONDUCTOR_SCRATCH_DIR"]).is_dir())
                 self.assertFalse((worktree / ".claude/settings.local.json").exists())
+                # The hook derives the writable checkpoint from CONDUCTOR_DISPATCH_ID: it must be the one in the spec.
+                self.assertIn("checkpoints/%s.md" % env["CONDUCTOR_DISPATCH_ID"], self.records("CALLS")[-1]["spec"])
 
     def test_review_inside_the_devin_reserve_is_stamped_with_the_owner_override(self):
         self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})

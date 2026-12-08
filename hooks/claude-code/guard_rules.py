@@ -8,6 +8,8 @@ Scope list (files the task may touch), first source that is set wins:
                             plain text with one glob per line ('#' comments allowed)
   CONDUCTOR_FILES_IN_SCOPE  inline list, newline or comma separated
 Neither set: the scope rule is off. A scope source that is set but unreadable or empty fails closed.
+Whatever the list says, the run may write its own checkpoint (~/.conductor/checkpoints/<CONDUCTOR_DISPATCH_ID>.md) and
+inside CONDUCTOR_SCRATCH_DIR, both outside the worktree.
 """
 import hashlib
 import json
@@ -21,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from conductor_orca import report as _report  # noqa: E402  (same assertion/skip heuristics as bin/report-check)
+from conductor_orca import scope as _scope  # noqa: E402  (same files_in_scope matcher as bin/report-check)
 
 DEFAULT_BRANCHES = ("main", "master", "develop", "trunk")
 TEST_EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
@@ -56,24 +59,8 @@ SHELLS = {"bash", "sh", "zsh", "dash"}
 
 
 # ------------------------------------------------------------------ scope
-def _glob_re(pattern):
-    out, i = "", 0
-    while i < len(pattern):
-        c = pattern[i]
-        if pattern.startswith("**/", i):
-            out += "(?:.*/)?"
-            i += 3
-            continue
-        if pattern.startswith("**", i):
-            out += ".*"
-            i += 2
-            continue
-        out += "[^/]*" if c == "*" else "[^/]" if c == "?" else re.escape(c)
-        i += 1
-    return re.compile(out + r"\Z")
-
-
 def path_in_scope(rel, patterns):
+    """CONDUCTOR_SCOPE_MODE=glob: the shared matcher plus hook-only forms ('./x', 'dir/', and 'dir' for what is under it)."""
     rel = os.path.normpath(rel).replace(os.sep, "/")
     for pattern in patterns:
         pattern = pattern.strip().replace("\\", "/")
@@ -84,10 +71,7 @@ def path_in_scope(rel, patterns):
         if pattern.endswith("/"):
             if rel.startswith(pattern) or rel == pattern[:-1]:
                 return True
-        elif not re.search(r"[*?]", pattern):
-            if rel == pattern or rel.startswith(pattern + "/"):
-                return True
-        elif _glob_re(pattern).match(rel):
+        elif _scope.matches(rel, [pattern]) or (not _scope.is_pattern(pattern) and rel.startswith(pattern + "/")):
             return True
     return False
 
@@ -130,10 +114,10 @@ def _read_scope_file(source, worktree):
 
 
 def scope_match(rel, patterns, env):
-    """Exact repo-relative paths by default, the same comparison bin/report-check makes; globs only with CONDUCTOR_SCOPE_MODE=glob."""
+    """The matcher bin/report-check uses (conductor_orca.scope): exact paths and `*`/`**`/`?` patterns."""
     if (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob":
         return path_in_scope(rel, patterns)
-    return rel in set(patterns)  # byte-for-byte, as bin/report-check compares; load_scope refuses entries that are not canonical
+    return _scope.matches(rel, patterns)  # load_scope refuses entries that are not canonical
 
 
 def load_scope(env, worktree=None):
@@ -205,14 +189,24 @@ def worktree_of(payload, env):
     return os.path.realpath(out.strip() if rc == 0 and out.strip() else cwd)
 
 
+def _anchored(path):
+    """`path` with its parents resolved but not itself, so a link planted AT it cannot move what it allows."""
+    path = os.path.abspath(path)
+    return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+
+
 class Paths:
     def __init__(self, payload, env):
         self.cwd = os.path.realpath(payload.get("cwd") or os.getcwd())
         self.worktree = worktree_of(payload, env)
         extra = [p for p in (env.get("CONDUCTOR_SCOPE_EXTRA_ROOTS") or "").split(os.pathsep) if p]
-        if env.get("CONDUCTOR_SCRATCH_DIR"):
-            extra.append(env["CONDUCTOR_SCRATCH_DIR"])
         self.free_roots = [os.path.realpath(p) for p in extra]  # only what the dispatcher names for this task
+        self.scratch = _anchored(env["CONDUCTOR_SCRATCH_DIR"]) if env.get("CONDUCTOR_SCRATCH_DIR") else None
+        run = env.get("CONDUCTOR_DISPATCH_ID") or ""
+        self.checkpoint = None
+        if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", run):  # the dispatcher's checkpoint id
+            folder = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".conductor", "checkpoints")
+            self.checkpoint = os.path.join(os.path.realpath(folder), run + ".md")
         self.glob = (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob"
         self.scope_file = os.path.realpath(env["CONDUCTOR_SCOPE_FILE"]) if env.get("CONDUCTOR_SCOPE_FILE") else None
 
@@ -229,6 +223,13 @@ class Paths:
 
     def is_free(self, absolute):
         return any(absolute == r or absolute.startswith(r + os.sep) for r in self.free_roots)
+
+    def is_run_path(self, absolute, rel):
+        """This run's checkpoint or scratch: writable even when the scope list is empty or broken."""
+        if rel is not None:
+            return False
+        return absolute == self.checkpoint or bool(
+            self.scratch and (absolute == self.scratch or absolute.startswith(self.scratch + os.sep)))
 
 
 def is_test_path(rel):
@@ -370,6 +371,8 @@ def edit_findings(tool, tool_input, paths, scope, scope_error):
     findings = []
     if is_tamper_path(rel, absolute, paths):
         return [_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute)]
+    if paths.is_run_path(absolute, rel):
+        return []
     if scope_error:
         findings.append(_finding("file_out_of_scope", "scope-guard", "BLOCKED (file_out_of_scope): " + scope_error, path=rel or absolute))
     elif scope is not None:
@@ -1138,6 +1141,8 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             if rel not in seen_tamper:
                 seen_tamper.add(rel)
                 findings.append(_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute))
+            continue
+        if paths.is_run_path(absolute, rel):
             continue
         vendored = rel is not None and bool(set(rel.split("/")) & VENDORED)
         if scope_error:
