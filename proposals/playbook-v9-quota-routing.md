@@ -2,7 +2,7 @@
 
 Applies on top of v8 to Nick, Vesper, Yara, PixelForge and Studio. Where v8 step 5 ("Subscription fallback", "Implementation models", vendor pinning) or step 6 conflicts, this section wins. Source of the rules: `~/.orca/bots/nho/memory/conductor-strategy.md`. Picture: https://claude.ai/artifact/VmUeFXUpPBtyU4y2k7oGvh
 
-`ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/conductor-v9` (branch hoainho/conductor-v9 @d5e163a incl. route decisions, router hardening and Claude lane hooks, PR hoainho/conductor-orca#10: quota-router + dispatch gate + observer + report-glue, every part cross-vendor reviewed). From 2026-12-07 every new worker MUST be started with `$ROUTER/bin/dispatch --profile <p> --item <n> --task-json <task.json> --spec-file <spec> --repo <orca repo> [--worktree <selector>] [--dry-run]`: it runs model-route and quota-gate, adds the checkpoint block, starts the worker and writes the ledger. Handoff: `$ROUTER/bin/dispatch handoff --dispatch <old> --task <task> --worktree <selector> --checkpoint <file>`. Exit 4 = send to Nho; distinct exits for wait/exhausted print the reset time.
+`ROUTER=/Users/hoainho/orca/workspaces/conductor-orca/conductor-v9` (branch hoainho/conductor-v9 @8549a9d incl. route decisions, router hardening and Claude lane hooks, PR hoainho/conductor-orca#10: quota-router + dispatch gate + observer + report-glue, every part cross-vendor reviewed). From 2026-12-07 every new worker MUST be started with `$ROUTER/bin/dispatch --profile <p> --item <n> --task-json <task.json> --spec-file <spec> --repo <orca repo> [--worktree <selector>] [--dry-run]`: it runs model-route and quota-gate, adds the checkpoint block, starts the worker and writes the ledger. Handoff: `$ROUTER/bin/dispatch handoff --dispatch <old> --task <task> --worktree <selector> --checkpoint <file>`. Exit 4 = send to Nho; distinct exits for wait/exhausted print the reset time.
 
 ## 1. Pools and harness
 - Claude models run natively in Claude Code (`--agent claude --model <claude id>`). GPT, Devin and MiniMax run through OMP (`--agent omp --model <provider/model:level>`).
@@ -47,7 +47,11 @@ When Codex, Devin and Anthropic are all under 15% weekly, the writer's route may
 ## 9. Claude lane hooks (2026-12-08)
 For `--agent claude` dispatches, `bin/dispatch` creates the worktree, installs the test-guard hooks (project `.claude/settings.json` only), writes the scope file, then starts the worker. task.json MUST carry `scope`: the list of paths the worker may change (globs allowed). Missing scope = refused (exit 2). For read-only roles (review, verify) list the paths under review; an empty list is refused for now. The hooks block test weakening, out-of-scope edits, push/merge, git identity changes and AI trailers, and log flags to the ledger at handoff.
 
-Temporary (until item #238 lands): the live hooks compare scope entries EXACTLY. List exact repo-relative file paths in `scope` (no globs, no absolute paths), and write the checkpoint to `$CONDUCTOR_SCRATCH_DIR/checkpoint.md` (the ~/.conductor/checkpoints path is blocked).
 
 ## 10. Follow-ups must go through the gate (2026-12-08)
 `orca orchestration send` to a finished worker (or mail it reads only after its worker_done) starts a NEW task outside the gate. Never send new work that way. Questions and clarifications to a running worker are fine; any new or changed work after worker_done goes through `bin/dispatch` again (same `lineage`, `--worktree` = that worker's worktree). Output produced outside the gate is kept but marked `gate_not_run` on the item; no retroactive receipts.
+
+## 11. When GPT is out (owner, 2026-12-08, live at conductor-v9 8549a9d)
+- Family flip (e5028): when Codex is out for the week on every account AND Devin is below the writer reserve, implement/plan/debug/research/mechanical go to the Claude lane automatically (ledger `auto_family_flip`); owner-only flags still stop with exit 4. Back to GPT only at a task boundary.
+- Review reserve (e4962): review/verify/security may use Devin's 15% reserve while Codex is out (entry in ~/.conductor/reserve-overrides.json, expires when Codex resets). Reviews stay other-family.
+- Scope globs and the run checkpoint path (~/.conductor/checkpoints/<run>.md) work again in the Claude lane.
