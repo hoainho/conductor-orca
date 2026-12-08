@@ -80,6 +80,7 @@ if verb == "create":
 if verb == "list":
     assert args[0] == "agent"
     agents = [{"agent": "claude"}] if os.environ.get("FAKE_OPEN_CLAUDE") else []
+    agents = json.loads(os.environ.get("FAKE_AGENTS") or "null") or agents
     print(json.dumps({"ok": True, "result": {"agents": agents, "truncated": False}}))
     sys.exit(0)
 if verb == "worker-start":
@@ -1818,7 +1819,6 @@ class InfistarDispatchTest(unittest.TestCase):
                         INFISTAR_SECURITY=str(self.script("security", SECURITY)),
                         SECURITY_CALLS=str(self.root / "security-calls"))
         self.quota_reading(devin=SPENT_DEVIN, **CLAUDE_SPENT)
-
     def quota_reading(self, **kw):
         value = usage(**kw)
         for report in value["reports"]:
@@ -1967,6 +1967,65 @@ class InfistarDispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 10, result.stderr)
         self.assertNotIn("orchestration worker-stop", self.verbs())
         self.assertEqual((self.attempts(), self.records("SECURITY_CALLS")), ([], []))
+
+    def test_an_open_agent_in_the_worktree_stops_the_terminal(self):
+        for agent in ("claude", "omp"):
+            with self.subTest(agent=agent):
+                Path(self.env["CALLS"]).unlink(missing_ok=True)
+                self.env["FAKE_AGENTS"] = json.dumps([{"agent": agent, "paneKey": "other:1"}])
+                result = self.launch("--worktree", "name:existing")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(self.verbs(), ["worktree show", "agent list"])
+                self.assertEqual((self.attempts(), self.records("ORCA_LEDGER")), ([], []))
+
+    def test_a_free_existing_worktree_is_checked_before_the_terminal(self):
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.verbs(), ["worktree show", "agent list", "terminal create", "terminal wait",
+                                        "orchestration worker-start"])
+
+    def test_a_writer_without_scope_never_reaches_a_terminal(self):
+        self.task.write_text(json.dumps({"id": "T-noscope", "role": "implement", "tier": "S"}))  # no default scope
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("scope", result.stderr)
+        self.assertEqual(self.verbs(), ["worktree show"])
+        self.assertEqual(self.attempts(), [])
+
+    def test_the_attempt_carries_the_task_scope_and_checkpoint(self):
+        self.assertEqual(self.launch().returncode, 0)
+        [attempt] = self.attempts()
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(json.loads((attempt / "scope.json").read_text())["files_in_scope"], row["scope"])
+        guard = (attempt / "agent" / "infistar-guard.ts").read_text()
+        self.assertIn(row["checkpoint_id"] + ".md", guard)
+
+    def test_the_hold_follows_the_task_not_the_attempt(self):
+        task = {"role": "implement", "tier": "S"}
+        self.write_json(self.task, task)
+        result = self.launch()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("'id' or 'lineage'", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        self.write_json(self.task, dict(task, lineage="L-237"))
+        self.assertEqual(self.launch().returncode, 0)
+        [attempt] = self.attempts()
+        (attempt / "agent/infistar-latch.json").write_text(json.dumps({"status": 429, "ts": NOW}))
+        before = len(self.records("CALLS"))
+        result = self.launch()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("infistar_task_hold", result.stderr)
+        self.assertEqual(len(self.records("CALLS")), before)
+
+    def test_handoff_to_infistar_keeps_the_single_writer(self):
+        self.quota_reading()
+        self.assertEqual(self.launch().returncode, 0)
+        self.quota_reading(devin=SPENT_DEVIN, **CLAUDE_SPENT)
+        self.env["FAKE_AGENTS"] = json.dumps([{"agent": "omp", "paneKey": "other:1"}])
+        result = self.retry()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("orchestration worker-stop", self.verbs())
+        self.assertEqual(self.attempts(), [])
 
     def test_policy_that_does_not_list_infistar_keeps_waiting(self):
         self.write_json(self.profile, dict(self.personal, providers_allowed=["anthropic", "devin", "openai-codex"]))

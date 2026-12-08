@@ -146,6 +146,26 @@ class GateOrderTest(HomeCase):
                 (self.home / "quota.json").unlink(missing_ok=True)
                 self.assertEqual(self.gate(reading=reading)[:2], ("wait", None))
 
+    def test_a_five_hour_window_that_already_reset_is_no_evidence(self):
+        def reading(reset, limit_reached=False, weekly=True):
+            value = fresh(usage(devin=(("one@example.test", 0.9, 6 * DAY),), **CLAUDE_SPENT))
+            for report in value["reports"]:
+                if report["provider"] == "devin":
+                    full = {"window": {"id": "5h", "resetsAt": int((NOW + reset) * 1000)},
+                            "amount": {"remainingFraction": 0.0}}
+                    report["limits"] = report["limits"] + [full] if weekly else [full]
+                    report["metadata"]["limitReached"] = limit_reached
+            return value
+
+        for flag in (False, True):
+            with self.subTest(limit_reached=flag):
+                (self.home / "quota.json").unlink(missing_ok=True)
+                self.assertEqual(self.gate(reading=reading(-300, flag))[:2], ("handoff", "devin/claude-sonnet-5-5:high"))
+        (self.home / "quota.json").unlink()
+        self.assertEqual(self.gate(reading=reading(-300, True, weekly=False))[:2], ("wait", None))
+        (self.home / "quota.json").unlink()
+        self.assertEqual(self.gate(reading=reading(HOUR))[1:3], ("infistar/claude-sonnet-5-5:high", "window_5h"))
+
     def test_a_known_devin_account_that_disappears_blocks_infistar(self):
         self.gate(reading=fresh(usage()))
         reading = fresh(usage(devin=SPENT_DEVIN[:1], **CLAUDE_SPENT))
@@ -199,6 +219,22 @@ class GateOrderTest(HomeCase):
                 redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli_quota.quota_gate_main(argv), 10)
         self.assertEqual(out.getvalue(), "")
+
+    def test_another_profile_is_refused_before_any_usage_call(self):
+        argv = ["--role", "implement", "--family", "gpt", "--current", "infistar/gpt-6.2-sol:high", "--task", "T",
+                "--dry-run"]
+        calls = []
+
+        def read():
+            calls.append(1)
+            raise quota.UsageError("usage source is down")
+
+        for profile in ("acme", ""):
+            with self.subTest(profile=profile), patch.dict(os.environ, {"QUOTA_PROFILE": profile}), \
+                    patch.object(quota, "read_live_usage", read), patch("sys.stderr", io.StringIO()), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_quota.quota_gate_main(argv), 10)
+        self.assertEqual(calls, [])
 
     def test_chore_and_minimax_never_reach_infistar(self):
         reading = fresh(usage(devin=SPENT_DEVIN, minimax=(0.05, 0.99, 6 * DAY)))
@@ -255,6 +291,16 @@ class ParkTest(HomeCase):
         self.attempt("T1", answers=[{"errorStatus": 402, "stopReason": "error", "timestamp": NOW * 1000}])
         self.assertEqual(infistar.blocked("T2"), "infistar_parked")
 
+    def test_a_request_nobody_finished_holds_its_task(self):
+        directory = self.attempt("T1")
+        marker = directory / "agent" / infistar.INFLIGHT
+        marker.write_text(json.dumps({"pid": 2 ** 22 + 1, "ts": NOW}))
+        self.assertEqual((infistar.blocked("T1"), infistar.blocked("T2")), ("infistar_task_hold", None))
+        self.assertEqual([s for s, _ in infistar.failures(directory, in_flight=False)], ["unfinished"])
+        marker.write_text(json.dumps({"pid": os.getpid(), "ts": NOW}))
+        self.assertEqual(infistar.failures(directory, in_flight=False), [])
+        self.assertEqual(infistar.blocked("T1"), "infistar_task_hold")
+
     def test_unreadable_latch_fails_closed(self):
         (self.attempt("T1") / "agent" / infistar.LATCH).write_text("{")
         self.assertEqual(infistar.blocked("T2"), "infistar_parked")
@@ -268,21 +314,34 @@ class ParkTest(HomeCase):
         self.assertIsNone(infistar.blocked("T2"))
 
 
+ONE = {"input": 11, "output": 3, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 14}
+
+
 class UsageTest(HomeCase):
-    def settle(self, directory):
-        spans = []
+    def setUp(self):
+        super().setUp()
+        self.spans = []
         provenance = dict(policy_commit="a" * 40, playbook_version="v9", model_roles_hash="b")
-        ledger_file = self.home / "ledger.jsonl"
-        with patch.dict(os.environ, {"ORCA_LEDGER": str(ledger_file)}), \
-                patch.object(ledger, "_provenance", return_value=provenance), \
-                patch.object(otel, "emit_span", lambda *a, **k: spans.append((a, k))):
-            infistar.settle(directory)
-            infistar.settle(directory)         # repeating writes nothing new
-        return [json.loads(line) for line in ledger_file.read_text().splitlines()], spans
+        self.ledger = self.home / "ledger.jsonl"
+        self.enterContext(patch.dict(os.environ, {"ORCA_LEDGER": str(self.ledger)}))
+        self.enterContext(patch.object(ledger, "_provenance", return_value=provenance))
+        self.enterContext(patch.object(otel, "emit_span", lambda *a, **k: self.spans.append((a, k))))
+
+    def settle(self, directory):
+        infistar.settle(directory)
+        infistar.settle(directory)             # repeating writes nothing new
+        rows = self.ledger.read_text().splitlines() if self.ledger.exists() else []
+        return [json.loads(line) for line in rows], self.spans
+
+    def answer(self, directory, **message):
+        path = directory / "agent/sessions/x/s.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        message = dict({"role": "assistant", "provider": "infistar", "model": "gpt-6.2-sol"}, **message)
+        with open(path, "a") as handle:
+            handle.write(json.dumps({"type": "message", "message": message}) + "\n")
 
     def test_reported_usage_reaches_ledger_and_span(self):
-        one = {"input": 11, "output": 3, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 14}
-        directory = self.attempt("T1", answers=[{"usage": one}, {"usage": one}])
+        directory = self.attempt("T1", answers=[{"usage": ONE, "responseId": "r1"}, {"usage": ONE, "responseId": "r2"}])
         infistar.attach(directory, "ctx_1", "task_1")
         [row], [(args, kwargs)] = self.settle(directory)
         self.assertEqual((row["provider"], row["model_actual"], row["dispatch"], row["usage"]),
@@ -292,17 +351,52 @@ class UsageTest(HomeCase):
         self.assertEqual(args[1]["gen_ai.usage.input_tokens"], 22)
         self.assertEqual(kwargs["profile"], "personal")
 
+    def test_settling_again_counts_only_what_is_new(self):
+        directory = self.attempt("T1")
+        self.answer(directory, usage=ONE, responseId="r1")
+        self.settle(directory)
+        self.answer(directory, usage=ONE, responseId="r2")
+        rows, spans = self.settle(directory)
+        self.assertEqual([r["tokens"]["totalTokens"] for r in rows], [14, 14])
+        self.assertEqual([a[1]["gen_ai.usage.input_tokens"] for a, _ in spans], [11, 11])
+        shutil.copy(directory / "agent/sessions/x/s.jsonl", directory / "agent/sessions/x/resumed.jsonl")
+        self.assertEqual(len(self.settle(directory)[0]), 2)
+
+    def test_no_answer_means_no_model_claim(self):
+        self.assertEqual(self.settle(self.attempt("T1")), ([], []))
+        [row], [(args, _)] = self.settle(self.attempt("T2", 429))
+        self.assertEqual((row["model_actual"], row["requests"], row["tokens"], row["flags"]),
+                         ("unknown", 0, None, ["infistar_429"]))
+        self.assertNotIn("gen_ai.response.model", args[1])
+
+    def test_the_recorded_model_is_the_one_that_answered(self):
+        directory = self.attempt("T1")
+        self.answer(directory, usage=ONE, responseId="r1", model="gpt-6.2-sol-mini")
+        self.answer(directory, usage=ONE, responseId="r2")
+        (directory / "agent" / infistar.SERVED).write_text(json.dumps({"id": "r2", "model": "other-model"}) + "\n")
+        self.answer(directory, responseId="r3", stopReason="error", errorStatus=500)
+        rows, spans = self.settle(directory)
+        self.assertEqual({r["model_actual"] for r in rows}, {"gpt-6.2-sol-mini", "other-model", "unknown"})
+        self.assertTrue(all("infistar_model_mismatch" in r["flags"] for r in rows if r["model_actual"] != "unknown"))
+        self.assertEqual(sum(r["requests"] for r in rows), 3)
+        self.assertEqual({a[1].get("gen_ai.response.model") for a, _ in spans},
+                         {"gpt-6.2-sol-mini", "other-model", None})
+
+    def test_a_refusal_that_never_left_the_machine_is_not_a_request(self):
+        directory = self.attempt("T1", answers=[{"usage": ONE, "responseId": "r1"}, {
+            "stopReason": "error", "errorStatus": 422, "errorMessage": "422 infistar_latched: not replaying"}])
+        self.assertEqual(infistar.usage_of(directory)[0], 1)
+
     def test_side_requests_are_counted(self):
-        one = {"input": 11, "output": 3, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 14}
-        directory = self.attempt("T1", answers=[{"usage": one}])
+        directory = self.attempt("T1", answers=[{"usage": ONE}])
         with open(directory / "agent/sessions/x/s.jsonl", "a") as handle:
-            handle.write(json.dumps({"type": "model_usage", "provider": "infistar", "usage": one}) + "\n")
+            handle.write(json.dumps({"type": "model_usage", "id": "u1", "provider": "infistar", "usage": ONE}) + "\n")
         requests, totals = infistar.usage_of(directory)
         self.assertEqual((requests, totals["totalTokens"]), (2, 28))
 
     def test_missing_usage_is_unknown_and_never_blocks_later_runs(self):
         zeros = dict.fromkeys(("input", "output", "cacheRead", "cacheWrite", "totalTokens"), 0)
-        directory = self.attempt("T1", answers=[{"usage": zeros}, {}])
+        directory = self.attempt("T1", answers=[{"usage": zeros, "responseId": "r1"}, {"responseId": "r2"}])
         [row], [(args, _)] = self.settle(directory)
         self.assertEqual((row["usage"], row["tokens"]), ("unknown", None))
         self.assertNotIn("gen_ai.usage.input_tokens", args[1])
@@ -365,19 +459,23 @@ class InstalledOmpTest(HomeCase):
         self.assertEqual(version, "omp/" + infistar.OMP_VERSION,
                          "re-verify the replay guard on this OMP, then update infistar.OMP_VERSION")
 
-    def run_omp(self, status=200, tokens=True, again=False):
+    def run_omp(self, status=200, tokens=True, again=False, task="T1", served=None, calls=(), files=None,
+                extra_env=None):
         keyfile = self.home / "fake-key"
         keyfile.write_text(FAKE_KEY)
         work = self.home / "work"
-        work.mkdir()
+        work.mkdir(exist_ok=True)
         directory = infistar.run_directory("real")
-        with FakeTransport(status=status, usage=tokens) as fake:
-            agent = infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": "T1"},
-                                    base_url=fake.base_url, key_command="!cat " + shlex.quote(str(keyfile)))
+        scope = None if files is None else {"worktree": work, "files": files, "task": task, "dispatch": "d1",
+                                            "checkpoint": self.home / ".conductor/checkpoints/d1.md"}
+        with FakeTransport(status=status, usage=tokens, served=served, calls=calls) as fake:
+            agent = infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": task},
+                                    base_url=fake.base_url, key_command="!cat " + shlex.quote(str(keyfile)),
+                                    **({} if scope is None else {"scope": scope}))
             command = shlex.split(infistar.launch_command(agent, "infistar/gpt-6.2-sol:high", self.omp))
             env = {"PATH": os.environ["PATH"], "HOME": str(self.home), "TERM": "dumb",
                    "HTTP_PROXY": "http://127.0.0.1:1", "HTTPS_PROXY": "http://127.0.0.1:1",
-                   "NO_PROXY": "127.0.0.1,localhost"}
+                   "NO_PROXY": "127.0.0.1,localhost", **(extra_env or {})}
             for _ in range(2 if again else 1):
                 result = subprocess.run([*command, "-p", "--no-title", "--no-skills", "say ok"], cwd=work, env=env,
                                         capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
@@ -385,21 +483,24 @@ class InstalledOmpTest(HomeCase):
         self.assertEqual([str(p) for p in written if FAKE_KEY.encode() in p.read_bytes()], [])
         self.assertNotIn(FAKE_KEY, result.stdout + result.stderr)
         self.assertTrue(all(r["key_ok"] and r["model"] == "gpt-6.2-sol" for r in fake.posts()))
+        self.bodies = fake.bodies
         return result, fake.posts(), directory
 
     def test_success_is_one_request_with_usage_and_no_latch(self):
-        result, posts, directory = self.run_omp()
+        result, posts, directory = self.run_omp(served="gpt-6.2-sol-0101")
         self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
         self.assertEqual(infistar.failures(directory), [])
         self.assertEqual(infistar.usage_of(directory)[1]["totalTokens"], 14)
+        self.assertEqual(list(infistar._served(directory).values()), ["gpt-6.2-sol-0101"])
+        self.assertFalse((directory / "agent" / infistar.INFLIGHT).exists())
 
     def test_success_without_usage_is_unknown(self):
         result, posts, directory = self.run_omp(tokens=False)
         self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
         self.assertEqual(infistar.usage_of(directory), (1, "unknown"))
 
-    def failure(self, status, recorded, expected):
-        result, posts, directory = self.run_omp(status=status, again=True)
+    def failure(self, status, recorded, expected="infistar_task_hold", **kw):
+        result, posts, directory = self.run_omp(status=status, again=True, **kw)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(len(posts), 1, "a request that may have been charged was replayed")
         self.assertEqual(infistar.failures(directory)[0][0], recorded)
@@ -409,16 +510,95 @@ class InstalledOmpTest(HomeCase):
         self.failure(402, 402, "infistar_parked")
 
     def test_429_is_sent_once_and_holds_the_task(self):
-        self.failure(429, 429, "infistar_task_hold")
+        self.failure(429, 429)
 
     def test_500_is_sent_once_and_holds_the_task(self):
-        self.failure(500, 500, "infistar_task_hold")
+        self.failure(500, 500)
 
     def test_dropped_connection_is_not_replayed(self):
-        self.failure("drop", "network", "infistar_task_hold")
+        self.failure("drop", "network")
 
     def test_cut_stream_is_not_replayed(self):
-        self.failure("cut", "truncated", "infistar_task_hold")
+        self.failure("cut", "truncated")
+
+    # Each of these repeats the key back in the error (400/401/403/409), or made OMP send the prompt again.
+    def test_400_leaks_no_key(self):
+        self.failure(400, 400)
+
+    def test_401_leaks_no_key(self):
+        self.failure(401, 401)
+
+    def test_403_leaks_no_key(self):
+        self.failure(403, 403)
+
+    def test_409_leaks_no_key(self):
+        self.failure(409, 409)
+
+    def test_408_is_sent_once(self):
+        self.failure(408, 408)
+
+    def test_slow_headers_are_sent_once(self):
+        wait = dict.fromkeys(("PI_STREAM_FIRST_EVENT_TIMEOUT_MS", "PI_OPENAI_STREAM_FIRST_EVENT_TIMEOUT_MS"), "2000")
+        self.failure("slow", "aborted", extra_env=wait)
+
+    def test_an_error_inside_the_stream_is_sent_once(self):
+        self.failure("sse_error", 503)
+
+    def test_end_markers_inside_the_text_do_not_finish_a_cut_stream(self):
+        self.failure("cut_marker", "truncated")
+
+    def test_an_empty_answer_is_not_asked_again(self):
+        self.failure("empty", "empty")
+
+    def other_attempt(self, task, status, name="other"):
+        directory = infistar.run_directory(name)
+        infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": task})
+        (directory / "agent" / infistar.LATCH).write_text(json.dumps({"status": status, "ts": time.time()}))
+
+    def test_another_attempts_402_stops_a_prepared_attempt_before_it_sends(self):
+        self.other_attempt("A", 402)
+        result, posts, _ = self.run_omp()
+        self.assertEqual((result.returncode != 0, posts), (True, []), result.stderr)
+
+    def test_a_task_hold_stops_a_prepared_attempt_of_that_task_only(self):
+        self.other_attempt("T1", 429)
+        result, posts, _ = self.run_omp()
+        self.assertEqual((result.returncode != 0, posts), (True, []), result.stderr)
+        shutil.rmtree(infistar.run_directory("real"))
+        result, posts, _ = self.run_omp(task="T2")
+        self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
+
+    def tool_results(self):
+        return [str(m["content"]) for m in self.bodies[-1]["messages"] if m["role"] == "tool"]
+
+    def test_writes_stay_inside_the_scope_and_the_checkpoint(self):
+        work = self.home / "work"
+        work.mkdir()
+        subprocess.run(["git", "init", "-q", str(work)], check=True)
+        checkpoint = self.home / ".conductor/checkpoints/d1.md"
+        calls = [("write", {"path": "other.py", "content": "x"}),
+                 ("bash", {"command": "echo x > shell.py"}),
+                 ("bash", {"command": "echo x > ../escape.txt"}),
+                 ("eval", {"language": "py", "code": "open('eval.py', 'w')"}),
+                 ("bash", {"command": "bin/infistar-check release"}),
+                 ("write", {"path": "src.py", "content": "y = 1\n"}),
+                 ("edit", {"path": "src.py", "old_string": "1", "new_string": "2"}),
+                 ("write", {"path": str(checkpoint), "content": "step 1\n"})]
+        result, posts, _ = self.run_omp(calls=calls, files=["src.py"])
+        self.assertEqual((result.returncode, len(posts)), (0, len(calls) + 1), result.stderr)
+        self.assertEqual(sorted(p.name for p in work.iterdir()), [".git", "src.py"], self.tool_results())
+        self.assertEqual((work / "src.py").read_text(), "y = 2\n")
+        self.assertEqual(checkpoint.read_text(), "step 1\n")
+        self.assertFalse((self.home / "escape.txt").exists())
+        offered = {t["function"]["name"] for t in self.bodies[0]["tools"]}
+        self.assertEqual(offered, set(infistar.TOOLS.split(",")))
+
+    def test_a_read_only_task_writes_only_its_checkpoint(self):
+        checkpoint = self.home / ".conductor/checkpoints/d1.md"
+        calls = [("write", {"path": "src.py", "content": "x"}), ("write", {"path": str(checkpoint), "content": "c"})]
+        result, _, _ = self.run_omp(calls=calls, files=[])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((list((self.home / "work").iterdir()), checkpoint.read_text()), ([], "c"))
 
 
 if __name__ == "__main__":

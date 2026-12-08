@@ -343,12 +343,12 @@ def _repeated_repair(round_number):
     raise DispatchError(f"repair round {round_number} already claimed; inspect its dispatch, do not start it again", 7)
 
 
-def _scope_bytes(task):
+def _scope_bytes(task, lane="Claude"):
     scope = task.get("scope")
-    if "scope" not in task and task["role"] not in CLAUDE_WRITERS:
+    if ("scope" not in task or scope == [] and lane != "Claude") and task["role"] not in CLAUDE_WRITERS:
         scope = []  # No allowlist for a read-only task: the hook denies every write.
     elif not isinstance(scope, list) or not scope:
-        raise DispatchError("Claude dispatch requires a nonempty 'scope' list in task.json (the spec's files_in_scope)")
+        raise DispatchError(f"{lane} dispatch requires a nonempty 'scope' list in task.json (the spec's files_in_scope)")
     if any(not isinstance(path, str) or not path.strip() or "\x00" in path or path in (".", "..") or
            os.path.isabs(path) or path != os.path.normpath(path) or path.startswith("../") for path in scope):
         raise DispatchError("task.json 'scope' must contain canonical repo-relative file paths")
@@ -412,8 +412,20 @@ def _prepare_claude(path, row, scope, dry_run):
     row["hook_context_id"] = row["checkpoint_id"]
 
 
+def _open_writers(receipt, any_agent, predecessor):
+    """Open agents that stop a start. The Claude lane only minds other Claude sessions (they share its settings);
+    Infistar minds every agent. The predecessor that a handoff has proven exited does not count."""
+    if receipt.get("truncated") is not False:
+        return True
+    pane, process = predecessor or (None, None)
+    return any((any_agent or row.get("agent") == "claude")
+               and not (pane and row.get("paneKey") == pane)
+               and not (process and process == "structured:%s" % row.get("orcaSessionId"))
+               for row in receipt["agents"])
+
+
 @contextmanager
-def _idle_claude_worktree(worktree, path, dry_run):
+def _idle_worktree(worktree, path, dry_run, any_agent=False, predecessor=None):
     check = _local("agent", "list", "--worktree", "id:" + worktree)
     print(shlex.join(check), flush=True)
     if dry_run:
@@ -428,14 +440,15 @@ def _idle_claude_worktree(worktree, path, dry_run):
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise DispatchError("another Claude dispatch is preparing this worktree", 7) from exc
-        receipt = _orca_result(_run(check))
-        if receipt.get("truncated") is not False or any(row.get("agent") == "claude" for row in receipt["agents"]):
-            raise DispatchError("existing Claude worktree must have no open Claude agent; use a new worktree")
+            raise DispatchError("another dispatch is preparing this worktree", 7) from exc
+        if _open_writers(_orca_result(_run(check)), any_agent, predecessor):
+            raise DispatchError("existing worktree must have no open agent for an Infistar worker; use a new worktree"
+                                if any_agent else
+                                "existing Claude worktree must have no open Claude agent; use a new worktree")
         yield
 
 
-def _infistar_terminal(worktree_id, row, selected, overflow, dry_run):
+def _infistar_terminal(worktree_id, path, row, selected, overflow, dry_run):
     """Orca's worker-start takes no environment or command for the agent, so dispatch opens the terminal itself with
     OMP pointed at this attempt's isolated agent directory, then hands the terminal to worker-start."""
     directory = infistar.run_directory(f"{row['checkpoint_id']}-{row['attempt']}-{uuid.uuid4().hex[:8]}")
@@ -449,7 +462,9 @@ def _infistar_terminal(worktree_id, row, selected, overflow, dry_run):
         return "<terminal-handle>", directory
     infistar.render(directory, overflow["key"], overflow["mapping"],
                     {"task": row["quota_task"], "item": row["item"], "role": row["role"], "attempt": row["attempt"],
-                     "requested": row["model_requested"]})
+                     "requested": row["model_requested"]},
+                    scope={"worktree": path, "files": overflow["files"], "checkpoint": _checkpoint_path(row["checkpoint_id"]),
+                           "task": row["quota_task"], "dispatch": row["checkpoint_id"]})
     terminal = _orca_result(_run(create)).get("terminal") or {}
     handle = terminal.get("handle")
     if not handle or terminal.get("worktreeId") != worktree_id or terminal.get("executionHostId") != "local":
@@ -467,7 +482,7 @@ def _infistar_terminal(worktree_id, row, selected, overflow, dry_run):
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None, overflow=None):
+           repair_path=None, placement=(), claude_scope=None, overflow=None, predecessor=None):
     agent, model = _harness(selected)
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
@@ -486,24 +501,27 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         if existing_worktree is None:
             placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
         else:
-            guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
-    launch = ["--agent", agent, "--model", model]
-    run_directory = None
-    if overflow is not None:
-        if worktree_id is None:
-            worktree_id, _ = _local_worktree(placement, None, row, dry_run)
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run)
+    elif overflow is not None:
+        worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run)
+        if existing_worktree is None:
             placement = ["--worktree", "id:" + worktree_id]
-        handle, run_directory = _infistar_terminal(worktree_id, row, selected, overflow, dry_run)
-        launch = ["--terminal", handle]
-        row["model_evidence"] = "launch_command"  # Orca does not report the model of an existing terminal
-    cmd = _local("orchestration", "worker-start", *placement, *flags(launch))
-    # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-    if overflow is None and (agent == "omp" or (agent == "claude" and (
-            decision is not None or row.get("auto_default") or row.get("auto_family_flip")))):
-        cmd += ["--effort", routing.level_of(selected)]
+        else:
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run, any_agent=True, predecessor=predecessor)
+    run_directory = None
     with guard_worktree:
+        launch = ["--agent", agent, "--model", model]
         if claude_scope is not None:
             _prepare_claude(path, row, claude_scope, dry_run)
+        elif overflow is not None:
+            handle, run_directory = _infistar_terminal(worktree_id, path, row, selected, overflow, dry_run)
+            launch = ["--terminal", handle]
+            row["model_evidence"] = "launch_command"  # Orca does not report the model of an existing terminal
+        cmd = _local("orchestration", "worker-start", *placement, *flags(launch))
+        # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
+        if overflow is None and (agent == "omp" or (agent == "claude" and (
+                decision is not None or row.get("auto_default") or row.get("auto_family_flip")))):
+            cmd += ["--effort", routing.level_of(selected)]
         print(shlex.join(cmd), flush=True)
         if dry_run:
             return
@@ -585,6 +603,9 @@ def _dispatch(args):
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
     eligible = decision is None and _overflow_eligible(profile, policy, role)
+    if eligible:
+        # A task hold must still match when the same task is dispatched again: never key it on this attempt.
+        task_key = model_route.task_lineage(task) or task_key
     overflow = None
     flip = {}
     try:
@@ -617,7 +638,11 @@ def _dispatch(args):
                 raise DispatchError("quota target is not in the approved model route")
             if existing is not None:
                 infistar.require_identity(profile, "id:" + existing["repoId"], existing)
-            overflow = _overflow_ready(selected, route["choice"], rules)
+            if task_key == checkpoint_id:
+                raise DispatchError("Infistar needs a stable 'id' or 'lineage' in task.json, so that a failed request "
+                                    "holds the task; no worker started")
+            files = json.loads(_scope_bytes(task_input, "Infistar"))["files_in_scope"]
+            overflow = dict(_overflow_ready(selected, route["choice"], rules), files=files)
         elif decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
@@ -635,6 +660,8 @@ def _dispatch(args):
                checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override, **flip)
     if round_number:
         row["repair_round"] = round_number
+    if eligible and "scope" in task_input:
+        row["scope"] = task_input["scope"]  # a later handoff to Infistar applies the same list
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
         row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
@@ -737,9 +764,16 @@ def _handoff(args):
         raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
     _require_provider(profile, policy, old["role"], selected)
     overflow = None
+    exiting = (ctx.get("assigneePaneKey"), ctx.get("processIncarnation"))
     if infistar.is_infistar(selected):
         infistar.require_identity(profile, "id:" + worktree["repoId"], worktree)
-        overflow = _overflow_ready(selected, key, rules)
+        if old["quota_task"] == old.get("checkpoint_id"):
+            raise DispatchError("the task has no stable id or lineage, so Infistar cannot hold it; old worker was not stopped")
+        files = json.loads(_scope_bytes(old, "Infistar"))["files_in_scope"]
+        overflow = dict(_overflow_ready(selected, key, rules), files=files)
+        # Asked before the stop, so a second writer never costs the predecessor; asked again under the lock.
+        if _open_writers(_show("agent", "list", "--worktree", "id:" + worktree_id), True, exiting):
+            raise DispatchError("another agent is open in the worktree; old worker was not stopped")
     path = _checkpoint_path(old["checkpoint_id"])
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
@@ -772,7 +806,7 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence")
+              "quota_evidence", "scope")
     row.update({key: old[key] for key in fields if key in old})
     if hook_flags := _handoff_hook_flags(old):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
@@ -780,7 +814,7 @@ def _handoff(args):
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda launch: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
                            "--worktree", "id:" + worktree_id, *launch], row, selected,
-           existing_worktree=worktree_id, overflow=overflow)
+           existing_worktree=worktree_id, overflow=overflow, predecessor=exiting)
 
 
 def main(argv=None):

@@ -15,6 +15,9 @@ update:
 setupVersion: 3
 tools:
   approvalMode: yolo
+# `replace` edits name their file, so the scope guard can check them.
+edit:
+  mode: replace
 # Features that would send billable requests of their own are off (the launch command also passes --no-title).
 composer:
   predictions: false
