@@ -12,6 +12,8 @@ PLAN_FABLE_TAGS = {"architecture", "new_design", "ambiguous", "multi_service"}
 IMPLEMENT_OPUS_TAGS = {"ambiguous", "hard"}
 IMPLEMENT_SOL_TAGS = {"clear_spec", "tests_oracle", "backend", "algorithm", "bugfix"}
 IMPLEMENT_SONNET_TAGS = {"ui", "docs", "routine", "many_small_files"}
+FLIP_ROLES = ("implement", "plan", "debug", "research", "mechanical")   # never a role that must stay independent
+FLIP_HARD_TAGS = IMPLEMENT_OPUS_TAGS | {"cross_module_refactor"}
 FAMILY_PATTERNS = ((r"^claude", "claude"), (r"^gpt", "gpt"), (r"^minimax", "minimax"))
 
 
@@ -99,6 +101,31 @@ def selector_for(key, rules, pool="native", level=None):
     return "%s:%s" % (value, level or rules.get("default_level", "high"))
 
 
+def _architecture_plan(task, rules):
+    """Why the table calls this plan architectural (empty when it is a plain one)."""
+    tier = str(task.get("tier") or "M").upper()
+    context, devin_limit = int(task.get("context_tokens") or 0), rules["pools"][rules["fallback_pool"]]["context_limit"]
+    return sorted(set(task.get("tags") or []) & PLAN_FABLE_TAGS) + (["L tier"] if tier == "L" else []) + (
+        ["context %d > %d" % (context, devin_limit)] if context > devin_limit else [])
+
+
+def flip_route(task, rules):
+    """The Claude route a GPT writer step takes while GPT is out (owner 238/e5028), or None for any other role.
+    -> {model, selector, fallback_chain}."""
+    role, table = task.get("role"), rules.get("gpt_out_flip")
+    if role not in FLIP_ROLES or not table:
+        return None
+    if role == "plan":
+        key = table["plan"]["architecture" if _architecture_plan(task, rules) else "default"]
+    else:
+        hard = (str(task.get("tier") or "M").upper() == "L" or set(task.get("tags") or []) & FLIP_HARD_TAGS
+                or int(task.get("send_backs") or 0) >= 2)
+        key = table["other"]["hard" if hard else "default"]
+    level = task.get("level")
+    return {"model": key, "selector": selector_for(key, rules, level=level),
+            "fallback_chain": [c["selector"] for c in candidates(key, rules, task.get("context_tokens"), level)]}
+
+
 def _independent_choice(options, writer_family, rules, flags, reasons):
     keys = list(options)
     if writer_family is None:
@@ -128,8 +155,7 @@ def default_route(task, rules):
     flags, reasons, extra = [], [], {}
 
     if role == "plan":
-        why = sorted(tags & PLAN_FABLE_TAGS) + (["L tier"] if tier == "L" else []) + (
-            ["context %d > %d" % (context, devin_limit)] if context > devin_limit else [])
+        why = _architecture_plan(task, rules)
         key = "claude-fable-5-2" if why else "gpt-6.2-astra"
         reasons.append("plan: %s" % (", ".join(why) if why else "scoped %s change" % tier))
         if key == "claude-fable-5-2" and tier == "L":

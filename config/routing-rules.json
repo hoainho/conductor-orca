@@ -52,6 +52,11 @@
     "mechanical": {"options": {"gpt-6.1-terra": "large rule-based edits"}},
     "chore": {"options": {"MiniMax-M4": "chore and report glue; M4-specific error -> MiniMax-M3.1-Flash, pool blocked -> devin Claude Haiku 5.5, never Codex"}}
   },
+  "gpt_out_flip": {
+    "_comment": "Owner rule (item 238, event e5028): while GPT is out (Codex A and B out for the week AND every Devin account under the writer's weekly reserve), dispatch moves implement, plan, debug, research and mechanical to Claude at a task boundary, without an owner route decision. The roles are fixed in conductor_orca.routing; only the models are data.",
+    "plan": {"architecture": "claude-fable-5-2", "default": "claude-sonnet-5-5"},
+    "other": {"hard": "claude-opus-5-5", "default": "claude-sonnet-5-5"}
+  },
   "independent_roles": ["review", "verify", "security"],
   "high_risk_tags": ["auth", "authz", "security", "data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"]
 }

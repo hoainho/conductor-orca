@@ -259,6 +259,83 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["reserve_override"], "201/event_42")
         self.assertEqual(row["selected"], "devin/gpt-6-2-astra:high")
 
+    CODEX = ("hoainho.work@example.test", "hoangtam.le@example.test")
+
+    def gpt_usage(self, codex=0.0, devin=0.11, codex_5h=None, accounts=CODEX):
+        reading = usage(codex=tuple((email, codex, 2 * DAY) for email in accounts),
+                        devin=(("one@example.test", devin, 5 * DAY), ("two@example.test", devin, 5 * DAY)))
+        for report in reading["reports"]:
+            if codex_5h is not None and report["provider"] == "openai-codex":
+                report["limits"].append({"id": "openai-codex:5h", "scope": {"windowId": "5h"}, "window": {"id": "5h"},
+                                         "amount": {"remainingFraction": 1 - codex_5h}})
+        self.write_json(self.env["USAGE"], reading)
+
+    def gpt_task(self, task="T-flip", **extra):
+        self.write_json(self.task, dict({"id": task, "role": "implement", "tier": "M", "tags": ["backend"]}, **extra))
+
+    def starts(self):
+        return [c["args"] for c in self.records("CALLS") if c["args"][1] == "worker-start"]
+
+    def test_with_gpt_out_a_writer_runs_on_claude_with_the_quota_evidence(self):
+        self.gpt_task()
+        self.gpt_usage()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        start = self.starts()[-1]
+        self.assertEqual(start[start.index("--agent") + 1], "claude")
+        self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-5")
+        self.assertEqual(start[start.index("--effort") + 1], "high")
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertIs(row["auto_family_flip"], True)
+        self.assertEqual((row["flipped_from"], row["selected"], row["model_requested"]), (SOL, SONNET, SONNET))
+        evidence = row["quota_evidence"]
+        self.assertEqual(evidence["reserve"], 0.15)
+        self.assertEqual([(a["account"], a["week_left"]) for a in evidence["openai-codex"]], [("A", 0.0), ("B", 0.0)])
+        self.assertEqual([a["week_left"] for a in evidence["devin"]], [0.11, 0.11])
+        self.assertNotIn("@", json.dumps(evidence))
+
+    def test_no_flip_without_weekly_proof_that_gpt_is_out(self):
+        cases = {"Codex blocked only by its 5h window": dict(codex=0.8, codex_5h=0.95),
+                 "Devin at the reserve": dict(devin=0.15),
+                 "Codex B not reported": dict(accounts=self.CODEX[:1])}
+        for name, change in cases.items():
+            with self.subTest(name):
+                Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+                self.gpt_task(task=name)
+                self.gpt_usage(**change)
+                result = self.launch()
+                self.assertEqual(result.returncode, 5, result.stderr)
+                self.assertEqual(self.records("ORCA_LEDGER"), [])
+                self.assertEqual(self.starts(), [])
+
+    def test_devin_above_the_reserve_serves_gpt_instead_of_a_flip(self):
+        self.gpt_task()
+        self.gpt_usage(devin=0.9)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["selected"], "devin/gpt-6-2-sol:high")
+        self.assertNotIn("auto_family_flip", row)
+
+    def test_with_gpt_out_a_review_still_needs_another_family(self):
+        self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
+        self.gpt_usage()
+        result = self.launch()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_the_next_task_goes_back_to_gpt_when_it_returns(self):
+        self.gpt_task()
+        self.gpt_usage()
+        self.assertEqual(self.launch().returncode, 0)
+        self.gpt_task(task="T-next")
+        self.gpt_usage(codex=1.0, devin=0.9)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["selected"], SOL)
+        self.assertNotIn("auto_family_flip", row)
+
     def test_claude_dispatch_refuses_a_checkpoint_inside_the_worktree(self):
         worktree = self.guard_worktree()
         self.write_json(self.task, {"id": "T-scope", "role": "implement", "tier": "S", "scope": ["src/allowed.py"]})

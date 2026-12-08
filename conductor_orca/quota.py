@@ -9,7 +9,8 @@ it is neither lost nor sent twice by concurrent gates.
 Decision JSON (shared contract, schema 1):
   {"schema":1,"action":"continue|handoff|wait|rotate_day|exhausted","role","family","current","target","reason",
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
-plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released.
+plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
+and "gpt_out":{evidence} only when a GPT writer step waits because Codex and Devin are both out for the week.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -362,17 +363,28 @@ def pool_hard(name, pools, rules, exhaustion_mode=False):
     return all(_acc_hard(acc, state, rules) for acc in pools[name]["accounts"])
 
 
-def _week_spent(name, pools, state, rules):
+def _week_spent(name, pools, state, rules, reserve=None):
     """Proof that the pool is out for the WEEK: every account the owner named (Codex A and B) is reported with its weekly
-    window under the reserve, and no known account is missing. A 5-hour block, a limit flag or a missing reading is not
-    that proof."""
+    window under the reserve (or empty), and no known account is missing. A 5-hour block, a limit flag or a missing
+    reading is not that proof."""
     if not _complete(name, pools, state):
         return False
     accounts = pools[name]["accounts"]
     if not set(rules["pools"][name].get("account_labels") or ()) <= {acc["label"] for acc in accounts}:
         return False
-    reserve = float(rules["pacing"]["reserve"])
-    return all(acc.get("week_left") is not None and acc["week_left"] < reserve - EPS for acc in accounts)
+    reserve = float(rules["pacing"]["reserve"]) if reserve is None else reserve
+    return all(acc.get("week_left") is not None and (acc["week_left"] < reserve - EPS or acc["week_left"] <= EPS)
+               for acc in accounts)
+
+
+def _gpt_out(pools, state, rules):
+    """Weekly evidence that GPT cannot serve a writer, else None: Codex A and B AND every Devin account are out for the
+    week under the writer's reserve (0 in exhaustion mode)."""
+    names, reserve = (rules["native_pool"]["gpt"], rules["fallback_pool"]), _reserve(state, rules)
+    if not all(_week_spent(name, pools, state, rules, reserve) for name in names):
+        return None
+    return dict({name: [{"account": acc["label"], "week_left": round(acc["week_left"], 4), "reset_at": iso(acc["reset_at"])}
+                        for acc in pools[name]["accounts"]] for name in names}, reserve=reserve)
 
 
 def _period(pools, names):
@@ -738,6 +750,9 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 "notify_nho": bool(events), "ts": iso(now)}
     if override:
         decision["reserve_override"] = override
+    # The gate never changes the family itself: `dispatch` may, at a task boundary, on this evidence.
+    if cand is None and family == "gpt" and role in routing.FLIP_ROLES and (evidence := _gpt_out(pools, state, rules)):
+        decision["gpt_out"] = evidence
     detail ={"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
               "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],

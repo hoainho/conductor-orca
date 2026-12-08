@@ -23,9 +23,10 @@ NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
 
 
 class DispatchError(Exception):
-    def __init__(self, message, code=2):
+    def __init__(self, message, code=2, gpt_out=None):
         super().__init__(message)
         self.code = code
+        self.gpt_out = gpt_out      # quota-gate's evidence that a waiting GPT writer step has no GPT quota this week
 
 
 def _run(cmd, spec=None, env=None):
@@ -142,7 +143,7 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     if action in ("wait", "exhausted"):
         resets = ", ".join(f"{name}={pool['reset_at'] or 'unknown'}" for name, pool in decision["pools"].items())
         raise DispatchError(f"quota {action}: {decision['reason']}; weekly reset: {resets or 'unknown'}",
-                            WAIT if action == "wait" else EXHAUSTED)
+                            WAIT if action == "wait" else EXHAUSTED, decision.get("gpt_out"))
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
     override = decision.get("reserve_override")
@@ -385,7 +386,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
     cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
     # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-    if agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default"))):
+    if agent == "omp" or (agent == "claude" and (
+            decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
         cmd += ["--effort", routing.level_of(selected)]
     with guard_worktree:
         if claude_scope is not None:
@@ -459,8 +461,24 @@ def _dispatch(args):
     repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
-    selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                                        boundary=True, dry_run=args.dry_run)
+    flip = {}
+    try:
+        selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
+                                            boundary=True, dry_run=args.dry_run)
+    except DispatchError as exc:
+        # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
+        # and a handoff (mid-task) never changes family; the next dispatch routes from the table again.
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
+        if flipped is None:
+            raise
+        flip = {"auto_family_flip": True, "flipped_from": requested, "quota_evidence": exc.gpt_out}
+        route = dict(route, choice=flipped["model"], selector=flipped["selector"],
+                     fallback_chain=flipped["fallback_chain"])
+        requested, family = flipped["selector"], rules["models"][flipped["model"]]["family"]
+        _require_provider(profile, policy, role, requested)
+        print(f"dispatch: GPT is out for the week; {role} runs on {requested} (auto_family_flip)", file=sys.stderr)
+        selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
+                                            boundary=True, dry_run=args.dry_run)
     if selected != requested:
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -476,7 +494,7 @@ def _dispatch(args):
         raise DispatchError("Claude hooks can only be installed in a local worktree")
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
-               checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override)
+               checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override, **flip)
     if round_number:
         row["repair_round"] = round_number
     if decision is not None:
@@ -600,7 +618,8 @@ def _handoff(args):
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
-              "jev_choice", "repair_round", "independence_waived_quota")
+              "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
+              "quota_evidence")
     row.update({key: old[key] for key in fields if key in old})
     if hook_flags := _handoff_hook_flags(old):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.

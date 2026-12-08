@@ -63,6 +63,38 @@ class ImplementTest(unittest.TestCase):
         self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.2-sol:high", "devin/gpt-6-2-sol:high"])
 
 
+class GptOutFlipTest(unittest.TestCase):
+    """Owner 238/e5028: with GPT out, writer roles take a fixed Claude model."""
+
+    def flip(self, role, **task):
+        got = routing.flip_route(dict(task, role=role), RULES)
+        return got and got["model"]
+
+    def test_writers_take_sonnet_and_opus_for_l_or_hard_work(self):
+        for role in ("implement", "debug", "research", "mechanical"):
+            with self.subTest(role=role):
+                self.assertEqual(self.flip(role, tier="M", tags=["backend"]), "claude-sonnet-5-5")
+                for task in (dict(tier="L"), dict(tags=["hard"]), dict(tags=["ambiguous"]),
+                             dict(tags=["cross_module_refactor"]), dict(send_backs=2)):
+                    self.assertEqual(self.flip(role, **task), "claude-opus-5-5", task)
+
+    def test_architecture_plans_take_fable_and_plain_plans_sonnet(self):
+        for task in (dict(tags=["architecture"]), dict(tags=["new_design"]), dict(tier="L"),
+                     dict(context_tokens=300000)):
+            self.assertEqual(self.flip("plan", **task), "claude-fable-5-2", task)
+        self.assertEqual(self.flip("plan", tier="M", tags=["scoped"]), "claude-sonnet-5-5")
+
+    def test_independent_roles_and_chores_never_flip(self):
+        for role in ("review", "verify", "security", "chore"):
+            self.assertIsNone(self.flip(role), role)
+
+    def test_the_selector_keeps_the_level_and_stays_claude(self):
+        got = routing.flip_route({"role": "implement", "level": "medium"}, RULES)
+        self.assertEqual(got["selector"], "anthropic/claude-sonnet-5-5:medium")
+        self.assertEqual(got["fallback_chain"],
+                         ["anthropic/claude-sonnet-5-5:medium", "devin/claude-sonnet-5-5:medium"])
+
+
 class OtherRolesTest(unittest.TestCase):
     def test_debug_research_are_sol_and_mechanical_is_terra(self):
         self.assertEqual(route("debug")["model"], "gpt-6.2-sol")
