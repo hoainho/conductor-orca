@@ -42,6 +42,7 @@ SERVED = "infistar-served.jsonl"                         # the model each answer
 GUARD = "infistar-guard.ts"
 TOOLS = "read,glob,grep,todo,write,edit,bash"            # no eval, subagents, LSP or other writers
 CLAUDE_GUARD = Path(__file__).resolve().parents[1] / "hooks" / "claude-code" / "conductor_guard.py"
+CHECK = Path(__file__).resolve().parents[1] / "bin" / "infistar-check"   # the guard asks `held` before every request
 MODEL_ID = r"[A-Za-z0-9._:/-]{1,128}"
 TELEMETRY_MAX_AGE_S = 900
 ROLES = ("default", "smol", "slow", "plan", "tiny", "task", "commit", "vision", "advisor", "web", "memory",
@@ -180,7 +181,9 @@ def guard_source(config):
 
     Requests: one at a time, each body once. Anything but a complete answer (any HTTP error, an error inside the
     stream, abort, timeout, network failure, cut or empty stream) latches the attempt; OMP only ever sees a fixed 422,
-    which it does not re-send. A park (any attempt's 402) or this task's hold is checked before every request.
+    which it does not re-send. Before every request the guard runs `infistar-check held`, i.e. `blocked()` below, the
+    same park/hold state the dispatch reads (latches, unfinished requests and transcript errors of every attempt);
+    anything but a clear answer from it sends nothing.
     Tools: only TOOLS, and every write goes through the same rules as the Claude lane's hooks."""
     return GUARD_TEMPLATE.replace("__CONFIG__", json.dumps(config))
 
@@ -212,32 +215,14 @@ const refuse = () =>
   new Response(JSON.stringify({ error: { message: "infistar_latched: not replaying a request that may be charged", type: "infistar_latched" } }),
     { status: 422, headers: { "content-type": "application/json" } });
 
+// The park and hold state is decided in one place, conductor_orca.infistar.blocked(), the function the dispatch uses:
+// the guard asks it before every request and sends nothing unless it answers "clear".
 function held(): boolean {
   if (existsSync(LATCH) || existsSync(INFLIGHT)) return true;
-  let released: any = {};
-  try { released = readJson(CFG.releases); } catch {}
-  let names: string[];
-  try { names = readdirSync(CFG.attempts); } catch { return true; }
-  for (const name of names) {
-    const directory = join(CFG.attempts, name);
-    let owner: unknown;
-    try { owner = readJson(join(directory, "meta.json")).task; } catch {}
-    for (const file of ["infistar-latch.json", "infistar-inflight.json"]) {
-      const path = join(directory, "agent", file);
-      if (!existsSync(path)) continue;
-      let status: unknown = file === "infistar-latch.json" ? "unreadable" : "unfinished";
-      let ts = 0;
-      try {
-        const value = readJson(path);
-        status = value.status ?? status;
-        ts = Number(value.ts);
-      } catch {}
-      if (!ts) { try { ts = statSync(path).mtimeMs / 1000; } catch { ts = Date.now() / 1000; } }
-      if ((status === 402 || status === "unreadable") && ts > Number(released.park ?? 0)) return true;
-      if (owner === CFG.task && ts > Number(released.tasks?.[CFG.task] ?? 0)) return true;
-    }
-  }
-  return false;
+  const args = ["-I", "-B", CFG.check, "held", "--state", CFG.state];
+  if (CFG.task !== null && CFG.task !== undefined) args.push("--task", String(CFG.task));
+  const result = spawnSync(CFG.python, args, { encoding: "utf8", timeout: 20000, stdio: ["ignore", "pipe", "pipe"] });
+  return result.error !== undefined || result.status !== 0 || result.stdout.trim() !== "clear";
 }
 
 let queue: Promise<void> = Promise.resolve();
@@ -462,8 +447,8 @@ def render(directory, key, mapping, meta, *, base_url=BASE_URL, key_command=KEY_
     agent = directory / "agent"
     directory.mkdir(mode=0o700, parents=True)
     agent.mkdir(mode=0o700)
-    config = {"base": base_url, "agent": str(agent), "attempts": str(directory.parent), "task": meta.get("task"),
-              "releases": str(state_directory() / "releases.json"), "session": "infistar-" + directory.name,
+    config = {"base": base_url, "agent": str(agent), "state": str(state_directory()), "task": meta.get("task"),
+              "check": str(CHECK), "session": "infistar-" + directory.name,
               "python": sys.executable, "claude_guard": str(CLAUDE_GUARD), "scope": None}
     if scope is not None:
         config["scope"] = _prepare_scope(directory, scope)
@@ -641,19 +626,20 @@ def failures(directory, in_flight=True):
     return out
 
 
-def _releases():
+def _releases(state=None):
     try:
-        value = common.load_json(state_directory() / "releases.json")
+        value = common.load_json(Path(state or state_directory()) / "releases.json")
         return {"park": float(value["park"]), "tasks": dict(value["tasks"])}
     except (OSError, ValueError, KeyError, TypeError):
         return {"park": 0.0, "tasks": {}}
 
 
-def blocked(task=None):
+def blocked(task=None, state=None):
     """None, 'infistar_parked' (402 or an unreadable latch: every task) or 'infistar_task_hold' (this task had a 429,
-    5xx or network failure: its request may have been charged, so nothing replays it until a person releases it)."""
-    released, held = _releases(), None
-    root = state_directory() / "dispatch"
+    5xx or network failure: its request may have been charged, so nothing replays it until a person releases it).
+    The one park/hold decision: the dispatch calls it, and so does every attempt's guard before each request."""
+    released, held = _releases(state), None
+    root = Path(state or state_directory()) / "dispatch"
     for directory in sorted(root.iterdir()) if root.is_dir() else ():
         owner = _meta(directory).get("task")
         for status, ts in failures(directory):
@@ -792,7 +778,19 @@ def main(argv=None):
     one.add_argument("--dispatch", help="only the attempts of this Orca dispatch id")
     free = sub.add_parser("release", help="a person's decision: unpark, or allow one held task again")
     free.add_argument("--task")
+    ask = sub.add_parser("held", help="what an attempt's guard asks before each request: prints clear (exit 0), "
+                         "else infistar_parked or infistar_task_hold (exit 1)")
+    ask.add_argument("--task")
+    ask.add_argument("--state", help="the Infistar state directory (default ~/.conductor/infistar)")
     args = parser.parse_args(argv)
+    if args.command == "held":
+        try:
+            reason = blocked(args.task, args.state)
+        except (OSError, ValueError) as exc:          # cannot tell: held
+            print(f"infistar-check: {exc}", file=sys.stderr)
+            return 1
+        print(reason or "clear")
+        return 1 if reason else 0
     root = state_directory() / "dispatch"
     attempts = sorted(root.iterdir()) if root.is_dir() else []
     if args.command == "status":
