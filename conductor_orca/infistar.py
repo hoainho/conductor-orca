@@ -307,20 +307,56 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
     if (keep) carry.set(id, whole.slice(whole.length - keep)); else carry.delete(id);
     return whole.slice(0, whole.length - keep);
   };
-  // The held-back tails of one choice, put back into a delta (or all choices, into one extra chunk).
+  // Tool-call arguments are a JSON text that OMP decodes before the tool runs, so a JSON escape (f is "f") can
+  // spell the key in a text that never contains it. Every tool call is therefore held back whole until its choice
+  // finishes (or [DONE]): its arguments are decoded, every decoded string (keys too) filtered, and the call is passed
+  // on once, complete, in a fresh encoding. Arguments that do not decode as JSON are passed on only when they hold no
+  // escape at all (then they read the same however OMP parses them); otherwise the stream fails as unchecked_arguments.
+  const calls = new Map<string, { index: number, id?: string, type?: string, name: string, arguments: string }>();
+  let unchecked = false;
+  const clean = (value: any): any =>
+    typeof value === "string" ? redact(value)
+    : Array.isArray(value) ? value.map(clean)
+    : value && typeof value === "object"
+      ? Object.fromEntries(Object.entries(value).map(([name, inner]) => [redact(name), clean(inner)])) : value;
+  const decoded = (text: string): string | null => {
+    let value: any;
+    try { value = JSON.parse(text); } catch { return text.includes("\\") ? null : redact(text); }
+    return JSON.stringify(clean(value));
+  };
+  const hold = (id: string, index: number, part: any) => {
+    const held = calls.get(id) ?? { index, name: "", arguments: "" };
+    if (typeof part?.id === "string") held.id = part.id;
+    if (typeof part?.type === "string") held.type = part.type;
+    const fn = part?.function ?? part;
+    if (typeof fn?.name === "string") held.name += fn.name;
+    if (typeof fn?.arguments === "string") held.arguments += fn.arguments;
+    calls.set(id, held);
+  };
+  // The held-back text tails and tool calls of one choice, put back into a delta (or all choices, into one extra chunk).
   const restore = (choice: string, delta: any) => {
     for (const [id, text] of [...carry]) {
-      const [owner, kind, index] = id.split("/");
+      const [owner, kind] = id.split("/");
       if (owner !== choice) continue;
       carry.delete(id);
-      if (kind === "tool") (delta.tool_calls ??= []).push({ index: Number(index), function: { arguments: text } });
-      else if (kind === "function_call") delta.function_call = { ...(delta.function_call ?? {}), arguments: (delta.function_call?.arguments ?? "") + text };
-      else delta[kind] = (typeof delta[kind] === "string" ? delta[kind] : "") + text;
+      delta[kind] = (typeof delta[kind] === "string" ? delta[kind] : "") + text;
     }
+    const tools: any[] = [];
+    for (const [id, held] of [...calls].sort((a, b) => a[1].index - b[1].index)) {
+      const [owner, kind] = id.split("/");
+      if (owner !== choice) continue;
+      calls.delete(id);
+      const args = decoded(held.arguments);
+      if (args === null) { unchecked = true; continue; }
+      if (kind === "function_call") { delta.function_call = { name: redact(held.name), arguments: args }; continue; }
+      tools.push({ index: held.index, ...(held.id === undefined ? {} : { id: redact(held.id) }),
+                   type: held.type ?? "function", function: { name: redact(held.name), arguments: args } });
+    }
+    if (tools.length) delta.tool_calls = tools;
   };
   const tail = (): string => {
-    if (!carry.size) return "";
-    const choices = [...new Set([...carry.keys()].map(id => id.split("/")[0]))].map(index => {
+    if (!carry.size && !calls.size) return "";
+    const choices = [...new Set([...carry.keys(), ...calls.keys()].map(id => id.split("/")[0]))].map(index => {
       const delta = {};
       restore(index, delta);
       return { index: Number(index), delta, finish_reason: null };
@@ -337,11 +373,17 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
       if (delta) {
         for (const name of TEXT)
           if (typeof delta[name] === "string") delta[name] = scrub(index + "/" + name, delta[name], last);
-        for (const [number, call] of (Array.isArray(delta.tool_calls) ? delta.tool_calls : []).entries())
-          if (typeof call?.function?.arguments === "string")
-            call.function.arguments = scrub(index + "/tool/" + (Number.isInteger(call.index) ? call.index : number), call.function.arguments, last);
-        if (typeof delta.function_call?.arguments === "string")
-          delta.function_call.arguments = scrub(index + "/function_call", delta.function_call.arguments, last);
+        if (Array.isArray(delta.tool_calls)) {
+          for (const [number, call] of delta.tool_calls.entries()) {
+            const at = Number.isInteger(call?.index) ? call.index : number;
+            hold(index + "/tool/" + at, at, call);
+          }
+          delete delta.tool_calls;
+        }
+        if (delta.function_call && typeof delta.function_call === "object") {
+          hold(index + "/function_call", 0, delta.function_call);
+          delete delta.function_call;
+        }
       }
       if (last) restore(index, (choice.delta = delta ?? {}));
     }
@@ -365,7 +407,12 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
     if (/^(:|event:|id:|retry:)/.test(field)) return redact(text);
     if (!field.startsWith("data:")) return fail("malformed");
     const data = field.slice(5).trim();
-    if (data === "[DONE]") { const rest = tail(); finish(); return rest + text; }
+    if (data === "[DONE]") {
+      const rest = tail();
+      if (unchecked) return fail("unchecked_arguments");
+      finish();
+      return rest + text;
+    }
     let value: any;
     try { value = JSON.parse(data); } catch { return fail("malformed"); }
     if (value?.error || value?.type === "error" || event === "error") {
@@ -385,6 +432,7 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
     }
     for (const name of ["id", "object", "created", "model"]) if (value && name in value) frame[name] = value[name];
     filter(value);
+    if (unchecked) return fail("unchecked_arguments");
     return "data: " + redact(JSON.stringify(value));
   };
 

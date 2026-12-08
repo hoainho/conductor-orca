@@ -670,6 +670,35 @@ class InstalledOmpTest(HomeCase):
         self.assertEqual((result.returncode, len(posts)), (0, 2), result.stderr)
         self.assertEqual((work / "src.py").read_text(), "token = '[redacted]'\n")
 
+    def test_a_key_spelt_in_json_escapes_inside_tool_arguments_never_reaches_the_tool(self):
+        """Review r2 item 1: OMP decodes the arguments, so a key written as \\uXXXX escapes is the key once decoded.
+        The guard filters the decoded values; run_omp fails if the file, a transcript or a log holds the key."""
+        for split in (False, True):
+            with self.subTest(split=split):
+                shutil.rmtree(self.home / "work", ignore_errors=True)
+                shutil.rmtree(infistar.run_directory("real"), ignore_errors=True)
+                work = self.home / "work"
+                work.mkdir()
+                subprocess.run(["git", "init", "-q", str(work)], check=True)
+                calls = [("write", {"path": "src.py", "content": "token = '%s'\n" % FAKE_KEY})]
+                result, posts, directory = self.run_omp(calls=calls, files=["src.py"], escaped=True, split=split)
+                self.assertEqual((result.returncode, len(posts)), (0, 2), result.stderr)
+                self.assertEqual((work / "src.py").read_text(), "token = '[redacted]'\n")
+                self.assertEqual(infistar.failures(directory), [])
+
+    def test_tool_arguments_that_cannot_be_decoded_are_refused_before_the_tool_runs(self):
+        """Arguments that are not JSON but hold an escape cannot be checked the way OMP would read them: the stream
+        fails, nothing is written and the attempt is not asked again."""
+        work = self.home / "work"
+        work.mkdir()
+        subprocess.run(["git", "init", "-q", str(work)], check=True)
+        raw = '{"path": "src.py", "content": "\\u0066ake' + FAKE_KEY[4:]
+        result, posts, directory = self.run_omp(calls=[("write", raw)], files=["src.py"], again=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(infistar.failures(directory)[0][0], "unchecked_arguments")
+        self.assertEqual(sorted(p.name for p in work.iterdir()), [".git"])
+
     def test_an_answer_without_a_wire_model_settles_as_unknown(self):
         """Review r1 item 7, end to end: OMP fills message.model from the request; only the wire is evidence."""
         result, posts, directory = self.run_omp(wire_model=False)
