@@ -328,6 +328,19 @@ class ParkTest(HomeCase):
         self.attempt("T1", answers=[{"errorStatus": 402, "stopReason": "error", "timestamp": NOW * 1000}])
         self.assertEqual(infistar.blocked("T2"), "infistar_parked")
 
+    def test_held_cli_is_the_dispatch_decision(self):
+        """What the guard runs before each request answers exactly what blocked() answers."""
+        def held(*args):
+            with redirect_stdout(io.StringIO()) as out:
+                code = infistar.main(["held", *args, "--state", str(infistar.state_directory())])
+            return code, out.getvalue().strip()
+
+        self.assertEqual(held("--task", "T2"), (0, "clear"))
+        self.attempt("T1", answers=[{"errorStatus": 429, "stopReason": "error", "timestamp": NOW * 1000}])
+        self.assertEqual((held("--task", "T1"), held("--task", "T2")), ((1, "infistar_task_hold"), (0, "clear")))
+        self.attempt("T3", answers=[{"errorStatus": 402, "stopReason": "error", "timestamp": NOW * 1000}])
+        self.assertEqual((held("--task", "T2"), held()), ((1, "infistar_parked"), (1, "infistar_parked")))
+
     def test_a_request_nobody_finished_holds_its_task(self):
         directory = self.attempt("T1")
         marker = directory / "agent" / infistar.INFLIGHT
