@@ -378,9 +378,15 @@ def _open_writers(receipt, any_agent, predecessor):
 
 
 @contextmanager
-def _idle_worktree(worktree, path, dry_run, any_agent=False, predecessor=None):
+def _idle_worktree(worktree, path, dry_run, mind="claude", predecessor=None):
+    """Hold the worktree's lock from the check to the start. mind: "claude" (the Claude lane: other Claude sessions),
+    "any" (Infistar: every agent) or "infistar" (any other launch: no check of its own). In a worktree an Infistar
+    writer was ever started in, every launch minds every open agent: Orca must list none (the predecessor a handoff
+    proved exited aside) before a second writer starts there."""
     check = _local("agent", "list", "--worktree", "id:" + worktree)
-    print(shlex.join(check), flush=True)
+    used = infistar.used_in(path)
+    if mind != "infistar" or used:
+        print(shlex.join(check), flush=True)
     if dry_run:
         yield
         return
@@ -394,9 +400,11 @@ def _idle_worktree(worktree, path, dry_run, any_agent=False, predecessor=None):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise DispatchError("another dispatch is preparing this worktree", 7) from exc
-        if _open_writers(_orca_result(_run(check)), any_agent, predecessor):
+        if (mind != "infistar" or used) and _open_writers(_orca_result(_run(check)), mind == "any" or used, predecessor):
             raise DispatchError("existing worktree must have no open agent for an Infistar worker; use a new worktree"
-                                if any_agent else
+                                if mind == "any" else
+                                "an Infistar writer was started in this worktree and Orca still lists an open agent there; "
+                                "start nothing until it has stopped, or use a new worktree" if used else
                                 "existing Claude worktree must have no open Claude agent; use a new worktree")
         yield
 
@@ -454,13 +462,16 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         if existing_worktree is None:
             placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
         else:
-            guard_worktree = _idle_worktree(worktree_id, path, dry_run)
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run, predecessor=predecessor)
     elif overflow is not None:
         worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run)
         if existing_worktree is None:
             placement = ["--worktree", "id:" + worktree_id]
         else:
-            guard_worktree = _idle_worktree(worktree_id, path, dry_run, any_agent=True, predecessor=predecessor)
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run, "any", predecessor)
+    elif existing_worktree is not None:
+        guard_worktree = _idle_worktree(existing_worktree, Path(existing_worktree.partition("::")[2]), dry_run, "infistar",
+                                        predecessor)
     run_directory = None
     with guard_worktree:
         launch = ["--agent", agent, "--model", model]
@@ -695,6 +706,7 @@ def _handoff(args):
             raise DispatchError("the task has no stable id or lineage, so Infistar cannot hold it; old worker was not stopped")
         files = json.loads(_scope_bytes(old, "Infistar"))["files_in_scope"]
         overflow = dict(_overflow_ready(selected, key, rules), files=files)
+    if overflow is not None or infistar.used_in(worktree_id.partition("::")[2]):
         # Asked before the stop, so a second writer never costs the predecessor; asked again under the lock.
         if _open_writers(_show("agent", "list", "--worktree", "id:" + worktree_id), True, exiting):
             raise DispatchError("another agent is open in the worktree; old worker was not stopped")

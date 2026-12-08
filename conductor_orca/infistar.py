@@ -507,6 +507,7 @@ def render(directory, key, mapping, meta, *, base_url=BASE_URL, key_command=KEY_
               "python": sys.executable, "claude_guard": str(CLAUDE_GUARD), "scope": None}
     if scope is not None:
         config["scope"] = _prepare_scope(directory, scope)
+        meta = dict(meta, worktree=os.path.realpath(scope["worktree"]))    # see used_in
     _write(agent / "models.yml", json.dumps(models_config(key, mapping, base_url, key_command), indent=1) + "\n")
     _write(agent / "config.yml", json.dumps(omp_config(key, mapping), indent=1) + "\n")
     _write(agent / GUARD, guard_source(config))
@@ -535,6 +536,19 @@ def _prepare_scope(directory, scope):
         "CONDUCTOR_SCOPE_EXTRA_ROOTS": str(checkpoint), "CONDUCTOR_TASK_ID": str(scope["task"]),
         "CONDUCTOR_DISPATCH_ID": str(scope["dispatch"]),
         "CONDUCTOR_HOOK_FLAGS": str(Path(common.HOME) / ".conductor" / "hook-flags.jsonl")}}
+
+
+def used_in(worktree):
+    """Whether an Infistar writer was ever started in this worktree: then any launch there waits until Orca lists no
+    open agent. An attempt whose meta cannot be read, or a path that is not absolute, counts as used."""
+    if not os.path.isabs(str(worktree)):
+        return True
+    target, root = os.path.realpath(worktree), state_directory() / "dispatch"
+    for directory in sorted(root.iterdir()) if root.is_dir() else ():
+        meta = _meta(directory)
+        if not meta or meta.get("worktree") == target:
+            return True
+    return False
 
 
 def attach(directory, dispatch, task):
