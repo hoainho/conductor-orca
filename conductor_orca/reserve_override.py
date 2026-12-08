@@ -2,7 +2,7 @@
 
 An entry is {pool, roles, floor, expires_at, owner_item, owner_event, while_exhausted}. quota-gate applies it only
 when the file is a private 0600 file of this user, the entry is well formed and unexpired, role and pool match,
-`while_exhausted` is openai-codex and that pool is proven unable to serve, and `orca bot item show` still returns that
+`pool` is devin, `while_exhausted` is openai-codex and Codex A and B are both proven out for the week, and `orca bot item show` still returns that
 event as an owner comment on that item. Anything else is ignored with a warning: the reserve stays. Writer roles can
 never be listed or served.
 """
@@ -75,10 +75,10 @@ def problem(entry, rules):
         return "entry is not an object"
     if set(entry) != set(KEYS):
         return "expected exactly the keys %s" % ", ".join(KEYS)
-    if not isinstance(entry["pool"], str) or entry["pool"] not in rules["pools"]:
-        return "pool is not a known pool"
-    if entry["while_exhausted"] != CONDITION or entry["pool"] == CONDITION:
-        return "while_exhausted must be %s, and pool another one" % CONDITION
+    if entry["pool"] != rules["fallback_pool"]:      # the owner released the Devin reserve, no other
+        return "pool must be %s" % rules["fallback_pool"]
+    if entry["while_exhausted"] != CONDITION:
+        return "while_exhausted must be %s" % CONDITION
     roles = entry["roles"]
     if not isinstance(roles, list) or not roles or any(role not in ROLES for role in roles):
         return "roles must be a non-empty list out of %s" % ", ".join(ROLES)

@@ -186,6 +186,74 @@ class GateOverrideTest(OverrideCase):
             del os.environ["RESERVE_OVERRIDES"]
             self.assertEqual(self.gate()["reserve_override"], "201/e4962")
 
+    CLAUDE = dict(current="devin/claude-opus-5-5:high", family="claude")
+    SPENT_ANTHROPIC = {"anthropic": (0.6, 0.95, 5 * DAY)}   # blocked by its 5h window, so no exhaustion mode
+
+    def codex_reading(self, codex, five_hour=None, meta=None, weekly=True):
+        reading = usage(codex=codex, devin=devin(0.14), **self.SPENT_ANTHROPIC)
+        for report in reading["reports"]:
+            if report["provider"] == "openai-codex":
+                if not weekly:
+                    report["limits"] = []
+                if five_hour is not None:
+                    report["limits"].append({"id": "openai-codex:5h", "scope": {"windowId": "5h"},
+                                             "window": {"id": "5h"}, "amount": {"remainingFraction": 1 - five_hour}})
+                report["metadata"].update(meta or {})
+        return reading
+
+    def codex_gate(self, reading, task, **kw):
+        self.stderr = io.StringIO()
+        with contextlib.redirect_stderr(self.stderr):
+            return quota.run_gate("review", "claude", self.CLAUDE["current"], task, reading, RULES, notify=False, **kw)
+
+    def test_codex_must_be_out_for_the_week_on_both_accounts(self):
+        self.write(entry())
+        a, b = "hoainho.work@example.test", "hoangtam.le@example.test"
+        healthy = ((a, 0.8, 3 * DAY), (b, 0.8, 3 * DAY))
+        limit = {"limitReached": True, "allowed": False}
+        cases = {
+            "only A reported": self.codex_reading(((a, 0.0, DAY),)),
+            "only B reported": self.codex_reading(((b, 0.0, DAY),)),
+            "two accounts, neither is B": self.codex_reading(((a, 0.0, DAY), ("x@example.test", 0.0, DAY))),
+            "B healthy": self.codex_reading(((a, 0.0, DAY), (b, 0.8, DAY))),
+            "5h window only": self.codex_reading(healthy, five_hour=0.9),
+            "limit flag with weekly quota left": self.codex_reading(healthy, meta=limit),
+            "limit flag without a weekly window": self.codex_reading(healthy, meta=limit, weekly=False),
+        }
+        for name, reading in cases.items():
+            with self.subTest(name):
+                self.state.unlink(missing_ok=True)
+                self.assert_waits(self.codex_gate(reading, name))
+        for name, left in (("both empty", 0.0), ("both inside the weekly reserve", 0.14)):
+            with self.subTest(name):
+                self.state.unlink(missing_ok=True)
+                reading = self.codex_reading(((a, left, DAY), (b, left, DAY)))
+                self.assertEqual(self.codex_gate(reading, name).get("reserve_override"), "201/e4962")
+
+    def test_only_the_devin_reserve_can_be_released(self):
+        for pool in ("anthropic", "anthropic-fable", "minimax-code"):
+            with self.subTest(pool):
+                self.write(entry(pool=pool))
+                self.assert_waits(self.gate(task=pool))
+                self.assertIn("pool must be devin", self.stderr.getvalue())
+        self.assertEqual(self.owner_calls(), [])
+
+    def test_exactly_at_the_reserve_a_review_may_run(self):
+        for name, left in (("0.15", 0.15), ("85% used", 1 - 0.85)):
+            reading = {"devin": devin(left)}
+            with self.subTest(name):
+                self.state.unlink(missing_ok=True)
+                self.path.unlink(missing_ok=True)
+                self.assert_waits(self.gate(task="none", reading=reading))
+                self.write(entry())
+                first = self.gate(reading=reading)
+                self.assertEqual((first["action"], first["target"]), ("handoff", ASTRA), first)
+                self.assertEqual(first["reserve_override"], "201/e4962")
+                again = self.gate(current=ASTRA, reading=reading)
+                self.assertEqual((again["action"], again.get("reserve_override")), ("continue", "201/e4962"), again)
+                self.assert_waits(self.gate(role="implement", task="writer", reading=reading))
+                self.assert_waits(self.gate(current=ASTRA, rate_limited=True, reading=reading))
+
     def test_floor_is_the_lower_bound(self):
         self.write(entry(floor=0.10))
         self.assertEqual(self.gate(task="above")["reserve_override"], "201/e4962")

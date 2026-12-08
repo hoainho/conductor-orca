@@ -164,7 +164,10 @@ def parse_usage(raw, rules):
         base = {"id": _account_id(provider, identity), "anonymous": unnamed,
                 "_email": meta.get("email"), "_identity": str(identity),
                 "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
-        accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None))
+        # week_left is what the weekly window itself reports: `left` is also zeroed by a limit flag that a short window
+        # can raise, which is no evidence that the week is used up.
+        accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None,
+                                       week_left=None if week is None else _left(week)))
         for name, value in cfg.items():
             if value.get("bucket_of") == provider and fable is not None:
                 accounts[name].append(dict(base, left=max(0.0, min(1.0, _left(fable))), reset_at=_reset(fable)))
@@ -359,6 +362,19 @@ def pool_hard(name, pools, rules, exhaustion_mode=False):
     return all(_acc_hard(acc, state, rules) for acc in pools[name]["accounts"])
 
 
+def _week_spent(name, pools, state, rules):
+    """Proof that the pool is out for the WEEK: every account the owner named (Codex A and B) is reported with its weekly
+    window under the reserve, and no known account is missing. A 5-hour block, a limit flag or a missing reading is not
+    that proof."""
+    if not _complete(name, pools, state):
+        return False
+    accounts = pools[name]["accounts"]
+    if not set(rules["pools"][name].get("account_labels") or ()) <= {acc["label"] for acc in accounts}:
+        return False
+    reserve = float(rules["pacing"]["reserve"])
+    return all(acc.get("week_left") is not None and acc["week_left"] < reserve - EPS for acc in accounts)
+
+
 def _period(pools, names):
     return "-".join(str(int(pools[n]["reset_at"] // 3600)) if n in pools and pools[n]["reset_at"] else "?"
                     for n in names)
@@ -494,13 +510,13 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
         if hard:
             first_hard = first_hard or hard
             continue
-        # The daily budget is what lies above the reserve, so an account an override lets into the reserve has none:
-        # its floor is the only weekly limit there. Above the reserve the daily threshold applies as always.
+        # The daily budget is what lies above the reserve, so an account an override lets into the reserve, or that sits
+        # exactly on it, has none: its floor is the only weekly limit there. Above it the daily threshold applies.
         soft = any(state["accounts"][_key(n, a)]["budget"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
                    for n, a in rows
-                   if not (n in floors and a["left"] < _reserve(state, rules) - EPS))
+                   if not (n in floors and a["left"] <= _reserve(state, rules) + EPS))
         if soft:
             soft_label = soft_label or label
             continue
@@ -686,8 +702,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     override = None
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first.
     grants = {name: entry for name, entry in (grants or {}).items()
-              if _complete(entry.get("while_exhausted"), pools, state) and
-              pool_hard(entry.get("while_exhausted"), pools, rules)}
+              if _week_spent(entry.get("while_exhausted"), pools, state, rules)}
     if cand is None and grants:
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
         retry = _route(ctx, state, pools, rules, sweep, cands, floors)
