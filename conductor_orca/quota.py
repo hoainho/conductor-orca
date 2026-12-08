@@ -128,7 +128,8 @@ def parse_usage(raw, rules, now=None):
     """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
     providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
     emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest. With `now`, a 5h
-    window already past its reset says nothing any more: neither its number nor a limitReached beside a weekly one."""
+    window already past its reset says nothing any more: not its number, and, once any window but the weekly one has
+    reset (with or without a number), not a limitReached beside a weekly number, since the flag names no window."""
     cfg = rules["pools"]
     accounts = {name: [] for name in cfg}
     anonymous = {}
@@ -137,8 +138,11 @@ def parse_usage(raw, rules, now=None):
         if provider not in cfg or cfg[provider].get("bucket_of"):
             continue
         week = fable = h5 = None
+        reset_since = False                    # a window other than the weekly one has reset, number or not
         for limit in entry.get("limits") or []:
             window, left = _window(limit), _left(limit)
+            if now is not None and window not in ("7d", "1w") and (_reset(limit) or float("inf")) <= now:
+                reset_since = True
             if left is None:
                 continue
             if window == "5h":
@@ -151,8 +155,8 @@ def parse_usage(raw, rules, now=None):
         meta = entry.get("metadata") or {}
         if now is not None and h5 is not None and (_reset(h5) or float("inf")) <= now:
             h5 = None
-            if week is not None:
-                meta = {k: v for k, v in meta.items() if k != "limitReached"}
+        if reset_since and week is not None:   # limitReached names no window: it may be the one that has reset
+            meta = {k: v for k, v in meta.items() if k != "limitReached"}
         if week is not None:
             left = _left(week)
         elif meta.get("limitReached") is True or meta.get("allowed") is False:
@@ -945,11 +949,11 @@ def _pending(state, status="pending"):
 
 
 def require_overflow_profile(current, rules, profile=None):
-    """-> the effective profile (default: QUOTA_PROFILE). A step already on Infistar is refused for any other profile;
-    callers that read usage themselves call this first, so a refused profile costs no usage call."""
+    """-> the effective profile (default: QUOTA_PROFILE). A step already on Infistar is refused for any other profile,
+    whether or not the tier is enabled in `rules` (`overflow_pool`); callers that read usage themselves call this
+    first, so a refused profile costs no usage call."""
     profile = os.environ.get("QUOTA_PROFILE") if profile is None else profile
-    pool = rules.get("overflow_pool")
-    if pool and provider_of(current) == pool and profile != infistar.PROFILE:
+    if provider_of(current) in {infistar.PROVIDER, rules.get("overflow_pool")} - {None} and profile != infistar.PROFILE:
         raise ScopeRefused("Infistar is for the %s profile only (QUOTA_PROFILE)" % infistar.PROFILE)
     return profile
 
