@@ -117,7 +117,9 @@ class SharedMatcherTest(Box):
         (["src/*"], "src/deep/a.ts", False), (["src/a.ts"], "src/a.ts", True), (["./src/a.ts"], "src/a.ts", False),
         (["src//a.ts"], "src/a.ts", False), (["src/a.ts", "lib/"], "src/a.ts", False),
         (["src/**", "../x"], "src/a.ts", False), (["/abs", "src/**"], "src/a.ts", False),
-        (["**/*.md"], "docs/a.md", True), (["*.md"], "docs/a.md", False)]
+        (["**/*.md"], "docs/a.md", True), (["*.md"], "docs/a.md", False),
+        ([" "], " ", False), (["  ", "\t"], "  ", False), ([""], "src/a.ts", False),
+        ([" ", "src/a.ts"], "src/a.ts", False), ([" a.txt "], " a.txt ", True)]
 
     def test_both_gates_give_the_same_answer(self):
         self.commit_base()
@@ -259,6 +261,62 @@ class RunPathsTest(Box):
                 self.scope(["log.txt"])
                 self.assertIn("file_out_of_scope", self.bash(command))
         self.assertEqual(self.bash("cp log.txt '%s'" % name), [], "a plain copy into scratch is still fine")
+
+    def tree(self, root, *files):
+        for rel in files:
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w") as handle:
+                handle.write("new\n")
+        return root
+
+    RECURSIVE = ("cp -R src/. '%s'", "cp -r src/deep '%s'", "cp -a src/. '%s'", "cp -pR src/. '%s'",
+                 "cp --recursive src/. '%s'")
+
+    def destinations(self):
+        yield "scratch", os.path.join(self.scratch, "out")
+        yield "worktree glob", os.path.join(self.wt, "proposals", "infistar", "out")
+
+    def test_a_recursive_copy_checks_every_existing_leaf(self):
+        victim = self.victim()
+        self.tree(os.path.join(self.wt, "src"), "deep/leaf")
+        for where, dest in self.destinations():
+            self.tree(dest, "deep/other")
+            for command in self.RECURSIVE:
+                with self.subTest("no links", where=where, command=command):
+                    self.assertEqual(self.bash(command % dest), [])
+            leaf = os.path.join(dest, "deep", "leaf")
+            for kind, plant in (("hard link", os.link), ("symlink", os.symlink)):
+                plant(victim, leaf)
+                for command in self.RECURSIVE:
+                    with self.subTest(kind, where=where, command=command):
+                        self.assertIn("file_out_of_scope", self.bash(command % dest))
+                os.unlink(leaf)
+            os.link(victim, leaf)
+            with self.subTest("GNU target directory", where=where):
+                self.assertIn("file_out_of_scope", self.bash("cp -R -t '%s' src/deep" % dest))
+            os.unlink(leaf)
+            os.symlink(self.outside, os.path.join(dest, "deep", "dir"))
+            with self.subTest("directory symlink", where=where):
+                self.assertIn("file_out_of_scope", self.bash("cp -R src/. '%s'" % dest))
+            os.unlink(os.path.join(dest, "deep", "dir"))
+
+    def test_a_recursive_copy_creates_no_link_in_scratch(self):
+        src = self.tree(os.path.join(self.wt, "src"), "deep/leaf")
+        os.symlink(self.victim(), os.path.join(src, "deep", "out"))
+        os.symlink("src", os.path.join(self.wt, "alias"))
+        for command in ("cp -R src '%s'", "cp -a src/. '%s/new'", "cp -R alias '%s/new'",
+                        "cp -R no-such-dir '%s/new'", 'cp -R "$SOMEWHERE" \'%s/new\''):
+            with self.subTest(command=command):
+                self.assertIn("file_out_of_scope", self.bash(command % self.scratch))
+        os.unlink(os.path.join(src, "deep", "out"))
+        self.assertEqual(self.bash("cp -R src/de* '%s/new'" % self.scratch), [])
+
+    def test_a_directory_holding_links_is_not_renamed_inside_scratch(self):
+        old = self.tree(os.path.join(self.scratch, "old"), "a")
+        self.assertEqual(self.bash("mv '%s' '%s2'" % (old, old)), [])
+        os.link(self.victim(), os.path.join(old, "leaf"))
+        self.assertIn("file_out_of_scope", self.bash("mv '%s' '%s2' && cp -R src/. '%s2'" % (old, old, old)))
+        self.assertEqual(self.bash("rm -r '%s'" % old), [], "removing names changes no other file")
 
     def test_scratch_cannot_reach_the_scope_list_or_the_worktree(self):
         self.assertEqual(self.write(os.path.join(self.scratch, "..", "scope.json")), ["guard_tamper"])

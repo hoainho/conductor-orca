@@ -12,6 +12,7 @@ Whatever the list says, the run may write inside CONDUCTOR_SCRATCH_DIR and the c
 file (CONDUCTOR_RUN_FILE) names, both outside the worktree. That exception never creates a link or writes to a file
 with several hard links.
 """
+import glob
 import hashlib
 import json
 import os
@@ -58,6 +59,8 @@ RUNNERS = {"jest", "vitest", "ava", "mocha", "playwright", "karma", "tap", "ts-j
 PKG_RUNNERS = {"npm", "npx", "yarn", "pnpm", "bun", "bunx"}
 WRAPPERS = {"sudo", "env", "command", "time", "nohup", "exec", "nice", "builtin", "xargs"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
+CP_RECURSIVE_RE = re.compile(r"-[A-Za-z]*[Rra][A-Za-z]*")
+MAX_TREE_ENTRIES = 20000
 
 
 # ------------------------------------------------------------------ scope
@@ -134,13 +137,12 @@ def load_scope(env, worktree=None):
         return None, "this task requires a scope list (CONDUCTOR_SCOPE_REQUIRED) but none was provided"
     else:
         return None, None
-    patterns = [p for p in patterns if p.strip()]
     if not patterns:
         return None, "the task's scope list is empty; refusing to treat that as 'everything is allowed'"
     bad = _scope.invalid(patterns)
     if bad:
         return None, ("the scope list has entries that are not canonical repo-relative paths (%s); bin/report-check refuses them "
-                      "too, so the dispatcher must write `dir/file.ext` or `dir/**` without './', '..', '//' or a trailing '/'" % ", ".join(bad[:5]))
+                      "too, so the dispatcher must write `dir/file.ext` or `dir/**` without './', '..', '//', a trailing '/' or blank entries" % ", ".join(map(repr, bad[:5])))
     return patterns, None
 
 
@@ -240,6 +242,65 @@ class Paths:
         except OSError:
             return False
         return stat.S_ISDIR(info.st_mode) or info.st_nlink == 1
+
+
+def _is_recursive(args):
+    return any(CP_RECURSIVE_RE.fullmatch(a) or (len(a) > 4 and ("--recursive".startswith(a) or "--archive".startswith(a)))
+               for a in args)
+
+
+def _tree_problem(root, any_symlink):
+    """Why writing into, copying or renaming the tree at `root` could reach a file outside it, else None: a file with
+    several hard links, or a symlink (with any_symlink every one, else those that resolve outside `root`). What cannot
+    be listed completely is a problem too. A missing root holds nothing."""
+    inside = os.path.realpath(root)
+    pending, seen = [root], 0
+    while pending:
+        path = pending.pop()
+        try:
+            info = os.lstat(path)
+            if stat.S_ISDIR(info.st_mode):
+                names = os.listdir(path)
+                seen += len(names)
+                if seen > MAX_TREE_ENTRIES:
+                    return "%s holds more than %d entries" % (root, MAX_TREE_ENTRIES)
+                pending += [os.path.join(path, name) for name in names]
+                continue
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            return "%s cannot be read (%s)" % (path, exc.strerror or exc)
+        if stat.S_ISLNK(info.st_mode):
+            target = os.path.realpath(path)
+            if any_symlink or not (target == inside or target.startswith(inside + os.sep)):
+                return "%s is a symlink" % path
+        elif info.st_nlink > 1:
+            return "%s has several hard links" % path
+    return None
+
+
+def _copy_problem(sources, dest, cwd, paths):
+    """A recursive copy writes files the command line never names, so the whole existing destination tree is checked.
+    Into the run's scratch it must not recreate a symlink either, so every source must exist and hold none."""
+    absolute, rel = paths.resolve(dest, cwd)
+    if os.path.isdir(absolute) and (why := _tree_problem(absolute, False)):
+        return why
+    if not paths.is_run_path(absolute, rel):
+        return None
+    for source in sources:
+        full = os.path.join(cwd, os.path.expanduser(source))
+        found = [full] if os.path.lexists(full) else glob.glob(full)
+        if not found:
+            return "the source %s cannot be checked before the command runs" % source
+        for path in found:
+            if why := _tree_problem(path, True):
+                return why
+    return None
+
+
+def _recursive_reason(why):
+    return ("BLOCKED (file_out_of_scope): this recursive copy or directory move could write through a link: %s. Copy the "
+            "files one by one by name, or use a destination and a source without links, in a separate command." % why)
 
 
 def is_test_path(rel):
@@ -1005,6 +1066,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
     expansions = 0
     commit_texts = []
     writes = []  # (kind, raw path, cwd, extra)
+    guarded = scope is not None or scope_error
     while queue:
         seg = queue.pop(0)
         words, cmd = seg["words"], seg["cmd"]
@@ -1104,6 +1166,13 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 writes.append(("delete", p, cwd, None))
         elif cmd == "mv":
             pos = _positionals(args, ("-t", "--target-directory"))
+            into = _target_directory(args)
+            dest = into or (pos[-1] if len(pos) > 1 else None)
+            if guarded and dest and paths.is_run_path(*paths.resolve(dest, cwd)):
+                for source in [p for p in pos if p != into] if into else pos[:-1]:
+                    full = os.path.join(cwd, os.path.expanduser(source))
+                    if os.path.isdir(full) and not os.path.islink(full) and (why := _tree_problem(full, False)):
+                        findings.append(_finding("file_out_of_scope", "scope-guard", _recursive_reason(why), path=source))
             for p in pos[:-1]:
                 writes.append(("move_src", p, cwd, None))
             if pos:
@@ -1121,6 +1190,9 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             if dest and not linking:
                 absolute, rel = paths.resolve(dest, cwd)
                 expand = os.path.isdir(absolute) and paths.is_run_path(absolute, rel)
+            if guarded and dest and cmd == "cp" and not linking and _is_recursive(args):
+                if why := _copy_problem(sources, dest, cwd, paths):
+                    findings.append(_finding("file_out_of_scope", "scope-guard", _recursive_reason(why), path=dest))
             if expand:  # what is really written is <dir>/<name>, which in scratch may already link elsewhere
                 for source in sources:
                     writes.append(("link" if linking else "create", os.path.join(dest, os.path.basename(source.rstrip("/"))),
