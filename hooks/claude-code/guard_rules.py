@@ -61,6 +61,8 @@ WRAPPERS = {"sudo", "env", "command", "time", "nohup", "exec", "nice", "builtin"
 SHELLS = {"bash", "sh", "zsh", "dash"}
 CP_RECURSIVE_RE = re.compile(r"-[A-Za-z]*[Rra][A-Za-z]*")
 MAX_TREE_ENTRIES = 20000
+# Glob, brace, parameter and command expansion: the shell writes to a name the hook never sees.
+SHELL_EXPANDED_RE = re.compile(r"[*?\[{$`]")
 
 
 # ------------------------------------------------------------------ scope
@@ -281,7 +283,10 @@ def _tree_problem(root, any_symlink):
 
 def _copy_problem(sources, dest, cwd, paths):
     """A recursive copy writes files the command line never names, so the whole existing destination tree is checked.
-    Into the run's scratch it must not recreate a symlink either, so every source must exist and hold none."""
+    Into the run's scratch it must not recreate a symlink either, so every source must exist and hold none. A
+    destination the shell expands names a tree the hook cannot see, so it is refused rather than guessed."""
+    if SHELL_EXPANDED_RE.search(dest):
+        return "the destination %s is expanded by the shell, so its tree cannot be checked first" % dest
     absolute, rel = paths.resolve(dest, cwd)
     if os.path.isdir(absolute) and (why := _tree_problem(absolute, False)):
         return why
@@ -1250,7 +1255,8 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 seen_tamper.add(rel)
                 findings.append(_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute))
             continue
-        if paths.is_run_path(absolute, rel, kind):
+        # A run path is free of the scope list only under the name the hook checked: an expanded one may be another file.
+        if paths.is_run_path(absolute, rel, kind) and not SHELL_EXPANDED_RE.search(raw):
             continue
         vendored = rel is not None and bool(set(rel.split("/")) & VENDORED)
         if scope_error:

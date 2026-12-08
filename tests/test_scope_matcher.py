@@ -300,6 +300,30 @@ class RunPathsTest(Box):
                 self.assertIn("file_out_of_scope", self.bash("cp -R src/. '%s'" % dest))
             os.unlink(os.path.join(dest, "deep", "dir"))
 
+    def test_a_destination_the_shell_expands_is_checked_or_refused(self):
+        # Round 2 review, item 3: the literal name does not exist, so it looked like a fresh scratch path (or a glob
+        # covered by the scope) while the shell writes into a real tree that holds a link to a file outside.
+        victim = self.victim()
+        self.tree(os.path.join(self.wt, "src"), "deep/leaf")
+        trees = (("scratch", self.scratch, "'%s'" % self.scratch),
+                 ("worktree glob", os.path.join(self.wt, "proposals", "infistar"), "proposals/infistar"))
+        for where, root, quoted in trees:
+            dest = self.tree(os.path.join(root, "out"), "deep/other")
+            for kind, plant in (("hard link", os.link), ("symlink", os.symlink)):
+                plant(victim, os.path.join(dest, "deep", "leaf"))
+                for spelled in ("o*", "o?t", "[o]ut", "{out,none}", "$NAME", "`echo out`"):
+                    for command in ("cp -R src/. %s/%s", "cp -R -t %s/%s src/deep"):
+                        with self.subTest(kind, where=where, command=command % (quoted, spelled)):
+                            self.assertIn("file_out_of_scope", self.bash(command % (quoted, spelled)))
+                os.unlink(os.path.join(dest, "deep", "leaf"))
+        os.link(victim, os.path.join(self.scratch, "log.txt"))
+        with self.subTest("a plain copy onto an expanded scratch name"):
+            self.assertIn("file_out_of_scope", self.bash("cp log.txt '%s'/lo*" % self.scratch))
+        with self.subTest("a redirect onto an expanded scratch name"):
+            self.assertIn("file_out_of_scope", self.bash("echo x > '%s'/l?g.txt" % self.scratch))
+        os.unlink(os.path.join(self.scratch, "log.txt"))
+        self.assertEqual(self.bash("cp -R src/. '%s/out'" % self.scratch), [], "a named destination is still fine")
+
     def test_a_recursive_copy_creates_no_link_in_scratch(self):
         src = self.tree(os.path.join(self.wt, "src"), "deep/leaf")
         os.symlink(self.victim(), os.path.join(src, "deep", "out"))
