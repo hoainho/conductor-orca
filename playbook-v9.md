@@ -52,5 +52,7 @@ When Codex, Devin and Anthropic are all under 15% weekly, the writer's route may
 ## 9. Claude lane hooks (2026-12-08)
 For `--agent claude` dispatches, `bin/dispatch` creates the worktree, installs the test-guard hooks (project `.claude/settings.json` only), writes the scope file, then starts the worker. task.json MUST carry `scope`: the list of paths the worker may change (globs allowed). Missing scope = refused (exit 2). For read-only roles (review, verify) list the paths under review; an empty list is refused for now. The hooks block test weakening, out-of-scope edits, push/merge, git identity changes and AI trailers, and log flags to the ledger at handoff.
 
+Temporary (until item #238 lands): the live hooks compare scope entries EXACTLY. List exact repo-relative file paths in `scope` (no globs, no absolute paths), and write the checkpoint to `$CONDUCTOR_SCRATCH_DIR/checkpoint.md` (the ~/.conductor/checkpoints path is blocked).
+
 ## 10. Follow-ups must go through the gate (2026-12-08)
 `orca orchestration send` to a finished worker (or mail it reads only after its worker_done) starts a NEW task outside the gate. Never send new work that way. Questions and clarifications to a running worker are fine; any new or changed work after worker_done goes through `bin/dispatch` again (same `lineage`, `--worktree` = that worker's worktree). Output produced outside the gate is kept but marked `gate_not_run` on the item; no retroactive receipts.
