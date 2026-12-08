@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import fcntl
 from hashlib import sha256
 import io
 import json
@@ -60,8 +61,23 @@ verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send", "create", "list",
                 "wait"}:
     sys.exit(9)
+probe = {}
+if os.environ.get("FAKE_LOCK_PROBE"):   # whether a dispatch holds the worktree lock while it makes this call
+    import fcntl
+    from hashlib import sha256
+    target = Path(os.environ["FAKE_NEW_WORKTREE"].split("::", 1)[1]).resolve()
+    lock = (Path(os.environ["HOME"]) / ".conductor/claude-worktree-locks"   # the route fixture's account home
+            / sha256(os.fsencode(target)).hexdigest())
+    probe["locked"] = False
+    if lock.exists():
+        with open(lock, "rb") as held:
+            try:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(held, fcntl.LOCK_UN)
+            except BlockingIOError:
+                probe["locked"] = True
 with open(os.environ["CALLS"], "a") as handle:
-    print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
+    print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None, **probe)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
 if args[0] == "terminal" and verb in ("create", "wait"):
     if verb == "create":
@@ -1793,6 +1809,53 @@ SPENT_CODEX = (("hoainho.work@example.test", 0.05, 3 * DAY), ("hoangtam.le@examp
 CLAUDE_SPENT = {"anthropic": (0.9, 0.91, 6 * DAY)}
 
 
+class WriterHistoryLockTest(unittest.TestCase):
+    """Review r2 item 6: a first Infistar start that lands between a native launch's reading of the worktree's writer
+    history and its check must not leave two writers. The history is read while the worktree lock is held."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.worktree = self.root / "worktree"
+        self.worktree.mkdir()
+        self.enterContext(patch.object(dispatch.model_route, "state_directory", lambda: self.root / ".conductor"))
+        self.lock = self.root / ".conductor/claude-worktree-locks" / sha256(os.fsencode(self.worktree)).hexdigest()
+        self.history, self.started = [], []
+
+    def first_infistar_start(self):
+        """What a concurrent first Infistar dispatch does in this worktree: take the lock, record history, start."""
+        self.lock.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(self.lock, "ab") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            self.history.append(self.worktree)
+            self.started.append("infistar")
+
+    def used_in(self, path):
+        value = Path(path).resolve() in self.history
+        self.first_infistar_start()        # lands right after this launch read the history
+        return value
+
+    def agents(self, cmd, *rest, **kw):
+        agents = [{"agent": "omp", "paneKey": "term:1"}] if "infistar" in self.started else []
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({"ok": True, "result": {"agents": agents,
+                                                                                       "truncated": False}}), "")
+
+    def test_a_first_infistar_start_cannot_land_between_history_and_check(self):
+        for mind in ("infistar", "claude"):              # a Codex launch, a Claude launch
+            with self.subTest(mind=mind):
+                self.history.clear(), self.started.clear()
+                with patch.object(dispatch.infistar, "used_in", self.used_in), \
+                        patch.object(dispatch, "_run", self.agents), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        with dispatch._idle_worktree("fixture::" + str(self.worktree), self.worktree, False, mind):
+                            self.started.append("native")
+                    except dispatch.DispatchError:
+                        pass
+                self.assertEqual(len(self.started), 1, self.started)
+
+
 class InfistarDispatchTest(unittest.TestCase):
     """Infistar through bin/dispatch with the fake Orca: no Infistar request and no real Keychain."""
     script = DispatchTest.script
@@ -2048,6 +2111,26 @@ class InfistarDispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.verbs()[before:], ["worktree show", "agent list", "orchestration worker-start"])
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["provider"], "openai-codex")
+
+    def test_a_new_worktree_stays_locked_from_its_creation_to_the_start_receipt(self):
+        """Review r2 item 6: on a worktree dispatch creates, the lock is held while it opens the terminal, waits for it
+        and starts the worker, so no other dispatch can read the worktree's writer history in between."""
+        self.env["FAKE_LOCK_PROBE"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([(" ".join(c["args"][:2]), c["locked"]) for c in self.records("CALLS")],
+                         [("worktree create", False), ("terminal create", True), ("terminal wait", True),
+                          ("orchestration worker-start", True)])
+        self.quota_reading()
+        self.write_json(self.task, {"id": "T-claude", "role": "implement", "tier": "S"})
+        before = len(self.records("CALLS"))
+        fresh = self.root / "fresh worktree"
+        subprocess.run(["git", "init", "-q", str(fresh)], check=True, env=dict(os.environ, GIT_ALLOW_PROTOCOL="none"))
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{fresh}"
+        result = self.launch("--worktree", "new-child")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([(c["args"][1], c["locked"]) for c in self.records("CALLS")[before:]],
+                         [("create", False), ("worker-start", True)])
 
     def test_a_native_handoff_where_infistar_wrote_asks_before_the_stop(self):
         self.assertEqual(self.launch().returncode, 0)            # an Infistar writer in this worktree
