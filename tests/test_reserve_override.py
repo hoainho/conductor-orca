@@ -36,8 +36,16 @@ if mode == "garbage":
 number = int(args[3])
 event = {"id": "e4962", "actor": {"kind": "bot" if mode == "bot" else "owner"},
          "kind": "status" if mode == "status" else "commented", "data": {"text": "Use the Devin reserve for review"}}
-print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
-                                         "events": [] if mode == "missing" else [event]}}))
+result = {"item": {"number": number + (mode == "wrong-item")}, "events": [] if mode == "missing" else [event]}
+if mode in ("pages", "pages-without-it", "stuck-cursor"):
+    other = lambda i: {"id": "e%d" % i, "actor": {"kind": "bot"}, "kind": "status", "data": {}}
+    pages = {None: [other(1), other(2)], "e2": [other(3), other(4)],
+             "e4": [other(5) if mode == "pages-without-it" else event]}
+    after = args[args.index("--after") + 1] if "--after" in args else None
+    result["events"] = pages.get(None if mode == "stuck-cursor" else after, [])
+    if result["events"] and (after != "e4" or mode == "stuck-cursor"):
+        result["nextCursor"] = result["events"][-1]["id"]        # absent on the last page, as Orca does
+print(json.dumps({"ok": True, "result": result}))
 '''
 
 
@@ -47,7 +55,8 @@ def devin(left, left_b=None):
 
 def entry(**changes):
     value = {"pool": "devin", "roles": ["review", "verify", "security"], "floor": 0.0,
-             "expires_at": quota.iso(NOW + 2 * DAY), "owner_item": 201, "owner_event": "e4962"}
+             "expires_at": quota.iso(NOW + 2 * DAY), "owner_item": 201, "owner_event": "e4962",
+             "while_exhausted": "openai-codex"}
     value.update(changes)
     return value
 
@@ -206,11 +215,11 @@ class GateOverrideTest(OverrideCase):
 
     def test_daily_pacing_above_the_reserve_is_unchanged(self):
         self.write(entry())
-        self.gate(reading={"devin": devin(0.9)}, current=ASTRA)
-        # Mid-task on Devin, over today's threshold but still above the weekly reserve, with native Codex not spent:
-        # the reserve is not what blocks, so the override must not lift anything.
-        reading = {"devin": devin(0.5), "codex": (("hoainho.work@example.test", 0.8, 3 * DAY),)}
-        decision = self.gate(reading=reading, current=ASTRA)
+        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        self.gate(reading={"devin": devin(0.9)}, **claude)
+        # Mid-task on Devin, over today's threshold but still above the weekly reserve (Codex out, so the grant is
+        # live): the reserve is not what blocks, so the override must not lift anything.
+        decision = self.gate(reading={"devin": devin(0.5)}, **claude)
         self.assertEqual((decision["action"], decision["reason"]), ("wait", "daily_threshold"), decision)
         self.assertNotIn("reserve_override", decision)
 
@@ -221,6 +230,82 @@ class GateOverrideTest(OverrideCase):
         healthy = (("hoainho.work@example.test", 0.8, 3 * DAY),)
         self.assert_waits(self.gate(task="codex-ok", reading=dict(spent, codex=healthy), **claude))
         self.assertEqual(self.gate(task="codex-out", reading=spent, **claude)["reserve_override"], "201/e4962")
+
+    def test_the_codex_condition_is_mandatory(self):
+        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        spent = {"anthropic": (0.6, 0.95, 5 * DAY)}
+        cases = {"no condition": {k: v for k, v in entry().items() if k != "while_exhausted"},
+                 "another pool": entry(while_exhausted="anthropic"),
+                 "itself": entry(pool="openai-codex")}
+        for name, value in cases.items():
+            with self.subTest(name):
+                self.write(value)
+                self.assert_waits(self.gate(task=name, reading=spent, **claude))
+        self.assertEqual(self.owner_calls(), [])
+
+    def test_floors_written_into_the_state_file_grant_nothing(self):
+        self.assert_waits(self.gate(role="implement", task="T-first"))
+        for value in ({"devin": 0.0}, {"devin": 0.0, "openai-codex": 0.0}):
+            saved = json.loads(self.state.read_text())
+            self.state.write_text(json.dumps(dict(saved, floors=value)))
+            for role in ("implement", "debug", "review"):
+                with self.subTest(role=role, floors=value):
+                    self.assert_waits(self.gate(role=role, task="T-" + role))
+                    self.assert_waits(self.gate(role=role, task="T-dry-" + role, dry_run=True))
+
+    def while_waiting_for_the_lock(self, action):
+        enter = quota._Locked.__enter__
+
+        def late(lock):
+            action()
+            return enter(lock)
+        return patch.object(quota._Locked, "__enter__", late)
+
+    def test_a_grant_that_expires_while_waiting_for_the_lock_is_not_used(self):
+        self.write(entry(expires_at=quota.iso(NOW + 60)))
+        with self.while_waiting_for_the_lock(lambda: os.environ.update(QUOTA_NOW=str(NOW + 61))):
+            self.assert_waits(self.gate())
+        self.assertEqual(self.gate(task="in-time", now=NOW)["reserve_override"], "201/e4962")
+
+    def test_a_grant_removed_while_waiting_for_the_lock_is_not_used(self):
+        self.write(entry())
+        with self.while_waiting_for_the_lock(lambda: self.write()):
+            self.assert_waits(self.gate())
+
+    def test_a_grant_that_expires_during_the_owner_check_is_not_used(self):
+        from conductor_orca import reserve_override
+        self.write(entry(expires_at=quota.iso(NOW + 60)))
+        for dry_run in (False, True):
+            with self.subTest(dry_run=dry_run), patch.dict(os.environ), patch.object(
+                    reserve_override, "verify_owner", lambda _: os.environ.update(QUOTA_NOW=str(NOW + 61))):
+                self.assert_waits(self.gate(task="slow-%s" % dry_run, dry_run=dry_run))
+
+    def test_reaching_a_positive_floor_stops_the_run(self):
+        self.write(entry(floor=0.10))
+        self.assert_waits(self.gate(task="at", reading={"devin": devin(0.10)}))
+        self.assert_waits(self.gate(task="at-mid-task", current=ASTRA, reading={"devin": devin(0.10)}))
+        self.assertEqual(self.gate(task="above", reading={"devin": devin(0.101)})["reserve_override"], "201/e4962")
+
+    def test_the_owner_comment_is_found_on_a_later_page(self):
+        self.write(entry())
+        with patch.dict(os.environ, {"FAKE_ITEM_EVENT": "pages"}):
+            self.assertEqual(self.gate().get("reserve_override"), "201/e4962")
+        self.assertEqual(self.owner_calls(), ["bot item show 201 --environment local --json",
+                                              "bot item show 201 --environment local --after e2 --json",
+                                              "bot item show 201 --environment local --after e4 --json"])
+
+    def test_paging_ends_when_the_event_is_not_there(self):
+        self.write(entry())
+        for mode, calls in (("pages-without-it", 3), ("stuck-cursor", 2)):
+            with self.subTest(mode), patch.dict(os.environ, {"FAKE_ITEM_EVENT": mode}):
+                before = len(self.owner_calls())
+                self.assert_waits(self.gate(task=mode))
+                self.assertEqual(len(self.owner_calls()) - before, calls)
+
+    def test_route_decisions_page_too(self):
+        from conductor_orca import route_decision
+        with patch.dict(os.environ, {"FAKE_ITEM_EVENT": "pages"}):
+            self.assertEqual(route_decision._owner_comment(201, "e4962"), "Use the Devin reserve for review")
 
     def test_dry_run_decides_the_same_and_writes_nothing(self):
         self.write(entry())
@@ -240,7 +325,7 @@ class GateOverrideTest(OverrideCase):
 
 class ReserveOverrideCliTest(OverrideCase):
     ADD = ("add", "--pool", "devin", "--roles", "review,verify,security", "--floor", "0.0",
-           "--expires", quota.iso(NOW + 2 * DAY), "--item", "201", "--event", "e4962")
+           "--expires", quota.iso(NOW + 2 * DAY), "--item", "201", "--event", "e4962", "--while-exhausted", "openai-codex")
 
     def run_cli(self, *args):
         return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin/reserve-override"), *args],
@@ -250,10 +335,10 @@ class ReserveOverrideCliTest(OverrideCase):
         return json.loads(self.path.read_text())["entries"]
 
     def test_add_list_remove(self):
-        added = self.run_cli(*self.ADD, "--while-exhausted", "openai-codex")
+        added = self.run_cli(*self.ADD)
         self.assertEqual(added.returncode, 0, added.stderr)
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
-        self.assertEqual(self.stored(), [entry(while_exhausted="openai-codex")])
+        self.assertEqual(self.stored(), [entry()])
         self.assertEqual(self.run_cli(*self.ADD).returncode, 0)
         self.assertEqual(self.stored(), [entry()], "same pool and owner event replaces, never duplicates")
         listed = self.run_cli("list")
@@ -281,6 +366,13 @@ class ReserveOverrideCliTest(OverrideCase):
         with patch.dict(os.environ, {"FAKE_ITEM_EVENT": "bot"}):
             self.assertEqual(self.run_cli(*self.ADD).returncode, 2)
         self.assertFalse(self.path.exists())
+
+    def test_add_requires_the_codex_condition(self):
+        without = self.ADD[:self.ADD.index("--while-exhausted")]
+        for args in (without, without + ("--while-exhausted", "anthropic")):
+            result = self.run_cli(*args)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertFalse(self.path.exists())
 
     def test_add_never_overwrites_a_file_it_does_not_trust(self):
         self.write(entry(), mode=0o644)

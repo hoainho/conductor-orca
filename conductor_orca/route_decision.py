@@ -59,15 +59,30 @@ def _require_owner(approver, owner_ref, flags):
         raise DecisionError(f"{reason} requires --approver owner with --owner-ref (item event ID)")
 
 
-def _owner_comment(item, event_id):
-    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
-    cmd = [orca, "bot", "item", "show", str(item), "--environment", "local", "--json"]
-    try:
+def _item_events(orca, item):
+    """Every event of the item, oldest first. `item show` returns one page; `nextCursor` says there are more."""
+    after, asked = None, set()
+    while True:
+        cmd = [orca, "bot", "item", "show", str(item), "--environment", "local",
+               *(("--after", after) if after else ()), "--json"]
         result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
         reply = json.loads(result.stdout)
         if reply["ok"] is not True or reply["result"]["item"]["number"] != item:
             raise DecisionError("Orca did not confirm the item for owner approval")
-        for event in reply["result"]["events"]:
+        events = reply["result"]["events"]
+        yield from events
+        if not events or not reply["result"].get("nextCursor"):
+            return
+        after = events[-1]["id"]
+        if after in asked:      # a cursor that does not advance would page forever
+            return
+        asked.add(after)
+
+
+def _owner_comment(item, event_id):
+    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    try:
+        for event in _item_events(orca, item):
             if event["id"] == event_id:
                 if event["actor"]["kind"] == "owner" and event["kind"] == "commented":
                     text = event["data"]["text"]

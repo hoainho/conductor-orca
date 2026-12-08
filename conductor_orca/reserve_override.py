@@ -1,9 +1,10 @@
 """Owner-approved use of a pool's weekly reserve by review roles (`reserve-overrides.json`).
 
-An entry is {pool, roles, floor, expires_at, owner_item, owner_event[, while_exhausted]}. quota-gate applies it only
-when the file is a private 0600 file of this user, the entry is well formed and unexpired, role and pool match, and
-`orca bot item show` still returns that event as an owner comment on that item. Anything else is ignored with a
-warning: the reserve stays. Writer roles can never be listed or served.
+An entry is {pool, roles, floor, expires_at, owner_item, owner_event, while_exhausted}. quota-gate applies it only
+when the file is a private 0600 file of this user, the entry is well formed and unexpired, role and pool match,
+`while_exhausted` is openai-codex and that pool is proven unable to serve, and `orca bot item show` still returns that
+event as an owner comment on that item. Anything else is ignored with a warning: the reserve stays. Writer roles can
+never be listed or served.
 """
 import argparse
 from datetime import datetime
@@ -16,8 +17,8 @@ import sys
 from . import quota, route_decision
 
 ROLES = ("review", "verify", "security")      # fixed here, not in routing data: a writer role can never be added
-REQUIRED = ("pool", "roles", "floor", "expires_at", "owner_item", "owner_event")
-OPTIONAL = ("while_exhausted",)
+CONDITION = "openai-codex"                    # the owner released the reserve only while Codex is exhausted
+KEYS = ("pool", "roles", "floor", "expires_at", "owner_item", "owner_event", "while_exhausted")
 MAX_BYTES = 64 * 1024
 
 
@@ -72,11 +73,12 @@ def problem(entry, rules):
     """Why the entry is malformed, or None. Expiry and the owner event are checked separately."""
     if not isinstance(entry, dict):
         return "entry is not an object"
-    if set(REQUIRED) - set(entry) or set(entry) - set(REQUIRED + OPTIONAL):
-        return "expected the keys %s (optional %s)" % (", ".join(REQUIRED), ", ".join(OPTIONAL))
-    for key in ("pool",) + OPTIONAL:
-        if key in entry and (not isinstance(entry[key], str) or entry[key] not in rules["pools"]):
-            return "%s is not a known pool" % key
+    if set(entry) != set(KEYS):
+        return "expected exactly the keys %s" % ", ".join(KEYS)
+    if not isinstance(entry["pool"], str) or entry["pool"] not in rules["pools"]:
+        return "pool is not a known pool"
+    if entry["while_exhausted"] != CONDITION or entry["pool"] == CONDITION:
+        return "while_exhausted must be %s, and pool another one" % CONDITION
     roles = entry["roles"]
     if not isinstance(roles, list) or not roles or any(role not in ROLES for role in roles):
         return "roles must be a non-empty list out of %s" % ", ".join(ROLES)
@@ -106,7 +108,8 @@ def _warn(text):
 
 
 def grants(role, rules, now, path):
-    """{pool: entry} usable by this role right now. Never raises: what cannot be proven is not granted."""
+    """{pool: entry} verified with Orca for this role. Slow, so it runs before the quota lock; `still_valid` says
+    which of them hold when the decision is made. Never raises: what cannot be proven is not granted."""
     if role not in ROLES:
         return {}
     try:
@@ -135,6 +138,18 @@ def grants(role, rules, now, path):
     return out
 
 
+def still_valid(verified, now, path):
+    """The verified grants that are unexpired at `now` and still in the file (not removed or replaced meanwhile)."""
+    if not verified:
+        return {}
+    try:
+        entries = read_entries(path)
+    except OverrideError as exc:
+        _warn("reserve overrides ignored: %s" % exc)
+        return {}
+    return {pool: entry for pool, entry in verified.items() if entry in entries and expiry(entry["expires_at"]) > now}
+
+
 # ---------------------------------------------------------------- bin/reserve-override
 
 def _status(entry, rules, now):
@@ -152,9 +167,8 @@ def _same(entry, pool, item, event):
 
 def _add(args, path, rules, now):
     entry = {"pool": args.pool, "roles": [r.strip() for r in args.roles.split(",") if r.strip()], "floor": args.floor,
-             "expires_at": args.expires, "owner_item": args.item, "owner_event": args.event}
-    if args.while_exhausted:
-        entry["while_exhausted"] = args.while_exhausted
+             "expires_at": args.expires, "owner_item": args.item, "owner_event": args.event,
+             "while_exhausted": args.while_exhausted}
     why = problem(entry, rules)
     if not why and expiry(entry["expires_at"]) <= now:
         why = "expires_at is already past"
@@ -187,7 +201,8 @@ def main(argv=None):
     add.add_argument("--roles", required=True, help="comma separated, out of %s" % ",".join(ROLES))
     add.add_argument("--floor", required=True, type=float, help="weekly quota fraction that stays untouched, e.g. 0.0")
     add.add_argument("--expires", required=True, help="ISO 8601 with zone, e.g. 2026-12-10T07:00:00Z")
-    add.add_argument("--while-exhausted", help="apply only while this pool cannot serve, e.g. openai-codex")
+    add.add_argument("--while-exhausted", required=True,
+                     help="must be %s: the override applies only while that pool cannot serve" % CONDITION)
     commands.add_parser("list", help="show every entry and whether the gate would apply it now")
     remove = commands.add_parser("remove", help="remove the entries of one owner event")
     remove.add_argument("--pool", help="only this pool's entry")

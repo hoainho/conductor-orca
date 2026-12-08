@@ -232,11 +232,8 @@ def new_state():
             "sweep": None, "tasks": {}, "notices": {}, "anonymous_sets": {}}
 
 
-def _reserve(state, rules, pool=None):
-    """The weekly reserve in force. `floors` exists only on the throwaway view `decide` builds for a verified
-    reserve override (see reserve_override); it is never part of the persisted state."""
-    reserve = 0.0 if state.get("exhaustion_mode") else float(rules["pacing"]["reserve"])
-    return min(reserve, state.get("floors", {}).get(pool, reserve))
+def _reserve(state, rules):
+    return 0.0 if state.get("exhaustion_mode") else float(rules["pacing"]["reserve"])
 
 
 def _key(pool, acc):
@@ -412,22 +409,27 @@ def _roll(state, pools, now, rules, events, notify):
     return state
 
 
-def _row_hard(row, state, rules, pool=None):
+def _row_hard(row, state, rules, floor=None):
+    """`floor` is a verified reserve override of this pool. It is passed down by the caller and never read from the
+    state, which anything able to write the file could forge."""
     if row["window_5h_used"] is not None and row["window_5h_used"] >= rules["pacing"]["window_5h_trigger"] - EPS:
         return "window_5h"
-    if row["left"] < _reserve(state, rules, pool) - EPS or row["left"] <= EPS:
-        return "weekly_reserve"
-    return None
+    reserve = _reserve(state, rules)
+    if floor is not None and floor < reserve:
+        spent = row["left"] <= floor + EPS          # reaching the floor stops: nothing under it is ever used
+    else:
+        spent = row["left"] < reserve - EPS
+    return "weekly_reserve" if spent or row["left"] <= EPS else None
 
 
-def _acc_hard(acc, state, rules, pool=None):
+def _acc_hard(acc, state, rules, floor=None):
     """Hard limit of an account. An anonymous aggregate is free only if ONE of its rows is free on both windows."""
     if acc.get("rows"):
-        reasons = [_row_hard(row, state, rules, pool) for row in acc["rows"]]
+        reasons = [_row_hard(row, state, rules, floor) for row in acc["rows"]]
         if None in reasons:
             return None
         return "weekly_reserve" if all(r == "weekly_reserve" for r in reasons) else "window_5h"
-    return _row_hard(acc, state, rules, pool)
+    return _row_hard(acc, state, rules, floor)
 
 
 def _acc_spent(acc, st, state, rules):
@@ -460,15 +462,15 @@ def _account_rows(cand, pools, rules):
         out.append((acc["label"], rows))
     return out
 
-def _hard_limits(rows, state, rules):
+def _hard_limits(rows, state, rules, floors):
     for name, account in rows:
-        if reason := _acc_hard(account, state, rules, name):
+        if reason := _acc_hard(account, state, rules, floors.get(name)):
             return reason
     if len(rows) > 1 and rows[0][1].get("aggregate"):
         # A shared Anthropic row and its Fable row must both be usable; separate best rows prove nothing.
         usable = None
         for name, account in rows:
-            ids = {row["id"] for row in account["rows"] if _row_hard(row, state, rules, name) is None}
+            ids = {row["id"] for row in account["rows"] if _row_hard(row, state, rules, floors.get(name)) is None}
             usable = ids if usable is None else usable & ids
             if not usable:
                 return "weekly_reserve"
@@ -476,7 +478,7 @@ def _hard_limits(rows, state, rules):
 
 
 
-def _cand_status(cand, pools, state, rules, blocked_429):
+def _cand_status(cand, pools, state, rules, blocked_429, floors):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
     daily budget left serves."""
     if blocked_429:
@@ -488,7 +490,7 @@ def _cand_status(cand, pools, state, rules, blocked_429):
     for label, rows in accounts:
         if rows is None:
             continue                     # a bucket of this account is not reported: it cannot be proven usable
-        hard = _hard_limits(rows, state, rules)
+        hard = _hard_limits(rows, state, rules, floors)
         if hard:
             first_hard = first_hard or hard
             continue
@@ -498,7 +500,7 @@ def _cand_status(cand, pools, state, rules, blocked_429):
                    state["accounts"][_key(n, a)]["consumed"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
                    for n, a in rows
-                   if not (n in state.get("floors", {}) and a["left"] < _reserve(state, rules) - EPS))
+                   if not (n in floors and a["left"] < _reserve(state, rules) - EPS))
         if soft:
             soft_label = soft_label or label
             continue
@@ -580,9 +582,10 @@ def _sweep(state, pools, rules, now, family):
     return True, next(a["label"] for a in accounts if _key(fallback, a) == latch["key"])
 
 
-def _route(ctx, state, pools, rules, sweep, cands):
+def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     """-> (candidate or None, reason, flags, account, funded). `None` means the step cannot run now (wait). `funded`:
-    the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day."""
+    the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day.
+    floors: {pool: floor} of verified reserve overrides, for the retry only."""
     on_devin, boundary = ctx["on_devin"], ctx["boundary"]
     model = rules["models"][ctx["key"]]
     flags = []
@@ -597,7 +600,7 @@ def _route(ctx, state, pools, rules, sweep, cands):
     def status(c):
         pool_429 = ctx["rate_limited"] and c["pool"] == provider_of(ctx["current"])
         model_429 = ctx["model_error"] and c["selector"].split(":")[0] == current_base
-        return _cand_status(c, pools, state, rules, pool_429 or model_429)
+        return _cand_status(c, pools, state, rules, pool_429 or model_429, floors or {})
     nat = [(c, status(c)) for c in native_c]
     dev = [(c, status(c)) for c in devin_c]
     nat_trigger = nat[0][1]["trigger"] if nat else None
@@ -683,11 +686,11 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     override = None
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first.
     grants = {name: entry for name, entry in (grants or {}).items()
-              if "while_exhausted" not in entry or (_complete(entry["while_exhausted"], pools, state) and
-                                                    pool_hard(entry["while_exhausted"], pools, rules))}
+              if _complete(entry.get("while_exhausted"), pools, state) and
+              pool_hard(entry.get("while_exhausted"), pools, rules)}
     if cand is None and grants:
-        lifted = dict(state, floors={name: float(entry["floor"]) for name, entry in grants.items()})
-        retry = _route(ctx, lifted, pools, rules, sweep, cands)
+        floors = {name: float(entry["floor"]) for name, entry in grants.items()}
+        retry = _route(ctx, state, pools, rules, sweep, cands, floors)
         if retry[0] is not None and retry[0]["pool"] in grants:
             cand, reason, flags, account, _ = retry
             entry = grants[cand["pool"]]
@@ -919,21 +922,25 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
-    now = now_ts() if now is None else now
+    clock = now_ts if now is None else lambda: now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
     pools = parse_usage(usage, rules)
     if not pools:
         raise UsageError("omp usage reported no known pool")
     from . import reserve_override                       # it imports this module
-    args = (role, family, current, task_id, pools)
-    kwargs = {"rate_limited": rate_limited, "boundary": boundary, "context_tokens": context_tokens,
-              "model_error": model_error, "notify": notify,
-              "grants": reserve_override.grants(role, rules, now, reserve_override.default_path(path))}
+    overrides = reserve_override.default_path(path)
+    verified = reserve_override.grants(role, rules, clock(), overrides)     # asks Orca, so before the lock
+
+    def step():
+        at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
+        return decide(role, family, current, task_id, pools, load_state(path), rules, at, rate_limited=rate_limited,
+                      boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
+                      grants=reserve_override.still_valid(verified, at, overrides))
     if dry_run:
-        decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
+        decision, state, events, detail = step()
     else:
         with _Locked(path):
-            decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
+            decision, state, events, detail = step()
             write_state(path, state)
             if notify:
                 _deliver(state, path, sender or send_status)
