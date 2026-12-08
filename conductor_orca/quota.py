@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from .common import HOME, exclusive_temp, model_of, provider_of
-from . import routing
+from . import infistar, routing
 
 SCHEMA = 1                 # decision contract
 STATE_SCHEMA = 2           # ~/.conductor/quota-pacing.json and quota-alert-state.json
@@ -48,6 +48,10 @@ class GateError(Exception):
 
 class UsageError(GateError):
     exit_code = 3
+
+
+class ScopeRefused(GateError):
+    exit_code = 10
 
 
 def load_rules(path=None):
@@ -604,6 +608,8 @@ def _resolve(family, current, rules, role=None):
     if model["family"] != family:
         raise GateError("current selector %r is family %s, not family %s" % (current, model["family"], family))
     provider = provider_of(current)
+    if provider == rules.get("overflow_pool") and family in infistar.FAMILIES:
+        return key                        # model_key already proved the id spells this very model
     served = {provider_of(model["native"]): model["native"]}
     if model.get("devin"):
         served[provider_of(model["devin"])] = model["devin"]
@@ -693,6 +699,30 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     return None, nat_trigger or "none", flags, None, False
 
 
+def _devin_unable(cands, ctx, state, pools, rules, overflow):
+    """Provider evidence that Devin cannot serve this very model now: a fresh, complete usage reading in which every
+    account is at the weekly reserve (limitReached counts) or over the 5h window. -> that reason, else None. A 429 flag
+    from the caller, a daily threshold, missing telemetry or a context too big for Devin are not evidence."""
+    dev = next((c for c in cands if c["lane"] == "devin" and c["model"] == ctx["key"]), None)
+    if dev is None or not overflow["telemetry_fresh"] or not _complete(dev["pool"], pools, state):
+        return None
+    reasons = [_acc_hard(acc, state, rules) for acc in pools[dev["pool"]]["accounts"]]
+    return None if not reasons or None in reasons else reasons[0]
+
+
+def _overflow(ctx, rules, overflow):
+    """The last tier for the same model. -> (candidate or None, flags saying why it parks)."""
+    key, entry = ctx["key"], overflow["models"].get(ctx["key"])
+    if entry is None:
+        return None, ["infistar_model_unmapped"]
+    if int(ctx["context_tokens"] or 0) > min(entry["context_tokens"], rules["models"][key].get("context", 10 ** 9)):
+        return None, ["context_over_infistar_limit", "needs_split"]
+    if overflow["blocked"]:
+        return None, [overflow["blocked"]]
+    chosen = infistar.selector(key, overflow["models"], routing.level_of(ctx["current"], rules["default_level"]))
+    return {"selector": chosen, "pool": rules["overflow_pool"], "model": key, "lane": "overflow"}, []
+
+
 def _system_exhausted(pools, rules):
     names = rules["pacing"]["exhaustion_pools"]
     return all(n in pools and all(a["left"] <= EPS for a in pools[n]["accounts"]) for n in names)
@@ -709,11 +739,13 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False, notify=True, grants=None):
+           context_tokens=None, model_error=False, notify=True, grants=None, overflow=None):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
-    not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
+    not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role.
+    overflow: None (no Infistar tier) or {models, telemetry_fresh, blocked}; it is only consulted when neither native
+    nor Devin (a granted reserve included) can run."""
     key = _resolve(family, current, rules, role)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
@@ -725,8 +757,10 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
            "boundary": bool(boundary) or task is None, "rate_limited": bool(rate_limited),
            "model_error": bool(model_error), "context_tokens": context_tokens}
+    on_overflow = provider_of(current) == rules.get("overflow_pool")
+    stay = on_overflow and not ctx["boundary"]      # mid-task on Infistar: stay or wait, never switch back mid-task
     rotated = False
-    if _rotation_due(cands, state, pools, rules, now):
+    if not stay and _rotation_due(cands, state, pools, rules, now):
         # Try the new virtual day with the waiting request itself (429, model error, boundary, context, sweep). Commit
         # it only if that request then runs; otherwise keep the baseline and create no notice.
         # A new day must grant budget the waiting request can really use: an empty day (budget 0 at the reserve, or a
@@ -739,20 +773,34 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 subject, body = rotation_message(state, pools, now, rules)
                 _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
     sweep = _sweep(state, pools, rules, now, family)
-    cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
+    if stay:
+        cand, flags, reason, account = None, [], "none", None
+        if overflow and not (ctx["rate_limited"] or ctx["model_error"]):
+            cand, flags = _overflow(ctx, rules, overflow)
+            if cand and cand["selector"].split(":")[0] != current.split(":")[0]:
+                cand = None
+    else:
+        cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     override = None
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first, and every account
     # of the released pool must be measured (one without a weekly number might serve the step above its reserve).
     grants = {name: entry for name, entry in (grants or {}).items()
               if _week_spent(entry.get("while_exhausted"), pools, state, rules, 0.0)
               and _all_measured(name, pools, state)}
-    if cand is None and grants:
+    if cand is None and grants and not stay:        # a task on Infistar never switches back mid-task
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
         retry = _route(ctx, state, pools, rules, sweep, cands, floors)
         if retry[0] is not None and retry[0]["pool"] in grants:
             cand, reason, flags, account, _ = retry
             entry = grants[cand["pool"]]
             override = "%s/%s" % (entry["owner_item"], entry["owner_event"])
+    # Last tier, after the owner's released Devin reserve: Devin quota already paid for goes before Infistar credit.
+    if cand is None and not stay and overflow and family in infistar.FAMILIES:
+        evidence = _devin_unable(cands, ctx, state, pools, rules, overflow)
+        if evidence:
+            cand, more = _overflow(ctx, rules, overflow)
+            flags, account = flags + more, None
+            reason = evidence if cand else reason
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
@@ -768,7 +816,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
             target = cand["selector"]
         if rotated:
             action, reason = "rotate_day", "virtual_day"
-        elif target is None or (on_devin and ctx["boundary"] and cand["lane"] == "native"):
+        elif target is None or ((on_devin or on_overflow) and ctx["boundary"] and cand["lane"] == "native"):
             action = "continue"          # same selector, or a new task starting back on native
         else:
             action = "handoff"
@@ -979,12 +1027,18 @@ def _pending(state, status="pending"):
 
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
-             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True):
+             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
+             profile=None):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
-    notify=False also leaves pending notices unsent; detail still reports them."""
+    notify=False also leaves pending notices unsent; detail still reports them.
+    profile (default: QUOTA_PROFILE): the Infistar tier exists only for `personal`."""
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
+    profile = os.environ.get("QUOTA_PROFILE") if profile is None else profile
+    pool = rules.get("overflow_pool")
+    if pool and provider_of(current) == pool and profile != infistar.PROFILE:
+        raise ScopeRefused("Infistar is for the %s profile only (QUOTA_PROFILE)" % infistar.PROFILE)
     pools = parse_usage(usage, rules)
     if not pools:
         raise UsageError("omp usage reported no known pool")
@@ -994,9 +1048,13 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
 
     def step():
         at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
+        overflow = None
+        if pool and profile == infistar.PROFILE:
+            overflow = {"models": infistar.load_map(rules), "blocked": infistar.blocked(task_id),
+                        "telemetry_fresh": infistar.telemetry_fresh(usage, rules["fallback_pool"], at)}
         return decide(role, family, current, task_id, pools, load_state(path), rules, at, rate_limited=rate_limited,
                       boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
-                      grants=reserve_override.still_valid(verified, at, overrides))
+                      grants=reserve_override.still_valid(verified, at, overrides), overflow=overflow)
     if dry_run:
         decision, state, events, detail = step()
     else:

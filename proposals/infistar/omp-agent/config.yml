@@ -1,0 +1,30 @@
+# Isolated Infistar agent dir, as bin/dispatch renders it with an EMPTY model map (reference only). With a mapped
+# model it also gets `modelRoles`: every role -> infistar/<id>. Passed again as `--config`, so a project's
+# .omp/config.yml cannot override it (omp://settings.md, "Precedence").
+# No model fallback and no session retry (omp://non-compaction-retry-policy.md). Transport retries are NOT controlled
+# by these keys; the in-process guard (conductor_orca/infistar.py, guard_source) stops them.
+retry:
+  enabled: false
+  maxRetries: 0
+  modelFallback: false
+  usageAwareFallback: false
+  rateLimitWalksChain: false
+  fallbackChains: {}
+update:
+  auto: false
+setupVersion: 3
+tools:
+  approvalMode: yolo
+# Features that would send billable requests of their own are off (the launch command also passes --no-title).
+composer:
+  predictions: false
+recap:
+  enabled: false
+providers:
+  cacheWarming: "off"
+task:
+  completionProbe: false
+title:
+  refreshOnReplan: false
+dev:
+  autoqa: false

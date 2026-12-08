@@ -1,0 +1,15 @@
+# Isolated Infistar agent dir, as bin/dispatch renders it with an EMPTY model map (reference only; do not copy into
+# ~/.omp). With a mapped model, `models` holds exactly that one entry:
+#   - {id: <id from GET /v1/models>, name: <id>, input: [text], contextWindow: N, maxTokens: M,
+#      compat: {thinkingFormat: openai}}   # without compat OMP sends five billable probe completions
+# Format: omp 19.4.7 bundled doc omp://models.md ("models.yml shape", "Provider-level fields",
+# "Validation rules", "Command-resolved secrets", "Probed thinking controls").
+providers:
+  infistar:
+    baseUrl: https://infistar.ai/v1
+    api: openai-completions
+    auth: apiKey
+    authHeader: true
+    # OMP runs this itself; the key is never in a file, an argument or an environment variable of this toolkit.
+    apiKey: "!/usr/bin/security find-generic-password -s conductor-infistar -a api-key -w"
+    models: []

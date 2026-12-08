@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "_comment": "Infistar model map. EMPTY until the owner has run GET https://infistar.ai/v1/models: while empty, the Infistar tier parks (quota-gate waits). Add an entry only for an id that call returned: key = the model key of config/routing-rules.json (claude or gpt), value = {\"id\": exact id, \"context_tokens\": N, \"max_output_tokens\": M} with limits Infistar states for that id. An id that does not name the same model as its key is ignored.",
+  "models": {}
+}
