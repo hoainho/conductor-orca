@@ -379,15 +379,16 @@ def _open_writers(receipt, any_agent, predecessor):
 
 @contextmanager
 def _idle_worktree(worktree, path, dry_run, mind="claude", predecessor=None):
-    """Hold the worktree's lock from the check to the start. mind: "claude" (the Claude lane: other Claude sessions),
-    "any" (Infistar: every agent) or "infistar" (any other launch: no check of its own). In a worktree an Infistar
-    writer was ever started in, every launch minds every open agent: Orca must list none (the predecessor a handoff
-    proved exited aside) before a second writer starts there."""
+    """Hold the worktree's lock from before the writer history is read until the start receipt. mind: "claude" (the
+    Claude lane: other Claude sessions), "any" (Infistar: every agent) or "infistar" (any other launch, and a worktree
+    dispatch just created: no check of its own). In a worktree an Infistar writer was ever started in, every launch
+    minds every open agent: Orca must list none (the predecessor a handoff proved exited aside) before a second writer
+    starts there. The history is read under the lock, so a first Infistar start cannot land between reading it and
+    acting on it."""
     check = _local("agent", "list", "--worktree", "id:" + worktree)
-    used = infistar.used_in(path)
-    if mind != "infistar" or used:
-        print(shlex.join(check), flush=True)
     if dry_run:
+        if mind != "infistar" or infistar.used_in(path):
+            print(shlex.join(check), flush=True)
         yield
         return
     # Project settings apply to the whole worktree. Serialize checking and starting so
@@ -400,12 +401,15 @@ def _idle_worktree(worktree, path, dry_run, mind="claude", predecessor=None):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise DispatchError("another dispatch is preparing this worktree", 7) from exc
-        if (mind != "infistar" or used) and _open_writers(_orca_result(_run(check)), mind == "any" or used, predecessor):
-            raise DispatchError("existing worktree must have no open agent for an Infistar worker; use a new worktree"
-                                if mind == "any" else
-                                "an Infistar writer was started in this worktree and Orca still lists an open agent there; "
-                                "start nothing until it has stopped, or use a new worktree" if used else
-                                "existing Claude worktree must have no open Claude agent; use a new worktree")
+        used = infistar.used_in(path)
+        if mind != "infistar" or used:
+            print(shlex.join(check), flush=True)
+            if _open_writers(_orca_result(_run(check)), mind == "any" or used, predecessor):
+                raise DispatchError("existing worktree must have no open agent for an Infistar worker; use a new worktree"
+                                    if mind == "any" else
+                                    "an Infistar writer was started in this worktree and Orca still lists an open agent "
+                                    "there; start nothing until it has stopped, or use a new worktree" if used else
+                                    "existing Claude worktree must have no open Claude agent; use a new worktree")
         yield
 
 
@@ -461,12 +465,14 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         placement = ["--worktree", "id:" + worktree_id]
         if existing_worktree is None:
             placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run, "infistar")   # created above: lock it too
         else:
             guard_worktree = _idle_worktree(worktree_id, path, dry_run, predecessor=predecessor)
     elif overflow is not None:
         worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run)
         if existing_worktree is None:
             placement = ["--worktree", "id:" + worktree_id]
+            guard_worktree = _idle_worktree(worktree_id, path, dry_run, "infistar")
         else:
             guard_worktree = _idle_worktree(worktree_id, path, dry_run, "any", predecessor)
     elif existing_worktree is not None:
