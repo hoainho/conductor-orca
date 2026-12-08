@@ -145,7 +145,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
                             WAIT if action == "wait" else EXHAUSTED)
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
-    return decision["target"] or current, decision["reason"]
+    override = decision.get("reserve_override")
+    return decision["target"] or current, decision["reason"], {"reserve_override": override} if override else {}
 
 
 def _harness(selector):
@@ -450,8 +451,8 @@ def _dispatch(args):
     repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
-    selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                              boundary=True, dry_run=args.dry_run)
+    selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
+                                        boundary=True, dry_run=args.dry_run)
     if selected != requested:
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -467,7 +468,7 @@ def _dispatch(args):
         raise DispatchError("Claude hooks can only be installed in a local worktree")
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
-               checkpoint_id=checkpoint_id, attempt=1, reason=reason)
+               checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override)
     if round_number:
         row["repair_round"] = round_number
     if decision is not None:
@@ -553,8 +554,8 @@ def _handoff(args):
     current = old["model_launched"]
     rules = quota.load_rules()
     family = routing.family_of(current, rules)
-    selected, reason = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
-                              rate_limited=args.rate_limited)
+    selected, reason, override = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
+                                        rate_limited=args.rate_limited)
     key = routing.model_key(current, rules, family)
     if (not key or family not in ("claude", "gpt") or selected == current or
             selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
@@ -589,7 +590,7 @@ def _handoff(args):
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                lineage=old.get("lineage", old["quota_task"]),
                context_tokens=old["context_tokens"], checkpoint_id=old["checkpoint_id"], attempt=old["attempt"] + 1,
-               retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha)
+               retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota")
     row.update({key: old[key] for key in fields if key in old})

@@ -9,6 +9,7 @@ it is neither lost nor sent twice by concurrent gates.
 Decision JSON (shared contract, schema 1):
   {"schema":1,"action":"continue|handoff|wait|rotate_day|exhausted","role","family","current","target","reason",
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
+plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -231,8 +232,11 @@ def new_state():
             "sweep": None, "tasks": {}, "notices": {}, "anonymous_sets": {}}
 
 
-def _reserve(state, rules):
-    return 0.0 if state.get("exhaustion_mode") else float(rules["pacing"]["reserve"])
+def _reserve(state, rules, pool=None):
+    """The weekly reserve in force. `floors` exists only on the throwaway view `decide` builds for a verified
+    reserve override (see reserve_override); it is never part of the persisted state."""
+    reserve = 0.0 if state.get("exhaustion_mode") else float(rules["pacing"]["reserve"])
+    return min(reserve, state.get("floors", {}).get(pool, reserve))
 
 
 def _key(pool, acc):
@@ -408,22 +412,22 @@ def _roll(state, pools, now, rules, events, notify):
     return state
 
 
-def _row_hard(row, state, rules):
+def _row_hard(row, state, rules, pool=None):
     if row["window_5h_used"] is not None and row["window_5h_used"] >= rules["pacing"]["window_5h_trigger"] - EPS:
         return "window_5h"
-    if row["left"] < _reserve(state, rules) - EPS or row["left"] <= EPS:
+    if row["left"] < _reserve(state, rules, pool) - EPS or row["left"] <= EPS:
         return "weekly_reserve"
     return None
 
 
-def _acc_hard(acc, state, rules):
+def _acc_hard(acc, state, rules, pool=None):
     """Hard limit of an account. An anonymous aggregate is free only if ONE of its rows is free on both windows."""
     if acc.get("rows"):
-        reasons = [_row_hard(row, state, rules) for row in acc["rows"]]
+        reasons = [_row_hard(row, state, rules, pool) for row in acc["rows"]]
         if None in reasons:
             return None
         return "weekly_reserve" if all(r == "weekly_reserve" for r in reasons) else "window_5h"
-    return _row_hard(acc, state, rules)
+    return _row_hard(acc, state, rules, pool)
 
 
 def _acc_spent(acc, st, state, rules):
@@ -457,14 +461,14 @@ def _account_rows(cand, pools, rules):
     return out
 
 def _hard_limits(rows, state, rules):
-    for _, account in rows:
-        if reason := _acc_hard(account, state, rules):
+    for name, account in rows:
+        if reason := _acc_hard(account, state, rules, name):
             return reason
     if len(rows) > 1 and rows[0][1].get("aggregate"):
         # A shared Anthropic row and its Fable row must both be usable; separate best rows prove nothing.
         usable = None
-        for _, account in rows:
-            ids = {row["id"] for row in account["rows"] if _row_hard(row, state, rules) is None}
+        for name, account in rows:
+            ids = {row["id"] for row in account["rows"] if _row_hard(row, state, rules, name) is None}
             usable = ids if usable is None else usable & ids
             if not usable:
                 return "weekly_reserve"
@@ -488,10 +492,13 @@ def _cand_status(cand, pools, state, rules, blocked_429):
         if hard:
             first_hard = first_hard or hard
             continue
+        # The daily budget is what lies above the reserve, so an account an override lets into the reserve has none:
+        # its floor is the only weekly limit there. Above the reserve the daily threshold applies as always.
         soft = any(state["accounts"][_key(n, a)]["budget"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
-                   for n, a in rows)
+                   for n, a in rows
+                   if not (n in state.get("floors", {}) and a["left"] < _reserve(state, rules) - EPS))
         if soft:
             soft_label = soft_label or label
             continue
@@ -642,11 +649,11 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False, notify=True):
+           context_tokens=None, model_error=False, notify=True, grants=None):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
-    not quota decisions or pacing state transitions."""
+    not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
     key = _resolve(family, current, rules, role)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
@@ -673,6 +680,18 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
     sweep = _sweep(state, pools, rules, now, family)
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
+    override = None
+    # The reserve is touched only when the step could not run otherwise: normal pacing decides first.
+    grants = {name: entry for name, entry in (grants or {}).items()
+              if "while_exhausted" not in entry or (_complete(entry["while_exhausted"], pools, state) and
+                                                    pool_hard(entry["while_exhausted"], pools, rules))}
+    if cand is None and grants:
+        lifted = dict(state, floors={name: float(entry["floor"]) for name, entry in grants.items()})
+        retry = _route(ctx, lifted, pools, rules, sweep, cands)
+        if retry[0] is not None and retry[0]["pool"] in grants:
+            cand, reason, flags, account, _ = retry
+            entry = grants[cand["pool"]]
+            override = "%s/%s" % (entry["owner_item"], entry["owner_event"])
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
@@ -699,7 +718,9 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 "target": target, "reason": reason, "virtual_day": state["virtual_day"],
                 "pools": {name: _pool_view(name, p, state) for name, p in sorted(pools.items())},
                 "notify_nho": bool(events), "ts": iso(now)}
-    detail = {"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
+    if override:
+        decision["reserve_override"] = override
+    detail ={"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
               "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
               "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
@@ -903,9 +924,11 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     pools = parse_usage(usage, rules)
     if not pools:
         raise UsageError("omp usage reported no known pool")
+    from . import reserve_override                       # it imports this module
     args = (role, family, current, task_id, pools)
     kwargs = {"rate_limited": rate_limited, "boundary": boundary, "context_tokens": context_tokens,
-              "model_error": model_error, "notify": notify}
+              "model_error": model_error, "notify": notify,
+              "grants": reserve_override.grants(role, rules, now, reserve_override.default_path(path))}
     if dry_run:
         decision, state, events, detail = decide(*args, load_state(path), rules, now, **kwargs)
     else:

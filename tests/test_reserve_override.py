@@ -1,0 +1,293 @@
+"""Owner-approved weekly-reserve override for review roles (item 201, event e4962)."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from conductor_orca import quota
+from tests.quota_fixtures import DAY, NOW, RULES, usage
+
+ROOT = Path(__file__).resolve().parents[1]
+ASTRA = "devin/gpt-6-2-astra:high"
+CODEX_ASTRA = "openai-codex/gpt-6.2-astra:high"
+CODEX_OUT = (("hoainho.work@example.test", 0.0, 1.7 * DAY), ("hoangtam.le@example.test", 0.0, 2.5 * DAY))
+
+ORCA = '''
+import json, os, sys
+args = sys.argv[1:]
+if args[:3] != ["bot", "item", "show"]:
+    sys.exit(9)
+with open(os.environ["OWNER_CALLS"], "a") as handle:
+    print(" ".join(args), file=handle)
+mode = os.environ.get("FAKE_ITEM_EVENT", "owner")
+if mode == "cli-error":
+    print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
+    sys.exit(1)
+if mode == "garbage":
+    print("not JSON")
+    sys.exit(0)
+number = int(args[3])
+event = {"id": "e4962", "actor": {"kind": "bot" if mode == "bot" else "owner"},
+         "kind": "status" if mode == "status" else "commented", "data": {"text": "Use the Devin reserve for review"}}
+print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
+                                         "events": [] if mode == "missing" else [event]}}))
+'''
+
+
+def devin(left, left_b=None):
+    return (("one@example.test", left, 5.0 * DAY), ("two@example.test", left if left_b is None else left_b, 5.0 * DAY))
+
+
+def entry(**changes):
+    value = {"pool": "devin", "roles": ["review", "verify", "security"], "floor": 0.0,
+             "expires_at": quota.iso(NOW + 2 * DAY), "owner_item": 201, "owner_event": "e4962"}
+    value.update(changes)
+    return value
+
+
+class OverrideCase(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        fake = self.root / "orca"
+        fake.write_text("#!%s\n%s" % (sys.executable, ORCA), encoding="utf-8")
+        fake.chmod(0o700)
+        self.path = self.root / "reserve-overrides.json"
+        self.state = self.root / "quota.json"
+        self.calls = self.root / "owner-calls"
+        self.enterContext(patch.dict(os.environ, {
+            "ORCA": str(fake), "OWNER_CALLS": str(self.calls), "RESERVE_OVERRIDES": str(self.path),
+            "QUOTA_STATE": str(self.state), "QUOTA_NOW": str(NOW)}))
+
+    def write(self, *entries, mode=0o600, text=None):
+        self.path.write_text(json.dumps({"schema_version": 1, "entries": list(entries)}) if text is None else text,
+                             encoding="utf-8")
+        self.path.chmod(mode)
+
+    def owner_calls(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def gate(self, role="review", current=CODEX_ASTRA, family="gpt", task="T-1", **kw):
+        reading = {"codex": CODEX_OUT, "devin": devin(0.14)}
+        reading.update(kw.pop("reading", {}))
+        self.stderr = io.StringIO()
+        with contextlib.redirect_stderr(self.stderr):
+            return quota.run_gate(role, family, current, task, usage(**reading), RULES, notify=False, **kw)
+
+    def assert_waits(self, decision):
+        self.assertIn(decision["action"], ("wait", "exhausted"), decision)
+        self.assertNotIn("reserve_override", decision)
+
+
+class GateOverrideTest(OverrideCase):
+    def test_without_a_file_the_reserve_holds(self):
+        self.assert_waits(self.gate())
+        self.assertEqual(self.owner_calls(), [])
+
+    def test_review_roles_may_run_inside_the_reserve(self):
+        self.write(entry())
+        for role in ("review", "verify", "security"):
+            with self.subTest(role=role):
+                decision = self.gate(role=role, task="T-" + role)
+                self.assertEqual((decision["action"], decision["target"]), ("handoff", ASTRA), decision)
+                self.assertEqual(decision["reserve_override"], "201/e4962")
+        self.assertEqual(self.owner_calls()[0], "bot item show 201 --environment local --json")
+
+    def test_a_mid_task_review_already_on_devin_continues(self):
+        self.write(entry())
+        self.gate(current=ASTRA)
+        decision = self.gate(current=ASTRA)
+        self.assertEqual((decision["action"], decision["reserve_override"]), ("continue", "201/e4962"), decision)
+
+    def test_writers_never_use_it_and_are_not_even_verified(self):
+        self.write(entry())
+        for role in ("implement", "debug", "research", "mechanical", "plan"):
+            with self.subTest(role=role):
+                self.assert_waits(self.gate(role=role, task="T-" + role))
+        self.assertEqual(self.owner_calls(), [])
+
+    def test_an_override_run_leaves_nothing_for_a_later_writer(self):
+        self.write(entry())
+        self.assertEqual(self.gate()["reserve_override"], "201/e4962")
+        saved = json.loads(self.state.read_text())
+        self.assertNotIn("floors", saved)
+        self.assert_waits(self.gate(role="implement", task="T-write"))
+
+    def test_expired_role_or_pool_mismatch_is_ignored(self):
+        cases = {"expired": entry(expires_at=quota.iso(NOW - 1)), "expires now": entry(expires_at=quota.iso(NOW)),
+                 "other role": entry(roles=["verify"]), "other pool": entry(pool="anthropic"),
+                 "unknown pool": entry(pool="devin-x")}
+        for name, value in cases.items():
+            with self.subTest(name):
+                self.write(value)
+                self.assert_waits(self.gate(task=name))
+
+    def test_unverified_owner_event_fails_closed(self):
+        self.write(entry())
+        for mode in ("bot", "status", "missing", "wrong-item", "cli-error", "garbage"):
+            with self.subTest(mode), patch.dict(os.environ, {"FAKE_ITEM_EVENT": mode}):
+                self.assert_waits(self.gate(task=mode))
+                self.assertIn("reserve override 201/e4962 ignored", self.stderr.getvalue())
+        with patch.dict(os.environ, {"ORCA": str(self.root / "no-such-orca")}):
+            self.assert_waits(self.gate(task="no-orca"))
+
+    def test_malformed_entries_are_ignored_whole(self):
+        bad = {"writer role listed": entry(roles=["review", "implement"]), "no roles": entry(roles=[]),
+               "roles not a list": entry(roles="review"), "floor at the reserve": entry(floor=0.15),
+               "negative floor": entry(floor=-0.1), "boolean floor": entry(floor=False),
+               "text floor": entry(floor="0"), "naive expiry": entry(expires_at="2026-12-30T00:00:00"),
+               "no expiry": {k: v for k, v in entry().items() if k != "expires_at"},
+               "item not int": entry(owner_item="201"), "event shape": entry(owner_event="e4962 x"),
+               "unknown key": entry(extra=1), "not an object": "devin"}
+        for name, value in bad.items():
+            with self.subTest(name):
+                self.write(value)
+                self.assert_waits(self.gate(task=name))
+                self.assertIn("reserve override", self.stderr.getvalue())
+        self.assertEqual(self.owner_calls(), [])
+
+    def test_a_bad_entry_does_not_hide_a_good_one(self):
+        self.write(entry(roles=["implement"]), entry())
+        self.assertEqual(self.gate()["reserve_override"], "201/e4962")
+
+    def test_untrusted_files_are_ignored(self):
+        for name, kwargs in (("group readable", {"mode": 0o640}), ("world writable", {"mode": 0o602}),
+                             ("not JSON", {"text": "{"}), ("wrong schema", {"text": "[]"})):
+            with self.subTest(name):
+                self.write(entry(), **kwargs)
+                self.assert_waits(self.gate(task=name))
+                self.assertIn("reserve override", self.stderr.getvalue())
+        self.path.unlink()
+        real = self.root / "real.json"
+        self.write(entry())
+        self.path.rename(real)
+        self.path.symlink_to(real)
+        self.assert_waits(self.gate(task="symlink"))
+
+    def test_the_default_file_sits_next_to_the_quota_state(self):
+        self.write(entry())
+        with patch.dict(os.environ):
+            del os.environ["RESERVE_OVERRIDES"]
+            self.assertEqual(self.gate()["reserve_override"], "201/e4962")
+
+    def test_floor_is_the_lower_bound(self):
+        self.write(entry(floor=0.10))
+        self.assertEqual(self.gate(task="above")["reserve_override"], "201/e4962")
+        self.assert_waits(self.gate(task="below", reading={"devin": devin(0.09)}))
+        self.write(entry(floor=0.0))
+        decision = self.gate(task="empty", reading={"devin": devin(0.0)})
+        self.assert_waits(decision)
+
+    def test_5h_window_and_429_still_block(self):
+        self.write(entry())
+        self.assert_waits(self.gate(current=ASTRA, rate_limited=True))
+        reading = usage(codex=CODEX_OUT, devin=devin(0.14))
+        for report in reading["reports"]:
+            if report["provider"] == "devin":
+                report["limits"].append({"id": "devin:5h", "scope": {"windowId": "5h"}, "window": {"id": "5h"},
+                                         "amount": {"remainingFraction": 0.05}})
+        self.assert_waits(quota.run_gate("review", "gpt", CODEX_ASTRA, "T-5h", reading, RULES, notify=False))
+
+    def test_not_recorded_when_normal_quota_can_run_the_step(self):
+        self.write(entry())
+        decision = self.gate(reading={"devin": devin(0.9)})
+        self.assertEqual(decision["target"], ASTRA)
+        self.assertNotIn("reserve_override", decision)
+        native = self.gate(task="native", reading={"codex": (("hoainho.work@example.test", 0.8, 3 * DAY),)})
+        self.assertEqual((native["action"], native["target"]), ("continue", None))
+        self.assertNotIn("reserve_override", native)
+
+    def test_daily_pacing_above_the_reserve_is_unchanged(self):
+        self.write(entry())
+        self.gate(reading={"devin": devin(0.9)}, current=ASTRA)
+        # Mid-task on Devin, over today's threshold but still above the weekly reserve, with native Codex not spent:
+        # the reserve is not what blocks, so the override must not lift anything.
+        reading = {"devin": devin(0.5), "codex": (("hoainho.work@example.test", 0.8, 3 * DAY),)}
+        decision = self.gate(reading=reading, current=ASTRA)
+        self.assertEqual((decision["action"], decision["reason"]), ("wait", "daily_threshold"), decision)
+        self.assertNotIn("reserve_override", decision)
+
+    def test_while_exhausted_needs_that_pool_proven_unable_to_serve(self):
+        self.write(entry(while_exhausted="openai-codex"))
+        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        spent = {"anthropic": (0.6, 0.95, 5 * DAY)}   # blocked by its 5h window, so no exhaustion mode
+        healthy = (("hoainho.work@example.test", 0.8, 3 * DAY),)
+        self.assert_waits(self.gate(task="codex-ok", reading=dict(spent, codex=healthy), **claude))
+        self.assertEqual(self.gate(task="codex-out", reading=spent, **claude)["reserve_override"], "201/e4962")
+
+    def test_dry_run_decides_the_same_and_writes_nothing(self):
+        self.write(entry())
+        self.assertEqual(self.gate(dry_run=True)["reserve_override"], "201/e4962")
+        self.assertFalse(self.state.exists())
+
+    def test_quota_gate_cli_prints_the_override(self):
+        self.write(entry())
+        reading = self.root / "usage.json"
+        reading.write_text(json.dumps(usage(codex=CODEX_OUT, devin=devin(0.14))), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin/quota-gate"), "--role", "review",
+                                 "--family", "gpt", "--current", CODEX_ASTRA, "--task", "T-cli", "--no-notify",
+                                 "--usage-file", str(reading)], capture_output=True, text=True, env=os.environ)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["reserve_override"], "201/e4962")
+
+
+class ReserveOverrideCliTest(OverrideCase):
+    ADD = ("add", "--pool", "devin", "--roles", "review,verify,security", "--floor", "0.0",
+           "--expires", quota.iso(NOW + 2 * DAY), "--item", "201", "--event", "e4962")
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin/reserve-override"), *args],
+                              capture_output=True, text=True, env=os.environ)
+
+    def stored(self):
+        return json.loads(self.path.read_text())["entries"]
+
+    def test_add_list_remove(self):
+        added = self.run_cli(*self.ADD, "--while-exhausted", "openai-codex")
+        self.assertEqual(added.returncode, 0, added.stderr)
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        self.assertEqual(self.stored(), [entry(while_exhausted="openai-codex")])
+        self.assertEqual(self.run_cli(*self.ADD).returncode, 0)
+        self.assertEqual(self.stored(), [entry()], "same pool and owner event replaces, never duplicates")
+        listed = self.run_cli("list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual([row["status"] for row in json.loads(listed.stdout)["entries"]], ["active"])
+        with patch.dict(os.environ, {"FAKE_ITEM_EVENT": "bot"}):
+            rows = json.loads(self.run_cli("list").stdout)["entries"]
+            self.assertTrue(rows[0]["status"].startswith("ignored:"), rows)
+        with patch.dict(os.environ, {"QUOTA_NOW": str(NOW + 3 * DAY)}):
+            self.assertEqual(json.loads(self.run_cli("list").stdout)["entries"][0]["status"], "expired")
+        removed = self.run_cli("remove", "--item", "201", "--event", "e4962")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertEqual(self.stored(), [])
+        self.assertEqual(self.run_cli("remove", "--item", "201", "--event", "e4962").returncode, 1)
+
+    def test_add_refuses_what_the_gate_would_ignore(self):
+        for name, change in (("writer role", ("--roles", "review,implement")), ("floor", ("--floor", "0.2")),
+                             ("past", ("--expires", quota.iso(NOW - 1))), ("pool", ("--pool", "nope"))):
+            with self.subTest(name):
+                args = list(self.ADD)
+                args[args.index(change[0]) + 1] = change[1]
+                result = self.run_cli(*args)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertFalse(self.path.exists())
+        with patch.dict(os.environ, {"FAKE_ITEM_EVENT": "bot"}):
+            self.assertEqual(self.run_cli(*self.ADD).returncode, 2)
+        self.assertFalse(self.path.exists())
+
+    def test_add_never_overwrites_a_file_it_does_not_trust(self):
+        self.write(entry(), mode=0o644)
+        before = self.path.read_text()
+        result = self.run_cli(*self.ADD)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.path.read_text(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

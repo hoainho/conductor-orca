@@ -234,6 +234,25 @@ class DispatchTest(unittest.TestCase):
                 self.assertTrue(Path(env["CONDUCTOR_SCRATCH_DIR"]).is_dir())
                 self.assertFalse((worktree / ".claude/settings.local.json").exists())
 
+    def test_review_inside_the_devin_reserve_is_stamped_with_the_owner_override(self):
+        self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
+        spent = (("hoainho.work@example.test", 0.0, 2 * DAY), ("hoangtam.le@example.test", 0.0, 2 * DAY))
+        self.write_json(self.env["USAGE"], usage(codex=spent, devin=(("one@example.test", 0.14, 5 * DAY),)))
+        path = self.root / "reserve-overrides.json"
+        self.env["RESERVE_OVERRIDES"] = str(path)
+        blocked = self.launch()
+        self.assertEqual(blocked.returncode, 5, blocked.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        path.write_text(json.dumps({"schema_version": 1, "entries": [
+            {"pool": "devin", "roles": ["review"], "floor": 0.0, "expires_at": quota.iso(NOW + DAY),
+             "owner_item": 201, "owner_event": "event_42"}]}), encoding="utf-8")
+        path.chmod(0o600)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["reserve_override"], "201/event_42")
+        self.assertEqual(row["selected"], "devin/gpt-6-2-astra:high")
+
     def test_claude_dispatch_aborts_after_installer_refusal(self):
         worktree = self.guard_worktree()
         self.write_json(self.task, {"id": "T-scope", "role": "implement", "tier": "S", "scope": ["src/allowed.py"]})
