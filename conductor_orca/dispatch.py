@@ -15,7 +15,7 @@ import sys
 import tempfile
 import uuid
 
-from . import common, ledger, model_route, quota, route_decision, routing
+from . import common, infistar, ledger, model_route, quota, route_decision, routing
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
@@ -120,7 +120,8 @@ def _route(args, task_json, task):
     return route
 
 
-def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False):
+def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
+           overflow=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -130,7 +131,14 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--rate-limited"]
     if dry_run:
         cmd += ["--dry-run"]
-    result = _run(cmd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else None)
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else dict(os.environ)
+    env.pop("QUOTA_PROFILE", None)  # only this process decides who may use Infistar
+    if overflow:
+        env["QUOTA_PROFILE"] = infistar.PROFILE
+        cmd += ["--verbose"]
+    result = _run(cmd, env=env)
+    if result.returncode == common.ScopeError.exit_code:
+        raise common.ScopeError("quota-gate refused this profile")
     if result.returncode == 3:
         raise DispatchError("quota usage unavailable", NO_USAGE)
     if result.returncode:
@@ -141,7 +149,10 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     action = decision["action"]
     if action in ("wait", "exhausted"):
         resets = ", ".join(f"{name}={pool['reset_at'] or 'unknown'}" for name, pool in decision["pools"].items())
-        raise DispatchError(f"quota {action}: {decision['reason']}; weekly reset: {resets or 'unknown'}",
+        parked = [flag for flag in (decision.get("detail") or {}).get("flags", ()) if "infistar" in flag
+                  or flag == "needs_split"]
+        why = f"; {', '.join(parked)}" if parked else ""
+        raise DispatchError(f"quota {action}: {decision['reason']}{why}; weekly reset: {resets or 'unknown'}",
                             WAIT if action == "wait" else EXHAUSTED)
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
@@ -154,7 +165,7 @@ def _harness(selector):
     provider, model = selector.split("/", 1)
     if provider == "anthropic" and model.startswith("claude-"):
         return "claude", model.split(":", 1)[0]
-    if provider in ("openai-codex", "devin", "minimax-code"):
+    if provider in ("openai-codex", "devin", "minimax-code", infistar.PROVIDER):
         return "omp", selector
     raise DispatchError(f"unsupported subscription provider: {provider}")
 
@@ -174,7 +185,31 @@ def _require_provider(profile, policy, role, selected, decision=None):
     raise DispatchError(f"{message}; correct the provider policy or requested route")
 
 
+def _overflow_eligible(profile, policy, role):
+    """Infistar is considered only for the personal profile whose own policy also lists it for this role."""
+    capability = (policy.get("providers") or {}).get(infistar.PROVIDER) or {}
+    return (profile.get("company") == infistar.PROFILE and infistar.PROVIDER in (profile.get("providers_allowed") or ())
+            and role in (capability.get("allowed_roles") or ()))
+
+
+def _overflow_ready(selected, key, rules):
+    """Everything an Infistar start needs, checked before a claim, a stop or a worktree: mapped model, the verified
+    OMP and the Keychain item (its value is not read)."""
+    mapping = infistar.load_map(rules)
+    if selected != infistar.selector(key, mapping, routing.level_of(selected)):
+        raise DispatchError("quota target is not the mapped Infistar model")
+    try:
+        omp = infistar.omp_binary()
+    except (infistar.InfistarError, OSError, subprocess.TimeoutExpired) as exc:
+        raise DispatchError(f"infistar parked: {exc}", WAIT) from exc
+    if not infistar.key_present():
+        raise DispatchError(f"infistar parked: no Keychain item {infistar.KEYCHAIN_SERVICE}", WAIT)
+    return {"key": key, "mapping": mapping, "omp": omp}
+
+
 def _preflight(args):
+    if args.selector is not None and infistar.is_infistar(args.selector):
+        infistar.require_profile(args.profile)
     try:
         profile = common.load_active_profile(args.profile)
         repo = args.repo if args.repo.startswith("id:") else "id:" + _show("repo", "show", "--repo", args.repo)["repo"]["id"]
@@ -284,7 +319,7 @@ def _scope_bytes(task):
     return payload
 
 
-def _claude_worktree(placement, existing, row, dry_run):
+def _local_worktree(placement, existing, row, dry_run):
     if existing is not None:
         worktree = existing
     else:
@@ -298,10 +333,10 @@ def _claude_worktree(placement, existing, row, dry_run):
         worktree = created.get("id", "")
         if ("id:" + created.get("repoId", "") != repo or created.get("hostId") != "local"
                 or worktree != f"{created.get('repoId')}::{created.get('path')}"):
-            raise DispatchError("Orca did not confirm a local Claude worktree in the requested repo", 7)
+            raise DispatchError("Orca did not confirm a local worktree in the requested repo", 7)
     _, _, path = worktree.partition("::")
     if not Path(path).is_absolute():
-        raise DispatchError("Orca did not confirm the Claude worker's absolute worktree path", 7)
+        raise DispatchError("Orca did not confirm the worker's absolute worktree path", 7)
     return worktree, Path(path)
 
 
@@ -353,8 +388,39 @@ def _idle_claude_worktree(worktree, path, dry_run):
         yield
 
 
+def _infistar_terminal(worktree_id, row, selected, overflow, dry_run):
+    """Orca's worker-start takes no environment or command for the agent, so dispatch opens the terminal itself with
+    OMP pointed at this attempt's isolated agent directory, then hands the terminal to worker-start."""
+    directory = infistar.run_directory(f"{row['checkpoint_id']}-{row['attempt']}-{uuid.uuid4().hex[:8]}")
+    agent = directory / "agent"
+    command = infistar.launch_command(agent, selected, overflow["omp"])
+    create = _local("terminal", "create", "--worktree", "id:" + worktree_id,
+                    "--title", "infistar " + row["checkpoint_id"][:8], "--command", command)
+    print(f"write isolated OMP agent dir {shlex.quote(str(agent))} (0700, no secret)", flush=True)
+    print(shlex.join(create), flush=True)
+    if dry_run:
+        return "<terminal-handle>", directory
+    infistar.render(directory, overflow["key"], overflow["mapping"],
+                    {"task": row["quota_task"], "item": row["item"], "role": row["role"], "attempt": row["attempt"],
+                     "requested": row["model_requested"]})
+    terminal = _orca_result(_run(create)).get("terminal") or {}
+    handle = terminal.get("handle")
+    if not handle or terminal.get("worktreeId") != worktree_id or terminal.get("executionHostId") != "local":
+        raise DispatchError("Orca did not confirm a local Infistar terminal in the worktree; no worker started", 7)
+    wait = _local("terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "120000")
+    print(shlex.join(wait), flush=True)
+    stuck = f"OMP in terminal {handle} did not become idle; no task was sent, close that terminal"
+    try:
+        idle = (_orca_result(_run(wait)).get("wait") or {}).get("satisfied")
+    except DispatchError as exc:
+        raise DispatchError(stuck, 7) from exc
+    if idle is not True:
+        raise DispatchError(stuck, 7)
+    return handle, directory
+
+
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None):
+           repair_path=None, placement=(), claude_scope=None, overflow=None):
     agent, model = _harness(selected)
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
@@ -368,15 +434,24 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     worktree_id = existing_worktree
     guard_worktree = nullcontext()
     if claude_scope is not None:
-        worktree_id, path = _claude_worktree(placement, existing_worktree, row, dry_run)
+        worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run)
         placement = ["--worktree", "id:" + worktree_id]
         if existing_worktree is None:
             placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
         else:
             guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
-    cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
+    launch = ["--agent", agent, "--model", model]
+    run_directory = None
+    if overflow is not None:
+        if worktree_id is None:
+            worktree_id, _ = _local_worktree(placement, None, row, dry_run)
+            placement = ["--worktree", "id:" + worktree_id]
+        handle, run_directory = _infistar_terminal(worktree_id, row, selected, overflow, dry_run)
+        launch = ["--terminal", handle]
+        row["model_evidence"] = "launch_command"  # Orca does not report the model of an existing terminal
+    cmd = _local("orchestration", "worker-start", *placement, *flags(launch))
     # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-    if agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default"))):
+    if overflow is None and (agent == "omp" or (agent == "claude" and (decision is not None or row.get("auto_default")))):
         cmd += ["--effort", routing.level_of(selected)]
     with guard_worktree:
         if claude_scope is not None:
@@ -399,6 +474,13 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                 "inspect Orca before retrying", 7) from exc
     effective = (receipt.get("launch") or {}).get("effective") or {}
     model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
+    if overflow is not None:
+        # The launch command pins the model and the isolated config has no other; a contradicting receipt still wins.
+        model_launched = selected if effective.get("model") in (None, model) else None
+        try:
+            infistar.attach(run_directory, dispatch_id, task_id)
+        except OSError as exc:
+            print(f"dispatch: could not record {dispatch_id} in {run_directory}: {exc}", file=sys.stderr)
     if worktree_id is None and model_launched:
         worktree_id = next((effect.get("id") for effect in receipt.get("effects") or ()
                             if isinstance(effect, dict) and effect.get("kind") == "worktree"
@@ -450,10 +532,18 @@ def _dispatch(args):
     repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
+    eligible = decision is None and _overflow_eligible(profile, policy, role)
     selected, reason = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                              boundary=True, dry_run=args.dry_run)
+                              boundary=True, dry_run=args.dry_run, overflow=eligible)
+    overflow = None
     if selected != requested:
-        if decision is not None:
+        if infistar.is_infistar(selected):
+            if not eligible:
+                raise DispatchError("quota target is not in the approved model route")
+            if existing is not None:
+                infistar.require_identity(profile, "id:" + existing["repoId"], existing)
+            overflow = _overflow_ready(selected, route["choice"], rules)
+        elif decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
                 raise route_decision.DecisionError("quota target is not the approved model on Devin")
@@ -478,9 +568,10 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
-    _start(lambda agent, model: ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"],
+    _start(lambda launch: [*launch, "--item", str(args.item), "--spec-file", "-"],
            row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
-           dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
+           dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement,
+           claude_scope=claude_scope, overflow=overflow)
 
 
 def _old_row(dispatch):
@@ -551,15 +642,28 @@ def _handoff(args):
 
     require_latest()
     current = old["model_launched"]
+    if infistar.is_infistar(current):
+        infistar.require_profile(old["company"])
     rules = quota.load_rules()
     family = routing.family_of(current, rules)
+    policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+    eligible = "decision_id" not in old and _overflow_eligible(profile, policy, old["role"])
     selected, reason = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
-                              rate_limited=args.rate_limited)
+                              rate_limited=args.rate_limited, overflow=eligible or infistar.is_infistar(current))
     key = routing.model_key(current, rules, family)
-    if (not key or family not in ("claude", "gpt") or selected == current or
-            selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
+    allowed = []
+    if key:
+        level = routing.level_of(current)
+        allowed = [routing.selector_for(key, rules, "devin", level)]
+        if eligible:
+            allowed.append(infistar.selector(key, infistar.load_map(rules), level))
+    if family not in ("claude", "gpt") or selected == current or selected not in allowed:
         raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
-    _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
+    _require_provider(profile, policy, old["role"], selected)
+    overflow = None
+    if infistar.is_infistar(selected):
+        infistar.require_identity(profile, "id:" + worktree["repoId"], worktree)
+        overflow = _overflow_ready(selected, key, rules)
     path = _checkpoint_path(old["checkpoint_id"])
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
@@ -597,9 +701,9 @@ def _handoff(args):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
-    _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
-                                "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id)
+    _start(lambda launch: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
+                           "--worktree", "id:" + worktree_id, *launch], row, selected,
+           existing_worktree=worktree_id, overflow=overflow)
 
 
 def main(argv=None):

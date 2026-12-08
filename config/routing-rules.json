@@ -20,6 +20,8 @@
   },
   "native_pool": {"claude": "anthropic", "gpt": "openai-codex", "minimax": "minimax-code"},
   "fallback_pool": "devin",
+  "overflow_pool": "infistar",
+  "_overflow": "Last tier after the fallback pool (owner e5021): same model only, profile personal only, ids from config/infistar-models.json. Not in `pools`: Infistar has no `omp usage` telemetry. Remove overflow_pool to turn the tier off.",
   "default_level": "high",
   "models": {
     "claude-fable-5-2": {"family": "claude", "native": "anthropic/claude-fable-5-2", "devin": "devin/claude-fable-5-2", "context": 1000000, "bucket": "anthropic-fable"},

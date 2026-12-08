@@ -55,11 +55,20 @@ if args[:3] == ["bot", "item", "show"]:
                                              "events": [] if mode == "missing" else [event, dict(event, id="event_43")]}}))
     sys.exit(0)
 verb = args[1]
-if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send", "create", "list"}:
+if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send", "create", "list",
+                "wait"}:
     sys.exit(9)
 with open(os.environ["CALLS"], "a") as handle:
     print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
+if args[0] == "terminal" and verb in ("create", "wait"):
+    if verb == "create":
+        terminal = {"handle": "term_fake", "worktreeId": args[args.index("--worktree") + 1][3:],
+                    "executionHostId": os.environ.get("FAKE_TERMINAL_HOST", "local")}
+        print(json.dumps({"ok": True, "result": {"terminal": terminal}}))
+    else:
+        print(json.dumps({"ok": True, "result": {"wait": {"satisfied": not os.environ.get("FAKE_TUI_BUSY")}}}))
+    sys.exit(0)
 if verb == "create":
     assert args[0] == "worktree" and "--agent" not in args
     wt = os.environ["FAKE_NEW_WORKTREE"]
@@ -77,7 +86,9 @@ if verb == "worker-start":
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
-    if opt("--agent") == "claude" and os.environ.get("GUARD_AT_START"):
+    if "--terminal" in args:
+        assert not {"--agent", "--model", "--effort"}.intersection(args)
+    elif opt("--agent") == "claude" and os.environ.get("GUARD_AT_START"):
         worktree = Path(os.environ["FAKE_NEW_WORKTREE"].split("::", 1)[1])
         settings_path = worktree / ".claude/settings.json"
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
@@ -88,7 +99,8 @@ if verb == "worker-start":
         Path(os.environ["GUARD_AT_START"]).write_text(json.dumps(snapshot))
     d = "ctx_new" if "--retry-of" in args else "ctx_old"
     state = os.environ.get("FAKE_START_STATE", "ready") if d == "ctx_old" else "ready"
-    effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
+    effective = {} if "--terminal" in args else {
+        "agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
     receipt = {"dispatchId": d, "taskId": "task_orca", "runId": "run_test", "state": state,
         "launch": {"effective": effective}}
     worktree = opt("--worktree")
@@ -112,7 +124,8 @@ elif verb == "dispatch-show":
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
     wt = os.environ["FAKE_NEW_WORKTREE"] if selector != "name:wrong" else "fixture::/wrong"
-    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture", "hostId": "local"}}}))
+    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture",
+                                                           "hostId": os.environ.get("FAKE_HOST", "local")}}}))
 elif verb == "worker-stop":
     if os.environ.get("FAKE_STOP") == "fail":
         print(json.dumps({"ok": False, "error": {"code": "stop_unknown"}}))
@@ -1350,3 +1363,231 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("deprecated: dùng owner hoặc luật xác định", result.stderr)
         self.assertFalse(self.decision_file("unused").parent.exists())
+
+
+INFISTAR_OMP = '''
+import os, sys
+from pathlib import Path
+if "--version" in sys.argv:
+    print(os.environ.get("FAKE_OMP_VERSION", "omp/19.4.7"))
+else:
+    print(Path(os.environ["USAGE"]).read_text())
+'''
+SECURITY = '''
+import json, os, sys
+with open(os.environ["SECURITY_CALLS"], "a") as handle:
+    print(json.dumps(sys.argv[1:]), file=handle)
+print("fake-infistar-key-for-tests")
+sys.exit(44 if os.environ.get("FAKE_NO_KEY") else 0)
+'''
+SPENT_DEVIN = (("one@example.test", 0.05, 6 * DAY), ("two@example.test", 0.10, 6 * DAY))
+SPENT_CODEX = (("hoainho.work@example.test", 0.05, 3 * DAY), ("hoangtam.le@example.test", 0.05, 3 * DAY))
+CLAUDE_SPENT = {"anthropic": (0.9, 0.91, 6 * DAY)}
+
+
+class InfistarDispatchTest(unittest.TestCase):
+    """Infistar through bin/dispatch with the fake Orca: no Infistar request and no real Keychain."""
+    script = DispatchTest.script
+    write_json = DispatchTest.write_json
+    records = DispatchTest.records
+    run_bin = DispatchTest.run_bin
+    launch = DispatchTest.launch
+    retry = DispatchTest.retry
+    guard_worktree = DispatchTest.guard_worktree
+
+    def setUp(self):
+        DispatchTest.setUp(self)
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["infistar"] = {"allowed_roles": ["implement", "verify", "review"]}
+        self.write_json(self.providers, providers)
+        self.personal = json.loads(self.profile.read_text())
+        self.personal["providers_allowed"] = self.personal["providers_allowed"] + ["infistar"]
+        self.write_json(self.profile, self.personal)
+        mapping = self.root / "infistar-map.json"
+        self.write_json(mapping, {"schema_version": 1, "models": {
+            name: {"id": name, "context_tokens": 200000, "max_output_tokens": 8000}
+            for name in ("claude-sonnet-5-5", "gpt-6.2-sol")}})
+        self.env.update(OMP=str(self.script("omp", INFISTAR_OMP)), INFISTAR_MODELS=str(mapping),
+                        INFISTAR_SECURITY=str(self.script("security", SECURITY)),
+                        SECURITY_CALLS=str(self.root / "security-calls"))
+        self.quota_reading(devin=SPENT_DEVIN, **CLAUDE_SPENT)
+
+    def quota_reading(self, **kw):
+        value = usage(**kw)
+        for report in value["reports"]:
+            report["fetchedAt"] = int(NOW * 1000)
+        self.write_json(self.env["USAGE"], value)
+
+    def verbs(self):
+        return [" ".join(call["args"][:2]) for call in self.records("CALLS")]
+
+    def attempts(self):
+        return sorted((self.root / ".conductor/infistar/dispatch").glob("*"))
+
+    def assert_no_secret(self, result):
+        self.assertNotIn("fake-infistar-key", result.stdout + result.stderr)
+        for path in self.root.rglob("*"):
+            if path.is_file() and not path.is_symlink() and path.name != "security":
+                self.assertNotIn(b"fake-infistar-key", path.read_bytes(), str(path))
+
+    def test_claude_lane_starts_in_an_isolated_terminal(self):
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.verbs(), ["worktree create", "terminal create", "terminal wait",
+                                        "orchestration worker-start"])
+        _, terminal, _, start = (call["args"] for call in self.records("CALLS"))
+        command = terminal[terminal.index("--command") + 1]
+        [attempt] = self.attempts()
+        self.assertIn(f"PI_CODING_AGENT_DIR={attempt / 'agent'}", command)
+        self.assertIn("--model infistar/claude-sonnet-5-5:high", command)
+        self.assertEqual(start[start.index("--terminal") + 1], "term_fake")
+        self.assertEqual(start[start.index("--worktree") + 1], "id:" + self.env["FAKE_NEW_WORKTREE"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["provider"], row["selected"], row["model_launched"], row["model_evidence"]),
+                         ("infistar", "infistar/claude-sonnet-5-5:high", "infistar/claude-sonnet-5-5:high",
+                          "launch_command"))
+        meta = json.loads((attempt / "meta.json").read_text())
+        self.assertEqual((meta["task"], meta["dispatch"], meta["model"]), ("T-quota", "ctx_old", "claude-sonnet-5-5"))
+        self.assertTrue(all("-w" not in call for call in self.records("SECURITY_CALLS")))
+        self.assert_no_secret(result)
+
+    def test_claude_and_gpt_lanes_hand_off_with_the_checkpoint(self):
+        lanes = (({"id": "T-claude", "role": "implement", "tier": "S"}, CLAUDE_SPENT, "claude-sonnet-5-5"),
+                 ({"id": "T-gpt", "role": "implement", "tier": "M"}, {"codex": SPENT_CODEX}, "gpt-6.2-sol"))
+        for task, spent, model in lanes:
+            with self.subTest(model=model):
+                for name in ("CALLS", "ORCA_LEDGER", "QUOTA_STATE", "STOPPED"):
+                    Path(self.env[name]).unlink(missing_ok=True)
+                self.write_json(self.task, task)
+                self.quota_reading()
+                started = self.launch()
+                self.assertEqual(started.returncode, 0, started.stderr)
+                self.quota_reading(devin=SPENT_DEVIN, **spent)
+                result = self.retry()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                verbs = self.verbs()
+                self.assertLess(verbs.index("orchestration worker-stop"), verbs.index("terminal create"))
+                self.assertEqual(verbs[-3:], ["terminal create", "terminal wait", "orchestration worker-start"])
+                start = self.records("CALLS")[-1]["args"]
+                self.assertEqual(start[4:14], ["--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old",
+                                               "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--terminal",
+                                               "term_fake"])
+                initial, replacement = self.records("ORCA_LEDGER")
+                self.assertEqual((replacement["to_model"], replacement["reason"], replacement["attempt"],
+                                  replacement["checkpoint_id"], replacement["provider"]),
+                                 (f"infistar/{model}:high", "weekly_reserve", 2, initial["checkpoint_id"], "infistar"))
+                resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
+                self.assertEqual(resume.read_text(), self.checkpoint.read_text())
+                self.assert_no_secret(result)
+
+    def test_next_task_returns_to_native(self):
+        self.assertEqual(self.launch().returncode, 0)
+        self.quota_reading()
+        self.write_json(self.task, {"id": "T-next", "role": "implement", "tier": "S"})
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--agent claude --model claude-sonnet-5-5", result.stdout)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["provider"], "anthropic")
+
+    def test_devin_available_wins_and_unknown_devin_waits(self):
+        self.quota_reading(**CLAUDE_SPENT)
+        result = self.launch("--dry-run")
+        self.assertIn("--model devin/claude-sonnet-5-5:high", result.stdout)
+        self.quota_reading(devin=(), **CLAUDE_SPENT)
+        result = self.launch()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_devin_429_flag_alone_does_not_move_to_infistar(self):
+        self.quota_reading(**CLAUDE_SPENT)
+        self.assertEqual(self.launch().returncode, 0)
+        result = self.retry("--rate-limited")
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertNotIn("orchestration worker-stop", self.verbs())
+        self.assertEqual(self.attempts(), [])
+
+    def test_each_park_reason_waits_before_any_worktree_or_terminal(self):
+        empty = self.root / "empty-map.json"
+        self.write_json(empty, {"schema_version": 1, "models": {}})
+        cases = (("INFISTAR_MODELS", str(empty), "infistar_model_unmapped"),
+                 ("FAKE_NO_KEY", "1", "no Keychain item"),
+                 ("FAKE_OMP_VERSION", "omp/19.5.0", "not 19.4.7"))
+        for name, value, message in cases:
+            with self.subTest(name=name):
+                before = self.env.get(name)
+                self.env[name] = value
+                result = self.launch()
+                self.env.pop(name) if before is None else self.env.update({name: before})
+                self.assertEqual(result.returncode, 5, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(self.records("CALLS"), [])
+                self.assertEqual(self.attempts(), [])
+
+    def test_context_over_infistar_limit_asks_to_split(self):
+        self.write_json(self.task, {"id": "T-big", "role": "implement", "tier": "S", "context_tokens": 250000})
+        result = self.launch()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("needs_split", result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_402_429_and_500_of_an_earlier_attempt_block_the_next_start(self):
+        for status, flag in ((402, "infistar_parked"), (429, "infistar_task_hold"), (500, "infistar_task_hold")):
+            with self.subTest(status=status):
+                shutil.rmtree(self.root / ".conductor/infistar", ignore_errors=True)
+                self.assertEqual(self.launch().returncode, 0)
+                [attempt] = self.attempts()
+                (attempt / "agent/infistar-latch.json").write_text(json.dumps({"status": status, "ts": NOW}))
+                before = len(self.records("CALLS"))
+                result = self.launch()
+                self.assertEqual(result.returncode, 5, result.stderr)
+                self.assertIn(flag, result.stderr)
+                self.assertEqual(len(self.records("CALLS")), before)
+
+    def test_company_profile_never_starts_or_reaches_infistar(self):
+        company = dict(self.personal, company="acme")
+        self.write_json(self.profile.with_name("acme.json"), company)
+        acme = ["--profile", "acme", "--item", "12", "--task-json", str(self.task), "--spec-file", str(self.spec),
+                "--repo", "id:fixture"]
+        result = self.run_bin(*acme)
+        self.assertEqual(result.returncode, 5, result.stderr)
+        result = self.run_bin(*acme, "--decision", "x", "--selector", "infistar/claude-sonnet-5-5:high")
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps({
+            "dispatch": "ctx_old", "dispatch_event": "dispatch", "company": "acme", "task": "task_orca",
+            "model_launched": "infistar/claude-sonnet-5-5:high"}) + "\n")
+        result = self.retry()
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertNotIn("orchestration worker-stop", self.verbs())
+        self.assertEqual((self.attempts(), self.records("SECURITY_CALLS")), ([], []))
+
+    def test_policy_that_does_not_list_infistar_keeps_waiting(self):
+        self.write_json(self.profile, dict(self.personal, providers_allowed=["anthropic", "devin", "openai-codex"]))
+        result = self.launch()
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertEqual(self.records("CALLS"), [])
+
+    def test_identity_needs_a_local_worktree_of_the_profile_repo(self):
+        self.env["FAKE_HOST"] = "ssh:elsewhere"
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertEqual(self.verbs(), ["worktree show"])
+        self.assertEqual(self.attempts(), [])
+
+    def test_busy_or_foreign_terminal_gets_no_task(self):
+        for name in ("FAKE_TUI_BUSY", "FAKE_TERMINAL_HOST"):
+            with self.subTest(name=name):
+                self.env[name] = "remote"
+                result = self.launch()
+                self.env.pop(name)
+                self.assertEqual(result.returncode, 7, result.stderr)
+                self.assertNotIn("orchestration worker-start", self.verbs())
+                self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_dry_run_prints_the_launch_and_writes_nothing(self):
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("terminal create", result.stdout)
+        self.assertIn("--terminal '<terminal-handle>'", result.stdout)
+        self.assertEqual(self.records("CALLS"), [])
+        self.assertEqual(self.attempts(), [])

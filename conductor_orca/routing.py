@@ -23,11 +23,20 @@ def _model_part(selector):
     return model_of(selector or "")
 
 
+def model_name(model):
+    """One spelling per model: dots/underscores as dashes, no date suffix. Used to match an Infistar id to its key."""
+    return re.sub(r"-20[0-9]{6}$", "", model.lower().replace(".", "-").replace("_", "-"))
+
+
 def model_key(selector, rules, family=None):
-    """Key in rules['models'] for a native or Devin selector (or a bare model id). With `family`, a key of that family
-    wins: devin/claude-haiku-5-5 is the Claude Haiku model, but also the end of the MiniMax chore chain."""
+    """Key in rules['models'] for a native, Devin or overflow selector (or a bare model id). With `family`, a key of
+    that family wins: devin/claude-haiku-5-5 is the Claude Haiku model, but also the end of the MiniMax chore chain.
+    An overflow (Infistar) selector only ever names the key spelled like its model id."""
     model = _model_part(selector)
     models = rules["models"]
+    if rules.get("overflow_pool") and provider_of(selector) == rules["overflow_pool"]:
+        return next((k for k, v in models.items() if model_name(k) == model_name(model)
+                     and family in (None, v["family"])), None)
     if model in models and (family is None or models[model]["family"] == family):
         return model
     native = [k for k, v in models.items() if _model_part(v.get("native")) == model]
