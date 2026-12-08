@@ -166,6 +166,20 @@ class GateOrderTest(HomeCase):
         (self.home / "quota.json").unlink()
         self.assertEqual(self.gate(reading=reading(HOUR))[1:3], ("infistar/claude-sonnet-5-5:high", "window_5h"))
 
+    def test_a_reset_window_without_a_number_is_still_reset(self):
+        """Review r1 item 4: a limitReached beside a 5h window that has already reset proves nothing about the weekly
+        quota, whether or not that window carries a remainingFraction."""
+        for amount in ({"remainingFraction": 0.0}, {}, {"remainingFraction": None}):
+            with self.subTest(amount=amount):
+                value = fresh(usage(devin=(("one@example.test", 0.9, 6 * DAY),), **CLAUDE_SPENT))
+                for report in value["reports"]:
+                    if report["provider"] == "devin":
+                        report["limits"].append({"window": {"id": "5h", "resetsAt": int((NOW - 300) * 1000)},
+                                                 "amount": amount})
+                        report["metadata"]["limitReached"] = True
+                (self.home / "quota.json").unlink(missing_ok=True)
+                self.assertEqual(self.gate(reading=value)[:2], ("handoff", "devin/claude-sonnet-5-5:high"))
+
     def test_a_known_devin_account_that_disappears_blocks_infistar(self):
         self.gate(reading=fresh(usage()))
         reading = fresh(usage(devin=SPENT_DEVIN[:1], **CLAUDE_SPENT))
@@ -235,6 +249,29 @@ class GateOrderTest(HomeCase):
                     redirect_stdout(io.StringIO()):
                 self.assertEqual(cli_quota.quota_gate_main(argv), 10)
         self.assertEqual(calls, [])
+
+    def test_another_profile_is_refused_even_with_the_tier_disabled(self):
+        """Review r1 item 5: removing `overflow_pool` (how the docs say to turn the tier off) must not reopen a step
+        already on Infistar to another profile, nor cost it a usage call."""
+        rules = self.home / "rules.json"
+        rules.write_text(json.dumps({k: v for k, v in RULES.items() if k != "overflow_pool"}))
+        argv = ["--role", "implement", "--family", "gpt", "--current", "infistar/gpt-6.2-sol:high", "--task", "T",
+                "--dry-run"]
+        calls = []
+
+        def read():
+            calls.append(1)
+            raise quota.UsageError("usage source is down")
+
+        for profile in ("acme", ""):
+            with self.subTest(profile=profile), patch.dict(os.environ, {"QUOTA_PROFILE": profile,
+                                                                        "ROUTING_RULES": str(rules)}), \
+                    patch.object(quota, "read_live_usage", read), patch("sys.stderr", io.StringIO()), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_quota.quota_gate_main(argv), 10)
+        self.assertEqual(calls, [])
+        with self.assertRaises(quota.ScopeRefused):
+            quota.require_overflow_profile("infistar/gpt-6.2-sol:high", {}, "acme")
 
     def test_chore_and_minimax_never_reach_infistar(self):
         reading = fresh(usage(devin=SPENT_DEVIN, minimax=(0.05, 0.99, 6 * DAY)))
