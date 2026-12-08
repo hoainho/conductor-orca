@@ -63,6 +63,9 @@ CP_RECURSIVE_RE = re.compile(r"-[A-Za-z]*[Rra][A-Za-z]*")
 MAX_TREE_ENTRIES = 20000
 # Glob, brace, parameter and command expansion: the shell writes to a name the hook never sees.
 SHELL_EXPANDED_RE = re.compile(r"[*?\[{$`]")
+DIRECTORY_CHANGERS = {"cd", "pushd", "popd", "source", "."}   # a sourced script may change directory too
+SHELL_KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "while", "until", "do"}
+CHDIR_OPTION = {"env": "C", "sudo": "D"}
 
 
 # ------------------------------------------------------------------ scope
@@ -281,18 +284,23 @@ def _tree_problem(root, any_symlink):
     return None
 
 
-def _copy_problem(sources, dest, cwd, paths):
+def _copy_problem(sources, dest, cwd, paths, cwd_known):
     """A recursive copy writes files the command line never names, so the whole existing destination tree is checked.
     Into the run's scratch it must not recreate a symlink either, so every source must exist and hold none. A
-    destination the shell expands names a tree the hook cannot see, so it is refused rather than guessed."""
-    if SHELL_EXPANDED_RE.search(dest):
+    destination the shell expands names a tree the hook cannot see, so it is refused rather than guessed; so is a
+    relative tree when the directory it starts from is not known."""
+    if SHELL_EXPANDED_RE.search(dest) or dest.startswith(("~+", "~-")):
         return "the destination %s is expanded by the shell, so its tree cannot be checked first" % dest
+    if not cwd_known and not os.path.isabs(os.path.expanduser(dest)):
+        return "the destination %s is relative to a directory the hook cannot determine" % dest
     absolute, rel = paths.resolve(dest, cwd)
     if os.path.isdir(absolute) and (why := _tree_problem(absolute, False)):
         return why
     if not paths.is_run_path(absolute, rel):
         return None
     for source in sources:
+        if not cwd_known and not os.path.isabs(os.path.expanduser(source)):
+            return "the source %s is relative to a directory the hook cannot determine" % source
         full = os.path.join(cwd, os.path.expanduser(source))
         found = [full] if os.path.lexists(full) else glob.glob(full)
         if not found:
@@ -496,6 +504,7 @@ def _split(command):
     segments, words, redirects = [], [], []
     buf, started, quote, depth = [], False, None, 0
     pending = None  # redirect operator waiting for its target
+    joined, parens = ";", 0  # the operator before the command being read, and how many ( ) enclose it
     i, n = 0, len(command)
 
     def flush(adjacent_fd=True):
@@ -510,12 +519,16 @@ def _split(command):
         else:
             words.append(word)
 
-    def end_segment():
-        nonlocal words, redirects, pending
+    def end_segment(operator=";"):
+        nonlocal words, redirects, pending, joined
         flush()
         pending = None
         if words or redirects:
-            segments.append({"words": words, "redirects": redirects})
+            segments.append({"words": words, "redirects": redirects, "before": joined, "after": operator,
+                             "depth": parens})
+            joined = operator
+        elif operator in ("&&", "||", "|", "&"):
+            joined = operator
         words, redirects = [], []
 
     while i < n:
@@ -587,14 +600,15 @@ def _split(command):
                 i += len(op)
                 continue
             if two in ("&&", "||", "|&"):
-                end_segment()
+                end_segment("|" if two == "|&" else two)
                 i += 2
                 continue
-            end_segment()
+            end_segment(c)
             i += 1
             continue
         if c in "()":
-            end_segment()
+            end_segment(c)
+            parens += 1 if c == "(" else -1
             i += 1
             continue
         if c in "<>":
@@ -634,7 +648,7 @@ def _split(command):
 
 def _normalise(segment):
     """Peel leading VAR=value words and wrapper commands; fills 'env' and 'cmd'."""
-    words, env = list(segment["words"]), {}
+    words, env, chdir = list(segment["words"]), {}, False
     changed = True
     while words and changed:
         changed = False
@@ -643,15 +657,20 @@ def _normalise(segment):
             env[name] = value
             changed = True
         if words and os.path.basename(words[0]) in WRAPPERS:
-            words.pop(0)
+            letter = CHDIR_OPTION.get(os.path.basename(words.pop(0)))
             while words and (words[0].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
-                if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
-                    name, _, value = words[0].partition("=")
+                option = words.pop(0)
+                if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", option):
+                    name, _, value = option.partition("=")
                     env[name] = value
-                words.pop(0)
+                elif letter and (option.startswith("--chdir") or re.match(r"-[A-Za-z]*%s" % letter, option)):
+                    chdir = True  # `env -C dir cmd`: cmd runs elsewhere
+                    if words and (option == "--chdir" or re.fullmatch(r"-[A-Za-z]*%s" % letter, option)):
+                        words.pop(0)
             changed = True
     seg = dict(segment)
-    seg["words"], seg["env"] = words, env
+    seg["words"], seg["env"], seg["chdir"] = words, env, chdir
+    seg["plain"] = len(words) == len(segment["words"])  # nothing in front of the command word
     seg["cmd"] = os.path.basename(words[0]) if words else ""
     return seg
 
@@ -664,14 +683,50 @@ def _flatten(command, depth=0):
         out.append(seg)
         words = seg["words"]
         if depth < 3:
+            inners = []
             if seg["cmd"] in SHELLS and "-c" in words and words.index("-c") + 1 < len(words):
-                out += _flatten(words[words.index("-c") + 1], depth + 1)
+                inners.append(words[words.index("-c") + 1])
             elif seg["cmd"] == "eval":
-                out += _flatten(" ".join(words[1:]), depth + 1)
+                inners.append(" ".join(words[1:]))
             for word in words:
-                for inner in re.findall(r"\$\(([^()]*)\)", word) + re.findall(r"`([^`]*)`", word):
-                    out += _flatten(inner, depth + 1)
+                inners += re.findall(r"\$\(([^()]*)\)", word) + re.findall(r"`([^`]*)`", word)
+            for inner in inners:
+                out += _nested(_flatten(inner, depth + 1))
     return out
+
+
+def _nested(segments):
+    """Commands run by another command: their separators say nothing about the outer line."""
+    return [dict(seg, nested=True) for seg in segments]
+
+
+def _directory_change(seg):
+    """The word that may move the shell in this command (cd, pushd, popd, source), or None."""
+    words = list(seg["words"])
+    while words and words[0] in SHELL_KEYWORDS:
+        words.pop(0)
+    if words and words[0] == "eval" and any(SHELL_EXPANDED_RE.search(w) for w in words[1:]):
+        return "eval"
+    return words[0] if words and words[0] in DIRECTORY_CHANGERS else None
+
+
+def _resolved_cd(seg, cwd, env):
+    """True when the hook can tell where this directory change leaves the shell for the commands after it: a plain
+    `cd <existing literal directory>` in the current shell, not skipped and not undone."""
+    words = seg["words"]
+    if not seg["plain"] or seg.get("nested") or seg["depth"] or len(words) != 2 or words[0] != "cd":
+        return False
+    if seg["before"] in ("||", "|") or seg["after"] not in (";", "&&"):
+        return False
+    target = words[1]
+    if target.startswith(("-", "~+", "~-")) or SHELL_EXPANDED_RE.search(target):
+        return False
+    target = os.path.expanduser(target)
+    if env.get("CDPATH") and not (os.path.isabs(target) or target.split("/")[0] in (".", "..")):
+        return False
+    full = os.path.join(cwd, target)
+    # The shell takes `..` after a link by name, the filesystem by the link's target: both must agree.
+    return os.path.isdir(full) and os.path.realpath(full) == os.path.realpath(os.path.normpath(full))
 
 
 def _git_parts(words):
@@ -1072,9 +1127,12 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
     commit_texts = []
     writes = []  # (kind, raw path, cwd, extra)
     guarded = scope is not None or scope_error
+    cwd_known, chained = True, False  # chained: the last cd ran only if the command before it succeeded
     while queue:
         seg = queue.pop(0)
         words, cmd = seg["words"], seg["cmd"]
+        if chained and not seg.get("nested") and seg["before"] != "&&":
+            cwd_known, chained = False, False
         for name in seg["env"]:
             if name in ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
                 findings.append(_finding("identity_tamper", "danger-guard", _identity_reason("%s is set for this command" % name)))
@@ -1085,6 +1143,12 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 writes.append(("append" if op == ">>" else "truncate", target, cwd, None))
         if not words:
             continue
+        if _directory_change(seg):
+            if not _resolved_cd(seg, cwd, env):
+                cwd_known = False
+            else:
+                cwd_known = cwd_known or os.path.isabs(os.path.expanduser(words[1]))
+                chained = chained or seg["before"] == "&&"
         if words[0].startswith("$") or words[0].startswith("`"):
             findings.append(_ask("the command word %s comes from a variable or substitution, so the guard cannot tell what runs" % words[0][:40]))
             continue
@@ -1098,7 +1162,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
         if cmd in SHELLS and "-c" not in args:
             for opener, body in _heredoc_bodies(command):
                 if re.search(r"\b%s\b" % re.escape(cmd), opener):
-                    queue = _flatten(body) + queue  # the program of a shell fed by a heredoc is analysed like any other command line
+                    queue = _nested(_flatten(body)) + queue  # the program of a shell fed by a heredoc is analysed like any other command line
         if (env.get("CONDUCTOR_PUSH_POLICY") or "").lower() == "none" and cmd not in ("git", "gh"):
             what = _opaque_executor(cmd, words, args)
             if what:
@@ -1133,7 +1197,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 if alias:
                     expansions += 1
                     rest = " ".join(shlex_quote(a) for a in gargs)
-                    queue = _flatten(alias[1:] + " " + rest) + queue if alias.startswith("!") else _flatten("git " + alias + " " + rest) + queue
+                    queue = _nested(_flatten(alias[1:] + " " + rest if alias.startswith("!") else "git " + alias + " " + rest)) + queue
                     continue
             if sub == "push":
                 why = _push_finding(gargs, gcwd, env, configs)
@@ -1196,7 +1260,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 absolute, rel = paths.resolve(dest, cwd)
                 expand = os.path.isdir(absolute) and paths.is_run_path(absolute, rel)
             if guarded and dest and cmd == "cp" and not linking and _is_recursive(args):
-                if why := _copy_problem(sources, dest, cwd, paths):
+                if why := _copy_problem(sources, dest, cwd, paths, cwd_known and not seg["chdir"]):
                     findings.append(_finding("file_out_of_scope", "scope-guard", _recursive_reason(why), path=dest))
             if expand:  # what is really written is <dir>/<name>, which in scratch may already link elsewhere
                 for source in sources:

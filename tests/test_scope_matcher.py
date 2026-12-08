@@ -324,6 +324,42 @@ class RunPathsTest(Box):
         os.unlink(os.path.join(self.scratch, "log.txt"))
         self.assertEqual(self.bash("cp -R src/. '%s/out'" % self.scratch), [], "a named destination is still fine")
 
+    def test_a_recursive_copy_after_an_unresolved_cwd_is_refused(self):
+        # Round 3 review, item 3: a relative tree is only known when the directory it starts from is.
+        self.scope(["**"])
+        self.tree(os.path.join(self.wt, "src"), "deep/leaf")
+        self.tree(os.path.join(self.wt, "sub"), "keep")
+        unresolved = (
+            'cd "$DIR" && cp -R ../src/. out', "cd s?b && cp -R ../src/. out", "cd `echo sub`; cp -R src/. out",
+            'cd "$(echo sub)"; cp -R src/. out', "cd - && cp -R src/. out", "cd && cp -R src/. out",
+            "cd -P sub && cp -R ../src/. out", "cd ~+/sub && cp -R ../src/. out", "cd nowhere; cp -R src/. out",
+            "pushd sub && cp -R ../src/. out", "popd; cp -R src/. out", "(cd sub) && cp -R src/. out",
+            "{ cd sub; cp -R src/. out; }", "cd sub || cp -R src/. out", "true || cd sub; cp -R src/. out",
+            "false && cd sub; cp -R src/. out", "cd sub | cat; cp -R src/. out", "cd sub & cp -R src/. out",
+            "bash -c 'cd sub'; cp -R src/. out", "eval \"$STEP\"; cp -R src/. out", ". ./env.sh && cp -R src/. out",
+            "source env.sh; cp -R src/. out", "CDPATH=/x cd sub && cp -R ../src/. out",
+            "env --chdir=sub cp -R ../src/. out", "env -C sub cp -R ../src/. out", 'cd "$DIR"; cp -R -t out src/deep',
+            "cd \"$DIR\"; cd sub && cp -R ../src/. out", "cp -R src/. ~+/out",
+        )
+        for command in unresolved:
+            with self.subTest(command=command):
+                self.assertIn("file_out_of_scope", self.bash(command))
+        with self.subTest("relative source into scratch"):
+            self.assertIn("file_out_of_scope", self.bash("cd \"$DIR\" && cp -R src '%s/new'" % self.scratch))
+        resolved = (
+            "cd sub && cp -R ../src/. out", "cd sub; cp -R ../src/. out", "cd sub\ncp -R ../src/. out",
+            "mkdir -p x && cd sub && cp -R ../src/. out", "cp -R src/. out && cd \"$DIR\"",
+            'cd "$DIR" && cp -R src/. \'%s/new\'' % self.wt, 'cd "$DIR"; cd \'%s/sub\' && cp -R ../src/. out' % self.wt,
+            'cd "$DIR"; cp notes.txt other.txt',
+        )
+        for command in resolved:
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), [])
+        self.tree(os.path.join(self.wt, "sub", "inner"), "keep")
+        os.symlink(os.path.join("sub", "inner"), os.path.join(self.wt, "alias"))
+        with self.subTest("the shell takes .. after a link by name, the filesystem by target"):
+            self.assertIn("file_out_of_scope", self.bash("cd alias/.. && cp -R src/. out"))
+
     def test_a_recursive_copy_creates_no_link_in_scratch(self):
         src = self.tree(os.path.join(self.wt, "src"), "deep/leaf")
         os.symlink(self.victim(), os.path.join(src, "deep", "out"))
