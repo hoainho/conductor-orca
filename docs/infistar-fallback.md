@@ -16,9 +16,12 @@ Infistar is chosen only if **all** of these hold:
 | --- | --- |
 | profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10) |
 | this `omp usage` reading shows every Devin account at the weekly reserve (or `limitReached`) or over the 5h window | wait |
-| that reading is complete and fresh: no Devin account without usage or missing, fetched within 15 minutes, no window past its reset | wait |
+| that reading is complete and fresh: no Devin account without usage or missing, fetched within 15 minutes, no weekly window past its reset | wait |
 | family is `claude` or `gpt`, the model is in `config/infistar-models.json`, and the context fits both Devin and the mapped Infistar limit | wait; `needs_split` over the Infistar limit |
 | not parked, and this task is not held | wait |
+
+A 5h window past its reset is ignored altogether (its number, and a `limitReached` beside a weekly number), so Devin is
+tried again; a `limitReached` with no weekly number next to a reset window waits.
 
 Not evidence: a daily pacing threshold, `--rate-limited` or `--model-error`, an auth refusal (`allowed: false` with no
 quota number), a 5xx, a context too big for Devin.
@@ -56,25 +59,52 @@ ledger says `model_evidence: launch_command`.
 
 ## Errors: one request, then stop
 
-Measured on omp 19.4.7 against a loopback fake: **a 429 or 500 is sent six times, and no setting changes that**
-(`retry.enabled: false` does not reach the transport). Untyped custom providers also send extra "probe" completions.
-In TUI mode (how an Orca worker runs) one prompt sent four completions by default (title twice, composer prediction);
-the isolated config and `--no-title` bring that to one. So the attempt also loads a small in-process guard that forwards each completion once. After a 402, 429, 5xx, network error
-or cut stream it writes `infistar-latch.json` and answers locally with 422.
+Measured on omp 19.4.7 against a loopback fake, without the guard: a 408, 429 or 500 is sent six times, an empty answer
+four times, slow response headers twice, and **no setting changes that**. An error answer that repeats the key back is
+written to `~/.omp/logs`, the session transcript and stderr. Untyped custom providers also send extra "probe"
+completions; in TUI mode one prompt sent four completions by default (title twice, composer prediction), which the
+isolated config and `--no-title` bring to one.
 
-| Latched | Effect | Cleared by |
+So the attempt loads an in-process guard (`infistar-guard.ts`) that:
+
+* sends one completion at a time and never the same body twice, writing `infistar-inflight.json` before it sends;
+* latches the attempt (`infistar-latch.json`) on anything but a complete answer: any HTTP error, an error inside the
+  stream, abort or timeout, network failure, cut, malformed or empty stream. The stream is read line by line as SSE;
+* gives OMP a fixed 422 instead of what Infistar answered (body and headers are never passed on), and removes the key
+  from any stream line that contains it;
+* checks before every request for a park (a 402 in any attempt) and for a hold of its own task, so an attempt that was
+  already prepared or running stops too.
+
+| Left behind | Effect | Cleared by |
 | --- | --- | --- |
-| 402, or an unreadable latch | **parked**: no task goes to Infistar | `bin/infistar-check release` |
-| 429, 5xx, network, truncated | that task is **held** (its request may have been charged) | `bin/infistar-check release --task <id>` |
+| 402, or an unreadable latch | **parked**: no attempt sends anything to Infistar | `bin/infistar-check release` |
+| any other latch, or a request nobody finished | that task is **held** (the request may have been charged) | `bin/infistar-check release --task <id>` |
+
+A latched session stays latched after a release; dispatch the task again. Interrupting a turn (Esc) is a request with
+an unknown outcome, so it holds the task too. The task is named by `task.json`'s `lineage`, else its `id`; without
+either, `dispatch` refuses Infistar.
+
+## One writer, same scope
+
+An existing worktree must have **no open agent of any kind** (`orca agent list`, under the lock the Claude lane uses)
+before the terminal is created; a handoff also asks before it stops the predecessor. `task.json` needs `scope` for a
+writer role, exactly as on the Claude lane.
+
+OMP starts with `--tools read,glob,grep,todo,write,edit,bash --no-lsp` (edits in `replace` mode). The guard sends every
+`write`, `edit` and `bash` call through `hooks/claude-code/conductor_guard.py` (exact file list, test, push, merge and
+identity rules; worktree diff afterwards) and blocks any other tool that could write. Allowed outside the worktree:
+this attempt's `scratch/` and the one checkpoint file named in the task spec.
 
 The guard is verified on 19.4.7 only. On another version `dispatch` parks, and `InstalledOmpTest` in
 `tests/test_infistar.py` fails until it is re-verified and `OMP_VERSION` is updated.
 
 ## Ledger and OTel
 
-The dispatch row carries `provider: infistar` and the selector. `bin/infistar-check settle [--dispatch <ctx>]` after the
-worker ends appends `tokens`, `usage: reported|unknown`, `requests` and `flags`, and emits one `conductor.ledger` span.
-If any answer lacks usage the total is `unknown`; that never blocks a later run. Settling is not automatic.
+The dispatch row carries `provider: infistar` and the selector. `bin/infistar-check settle [--dispatch <ctx>]` appends
+what is new since the last settle (`tokens`, `usage: reported|unknown`, `requests`, `flags`) and emits one
+`conductor.ledger` span per appended row, so it can run at any time without counting a request twice. `model_actual` is
+the model name the answer itself carried, else `unknown`; a different model than mapped adds `infistar_model_mismatch`.
+If any answer in a row lacks usage its total is `unknown`; that never blocks a later run. Settling is not automatic.
 
 ## Going live (owner)
 
@@ -103,6 +133,10 @@ To turn the tier off: remove `overflow_pool` from `config/routing-rules.json`, o
 * The worker runs as the same macOS user, so it could run the same `security` command and read the key. Without a
   broker (dropped in `e5021`) nothing prevents that; revoke the key at Infistar if in doubt.
 * There is no spending limit in this toolkit. The wallet balance is whatever Infistar enforces.
-* The guard covers requests OMP sends through `fetch` to the provider URL. A program the worker runs is not covered.
-* A 200 answer that is complete but empty may still be retried by OMP.
-* A hold follows the task id. The same work under a new task id is not held.
+* The guard covers requests OMP sends through `fetch` to the provider URL, and the tool calls OMP reports to it. A
+  program the worker runs is not covered: a script can write outside the scope (seen afterwards by the worktree diff,
+  inside the worktree only) or send its own request.
+* If OMP could not load the guard it would send unguarded. `dispatch` pins the version the load was verified on.
+* The key is removed from a stream line that contains it whole; a gateway that split it over several answer fragments
+  would get it through.
+* A hold follows the task's lineage or id. The same work under a new one is not held.

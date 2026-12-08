@@ -124,10 +124,11 @@ def _account_id(provider, identity):
     return hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12]
 
 
-def parse_usage(raw, rules):
+def parse_usage(raw, rules, now=None):
     """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
     providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
-    emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest."""
+    emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest. With `now`, a 5h
+    window already past its reset says nothing any more: neither its number nor a limitReached beside a weekly one."""
     cfg = rules["pools"]
     accounts = {name: [] for name in cfg}
     anonymous = {}
@@ -148,6 +149,10 @@ def parse_usage(raw, rules):
                 elif week is None or left < _left(week):
                     week = limit
         meta = entry.get("metadata") or {}
+        if now is not None and h5 is not None and (_reset(h5) or float("inf")) <= now:
+            h5 = None
+            if week is not None:
+                meta = {k: v for k, v in meta.items() if k != "limitReached"}
         if week is not None:
             left = _left(week)
         elif meta.get("limitReached") is True or meta.get("allowed") is False:
@@ -939,6 +944,16 @@ def _pending(state, status="pending"):
             if n["status"] == status]
 
 
+def require_overflow_profile(current, rules, profile=None):
+    """-> the effective profile (default: QUOTA_PROFILE). A step already on Infistar is refused for any other profile;
+    callers that read usage themselves call this first, so a refused profile costs no usage call."""
+    profile = os.environ.get("QUOTA_PROFILE") if profile is None else profile
+    pool = rules.get("overflow_pool")
+    if pool and provider_of(current) == pool and profile != infistar.PROFILE:
+        raise ScopeRefused("Infistar is for the %s profile only (QUOTA_PROFILE)" % infistar.PROFILE)
+    return profile
+
+
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
              profile=None):
@@ -948,11 +963,9 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     path = state_path or default_state_path()
     now = now_ts() if now is None else now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
-    profile = os.environ.get("QUOTA_PROFILE") if profile is None else profile
+    profile = require_overflow_profile(current, rules, profile)
     pool = rules.get("overflow_pool")
-    if pool and provider_of(current) == pool and profile != infistar.PROFILE:
-        raise ScopeRefused("Infistar is for the %s profile only (QUOTA_PROFILE)" % infistar.PROFILE)
-    pools = parse_usage(usage, rules)
+    pools = parse_usage(usage, rules, now)
     if not pools:
         raise UsageError("omp usage reported no known pool")
     args = (role, family, current, task_id, pools)
