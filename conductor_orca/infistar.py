@@ -292,6 +292,60 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = "", event = "", content = false, finished = false, failed = false, named = false;
+  let frame: Record<string, unknown> = {};      // id/object/created/model of the last chunk, for a flushed tail
+
+  // OMP joins the deltas of a text field into one answer, so the key can arrive spelt over several chunks. Every
+  // streamed text field is filtered as one string: a full key becomes [redacted], and a tail that could still begin
+  // the key is held back until the next delta of that field, its choice's finish_reason, or [DONE].
+  const TEXT = ["content", "refusal", "reasoning_content", "reasoning", "reasoning_text"];
+  const carry = new Map<string, string>();
+  const scrub = (id: string, text: string, last: boolean): string => {
+    const whole = redact((carry.get(id) ?? "") + text);
+    let keep = 0;
+    if (!last) for (let n = Math.min(key.length - 1, whole.length); n > 0; n--)
+      if (key.startsWith(whole.slice(whole.length - n))) { keep = n; break; }
+    if (keep) carry.set(id, whole.slice(whole.length - keep)); else carry.delete(id);
+    return whole.slice(0, whole.length - keep);
+  };
+  // The held-back tails of one choice, put back into a delta (or all choices, into one extra chunk).
+  const restore = (choice: string, delta: any) => {
+    for (const [id, text] of [...carry]) {
+      const [owner, kind, index] = id.split("/");
+      if (owner !== choice) continue;
+      carry.delete(id);
+      if (kind === "tool") (delta.tool_calls ??= []).push({ index: Number(index), function: { arguments: text } });
+      else if (kind === "function_call") delta.function_call = { ...(delta.function_call ?? {}), arguments: (delta.function_call?.arguments ?? "") + text };
+      else delta[kind] = (typeof delta[kind] === "string" ? delta[kind] : "") + text;
+    }
+  };
+  const tail = (): string => {
+    if (!carry.size) return "";
+    const choices = [...new Set([...carry.keys()].map(id => id.split("/")[0]))].map(index => {
+      const delta = {};
+      restore(index, delta);
+      return { index: Number(index), delta, finish_reason: null };
+    });
+    return "data: " + redact(JSON.stringify({ ...frame, choices })) + "\n\n";
+  };
+  const filter = (value: any) => {
+    if (!key) return;
+    for (const [position, choice] of (Array.isArray(value?.choices) ? value.choices : []).entries()) {
+      if (!choice || typeof choice !== "object") continue;
+      const index = String(Number.isInteger(choice.index) ? choice.index : position);
+      const last = Boolean(choice.finish_reason);
+      const delta = choice.delta && typeof choice.delta === "object" ? choice.delta : null;
+      if (delta) {
+        for (const name of TEXT)
+          if (typeof delta[name] === "string") delta[name] = scrub(index + "/" + name, delta[name], last);
+        for (const [number, call] of (Array.isArray(delta.tool_calls) ? delta.tool_calls : []).entries())
+          if (typeof call?.function?.arguments === "string")
+            call.function.arguments = scrub(index + "/tool/" + (Number.isInteger(call.index) ? call.index : number), call.function.arguments, last);
+        if (typeof delta.function_call?.arguments === "string")
+          delta.function_call.arguments = scrub(index + "/function_call", delta.function_call.arguments, last);
+      }
+      if (last) restore(index, (choice.delta = delta ?? {}));
+    }
+  };
 
   const fail = (status: number | string) => {
     failed = true;
@@ -311,14 +365,13 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
     if (/^(:|event:|id:|retry:)/.test(field)) return redact(text);
     if (!field.startsWith("data:")) return fail("malformed");
     const data = field.slice(5).trim();
-    if (data === "[DONE]") { finish(); return text; }
+    if (data === "[DONE]") { const rest = tail(); finish(); return rest + text; }
     let value: any;
     try { value = JSON.parse(data); } catch { return fail("malformed"); }
     if (value?.error || value?.type === "error" || event === "error") {
       const code = Number(value?.error?.code ?? value?.error?.status ?? value?.code ?? value?.status);
       return fail(Number.isInteger(code) && code >= 100 && code < 600 ? code : "stream_error");
     }
-    const normal = JSON.stringify(value);
     if (!named && typeof value?.id === "string" && typeof value?.model === "string" && /^__MODEL_ID__$/.test(value.model)
         && redact(value.model) === value.model && redact(value.id) === value.id) {
       named = true;
@@ -330,7 +383,9 @@ async function send(original: typeof fetch, input: any, init: any): Promise<Resp
           || delta.tool_calls?.length || delta.function_call || delta.refusal) content = true;
       if (choice?.finish_reason) finish(String(choice.finish_reason));
     }
-    return redact(normal) === normal ? text : "data: " + redact(normal);
+    for (const name of ["id", "object", "created", "model"]) if (value && name in value) frame[name] = value[name];
+    filter(value);
+    return "data: " + redact(JSON.stringify(value));
   };
 
   const body = new ReadableStream({

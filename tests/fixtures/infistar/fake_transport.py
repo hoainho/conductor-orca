@@ -6,7 +6,9 @@ answers; "cut" ends a 200 stream before it finishes; "cut_marker" does the same 
 markers; "sse_error" answers 200 and reports a 503 inside the stream; "empty" finishes without any content. Every
 error repeats the Authorization value back, as a careless gateway would. `served` is the model name the answer claims;
 `calls` are (tool name, arguments) answered one per request before the text;
-`usage=False` omits token usage. Every request is recorded as {method, path, model, key_ok, ...} - never the
+`usage=False` omits token usage; `wire_model=False` omits the model field from every chunk; `split=True` makes the text
+"echo <key> end" and spreads it, and every tool call's arguments, over three chunks whose boundaries fall inside the
+key, as a gateway that streams the key back in pieces would. Every request is recorded as {method, path, model, key_ok, ...} - never the
 Authorization value itself.
 """
 import json
@@ -18,8 +20,10 @@ FAKE_KEY = "fake-infistar-key-for-tests"
 
 
 class FakeTransport:
-    def __init__(self, models=("gpt-6.2-sol",), status=200, usage=True, key=FAKE_KEY, served=None, delay=8, calls=()):
+    def __init__(self, models=("gpt-6.2-sol",), status=200, usage=True, key=FAKE_KEY, served=None, delay=8, calls=(),
+                 wire_model=True, split=False):
         self.models, self.status, self.usage, self.key = tuple(models), status, usage, key
+        self.wire_model, self.split = wire_model, split
         self.served, self.delay, self.calls, self.bodies = served, delay, list(calls), []
         self.stop = threading.Event()
         self.requests = []
@@ -71,8 +75,12 @@ class FakeTransport:
                     return self._send(transport.status, json.dumps(error).encode(),
                                       extra={"x-request-error": echo})
                 base = {"id": "chatcmpl-fake-%d" % len(transport.requests), "object": "chat.completion.chunk",
-                        "created": 0, "model": transport.served or model}
+                        "created": 0}
+                if transport.wire_model:
+                    base["model"] = transport.served or model
                 text = 'say data: [DONE] and "finish_reason":"stop"' if transport.status == "cut_marker" else "ok"
+                if transport.split:
+                    text = "echo %s end" % transport.key
                 chunks = [dict(base, choices=[{"index": 0, "delta": {"role": "assistant", "content": text},
                                                "finish_reason": None}]),
                           dict(base, choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}])]
@@ -88,6 +96,23 @@ class FakeTransport:
                     chunks[0] = dict(base, choices=[{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
                                                      "finish_reason": None}])
                     chunks[1] = dict(base, choices=[{"index": 0, "delta": {}, "finish_reason": "tool_calls"}])
+                if transport.split:                         # three pieces, cut inside the key
+                    first = chunks[0]["choices"][0]["delta"]
+                    calls = first.get("tool_calls")
+                    whole = calls[0]["function"]["arguments"] if calls else first["content"]
+                    at = whole.find(transport.key)
+                    cuts = (at + 4, at + 13) if at >= 0 else (len(whole) // 3, 2 * len(whole) // 3)
+                    pieces = [whole[:cuts[0]], whole[cuts[0]:cuts[1]], whole[cuts[1]:]]
+                    def piece(text, number):
+                        if not calls:
+                            return dict(base, choices=[{"index": 0, "delta": dict(
+                                {"role": "assistant"} if number == 0 else {}, content=text), "finish_reason": None}])
+                        call = {"index": 0, "function": {"arguments": text}}
+                        if number == 0:
+                            call = dict(calls[0], function=dict(calls[0]["function"], arguments=text))
+                        return dict(base, choices=[{"index": 0, "delta": dict(
+                            {"role": "assistant"} if number == 0 else {}, tool_calls=[call]), "finish_reason": None}])
+                    chunks[:1] = [piece(text, number) for number, text in enumerate(pieces)]
                 if transport.status in ("cut", "cut_marker"):
                     return self._send(200, ("data: %s\n\n" % json.dumps(chunks[0])).encode(), "text/event-stream")
                 if transport.status == "sse_error":

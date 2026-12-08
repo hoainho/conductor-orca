@@ -526,7 +526,7 @@ class InstalledOmpTest(HomeCase):
                          "re-verify the replay guard on this OMP, then update infistar.OMP_VERSION")
 
     def run_omp(self, status=200, tokens=True, again=False, task="T1", served=None, calls=(), files=None,
-                extra_env=None):
+                extra_env=None, **fake_options):
         keyfile = self.home / "fake-key"
         keyfile.write_text(FAKE_KEY)
         work = self.home / "work"
@@ -534,7 +534,7 @@ class InstalledOmpTest(HomeCase):
         directory = infistar.run_directory("real")
         scope = None if files is None else {"worktree": work, "files": files, "task": task, "dispatch": "d1",
                                             "checkpoint": self.home / ".conductor/checkpoints/d1.md"}
-        with FakeTransport(status=status, usage=tokens, served=served, calls=calls) as fake:
+        with FakeTransport(status=status, usage=tokens, served=served, calls=calls, **fake_options) as fake:
             agent = infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": task},
                                     base_url=fake.base_url, key_command="!cat " + shlex.quote(str(keyfile)),
                                     **({} if scope is None else {"scope": scope}))
@@ -625,6 +625,63 @@ class InstalledOmpTest(HomeCase):
         self.other_attempt("A", 402)
         result, posts, _ = self.run_omp()
         self.assertEqual((result.returncode != 0, posts), (True, []), result.stderr)
+
+    def transcript_only(self, task, status, name="other"):
+        """Another attempt whose guard never loaded: its failure exists only as an OMP transcript row."""
+        directory = infistar.run_directory(name)
+        infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": task})
+        sessions = directory / "agent" / "sessions" / "x"
+        sessions.mkdir(parents=True)
+        row = {"type": "message", "message": {"role": "assistant", "provider": "infistar", "model": "gpt-6.2-sol",
+                                              "errorStatus": status, "stopReason": "error",
+                                              "timestamp": int(time.time() * 1000)}}
+        (sessions / "s.jsonl").write_text(json.dumps(row) + "\n")
+
+    def test_a_park_known_only_from_a_transcript_stops_the_guard_too(self):
+        """Review r1 item 3: the guard and the dispatch read one park state, latch or no latch."""
+        self.transcript_only("A", 402)
+        self.assertEqual(infistar.blocked("T1"), "infistar_parked")
+        result, posts, _ = self.run_omp()
+        self.assertEqual((result.returncode != 0, posts), (True, []), result.stderr)
+
+    def test_a_hold_known_only_from_a_transcript_stops_that_task_only(self):
+        self.transcript_only("T1", 429)
+        self.assertEqual((infistar.blocked("T1"), infistar.blocked("T2")), ("infistar_task_hold", None))
+        result, posts, _ = self.run_omp()
+        self.assertEqual((result.returncode != 0, posts), (True, []), result.stderr)
+        shutil.rmtree(infistar.run_directory("real"))
+        result, posts, _ = self.run_omp(task="T2")
+        self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
+
+    def test_a_key_streamed_back_in_pieces_never_reaches_omp(self):
+        """Review r1 item 1: the gateway spells the key over three chunks of the answer text. run_omp fails if the
+        joined answer, a transcript or a log holds the key."""
+        result, posts, directory = self.run_omp(split=True)
+        self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
+        self.assertIn("echo [redacted] end", result.stdout)
+        self.assertEqual(infistar.failures(directory), [])
+
+    def test_a_key_streamed_back_in_tool_arguments_is_redacted_before_the_tool_runs(self):
+        work = self.home / "work"
+        work.mkdir()
+        subprocess.run(["git", "init", "-q", str(work)], check=True)
+        calls = [("write", {"path": "src.py", "content": "token = '%s'\n" % FAKE_KEY})]
+        result, posts, _ = self.run_omp(calls=calls, files=["src.py"], split=True)
+        self.assertEqual((result.returncode, len(posts)), (0, 2), result.stderr)
+        self.assertEqual((work / "src.py").read_text(), "token = '[redacted]'\n")
+
+    def test_an_answer_without_a_wire_model_settles_as_unknown(self):
+        """Review r1 item 7, end to end: OMP fills message.model from the request; only the wire is evidence."""
+        result, posts, directory = self.run_omp(wire_model=False)
+        self.assertEqual((result.returncode, len(posts)), (0, 1), result.stderr)
+        self.assertEqual(infistar._served(directory), {})
+        spans = []
+        with patch.dict(os.environ, {"ORCA_LEDGER": str(self.home / "ledger.jsonl")}), \
+                patch.object(ledger, "_provenance", return_value={}), \
+                patch.object(otel, "emit_span", lambda *a, **k: spans.append(a[1])):
+            [row] = infistar.settle(directory)
+        self.assertEqual((row["model_actual"], row["requests"], row["tokens"]["totalTokens"]), ("unknown", 1, 14))
+        self.assertNotIn("gen_ai.response.model", spans[0])
 
     def test_a_task_hold_stops_a_prepared_attempt_of_that_task_only(self):
         self.other_attempt("T1", 429)
