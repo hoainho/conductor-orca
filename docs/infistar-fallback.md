@@ -72,9 +72,13 @@ So the attempt loads an in-process guard (`infistar-guard.ts`) that:
 * latches the attempt (`infistar-latch.json`) on anything but a complete answer: any HTTP error, an error inside the
   stream, abort or timeout, network failure, cut, malformed or empty stream. The stream is read line by line as SSE;
 * gives OMP a fixed 422 instead of what Infistar answered (body and headers are never passed on), and removes the key
-  from the stream before OMP sees it: each streamed text field (`content`, `refusal`, reasoning, tool-call and
-  function-call arguments, per choice and call index) is filtered as one joined string, holding back a tail that could
-  still begin the key until the next piece, the choice's `finish_reason` or `[DONE]`;
+  from the stream before OMP sees it: each streamed text field (`content`, `refusal`, reasoning, per choice) is
+  filtered as one joined string, holding back a tail that could still begin the key until the next piece, the choice's
+  `finish_reason` or `[DONE]`. Tool-call and function-call arguments are JSON that OMP decodes before the tool runs, so
+  a `\uXXXX` escape can spell the key: each call is held back whole until its choice finishes, its arguments are
+  decoded, every decoded string (object keys too) is filtered, and the call reaches OMP once, complete, re-encoded.
+  Arguments that do not decode as JSON pass only if they hold no `\` at all; otherwise the stream fails and latches
+  `unchecked_arguments`, so the tool never runs;
 * runs `bin/infistar-check held` before every request: that is `infistar.blocked()`, the same park/hold decision the
   dispatch makes (latches, unfinished requests and transcript errors of every attempt), so an attempt that was already
   prepared or running stops too, also when the failure is known only from a transcript. Anything but "clear" sends
@@ -94,7 +98,10 @@ either, `dispatch` refuses Infistar.
 An existing worktree must have **no open agent of any kind** (`orca agent list`, under the lock the Claude lane uses)
 before the terminal is created; a handoff also asks before it stops the predecessor. The other direction holds too: in
 a worktree an Infistar writer was ever started in (an attempt's `meta.json` names it), every launch (Claude, Codex,
-Devin, a handoff) waits until Orca lists no open agent there, the predecessor a handoff proved exited aside. `task.json` needs `scope` for a
+Devin, a handoff) waits until Orca lists no open agent there, the predecessor a handoff proved exited aside. One
+per-worktree lock is held from before that writer history is read until Orca's start receipt, also on a worktree
+`dispatch` has just created (through `terminal create`, `terminal wait` and `worker-start`), so a first Infistar start
+cannot land between a launch reading the history and acting on it. A launch that finds the lock taken exits 7. `task.json` needs `scope` for a
 writer role, exactly as on the Claude lane.
 
 OMP starts with `--tools read,glob,grep,todo,write,edit,bash --no-lsp` (edits in `replace` mode). The guard sends every
@@ -145,8 +152,9 @@ To turn the tier off: remove `overflow_pool` from `config/routing-rules.json`, o
   program the worker runs is not covered: a script can write outside the scope (seen afterwards by the worktree diff,
   inside the worktree only) or send its own request.
 * If OMP could not load the guard it would send unguarded. `dispatch` pins the version the load was verified on.
-* The key filter covers the streamed text fields named above, as text. A key spelt across two different fields, inside
-  a structured `content` array, or JSON-escaped inside tool arguments (a key with `"` or `\` in it) is not matched.
+* The key filter covers the streamed text fields named above, as text, and tool arguments as decoded values. A key
+  spelt across two different fields (or two argument values), or inside a structured `content` array, is not matched.
+  Re-encoded arguments lose what JSON cannot round-trip (duplicate keys, integer digits past double precision).
 * A worktree counts as used by Infistar from its first attempt on; after that, a launch there needs Orca to list no
   open agent at all. An unreadable attempt `meta.json` counts as used everywhere.
 * A hold follows the task's lineage or id. The same work under a new one is not held.
