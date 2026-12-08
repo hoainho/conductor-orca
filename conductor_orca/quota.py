@@ -11,7 +11,8 @@ Decision JSON (shared contract, schema 1):
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
 plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
 and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every Devin
-account is under the writer's reserve (an account reported without a number is unknown and blocks both).
+account is under the writer's reserve (an account reported without a weekly number is unknown and blocks both, also in
+later readings that omit it).
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -123,13 +124,19 @@ def _account_id(provider, identity):
     return hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12]
 
 
+class Pools(dict):
+    """The pools of one reading. `unmeasured` ({provider: account ids}) are the accounts reported without a weekly number:
+    kept apart from the balances, also for a provider where none has one and so has no pool."""
+    unmeasured = None
+
+
 def parse_usage(raw, rules):
     """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
     providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
     emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest."""
     cfg = rules["pools"]
     accounts = {name: [] for name in cfg}
-    anonymous, unmeasured = {}, {}
+    anonymous, nameless, measured, unmeasured = {}, {}, {}, {}
     for entry in (raw or {}).get("reports") or []:
         provider = entry.get("provider")
         if provider not in cfg or cfg[provider].get("bucket_of"):
@@ -147,23 +154,18 @@ def parse_usage(raw, rules):
                 elif week is None or left < _left(week):
                     week = limit
         meta = entry.get("metadata") or {}
-        if week is not None:
-            left = _left(week)
-        elif meta.get("limitReached") is True or meta.get("allowed") is False:
-            left = 0.0
-        else:
-            # Reported but without a number: unknown, never absent. Kept apart so that it proves nothing either way.
-            seen = meta.get("accountId") or meta.get("email") or (
-                "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else "anonymous")
-            unmeasured.setdefault(provider, set()).add(_account_id(provider, seen))
-            continue
-        if meta.get("limitReached") is True:
-            left = 0.0
         # Stable identity from the source (account id, email, credential id). A credential without any is "anon": one
         # per provider is unambiguous; several make the pool ambiguous (never told apart by row order).
         identity = meta.get("accountId") or meta.get("email") or (
             "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else None)
         unnamed = identity is None
+        nameless[provider] = nameless.get(provider, 0) + unnamed
+        if week is None:
+            # No weekly number: unknown, never absent, whatever a limit flag says. A flag still stops routing to it.
+            unmeasured.setdefault(provider, []).append(identity)
+            if meta.get("limitReached") is not True and meta.get("allowed") is not False:
+                continue
+        left = 0.0 if week is None or meta.get("limitReached") is True else _left(week)
         if unnamed:
             anonymous[provider] = anonymous.get(provider, 0) + 1
             identity = "anon" if anonymous[provider] == 1 else "anon%d" % anonymous[provider]
@@ -174,10 +176,17 @@ def parse_usage(raw, rules):
         # can raise, which is no evidence that the week is used up.
         accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None,
                                        week_left=None if week is None else _left(week)))
+        if week is not None:
+            measured.setdefault(provider, set()).add(base["id"])
         for name, value in cfg.items():
             if value.get("bucket_of") == provider and fable is not None:
                 accounts[name].append(dict(base, left=max(0.0, min(1.0, _left(fable))), reset_at=_reset(fable)))
-    pools = {}
+    pools = Pools()
+    # The one nameless credential of a provider is the same account in every reading ("anon"); several cannot be told
+    # apart, so an unmeasured one among them is never cleared by another's number.
+    pools.unmeasured = {provider: {_account_id(provider, identity or ("anon" if nameless[provider] == 1 else "anonymous"))
+                                   for identity in identities} - measured.get(provider, set())
+                        for provider, identities in unmeasured.items()}
     for name, rows in accounts.items():
         if not rows:
             continue
@@ -201,8 +210,7 @@ def parse_usage(raw, rules):
         used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
         pools[name] = {"left": left, "reset_at": min(resets) if resets else None,
                        "window_5h_used": min(used) if used else None, "accounts": rows,
-                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed),
-                       "unmeasured": len(unmeasured.get(source, set()) - {a["id"] for a in rows})}
+                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
     return pools
 
 
@@ -239,7 +247,7 @@ def day_key(now, rules):
 
 def new_state():
     return {"schema": STATE_SCHEMA, "day": None, "virtual_day": 0, "exhaustion_mode": False, "accounts": {},
-            "sweep": None, "tasks": {}, "notices": {}, "anonymous_sets": {}}
+            "sweep": None, "tasks": {}, "notices": {}, "anonymous_sets": {}, "unmeasured": {}}
 
 
 def _reserve(state, rules):
@@ -289,6 +297,15 @@ def _anonymous_history(state, name, pool, rules, today):
 def _observe(state, pools, rules, now):
     """Fold one reading into the per-account state. Accounts missing from the reading keep their baseline."""
     today = day_key(now, rules)
+    # {pool/account id: last reported without a weekly number}. Cleared by that account's next number, forgotten like a
+    # balance after KEEP_S without a report.
+    for name, ids in (getattr(pools, "unmeasured", None) or {}).items():
+        state["unmeasured"].update({"%s/%s" % (name, account): now for account in ids})
+    for name, pool in pools.items():
+        for acc in pool["accounts"]:
+            if acc.get("week_left") is not None:
+                state["unmeasured"].pop(_key(name, acc), None)
+    state["unmeasured"] = {k: seen for k, seen in state["unmeasured"].items() if seen >= now - KEEP_S}
     for name, pool in pools.items():
         unknown = _anonymous_history(state, name, pool, rules, today)
         for acc in pool["accounts"]:
@@ -332,6 +349,11 @@ def _complete(name, pools, state, now=None):
     return _expected(name, state) <= present
 
 
+def _all_measured(name, pools, state):
+    """`_complete`, and no account of the pool that was seen without a weekly number still lacks one."""
+    return _complete(name, pools, state) and not any(k.startswith(name + "/") for k in state["unmeasured"])
+
+
 def exhaustion_proven(pools, state, rules):
     """Exhaustion proven by THIS reading against the accounts the state knows: Anthropic, Codex and Devin are each
     complete (no known account missing, no ambiguous credentials) and their pool quota is strictly under the reserve.
@@ -371,10 +393,10 @@ def pool_hard(name, pools, rules, exhaustion_mode=False):
 
 def _week_spent(name, pools, state, rules, reserve):
     """Proof that the pool is out for the WEEK: every account the owner named (Codex A and B) is reported with its weekly
-    window under `reserve` (or empty), no known account is missing and no reported account lacks its number. A 5-hour
+    window under `reserve` (or empty), no known account is missing and no account seen without a number lacks it. A 5-hour
     block, a limit flag or a missing reading is not that proof. Codex is checked with reserve 0 (its week is empty:
     owner 201/e4957, 238/e5028); inside its 15% reserve it is not out."""
-    if not _complete(name, pools, state) or pools[name].get("unmeasured"):
+    if not _all_measured(name, pools, state):
         return False
     accounts = pools[name]["accounts"]
     if not set(rules["pools"][name].get("account_labels") or ()) <= {acc["label"] for acc in accounts}:
@@ -720,10 +742,10 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     override = None
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first, and every account
-    # of the released pool must be known (one reported without a number might serve the step above its reserve).
+    # of the released pool must be measured (one without a weekly number might serve the step above its reserve).
     grants = {name: entry for name, entry in (grants or {}).items()
               if _week_spent(entry.get("while_exhausted"), pools, state, rules, 0.0)
-              and _complete(name, pools, state) and not pools[name].get("unmeasured")}
+              and _all_measured(name, pools, state)}
     if cand is None and grants:
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
         retry = _route(ctx, state, pools, rules, sweep, cands, floors)

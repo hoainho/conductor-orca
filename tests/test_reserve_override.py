@@ -268,6 +268,78 @@ class GateOverrideTest(OverrideCase):
                                 notify=False)
         self.assertEqual([a["account"] for a in writer["gpt_out"]["devin"]], ["A", "B"])
 
+    SOL = "openai-codex/gpt-6.2-sol:high"
+    FLAGS = ({"limitReached": True}, {"allowed": False})
+
+    def both_gates(self, reading, task, **kw):
+        """The two decisions that may rest on "Devin is under its reserve": the review override and the writer flip."""
+        self.stderr = io.StringIO()
+        with contextlib.redirect_stderr(self.stderr):
+            return [quota.run_gate(role, "gpt", current, "%s-%s" % (task, role), reading, RULES, notify=False, **kw)
+                    for role, current in (("review", CODEX_ASTRA), ("implement", self.SOL))]
+
+    def assert_neither(self, decisions):
+        for decision in decisions:
+            self.assert_waits(decision)
+            self.assertNotIn("gpt_out", decision)
+
+    def assert_both(self, decisions):
+        review, writer = decisions
+        self.assertEqual(review.get("reserve_override"), "201/e4962", review)
+        self.assertIn("gpt_out", writer)
+
+    def test_an_unmeasured_devin_account_stays_unknown_when_it_drops_out(self):
+        # Round 3 review, item 2: B was reported once without a number; the next reading omits it altogether.
+        self.write(entry())
+        only_a = usage(codex=CODEX_OUT, devin=devin(0.14)[:1])
+        for second in ("no limits", "5h window only", "no weekly number"):
+            with self.subTest(second):
+                self.state.unlink(missing_ok=True)
+                self.assert_neither(self.both_gates(self.devin_reading(second), "first"))
+                self.assert_neither(self.both_gates(only_a, "next"))
+                self.assert_neither(self.both_gates(only_a, "later"))
+                self.assert_both(self.both_gates(self.devin_reading("measured"), "back"))
+                self.assertEqual(json.loads(self.state.read_text())["unmeasured"], {})
+
+    def test_a_limit_flag_without_a_weekly_number_never_opens_the_grant(self):
+        self.write(entry())
+        only_a = usage(codex=CODEX_OUT, devin=devin(0.14)[:1])
+        for flag in self.FLAGS:
+            with self.subTest(flag):
+                self.state.unlink(missing_ok=True)
+                reading = self.devin_reading("no limits")
+                [r for r in reading["reports"] if r["provider"] == "devin"][1]["metadata"].update(flag)
+                self.assert_neither(self.both_gates(reading, "first"))
+                self.assert_neither(self.both_gates(only_a, "next"))
+
+    def test_a_devin_pool_with_no_number_at_all_is_remembered(self):
+        self.write(entry())
+        reading = usage(codex=CODEX_OUT, devin=devin(0.14))
+        for report in reading["reports"]:
+            if report["provider"] == "devin":
+                report["limits"] = []
+        self.both_gates(reading, "first")
+        self.assert_neither(self.both_gates(usage(codex=CODEX_OUT, devin=devin(0.14)[:1]), "only A"))
+        self.assert_both(self.both_gates(usage(codex=CODEX_OUT, devin=devin(0.14)), "both measured"))
+
+    def test_the_memory_of_an_unmeasured_account_expires_with_the_account_memory(self):
+        self.write(entry(expires_at=quota.iso(NOW + 30 * DAY)))
+        self.assert_neither(self.both_gates(self.devin_reading("no limits"), "first", now=NOW))
+        for days, check in ((7.9, self.assert_neither), (8.1, self.assert_both)):
+            with self.subTest(days=days):
+                at = NOW + days * DAY
+                only_a = usage(codex=CODEX_OUT, devin=devin(0.14)[:1], now=at)
+                check(self.both_gates(only_a, "at %s" % days, now=at))
+
+    def test_the_one_anonymous_credential_is_the_same_account_once_measured(self):
+        self.write(entry())
+        reading = usage(codex=CODEX_OUT, devin=(("one@example.test", 0.14, 5 * DAY),))
+        row = next(r for r in reading["reports"] if r["provider"] == "devin")
+        row["metadata"], limits, row["limits"] = {}, row["limits"], []
+        self.both_gates(reading, "first")
+        row["limits"] = limits
+        self.assert_both(self.both_gates(reading, "measured"))
+
     def test_gpt_out_needs_codex_empty_for_the_week(self):
         sol = "openai-codex/gpt-6.2-sol:high"
         a, b = "hoainho.work@example.test", "hoangtam.le@example.test"
