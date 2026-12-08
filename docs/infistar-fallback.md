@@ -14,14 +14,15 @@ Infistar is chosen only if **all** of these hold:
 
 | Condition | Otherwise |
 | --- | --- |
-| profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10) |
+| profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10, before any usage call, also with the tier turned off) |
 | this `omp usage` reading shows every Devin account at the weekly reserve (or `limitReached`) or over the 5h window | wait |
 | that reading is complete and fresh: no Devin account without usage or missing, fetched within 15 minutes, no weekly window past its reset | wait |
 | family is `claude` or `gpt`, the model is in `config/infistar-models.json`, and the context fits both Devin and the mapped Infistar limit | wait; `needs_split` over the Infistar limit |
 | not parked, and this task is not held | wait |
 
-A 5h window past its reset is ignored altogether (its number, and a `limitReached` beside a weekly number), so Devin is
-tried again; a `limitReached` with no weekly number next to a reset window waits.
+A 5h window past its reset is ignored altogether, so Devin is tried again: its number, and a `limitReached` beside a
+weekly number once any window other than the weekly one has reset, whether that window carries a number or not (the
+flag names no window). A `limitReached` with no weekly number next to a reset window waits.
 
 Not evidence: a daily pacing threshold, `--rate-limited` or `--model-error`, an auth refusal (`allowed: false` with no
 quota number), a 5xx, a context too big for Devin.
@@ -71,9 +72,13 @@ So the attempt loads an in-process guard (`infistar-guard.ts`) that:
 * latches the attempt (`infistar-latch.json`) on anything but a complete answer: any HTTP error, an error inside the
   stream, abort or timeout, network failure, cut, malformed or empty stream. The stream is read line by line as SSE;
 * gives OMP a fixed 422 instead of what Infistar answered (body and headers are never passed on), and removes the key
-  from any stream line that contains it;
-* checks before every request for a park (a 402 in any attempt) and for a hold of its own task, so an attempt that was
-  already prepared or running stops too.
+  from the stream before OMP sees it: each streamed text field (`content`, `refusal`, reasoning, tool-call and
+  function-call arguments, per choice and call index) is filtered as one joined string, holding back a tail that could
+  still begin the key until the next piece, the choice's `finish_reason` or `[DONE]`;
+* runs `bin/infistar-check held` before every request: that is `infistar.blocked()`, the same park/hold decision the
+  dispatch makes (latches, unfinished requests and transcript errors of every attempt), so an attempt that was already
+  prepared or running stops too, also when the failure is known only from a transcript. Anything but "clear" sends
+  nothing.
 
 | Left behind | Effect | Cleared by |
 | --- | --- | --- |
@@ -87,7 +92,9 @@ either, `dispatch` refuses Infistar.
 ## One writer, same scope
 
 An existing worktree must have **no open agent of any kind** (`orca agent list`, under the lock the Claude lane uses)
-before the terminal is created; a handoff also asks before it stops the predecessor. `task.json` needs `scope` for a
+before the terminal is created; a handoff also asks before it stops the predecessor. The other direction holds too: in
+a worktree an Infistar writer was ever started in (an attempt's `meta.json` names it), every launch (Claude, Codex,
+Devin, a handoff) waits until Orca lists no open agent there, the predecessor a handoff proved exited aside. `task.json` needs `scope` for a
 writer role, exactly as on the Claude lane.
 
 OMP starts with `--tools read,glob,grep,todo,write,edit,bash --no-lsp` (edits in `replace` mode). The guard sends every
@@ -103,7 +110,8 @@ The guard is verified on 19.4.7 only. On another version `dispatch` parks, and `
 The dispatch row carries `provider: infistar` and the selector. `bin/infistar-check settle [--dispatch <ctx>]` appends
 what is new since the last settle (`tokens`, `usage: reported|unknown`, `requests`, `flags`) and emits one
 `conductor.ledger` span per appended row, so it can run at any time without counting a request twice. `model_actual` is
-the model name the answer itself carried, else `unknown`; a different model than mapped adds `infistar_model_mismatch`.
+the model name the answer itself carried on the wire (or a `responseModel` OMP copied from a response), else
+`unknown`: OMP fills `message.model` with the model it asked for, so that is never evidence; a different model than mapped adds `infistar_model_mismatch`.
 If any answer in a row lacks usage its total is `unknown`; that never blocks a later run. Settling is not automatic.
 
 ## Going live (owner)
@@ -137,6 +145,8 @@ To turn the tier off: remove `overflow_pool` from `config/routing-rules.json`, o
   program the worker runs is not covered: a script can write outside the scope (seen afterwards by the worktree diff,
   inside the worktree only) or send its own request.
 * If OMP could not load the guard it would send unguarded. `dispatch` pins the version the load was verified on.
-* The key is removed from a stream line that contains it whole; a gateway that split it over several answer fragments
-  would get it through.
+* The key filter covers the streamed text fields named above, as text. A key spelt across two different fields, inside
+  a structured `content` array, or JSON-escaped inside tool arguments (a key with `"` or `\` in it) is not matched.
+* A worktree counts as used by Infistar from its first attempt on; after that, a launch there needs Orca to list no
+  open agent at all. An unreadable attempt `meta.json` counts as used everywhere.
 * A hold follows the task's lineage or id. The same work under a new one is not held.
