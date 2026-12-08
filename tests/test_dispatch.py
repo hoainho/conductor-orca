@@ -261,13 +261,15 @@ class DispatchTest(unittest.TestCase):
 
     CODEX = ("hoainho.work@example.test", "hoangtam.le@example.test")
 
-    def gpt_usage(self, codex=0.0, devin=0.11, codex_5h=None, accounts=CODEX):
+    def gpt_usage(self, codex=0.0, devin=0.11, codex_5h=None, accounts=CODEX, devin_two=None):
         reading = usage(codex=tuple((email, codex, 2 * DAY) for email in accounts),
                         devin=(("one@example.test", devin, 5 * DAY), ("two@example.test", devin, 5 * DAY)))
         for report in reading["reports"]:
             if codex_5h is not None and report["provider"] == "openai-codex":
                 report["limits"].append({"id": "openai-codex:5h", "scope": {"windowId": "5h"}, "window": {"id": "5h"},
                                          "amount": {"remainingFraction": 1 - codex_5h}})
+            if devin_two == "unmeasured" and report["metadata"].get("email") == "two@example.test":
+                report["limits"] = []
         self.write_json(self.env["USAGE"], reading)
 
     def gpt_task(self, task="T-flip", **extra):
@@ -297,7 +299,11 @@ class DispatchTest(unittest.TestCase):
     def test_no_flip_without_weekly_proof_that_gpt_is_out(self):
         cases = {"Codex blocked only by its 5h window": dict(codex=0.8, codex_5h=0.95),
                  "Devin at the reserve": dict(devin=0.15),
-                 "Codex B not reported": dict(accounts=self.CODEX[:1])}
+                 "Codex B not reported": dict(accounts=self.CODEX[:1]),
+                 # Round 2 review: inside the Codex reserve is not out, and an unmeasured Devin account is unknown.
+                 "Codex inside its reserve": dict(codex=0.14),
+                 "Codex with 1% left": dict(codex=0.01),
+                 "a Devin account reported without a number": dict(devin_two="unmeasured")}
         for name, change in cases.items():
             with self.subTest(name):
                 Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)

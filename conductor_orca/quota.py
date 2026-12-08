@@ -10,7 +10,8 @@ Decision JSON (shared contract, schema 1):
   {"schema":1,"action":"continue|handoff|wait|rotate_day|exhausted","role","family","current","target","reason",
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
 plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
-and "gpt_out":{evidence} only when a GPT writer step waits because Codex and Devin are both out for the week.
+and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every Devin
+account is under the writer's reserve (an account reported without a number is unknown and blocks both).
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -128,7 +129,7 @@ def parse_usage(raw, rules):
     emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest."""
     cfg = rules["pools"]
     accounts = {name: [] for name in cfg}
-    anonymous = {}
+    anonymous, unmeasured = {}, {}
     for entry in (raw or {}).get("reports") or []:
         provider = entry.get("provider")
         if provider not in cfg or cfg[provider].get("bucket_of"):
@@ -151,6 +152,10 @@ def parse_usage(raw, rules):
         elif meta.get("limitReached") is True or meta.get("allowed") is False:
             left = 0.0
         else:
+            # Reported but without a number: unknown, never absent. Kept apart so that it proves nothing either way.
+            seen = meta.get("accountId") or meta.get("email") or (
+                "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else "anonymous")
+            unmeasured.setdefault(provider, set()).add(_account_id(provider, seen))
             continue
         if meta.get("limitReached") is True:
             left = 0.0
@@ -196,7 +201,8 @@ def parse_usage(raw, rules):
         used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
         pools[name] = {"left": left, "reset_at": min(resets) if resets else None,
                        "window_5h_used": min(used) if used else None, "accounts": rows,
-                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
+                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed),
+                       "unmeasured": len(unmeasured.get(source, set()) - {a["id"] for a in rows})}
     return pools
 
 
@@ -363,25 +369,26 @@ def pool_hard(name, pools, rules, exhaustion_mode=False):
     return all(_acc_hard(acc, state, rules) for acc in pools[name]["accounts"])
 
 
-def _week_spent(name, pools, state, rules, reserve=None):
+def _week_spent(name, pools, state, rules, reserve):
     """Proof that the pool is out for the WEEK: every account the owner named (Codex A and B) is reported with its weekly
-    window under the reserve (or empty), and no known account is missing. A 5-hour block, a limit flag or a missing
-    reading is not that proof."""
-    if not _complete(name, pools, state):
+    window under `reserve` (or empty), no known account is missing and no reported account lacks its number. A 5-hour
+    block, a limit flag or a missing reading is not that proof. Codex is checked with reserve 0 (its week is empty:
+    owner 201/e4957, 238/e5028); inside its 15% reserve it is not out."""
+    if not _complete(name, pools, state) or pools[name].get("unmeasured"):
         return False
     accounts = pools[name]["accounts"]
     if not set(rules["pools"][name].get("account_labels") or ()) <= {acc["label"] for acc in accounts}:
         return False
-    reserve = float(rules["pacing"]["reserve"]) if reserve is None else reserve
     return all(acc.get("week_left") is not None and (acc["week_left"] < reserve - EPS or acc["week_left"] <= EPS)
                for acc in accounts)
 
 
 def _gpt_out(pools, state, rules):
-    """Weekly evidence that GPT cannot serve a writer, else None: Codex A and B AND every Devin account are out for the
-    week under the writer's reserve (0 in exhaustion mode)."""
-    names, reserve = (rules["native_pool"]["gpt"], rules["fallback_pool"]), _reserve(state, rules)
-    if not all(_week_spent(name, pools, state, rules, reserve) for name in names):
+    """Weekly evidence that GPT cannot serve a writer, else None: Codex A and B have an empty week AND every Devin
+    account is under the writer's reserve (0 in exhaustion mode)."""
+    codex, devin, reserve = rules["native_pool"]["gpt"], rules["fallback_pool"], _reserve(state, rules)
+    names = (codex, devin)
+    if not (_week_spent(codex, pools, state, rules, 0.0) and _week_spent(devin, pools, state, rules, reserve)):
         return None
     return dict({name: [{"account": acc["label"], "week_left": round(acc["week_left"], 4), "reset_at": iso(acc["reset_at"])}
                         for acc in pools[name]["accounts"]] for name in names}, reserve=reserve)
@@ -712,9 +719,11 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     sweep = _sweep(state, pools, rules, now, family)
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     override = None
-    # The reserve is touched only when the step could not run otherwise: normal pacing decides first.
+    # The reserve is touched only when the step could not run otherwise: normal pacing decides first, and every account
+    # of the released pool must be known (one reported without a number might serve the step above its reserve).
     grants = {name: entry for name, entry in (grants or {}).items()
-              if _week_spent(entry.get("while_exhausted"), pools, state, rules)}
+              if _week_spent(entry.get("while_exhausted"), pools, state, rules, 0.0)
+              and _complete(name, pools, state) and not pools[name].get("unmeasured")}
     if cand is None and grants:
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
         retry = _route(ctx, state, pools, rules, sweep, cands, floors)

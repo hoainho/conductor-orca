@@ -219,16 +219,66 @@ class GateOverrideTest(OverrideCase):
             "5h window only": self.codex_reading(healthy, five_hour=0.9),
             "limit flag with weekly quota left": self.codex_reading(healthy, meta=limit),
             "limit flag without a weekly window": self.codex_reading(healthy, meta=limit, weekly=False),
+            # Round 2 review, item 1: inside the 15% reserve is not out. Only an empty week is (owner 201/e4957).
+            "both inside the weekly reserve": self.codex_reading(((a, 0.14, DAY), (b, 0.14, DAY))),
+            "A empty, B inside the reserve": self.codex_reading(((a, 0.0, DAY), (b, 0.14, DAY))),
+            "both with 1% left": self.codex_reading(((a, 0.01, DAY), (b, 0.01, DAY))),
         }
         for name, reading in cases.items():
             with self.subTest(name):
                 self.state.unlink(missing_ok=True)
                 self.assert_waits(self.codex_gate(reading, name))
-        for name, left in (("both empty", 0.0), ("both inside the weekly reserve", 0.14)):
+        with self.subTest("both empty"):
+            self.state.unlink(missing_ok=True)
+            reading = self.codex_reading(((a, 0.0, DAY), (b, 0.0, DAY)))
+            self.assertEqual(self.codex_gate(reading, "both empty").get("reserve_override"), "201/e4962")
+
+    def devin_reading(self, second):
+        """Devin one at 14%; Devin two reported by name, its weekly window shaped by `second`."""
+        reading = usage(codex=CODEX_OUT, devin=devin(0.14))
+        rows = [r for r in reading["reports"] if r["provider"] == "devin"]
+        if second == "no limits":
+            rows[1]["limits"] = []
+        elif second == "5h window only":
+            rows[1]["limits"] = [{"id": "devin:5h", "scope": {"windowId": "5h"}, "window": {"id": "5h"},
+                                  "amount": {"remainingFraction": 0.9}}]
+        elif second == "no weekly number":
+            rows[1]["limits"][0]["amount"] = {}
+        return reading
+
+    def test_a_devin_account_without_a_reading_is_unknown_not_absent(self):
+        # Round 2 review, item 2: a fresh state knows no Devin account, so dropping the row made one account look like
+        # the whole pool. Neither the review override nor the writer flip may rest on it.
+        self.write(entry())
+        for second in ("no limits", "5h window only", "no weekly number"):
+            reading = self.devin_reading(second)
+            for role, family, current in (("review", "gpt", CODEX_ASTRA),
+                                          ("implement", "gpt", "openai-codex/gpt-6.2-sol:high")):
+                with self.subTest(second, role=role):
+                    self.state.unlink(missing_ok=True)
+                    self.stderr = io.StringIO()
+                    with contextlib.redirect_stderr(self.stderr):
+                        decision = quota.run_gate(role, family, current, "T-" + role, reading, RULES, notify=False)
+                    self.assert_waits(decision)
+                    self.assertNotIn("gpt_out", decision)
+        self.state.unlink(missing_ok=True)
+        measured = self.devin_reading("measured")
+        self.assertEqual(self.gate(reading={"devin": devin(0.14)})["reserve_override"], "201/e4962")
+        writer = quota.run_gate("implement", "gpt", "openai-codex/gpt-6.2-sol:high", "T-w", measured, RULES,
+                                notify=False)
+        self.assertEqual([a["account"] for a in writer["gpt_out"]["devin"]], ["A", "B"])
+
+    def test_gpt_out_needs_codex_empty_for_the_week(self):
+        sol = "openai-codex/gpt-6.2-sol:high"
+        a, b = "hoainho.work@example.test", "hoangtam.le@example.test"
+        for name, codex, out in (("both empty", (0.0, 0.0), True), ("both inside the reserve", (0.14, 0.14), False),
+                                 ("B inside the reserve", (0.0, 0.14), False)):
             with self.subTest(name):
                 self.state.unlink(missing_ok=True)
-                reading = self.codex_reading(((a, left, DAY), (b, left, DAY)))
-                self.assertEqual(self.codex_gate(reading, name).get("reserve_override"), "201/e4962")
+                reading = usage(codex=((a, codex[0], DAY), (b, codex[1], DAY)), devin=devin(0.11, 0.13))
+                decision = quota.run_gate("implement", "gpt", sol, name, reading, RULES, notify=False)
+                self.assertEqual(decision["action"], "wait", decision)
+                self.assertEqual("gpt_out" in decision, out, decision)
 
     def test_only_the_devin_reserve_can_be_released(self):
         for pool in ("anthropic", "anthropic-fable", "minimax-code"):
