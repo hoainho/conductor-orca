@@ -705,11 +705,12 @@ def usage_of(directory):
 
 
 def _actual_model(message, served):
-    """The model with evidence behind it: what the answer itself said, else what OMP recorded for a successful
-    answer, else unknown. Never what was asked for."""
+    """The model with evidence behind it: the model field the guard saw on the wire for this answer, else the
+    `responseModel` OMP copied from a response, else unknown. Never `message.model`: OMP 19.4.7 fills that with the
+    model it asked for, also when the answer named none."""
     name = served.get(message.get("responseId"))
     if name is None and not message.get("errorStatus") and message.get("stopReason") not in ("error", "aborted"):
-        name = message.get("responseModel") or message.get("model")
+        name = message.get("responseModel")
     return name if isinstance(name, str) and re.fullmatch(MODEL_ID, name) else "unknown"
 
 
