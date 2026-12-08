@@ -42,6 +42,7 @@ def quota_gate_main(argv=None):
     a = p.parse_args(argv)
     try:
         rules = quota.load_rules()
+        quota.require_overflow_profile(a.current, rules)  # a refused profile costs no usage call
         usage = _usage(a.usage_file)
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
