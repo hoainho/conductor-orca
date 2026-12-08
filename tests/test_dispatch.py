@@ -2027,6 +2027,54 @@ class InfistarDispatchTest(unittest.TestCase):
         self.assertNotIn("orchestration worker-stop", self.verbs())
         self.assertEqual(self.attempts(), [])
 
+    def test_a_native_writer_never_joins_an_open_infistar_writer(self):
+        """Review r1 item 6, the other direction: while Orca lists an agent in a worktree that an Infistar writer was
+        started in, no native launch (Claude or Codex) starts there; once Orca lists none, it may."""
+        self.assertEqual(self.launch("--worktree", "name:existing").returncode, 0)
+        self.env["FAKE_AGENTS"] = json.dumps([{"agent": "omp", "paneKey": "term_fake:1", "orcaSessionId": "worker-a"}])
+        self.quota_reading()
+        for tier in ("S", "M"):
+            with self.subTest(tier=tier):
+                self.write_json(self.task, {"id": "native-" + tier, "role": "implement", "tier": tier,
+                                            "scope": ["src.py"]})
+                before = len(self.verbs())
+                result = self.launch("--worktree", "name:existing")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("Infistar", result.stderr)
+                self.assertEqual(self.verbs()[before:], ["worktree show", "agent list"])
+        self.env.pop("FAKE_AGENTS")
+        before = len(self.verbs())
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.verbs()[before:], ["worktree show", "agent list", "orchestration worker-start"])
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["provider"], "openai-codex")
+
+    def test_a_native_handoff_where_infistar_wrote_asks_before_the_stop(self):
+        self.assertEqual(self.launch().returncode, 0)            # an Infistar writer in this worktree
+        self.quota_reading()
+        self.write_json(self.task, {"id": "T-native", "role": "implement", "tier": "S"})
+        self.assertEqual(self.launch().returncode, 0)            # then a native one, once nothing was open
+        self.quota_reading(**CLAUDE_SPENT)
+        self.env["FAKE_AGENTS"] = json.dumps([{"agent": "codex", "paneKey": "other:1"}])
+        result = self.retry()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertNotIn("orchestration worker-stop", self.verbs())
+        self.env.pop("FAKE_AGENTS")
+        before = len(self.verbs())
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        verbs = self.verbs()[before:]
+        self.assertLess(verbs.index("agent list"), verbs.index("orchestration worker-stop"))
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/claude-sonnet-5-5:high")
+
+    def test_a_native_writer_in_a_worktree_infistar_never_used_is_unchanged(self):
+        self.env["FAKE_AGENTS"] = json.dumps([{"agent": "omp", "paneKey": "other:1"}])
+        self.quota_reading()
+        self.write_json(self.task, {"id": "native-M", "role": "implement", "tier": "M"})
+        result = self.launch("--worktree", "name:existing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.verbs(), ["worktree show", "orchestration worker-start"])
+
     def test_policy_that_does_not_list_infistar_keeps_waiting(self):
         self.write_json(self.profile, dict(self.personal, providers_allowed=["anthropic", "devin", "openai-codex"]))
         result = self.launch()
