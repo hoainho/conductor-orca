@@ -1,571 +1,608 @@
-# Design: Infistar as the third fallback tier (item 237)
+# Design: Infistar as the third fallback tier (item 237), minimal pilot
 
-Status: **design only**. No code, no live config, no network call and no real key were used to write this.
-Base: `hoainho/conductor-v9` @ `d5e163a`. Nothing here is applied until the rollout in section 12 is approved.
+Status: **design only, revision 2** (after the cross-vendor review of `028fb8a`, round 1 of 3). No code, no live
+config, no network call and no real key were used to write this. Base: `hoainho/conductor-v9` @ `d5e163a`.
 
-Order after this design: **Native → Devin (same model) → Infistar (same model)**. Infistar is paid credit, so it is
-the only tier with a money guard, and it is the only tier limited to one profile.
+Order after this design: **Native → Devin (same model) → Infistar (same model)**. Infistar is paid credit. This
+revision shrinks the feature to one pilot and removes every guarantee the first design could not prove.
+
+## 0. What changed since `028fb8a`
+
+| Review item | Verdict | What this revision does | Section |
+| --- | --- | --- | --- |
+| 1 Devin "proven out" | FAIL | Only provider-reported quota numbers count, for the exact model and every usable credential, with a time bound. The two-429 rule is gone; `--rate-limited` never qualifies; `allowed:false` without numbers is unknown. Devin eligibility is checked on every path. | 3 |
+| 2 Exact model | FAIL | Proof moves to the transport: the broker checks model and effort on the wire and the id the gateway returns, per request. Missing or different → revoke and park. | 4 |
+| 3 Only the gate selects it | FAIL | No `infistar` provider in global or repo OMP config. A broker serves only a capability the gate issued for one dispatch attempt, profile, worktree and model. No capability → refused. | 5 |
+| 4 Cost | FAIL | The vendor hard cap on a dedicated key is the guarantee and must be ≤ the approved amount. The approval binds amount, currency, expiry and key. `session.maxCost` is advisory. No evidence → park. | 6 |
+| 5 Personal only | FAIL | One refusal: exit 10 before reserve, start or egress. Identity = profile + canonical repo + Orca worktree id. cwd is never identity. | 7 |
+| 6 Independence | PASS | Unchanged. | 8 |
+| 7 Lifecycle | FAIL | Placement verified before start (one known worktree). Reserve, then fence, then grant. Receipt → session → per-request usage. Unknown stays unknown. Stop confirmed before anything is reclaimed. | 10 |
+| 8 Key custody | FAIL | The key lives with a broker under an OS identity the worker cannot read. Authorisation and revocation are per request. No "no leak" claim. | 9 |
+| 9 Tests | FAIL | T-05, T-10, T-26, T-39, T-42 rewritten; the reviewer's cases added. | 11 |
+| 10 Rollout | FAIL | One gated smoke with synthetic data, a real capped key with an expiry, isolated config, probes blocked, reconcile before `personal` is granted. | 12 |
+
+Dropped from the first design: the global `models.yml` provider, the Keychain helper and `apiKey: "!…"`, cwd-bound
+leases, the per-dispatch `<worktree>/.omp/config.yml`, `disabledProviders` as a lock, the two-429 rule, the
+multi-reservation budget, automatic notices, the routing-table rows and the policy-profile edit.
 
 ## 1. What was read, and what is not known
 
 | Source | What it settled |
 | --- | --- |
-| `conductor_orca/quota.py` (`_route`, `_cand_status`, `_acc_hard`, `_complete`, `_rotation_due`) | how "Devin cannot serve" is represented today: `known`, `hard`, `trigger` |
-| `conductor_orca/routing.py` (`candidates`, `context_limit`, `family_of`) | one candidate builder shared by gate, table and `model-route`; lanes `native`, `devin` |
-| `conductor_orca/dispatch.py` (`_harness`, `_require_provider`, `_quota`, `_handoff`, `_approved_route`) | the provider allowlist, the "target must be the same model on Devin" checks, exit codes |
-| `conductor_orca/model_route.py`, `route_decision.py` | owner receipts bind a selector; `SELECTOR_PATTERN` |
-| `config/routing-rules.json`, `README.md`, `proposals/omp-config-2026-12.md`, playbook v9 | pools, reserve 15%, 5h trigger 85%, Devin 272K, chains, v9 handoff |
-| `docs/observability.md` | Collector allowlist; Orca `worker-start` takes no per-launch env or command override |
-| OMP 19.4.7 bundled docs, read with `omp read omp://<file>` | see below |
-| `~/.omp/agent/models.yml` (structure only, values redacted) | a working custom provider in the same shape (`baseUrl`, `api`, `apiKey: "!…"`, `compat`, `models[]`) |
-| `omp config list --json` (read-only) | `session.maxCost`, `retry.modelFallback`, `retry.fallbackOn`, `disabledProviders` exist; live chain keys are `anthropic/*` models, `openai-codex/*` models, MiniMax and `devin/*`; every target is `devin` |
+| `conductor_orca/quota.py` (pool reading, `_acc_hard`, `_complete`) | a missing weekly window with `allowed: false` or `limitReached` becomes `left = 0.0`; that is an inference, not a provider number |
+| `conductor_orca/cli_quota.py` (`--rate-limited`) | a boolean the caller supplies; no provider evidence behind it |
+| `conductor_orca/observer.py` (`_usage_rows`, `usage_summary`, `run_main`) | usage is read from `message.model` and `message.usage` in the transcript; the summary adds the numbers that are present and stamps the last model; `observer-run` owns a fresh `--session-id` and builds the child environment |
+| `conductor_orca/route_decision.py` (`_owner_comment`) | checks that an owner comment with that event id exists and is not empty; it reads no amount and no key |
+| `conductor_orca/dispatch.py` (`worker-start` block) | the path of a **new** child worktree is known only from the Orca receipt, after the start |
+| `docs/observability.md` | Orca `worker-start --agent` accepts no per-launch environment or command override |
+| OMP 19.4.7 bundled docs (`omp read omp://<file>`) | see below |
 
-OMP facts used, with the bundled doc they come from:
+OMP facts used:
 
-- `omp://models.md`, "Config file location": custom providers live in `<agent dir>/models.yml`
-  (`~/.omp/agent/models.yml`; `PI_CODING_AGENT_DIR` moves the agent dir).
-- `omp://models.md`, "Provider-level fields" and "Validation rules": a full custom provider needs `baseUrl`, `apiKey`
-  (unless `auth: none|oauth`) and `api`; each model needs `id`, and may set `contextWindow`, `maxTokens`, `cost`,
-  `thinking`, `compat`.
-- `omp://models.md`, "Allowed provider/model `api` values": `openai-completions`, `openai-responses`,
-  `anthropic-messages`, and others. Custom `anthropic-messages` models use OAuth-style shaping unless `auth: apiKey`.
-- `omp://models.md`, "Auth and API key resolution order": an `apiKey` value is first read as an environment variable
-  name and, **if that variable is unset, the literal string is sent as the bearer token**.
-- `omp://models.md`, "Command-resolved secrets": an `apiKey` starting with `!` is a command; a failing command or
-  empty output resolves to **no value** (no literal fallback). Output is cached for the process lifetime.
-- `omp://models.md`, "Compatibility and routing fields": `thinking: {mode, efforts, defaultLevel, effortMap}` and
-  `compat.reasoningEffortMap` map OMP effort levels to provider strings.
-- `omp://models.md`, "Runtime model resolution": an exact `provider/modelId` selector never runs a similarly named
-  sibling; a miss fails with `Model "…" not found`.
-- `omp://models.md`, "Usage costs": an explicit model `cost` is a flat price; generic discovery keeps prices at zero.
-- `omp://non-compaction-retry-policy.md`: `retry.fallbackChains` are walked on provider errors and when the active
-  model has no usable credential; `retry.modelFallback: false` stops model switching.
-- `omp://cli-reference.md`: `--max-cost` / `session.maxCost` stops sending requests at a spend, a request in flight
-  can pass it, print mode exits 3.
-- `omp://config-usage.md`, "Layers": project settings (`<cwd>/.omp/config.yml`) sit above global settings and below
-  `--config` overlays.
-- `omp://environment-variables.md`: keys from `.env` files become part of the process environment (`OTEL_*` excepted).
-- `omp://settings.md`: `disabledProviders` removes a provider before any credential check; arrays replace, not merge.
+- `omp://models.md`, "Detected endpoint type": a custom `openai-completions` provider without a `type` is
+  fingerprinted on every online catalogue refresh, with `GET` requests that carry the provider's own key.
+- `omp://models.md`, "Probed thinking controls": such a provider without `compat.thinkingFormat` /
+  `compat.reasoningDisableMode` gets small **real completions** as probes, outside the session.
+- `omp://models.md`, "Command-resolved secrets": successful command output is cached for the process lifetime.
+- `omp://models.md`, "Config file location": `PI_CODING_AGENT_DIR` moves the agent directory (models, settings,
+  credentials, sessions).
+- `omp://cli-reference.md` and the reviewer's reading of `settings.md`: `session.maxCost` is an estimate; requests in
+  flight pass it and some internal requests are not counted.
 
-**Not known, and not guessed.** Nothing about Infistar's API was verified: which model ids it serves, their context
-windows, whether it has an Anthropic-style endpoint, how reasoning effort is sent, how it bills, whether a key can
-carry a hard limit, and whether it has a balance endpoint. The only given is the base URL `https://infistar.ai/v1`.
-Every such value in this design is a named placeholder that the owner or the offline/live verification fills in
-(section 13). A model without verified values is simply not a candidate.
+**Not known, and not guessed.** Nothing about Infistar's API is verified: model ids, context windows, endpoint
+shape, how effort is sent, billing, key limits, usage reporting. The only given is `https://infistar.ai/v1`. Every
+such value is a placeholder tied to an open question in section 13. While any blocking question is open, the gate
+parks.
 
-## 2. Decision summary
+## 2. The pilot, and the decisions
 
-1. Infistar is a third **lane** in `routing.candidates`, after `devin`, for the same model key only.
-2. `quota-gate` returns an Infistar target only when it is given `--infistar-profile personal` by `bin/dispatch`,
-   Devin is **proven** unable to serve by a hard limit, and a credit check passes. Everything else parks.
-3. Infistar is a separate OMP provider `infistar` in `models.yml`. It appears in no `retry.fallbackChains` key or
-   target, and `bin/policy-check` fails if it ever does.
-4. The key lives in the macOS Keychain. OMP gets it from a command-resolved `apiKey` helper that answers only while
-   a dispatch lease exists. It is never an environment variable.
-5. Money is guarded in three layers: a provider-side hard limit (the only real guarantee), a local budget with
-   reservations, and an in-run soft stop (`session.maxCost`).
-6. Model family and vendor come from the model key, never from the provider name, so Infistar adds no independence.
+Pilot scope (anything outside it is refused or parked, not approximated):
+
+- **one** model and **one** effort level, verified in the smoke (section 12);
+- **one** personal worktree, named by its Orca worktree id in the owner's approval;
+- **one** attempt at a time; a second Infistar attempt waits until the first is reconciled;
+- **one** dedicated key or wallet, no top-up, with a vendor-enforced hard cap equal to the approved amount;
+- writer roles only; review, verify and security never run on Infistar (section 8).
+
+Decisions:
+
+1. The pilot is off unless the owner file `~/.conductor/infistar-pilot.json` exists and an owner approval is bound
+   to the item (6.2). There is no routing-table row and no policy-profile edit.
+2. Infistar is never a provider in global or repo OMP config. The worker reaches it only through a **broker** that
+   holds the key under another OS identity and serves only a capability issued by the gate (sections 5 and 9).
+3. Devin is "proven out" only by provider-reported quota numbers (section 3).
+4. The vendor hard cap is the money guarantee. Local numbers decide when to park, never when it is safe to spend.
+5. Missing, stale or conflicting evidence of any kind is **park** (`wait`, dispatch exit 5), never Infistar.
+
+Blocking prerequisites, all open (section 13): a vendor hard cap that can be proven (I1), the exact model facts
+(I2), per-request usage (I3), a launch channel for an isolated OMP config (O2), an OS identity for the broker (O3).
 
 ## 3. Requirement 1: when Infistar may be chosen
 
 ### 3.1 Rule
 
-For a request (role, model key `K`, context `C`, level `L`):
-
 ```
-native can serve            -> native                       (unchanged)
-else Devin can serve        -> Devin, same model            (unchanged)
-else Devin state is UNKNOWN -> wait (checkpoint)            (unchanged; never Infistar)
-else Devin is PROVEN OUT    -> Infistar, same model, if every gate in 3.3 passes; otherwise wait
+native can serve                          -> native                      (unchanged)
+else Devin is not ELIGIBLE for the request -> wait / needs_split / refused (unchanged; never Infistar)
+else Devin can serve                      -> Devin, same model           (unchanged)
+else Devin is PROVEN OUT (3.2)            -> Infistar, same model, if sections 4 to 7 all pass; otherwise wait
+else                                      -> wait (checkpoint)
 ```
 
-Virtual-day rotation runs first, exactly as today. Infistar is not in `_rotation_due`, not in
-`pacing.exhaustion_pools`, and never changes `exhaustion_mode`. So a soft daily threshold never reaches Infistar:
-it rotates the virtual day or waits.
+"Eligible" is checked first and on every path, including native → Infistar: the profile and role allow Devin, the
+model exists on Devin, and the context fits Devin's limit. If Devin is ruled out by policy or by context, the cause
+is not quota, so Infistar is not considered. Virtual-day rotation, the 15% weekly reserve and the 85% window
+threshold are local pacing rules: they keep giving rotate or `wait` and never reach Infistar. (This closes the old
+Q10 on the conservative side: paid credit is not spent while Devin's provider still serves.)
 
-### 3.2 "Proven out" (the only triggers)
+### 3.2 "Proven out": provider evidence only
 
-Devin is proven out for `K` when **all** of these hold in the reading of this gate run:
+Every signal keeps its origin in the decision record: `provider_usage` (numbers from `omp usage --json`),
+`caller_flag` (`--rate-limited`, `--model-error`), `local_inference` (anything computed without a provider number).
+Only `provider_usage` can prove Devin out. All of these must hold in one reading:
 
-- the `devin` pool is present and `_complete("devin", …)` is true: no account the state knows is missing, and the
-  credentials are not ambiguous;
-- every Devin account is hard by `_acc_hard`: `weekly_reserve` (left under the effective reserve, or 0) or
-  `window_5h` (5h window at or over 85%);
-- or the task is currently running on Devin and `dispatch handoff --rate-limited` reports a 429 / usage limit from
-  Devin, **and** the Devin pool is present and complete in the reading.
+- the reading was fetched by this gate run and is younger than `devin_evidence_max_age_s` (pilot file; default 120);
+- it lists **every** Devin credential OMP could use for this attempt: the set equals the accounts the state knows,
+  none is anonymous-and-ambiguous, none is missing (`_complete`);
+- for each credential, the provider reports a limit window **with numbers** (used, limit) that applies to model `K`,
+  shows the limit reached, and has a reset time in the future;
+- no signal conflicts: no credential shows usable quota, and the numbers do not contradict `limitReached`.
 
-A 429 with missing or incomplete Devin telemetry is `wait`. A 429 that the telemetry contradicts (an account with
-weekly quota and a free 5h window) is treated as transient: `wait` for one retry window first; a second
-`--rate-limited` for the same task within the hour counts. This keeps one flaky 429 from spending money
-(open question Q9).
+Not evidence, each one → `wait`:
 
-### 3.3 Never a trigger
-
-| Situation | Today's representation | Result |
+| Signal | Why | Flag |
 | --- | --- | --- |
-| Devin missing from `omp usage`, or an account missing, or ambiguous credentials | `known: False` / `_complete` false | `wait`, flag `devin_state_unknown` |
-| `omp usage` unavailable | `UsageError`, exit 3 | exit 3 (unchanged) |
-| Auth error, 401/403, expired login on Devin | not a quota signal | `wait`; never `--rate-limited` |
-| 5xx, timeout, network error | not a quota signal | `wait` |
-| Profile or policy does not allow Devin, or the role is not allowed | `_require_provider` | refused as today (exit 2 / 10) |
-| Task context over Devin's 272K | `context_over_devin_limit` | stay native, `wait` or `needs_split` (unchanged). A context limit is not quota exhaustion |
-| Devin over its **daily** threshold only | `trigger: daily_threshold`, `hard: False` | rotate or `wait` (unchanged) |
-| Native usable | `nat_ok` | native |
+| `--rate-limited`, once or repeatedly | caller-supplied boolean | `devin_evidence_caller_only` |
+| `allowed: false` or `limitReached` without window numbers (today's `left = 0.0`) | local inference | `devin_evidence_no_numbers` |
+| weekly reserve or 5h threshold reached, limit not reached | local pacing | `devin_soft_threshold` |
+| a window that does not say which models it covers, when Devin limits are per model (V1) | not for the exact model | `devin_evidence_model_unknown` |
+| Devin pool or a known credential missing; ambiguous credentials | incomplete | `devin_state_unknown` |
+| 401, 403, expired login | auth, not quota | `devin_auth_error` |
+| 5xx, timeout, network error | outage, not quota | `devin_unavailable` |
+| caller says 429 but the reading shows a usable credential | conflict | `devin_evidence_conflict` |
+| `omp usage` fails | no reading | exit 3 (unchanged) |
 
-The new decision fields make the reason auditable: `reason` is `devin_weekly_reserve`, `devin_window_5h` or
-`devin_rate_limit_429`, and `detail.infistar` carries
-`{considered, eligible, blocked_by:[…], devin_evidence:{complete, accounts:[{label,left,window_5h_used,hard}]}}`.
+There is no retry counter and no "second 429" rule. A real Devin 429 leads to Infistar only if the provider's own
+usage reading, taken afterwards, meets every condition above.
 
-### 3.4 Mid-task behaviour
+`detail.infistar` in the decision: `{considered, eligible, blocked_by: […], devin_evidence: {fetched_at, complete,
+credentials: [{label, origin, window, used, limit, resets_at, covers_model}]}}`.
 
-- On Devin, mid-task, Devin proven out: `handoff` to Infistar (today this is `wait`). The task never returns to
-  native mid-task; this existing rule is kept (open question Q10 about its cost).
-- On Infistar, mid-task: `continue` while the lease and budget hold; otherwise `wait` (checkpoint). Never back to
-  Devin or native mid-task.
-- At the next task boundary the whole order is evaluated again from native (requirement 7).
+### 3.3 Mid-task
 
-## 4. Requirement 2: the `infistar` provider, exact model and effort
+- On Devin mid-task and Devin proven out: handoff to Infistar through the full sequence of section 10.
+- On Infistar mid-task: continue while the capability is valid; otherwise `wait`. Never back to Devin or native
+  mid-task (v9 rule). The next task boundary evaluates the whole order again from native.
 
-### 4.1 `models.yml` (owner applies; this block is the whole example, no file ships a key)
+## 4. Requirement 2: exact model and effort, proven at the transport
 
-```yaml
-providers:
-  infistar:
-    baseUrl: https://infistar.ai/v1
-    api: openai-completions            # per model below if Infistar has an Anthropic-style endpoint (Q2)
-    auth: apiKey
-    authHeader: true
-    apiKey: "!/Users/<owner>/.conductor/bin/infistar-key"   # command-resolved; no env var, no literal
-    models:
-      - id: <EXACT_UPSTREAM_ID>        # verified, never guessed
-        name: <display name> (Infistar)
-        contextWindow: <VERIFIED_TOKENS>
-        maxTokens: <VERIFIED_TOKENS>
-        cost: { input: <USD_PER_1M>, output: <USD_PER_1M>, cacheRead: <…>, cacheWrite: <…> }
-        thinking: { mode: effort, efforts: [<verified levels, lowest first>] }
-        compat: { reasoningEffortMap: { <omp level>: <upstream string> } }
-```
+### 4.1 Pilot model record
 
-No `discovery` block: discovered rows would add models nobody verified, and discovery keeps prices at zero, which
-would blind `session.maxCost`. Only hand-listed, verified models exist under `infistar`.
-
-### 4.2 Routing table (`config/routing-rules.json`)
+Owner file `~/.conductor/infistar-pilot.json` (outside every repo; 0600, owner-owned, one hard link; absent = off):
 
 ```json
-"pools": { "infistar": { "families": ["claude", "gpt"], "harness": "omp", "context_limit": 0, "paid": true } },
-"infistar": { "profiles_allowed": ["personal"], "roles_allowed": ["plan","implement","debug","research","mechanical"],
-              "evidence_max_age_s": 900, "run_cap_usd": null, "total_cap_usd": null },
-"models": { "gpt-6.2-sol": { "...": "...", "infistar": {
-    "selector": "infistar/<EXACT_UPSTREAM_ID>", "context": 0, "levels": ["high"],
-    "verified": { "date": null, "by": null, "how": null } } } }
+{ "schema": 1, "model_key": "<table key, e.g. gpt-6.2-sol>", "upstream_id": "<EXACT id, I2>",
+  "effort": "<one level>", "effort_wire": {"field": "<I2>", "value": "<I2>"},
+  "api": "<openai-completions | anthropic-messages, I2>", "context_tokens": 0, "max_output_tokens": 0,
+  "worktree_id": "<Orca worktree id>", "repo": "<canonical repo>",
+  "verified": {"date": null, "smoke_ref": null}, "devin_evidence_max_age_s": 120 }
 ```
 
-`context_limit: 0`, `context: 0`, empty `levels`, a null cap or a null `verified.date` all mean "not a candidate".
-The default state of the feature is off.
+`context_tokens: 0`, a null `verified.date` or any empty field means "not a candidate". Only the reconciled smoke
+fills `verified`; the one exception is the smoke itself, which the gate admits with a null `verified.date` only
+under an approval with `purpose=smoke` (6.2). `alternates` of the model key are never used, the level is never lowered, and a request whose context
+exceeds `min(context_tokens, native limit)` waits or is `needs_split`, exactly as today.
 
-### 4.3 Exact-model rules (enforced in `routing.candidates`)
+### 4.2 What the broker checks on every request
 
-A model key gets an Infistar candidate only if:
+The broker (section 9) is the only process that talks to `infistar.ai`, so it sees the real request and response.
 
-- the key has an `infistar` entry with a verified date, and its upstream id is the **same model** as the route
-  (`K` itself; the `alternates` list is never used on this lane, so no M3.1-style step and no smaller sibling);
-- the route's level `L` is in `levels` (a level Infistar cannot run is a mismatch, not a reason to lower it);
-- `C <= min(infistar model context, pools.infistar.context_limit)`;
-- the family is `claude` or `gpt`. MiniMax and the chore chain never reach Infistar (`chore_chain` is unchanged).
+| Check | Rule | On failure |
+| --- | --- | --- |
+| method and path | only the one completion route of `api`; `GET /models`, fingerprint and probe routes are answered locally and never forwarded | local 404, counted |
+| model on the wire | request `model` equals `upstream_id` byte for byte | refuse, revoke, park (`infistar_wire_model_mismatch`) |
+| effort on the wire | `effort_wire.field` is present and equals `effort_wire.value` | refuse, revoke, park (`infistar_wire_effort_mismatch`) |
+| output limit | requested max output ≤ `max_output_tokens` | refuse, revoke, park |
+| returned model | the model id in the gateway's response (body, or every stream chunk that carries one) equals `upstream_id` | revoke, park, clear `verified` (`infistar_model_mismatch`) |
+| response id and usage | both present and well-formed in the gateway's response | revoke, park (`infistar_receipt_incomplete`); usage for that request is **unknown** |
 
-If any of these fails the candidate does not exist, and the gate gives `wait`, or `needs_split` when no lane holds
-the context. Nothing is substituted. Flags: `infistar_model_not_offered`, `infistar_level_not_offered`,
-`context_over_infistar_limit`.
+The broker never rewrites a request to make it pass. `gen_ai.response.model` and the transcript's `message.model`
+are still recorded, but only as a cross-check against the broker's receipt rows; they prove nothing on their own.
 
-Runtime check: the response model id recorded in the OMP transcript (`gen_ai.response.model`) must equal the mapped
-upstream id. A different id sets ledger flag `infistar_model_mismatch`, the task parks at its checkpoint, and the
-model key is disabled (`verified.date` cleared) until the owner re-verifies. This detects a gateway that answers with
-another model only when the gateway reports it honestly; a silent substitution cannot be detected from metadata
-(residual risk, section 14).
+Limit, stated plainly: a gateway that serves another model while returning the requested id cannot be detected by
+any metadata check (residual risk, section 14).
 
-### 4.4 Selector shape
+### 4.3 Selector
 
-`route_decision.SELECTOR_PATTERN` is `[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+`. If an Infistar id contains `/` or `:`
-it does not fit and `common.model_of` would split it wrongly. The id must be used exactly as Infistar names it
-(`models.yml` has no alias field for `id`), so the implementation must extend selector parsing for provider
-`infistar` and test it, rather than rename the model (Q3).
+The worker is started with `infistar/<upstream_id>:<effort>`. The provider name `infistar` exists only inside the
+isolated per-attempt config (5.2). `route_decision.SELECTOR_PATTERN` does not accept an id with `/` or `:`; if the
+pilot id has one, selector parsing is extended and tested rather than the model renamed (I2).
 
-## 5. Requirement 3: not in OMP fallback chains; only the gate selects it
+## 5. Requirement 3: reachable only through the gate
 
-- `retry.fallbackChains` gets **no** `infistar/…` key and no `infistar` target. New `bin/policy-check` rule
-  `infistar_fallback`: error if any chain key (exact or glob, including `*`) can match provider `infistar`, or any
-  target names it. `proposals/omp_config_merge.py` gets the same refusal.
-- The only code that can produce an `infistar/…` selector is `routing.candidates` → `quota.decide` →
-  `dispatch._quota`. `dispatch` then checks that the target equals `rules.models[K].infistar.selector` plus the
-  requested level and that `family_of(target) == family`.
-- `model-route`, Jev, `task.json`, `bin/pick` and owner receipts cannot name it: `_approved_route` keeps accepting
-  only the native or Devin selector of a table model, so an `infistar/…` receipt is refused (exit 9). A receipt for
-  model `K` may still be moved by quota to the same model on Devin or Infistar, like today's Devin rule.
-- `quota-gate` run by hand never returns Infistar: the lane is added only with `--infistar-profile`, which
-  `dispatch` passes after its own profile check.
-- The selector is pinned for the task: the ledger row stores `selected`, the lease stores it too, and the worker is
-  started with `--agent omp --model infistar/<id>:<level> --effort <level>`.
-- A worker that tries `infistar` outside a dispatch gets no credential: the key helper finds no lease and prints
-  nothing (section 9). As an extra lock, global `disabledProviders` can list `infistar` and the per-dispatch project
-  config can re-enable it; this needs an offline check of array replacement before it is relied on (T-42).
-- While a worker runs on Infistar, OMP must not switch model on its own. No chain matches `infistar/*`, and the
-  per-dispatch project config sets `retry.modelFallback: false`.
+### 5.1 Nothing to select in normal OMP
+
+No `infistar` provider, key, chain entry or role is written to `~/.omp/agent/`, to any repo, or to any worktree.
+An OMP process started any other way (CLI, another session in the same cwd, a subagent, a `modelRoles` entry, a
+context promotion, a catalogue refresh) has no such provider: an `infistar/…` selector fails with
+`Model "…" not found`, and nothing is sent anywhere. `bin/policy-check` gains rule `infistar_absent`: error if any
+profile, chain key, chain target, role or tracked config names provider `infistar`.
+
+### 5.2 The channel the gate issues
+
+After every check has passed and the old writer is fenced (section 10), `bin/dispatch` asks the broker for a
+**capability**: a random single-use token bound to
+
+`{task, attempt number, run_id (the OMP session id), profile, canonical repo, Orca worktree id, upstream_id, effort,
+not_before, expires_at, key id}`; the Orca dispatch id is attached when the start receipt arrives.
+
+A launcher then builds a per-attempt OMP agent directory outside every repo (0700; `PI_CODING_AGENT_DIR` points at
+it) that contains only:
+
+- one provider `infistar` whose `baseUrl` is the broker's local endpoint, with `type` and the thinking format set
+  explicitly so OMP neither fingerprints nor probes (and the broker drops such requests anyway), no `discovery`;
+- that one model; every `modelRoles` entry unset or equal to it; `retry.modelFallback: false`; no fallback chains;
+  `session.maxCost` as an advisory stop;
+- the capability as the provider credential; **no** other credential, and provider key variables removed from the
+  child environment.
+
+So inside the attempt there is exactly one model and nowhere to fall back to; outside it there is no provider.
+
+Broker rules, per request: no capability, an unknown, expired or revoked one, a second concurrent request on the
+same capability, or a caller that is not a descendant of the launcher process the gate registered → refuse with a
+fixed local error. Nothing is forwarded. Capabilities are never renewed; a new attempt needs a new gate decision.
+
+**Open, blocking (O2).** Orca `worker-start` takes no per-launch environment or command, so today nothing can put
+the launcher in the worker's launch path. The pilot needs one of: an owner-registered Orca agent whose command is
+the launcher, or launcher support in Orca. Until then the capability cannot reach a worker and the tier stays
+parked; the design does not fall back to a worktree config file. Whether the broker can identify the calling
+process on the transport OMP supports is verified offline (T-45); if it cannot, a same-user process that copies the
+capability could use it within that attempt's bounds, and the owner decides whether the pilot may run (O4).
+
+### 5.3 Who can produce the selector
+
+Only `routing.candidates` → `quota.decide` → `dispatch`, and only when `dispatch` was called with
+`--infistar-approval <owner event id>` (6.2). `model-route`, Jev, `task.json`, `bin/pick` and route receipts cannot
+name it. `quota-gate` run by hand can print the decision but cannot obtain a capability.
 
 ## 6. Requirement 4: credit and cost guard
 
-### 6.1 Three layers
+### 6.1 What guarantees what
 
-| Layer | What it guarantees | Limit |
-| --- | --- | --- |
-| A. Provider-side hard limit | No charge past the cap, whatever local code does | Exists only if Infistar offers it: prepaid balance with auto top-up off, or a key with its own quota (Q1, Q4) |
-| B. Local budget with reservations (`conductor_orca/credit.py`, new) | The gate never starts a run the approved cap cannot cover | Depends on correct prices and on settle running |
-| C. In-run soft stop (`session.maxCost`) | OMP stops sending requests at the run cap | Estimate based; one request in flight can pass it |
+| Layer | Role |
+| --- | --- |
+| Vendor hard cap on the dedicated key or wallet: no overage, no top-up, cap ≤ approved amount | **The only guarantee.** Without proof of it the tier parks (`infistar_no_hard_cap`). |
+| Broker: one request at a time per capability, per-request receipt, revoke on any anomaly | bounds the damage of a fault to one request; makes usage attributable |
+| Local grant state and `session.maxCost` | advisory: they decide when to stop early or park, never that spending is safe |
 
-**Without layer A the feature stays off.** If Infistar is postpaid, or can go into overage, and offers no hard
-limit, the gate refuses with `infistar_no_hard_cap`: layers B and C are estimates and cannot promise "no charge
-beyond the cap".
+A 100 USD prepaid wallet with a 5 USD approval does **not** qualify: the cap must be ≤ the approved amount on the
+key or wallet the broker holds, and that key or wallet is used for nothing else.
 
-### 6.2 Source of truth
+### 6.2 The approval
 
-Owner-owned file outside every repo: `~/.conductor/infistar-credit.json`, mode 0600, directory 0700, owned by the
-user, one hard link (the same checks `dispatch._handoff_hook_flags` applies to the hook flags file).
-
-```json
-{ "schema": 1, "credit_type": "prepaid", "auto_topup": false, "hard_cap_source": "prepaid_balance",
-  "currency": "USD", "total_cap": 0.0, "run_cap": 0.0,
-  "balance": {"value": 0.0, "observed_at": "…", "source": "api|owner_attested"},
-  "owner_ref": "<Orca item event id of the owner's approval>", "expires_at": "…" }
-```
-
-- `total_cap`, `run_cap`, `credit_type`, `auto_topup`, `hard_cap_source` and `owner_ref` are set by the owner only.
-  The toolkit never writes them. `owner_ref` is checked the way `route_decision._owner_comment` checks an owner
-  comment on the item.
-- `balance` comes from Infistar's balance endpoint if one exists (`source: api`, refreshed by a new
-  `bin/infistar-credit refresh`, the only command that calls it), otherwise from an owner attestation
-  (`source: owner_attested`) that goes stale after `evidence_max_age_s`.
-- Spend is the local sum in `~/.conductor/infistar-spend.jsonl` (append-only, 0600, same lock pattern as
-  `quota-pacing.json`), reconciled against balance deltas when the API source exists.
-
-### 6.3 Gate rule (pure function, tested offline)
+The owner approves on the Orca item with a comment the gate parses (the existing owner-event check, plus content):
 
 ```
-available = min(total_cap - spent - open_reservations, balance.value - open_reservations)
-need      = run_cap + overrun_margin(K)      # margin = one worst request: context*input price + maxTokens*output price
-eligible  iff evidence is present, well-formed, not stale, not expired, credit_type/hard cap accepted,
-              prices for K are set, and available >= need
+infistar-approve purpose=<smoke|pilot> amount=<decimal> currency=<ISO 4217> expires=<RFC 3339> key=<non-secret key id> worktree=<Orca worktree id> model=<upstream_id>:<effort>
+```
+
+`purpose=smoke` allows exactly one attempt, on an unverified pilot record, and never satisfies a `pilot` check.
+
+The gate requires: the event is an owner comment on this item; every field parses; `expires` is in the future;
+`worktree` and `model` equal the pilot file; `key` equals the id of the key the broker holds. A comment that merely
+exists, a missing field, a second conflicting approval or an expired one → `wait`, `infistar_approval_invalid`.
+The approval is consumed by amount, not by count: it ends when the amount, the expiry or the key ends.
+
+### 6.3 Cap evidence (read by the broker, never by the worker)
+
+Before issuing a capability the broker reads from the vendor, with the pilot key: hard cap, currency, amount
+used, top-up state, key expiry. Eligible iff all are present and
+
+```
+top-up off  and  overage impossible  and  currency == approval.currency
+and  vendor_cap <= approval.amount  and  key_expiry <= approval.expires
+and  vendor_cap - vendor_used > 0  and  no earlier attempt is unreconciled (6.4)
 ```
 
 | Condition | Result | Flag |
 | --- | --- | --- |
-| file missing, unreadable, wrong mode/owner, bad schema | `wait` | `infistar_credit_evidence_missing` |
-| balance older than `evidence_max_age_s`, or `expires_at` passed | `wait` | `infistar_credit_evidence_stale` |
-| no cap, cap 0, or no `owner_ref` | `wait` | `infistar_cap_missing` |
-| postpaid / auto top-up on / no hard cap source | `wait` | `infistar_no_hard_cap` |
-| balance 0 or below `need` | `wait` | `infistar_credit_exhausted` |
-| `total_cap - spent - reservations < need` | `wait` | `infistar_cap_reached` |
-| price for `K` missing in the table or `models.yml` | `wait` | `infistar_price_missing` |
+| vendor does not report a hard cap, or reports top-up / overage possible | `wait` | `infistar_no_hard_cap` |
+| vendor cap larger than the approved amount, or another currency | `wait` | `infistar_cap_exceeds_approval` |
+| reading missing, malformed, failed (any HTTP error) or older than this gate run | `wait` | `infistar_cap_evidence_missing` |
+| nothing left under the cap | `wait` | `infistar_credit_exhausted` |
+| an earlier attempt is not reconciled | `wait` | `infistar_unreconciled` |
+| approval invalid or expired | `wait` | `infistar_approval_invalid` |
 
-All of these are `wait` (dispatch exit 5), never `exhausted` and never a silent fall-through. The bot parks the
-task and the reason names what the owner must fix. One notice per reason and period goes to Nho, with the same
-idempotent outbox as rotation notices.
+If Infistar cannot report these through an API, there is no evidence and the tier parks. Whether an owner
+attestation or a deliberate cap-hit test may stand in is the owner's decision, not an assumption (I1, O5).
 
-### 6.4 Reservation, lease and settle
+### 6.4 Grant state (one at a time)
 
-1. `dispatch` (under the credit lock) reserves `need` and writes a lease
-   `~/.conductor/infistar-leases/<dispatch-checkpoint-id>.json` (0600):
-   `{task, lineage, selector, worktree_path, reserved, run_cap, created, expires}`.
-2. It writes the per-dispatch project config (`session.maxCost: <run_cap>`, `retry.modelFallback: false`) and starts
-   the worker. Orca `worker-start` takes no per-launch env or flags (`docs/observability.md`), so the project layer
-   `<worktree>/.omp/config.yml` is the only per-launch channel. If the worktree already has that file with other
-   content, dispatch refuses (`infistar_project_config_conflict`, exit 2) instead of merging or overwriting.
-3. At worker_done, handoff, stop or lease expiry, new `bin/infistar-settle --dispatch D` reads usage metadata from
-   that run's OMP transcript (the reader `observer.usage_summary` already has), prices it, appends the spend row,
-   emits the span, removes the lease and the project config, and frees the unused reservation.
-4. If settle cannot read usage, the whole reservation counts as spent until a fresh `api` balance proves otherwise.
-   Missing usage is unknown, not zero (same rule as `observer-run`).
-5. A lease older than its expiry with a live worker: the gate answers `wait` at the next check and the bot stops the
-   worker at its checkpoint.
+`~/.conductor/infistar-grant.json` (0600, lock file): `none → reserved → granted → fenced → reconciled`.
+
+- `reserved`: the gate passed; no capability exists yet. A second dispatch sees `reserved` and waits.
+- `granted`: the old writer is fenced and the capability is issued.
+- `fenced`: the worker is proven stopped **and** the capability is revoked. Only now is anything counted.
+- `reconciled`: every broker receipt row is matched (10.3). The amount used is the vendor's number.
+- Anything missing leaves the state at `fenced` with `usage: unknown`: no further Infistar attempt starts until
+  the owner reconciles by hand. Unknown is never treated as zero and never as "the whole cap".
 
 ### 6.5 Recording
 
-- Ledger `update`/`run` row: `provider: "infistar"`, `model_requested`, `model_actual`, `tokens`, and a new optional
-  object `spend: {currency, estimated, reported, source, run_cap, reservation, credit_ref}`
-  (`schemas/ledger-line.schema.json` gains the field; additive).
-- OTel: `gen_ai.provider.name=infistar`, `gen_ai.request.model`, `gen_ai.response.model`, token counts and
-  `omp.gen_ai.cost.estimated_usd` already pass the Collector allowlist. One new number, `conductor.spend_usd`, is
-  added to the generated field table (`ops/observability/render_collector_config.py`) for the settle span.
-  `conductor.cost_api_equiv_usd` keeps meaning "API-equivalent cost of subscription usage" and is not reused.
-- No balance, cap, key, account email or URL goes into a span.
+Ledger row: `provider: "infistar"`, `model_requested`, `model_actual` (from broker receipts), `tokens`, and
+`spend: {currency, vendor_reported, source, approval_event, key_id, status: reconciled|unknown}`. One span number,
+`conductor.spend_usd`, only when reconciled. No key, capability, balance, cap, account or URL goes into a span.
 
 ## 7. Requirement 5: personal profile only
 
-Two independent locks, either of which is enough to refuse:
+Identity is a tuple, all three from authoritative sources, compared with the pilot file and the approval:
 
-1. Policy: only `profiles/personal.json` lists `infistar` in `providers_allowed`, and `providers.json` gains
-   `infistar` with `allowed_roles` = the writer roles in 4.2. New `policy-check` rule `infistar_profile`: error if
-   any other profile lists it.
-2. Code: `rules.infistar.profiles_allowed` is compared with the profile name **and** `profile["company"]`, before
-   quota is asked. The repo must be in that profile (`require_profile_repo`, existing) and the resolved worktree
-   path must be under the profile's root (`~/Document/Personal`, playbook v9 §8).
+1. profile: `--profile personal`, and the loaded profile has `company == "personal"`;
+2. canonical repo: the repo Orca reports for the worktree, in the profile (`require_profile_repo`);
+3. Orca worktree id (and local host): equal to `worktree_id` in the pilot file and `worktree=` in the approval.
 
-Behaviour:
+The process cwd, a path prefix and a file found in the worktree are never identity. A verified worktree may live
+outside the profile root (playbook v9 §8), which is why the id is compared, not the path.
 
-- A company profile (playpark, smartosc, pixelforge, studio, any PoC profile) with native or Devin available: runs
-  exactly as today. Infistar is simply not a candidate, because `dispatch` does not pass `--infistar-profile`.
-- A company profile when Devin is proven out: `wait` / `exhausted` as today (exit 5 / 6), with detail flag
-  `infistar_not_permitted_profile`. No company prompt, file or path is sent to Infistar.
-- Any explicit attempt to put a non-personal task on Infistar is a scope refusal, `common.ScopeError`, **exit 10**:
-  a handoff whose ledger row belongs to another company, a receipt or task naming an Infistar selector, a worktree
-  outside the personal root, or a lease whose profile is not `personal`. Exit 10 keeps its precedence over exit 4.
-- Missing or conflicting attribution of the worktree means stop before sending content (playbook v9 §8).
+**One refusal.** Any request that carries Infistar intent with a tuple that is not exactly this one is
+`common.ScopeError`, **exit 10**, raised before the cap is read, before anything is reserved, before any start and
+before any byte leaves the machine. Infistar intent is any of: `--infistar-approval`, a target, receipt, task or
+handoff row naming an `infistar/…` selector, or a capability request. This check runs before receipt validation and
+before quota, so there is no exit 5, 6 or 9 on these paths.
 
-## 8. Requirement 6: independence
+A company run **without** Infistar intent is unchanged from today (Infistar is not evaluated, no flag, no broker
+call). The broker refuses independently: a capability request whose profile, repo or worktree id is not the pilot
+tuple is rejected even if `dispatch` were wrong.
 
-- `routing.family_of("infistar/<id>")` resolves through the model table to `claude` or `gpt`. The implementation
-  adds the `infistar` selector to the lookups in `model_key` / `family_of`; an unknown Infistar id has family
-  `None`, which `review`/`verify` already treat as "cannot prove independence".
-- `common.vendor_of` must map an Infistar selector to the vendor of its model (Anthropic or OpenAI), never to a
-  vendor named `infistar`. Otherwise `bin/pick` would accept `infistar/gpt-…` as independent of a Codex GPT writer.
-- A writer that ran on Infistar is recorded with its real provider and model (`model_actual`), and `writer_model`
-  for the review task carries that selector, so the reviewer must still be the other family.
-- Pilot: review, verify and security are **not** in `roles_allowed` for Infistar. A reviewer waits for a native or
-  Devin model of the other family; quota never grants a waiver, and `pick` exit 4 / `escalate_to_nho` is unchanged.
-  Allowing a cross-family reviewer on Infistar later is an owner decision (Q8), and it would still be the other
-  family from the writer.
-- `independence_waived_quota` rules, receipts and tests are untouched.
+## 8. Requirement 6: independence (unchanged; passed review)
 
-## 9. Requirement 8: secrets
+- `routing.family_of("infistar/<id>")` resolves through the model table to `claude` or `gpt`; an unknown id has
+  family `None`, which review and verify already treat as "cannot prove independence".
+- `common.vendor_of` maps an Infistar selector to the vendor of its model, never to a vendor named `infistar`.
+- A writer that ran on Infistar is recorded with its real model, and `writer_model` for the review task carries it,
+  so the reviewer must still be the other family.
+- Review, verify and security never run on Infistar. `independence_waived_quota` rules are untouched.
 
-**Storage.** The owner adds the key to the login Keychain, in their own terminal, so it never passes through a bot,
-an agent transcript or Orca:
+## 9. Requirement 8: key custody
 
-```sh
-security add-generic-password -s conductor-infistar -a personal -U -w    # prompts; the key is never an argument
-```
+**Where the key is.** With a local broker process that runs under a dedicated OS account (not the owner's login
+user). The key is stored where only that account can read it. The owner installs the key in their own terminal; it
+never passes through a bot, an agent, Orca, a repo, the pilot file, the approval or OMP config. The worker's OMP
+holds a capability, not the key.
 
-**How omp reads it.** `models.yml` has `apiKey: "!<absolute path>/infistar-key"`. The helper lives outside every
-repo (`~/.conductor/bin/infistar-key`, 0700, installed by the owner from a reviewed template). It:
+**Per request.** The broker authorises each request against the capability (5.2), forwards at most one at a time,
+adds the key itself, and writes one receipt row: `{capability id, seq, time, wire model, wire effort, HTTP status,
+upstream response id, returned model, usage}`. Revoking a capability takes effect on the next request; an in-flight
+request is the only thing that can finish after a revoke.
 
-1. looks for a valid, unexpired lease whose `worktree_path` is the helper's working directory or an ancestor of it
-   (whether OMP runs the command in the session cwd is verified offline, T-42; if not, "any valid lease");
-2. only then runs `security find-generic-password -s conductor-infistar -a personal -w` and prints the result;
-3. otherwise prints nothing and exits non-zero, which OMP treats as "no value" and sends no bearer header.
+**Logging at the source.** The broker never logs headers or bodies. Vendor error bodies are not relayed to the
+worker; they are mapped to fixed local codes, so a vendor message that echoes a credential cannot enter a
+transcript.
 
-Why not an environment variable or `~/.omp/.env`: OMP uses the literal variable **name** as the token when the
-variable is unset, and `.env` keys join the process environment, which the worker's shell tool inherits. A
-command-resolved key is neither exported nor has a literal fallback. `--api-key` is not used (it would be in the
-process list and in Orca's launch record).
+**What is and is not claimed.** Claimed: the key is not in the worker's memory, environment, config, argv or any
+file its user can read. Not claimed: that the key cannot leak. Root, the broker account, the vendor, and a bug in
+the broker can expose it; redaction, canaries and expiry reduce exposure and detect some leaks but prove nothing.
+What bounds the damage is the vendor hard cap, the key's expiry, and that the key is used for nothing else.
 
-**Never written.** The key is not in the repo, `models.yml`, `routing-rules.json`, the credit file, a lease, the
-ledger, spans, checkpoints, `judge.log`, notices or debug dumps. Tests assert this with a canary (T-39 to T-41).
-The examples in this document contain no key at all, only the helper path.
+**Revoke.** Stop the broker or delete its key file: every request is refused at once. Revoking at Infistar ends
+the key itself. Deleting local state alone is never described as revocation.
 
-**Limits, stated plainly.** Any process running as the owner can call `security` or the helper while a lease is
-open, including the worker itself. What bounds the damage is layer A (a leaked key cannot spend past the hard
-limit), a dedicated key used for nothing else, and rotation. Additional scrubs: OMP `secrets.enabled: on` in the
-per-dispatch project config (redacts credential-shaped text sent to the provider), the Collector's redaction
-processor, and a `danger-guard` rule line for commands that read the Keychain item. A local proxy that holds the key
-and meters every request would remove the key from the worker's reach and make the cap exact; it is the recommended
-phase 2 (section 15) rather than part of the pilot.
+**Open (O3).** Creating an OS account and a service needs the owner's admin action; whether that, or a broker on
+another host, is acceptable is not assumed. If the key cannot be isolated from the worker's user, the tier parks.
 
-**Rotation / revoke.** `security delete-generic-password -s conductor-infistar -a personal` plus revoking the key at
-Infistar turns the tier off at once: the helper prints nothing and every Infistar candidate fails closed.
+## 10. Requirement 7: lifecycle, and what stays as v9
 
-## 10. Requirement 7: what stays exactly as v9
+Unchanged v9 rules: every worker starts through `bin/dispatch`; one writer per worktree; the old writer is fenced
+and its exit proven by the execution host; the checkpoint lives outside the repo and is the resume brief;
+`--retry-of`, attempt + 1; never back to native mid-task; context is never truncated and the model never lowered.
 
-| v9 behaviour | With Infistar |
-| --- | --- |
-| Every worker starts through `bin/dispatch`; follow-ups go through the gate again | unchanged; Infistar is reachable no other way |
-| One writer per worktree; old writer fenced (`worker-stop`), exit proven by the execution host, latest-attempt check | unchanged, same code path |
-| Checkpoint outside the repo, updated after every commit or test run; the retry re-runs the last test first | unchanged; the same `_checkpoint_spec` text |
-| `worker-start --task … --retry-of …` on the same worktree, attempt + 1 | unchanged |
-| Context limit = `min(pool, model)`; too big → native, wait or `needs_split` | adds the Infistar limit per model; never truncates or downgrades |
-| Never back to native mid-task; native again at a task boundary | unchanged; applies to Infistar too |
-| Ledger `dispatch` / `handoff` rows, `model_launched` confirmed by the Orca receipt | unchanged, plus `provider: infistar` and `spend` |
-| Virtual day, sweep, exhaustion mode, notices | unchanged; Infistar takes no part in them |
-
-Code touch points for the later implementation (not done here):
-
-- `routing.candidates`: third lane `infistar`, built only when asked (`infistar=True`).
-- `quota._route`: after the Devin branch, `if devin proven out and infistar candidate and credit ok`.
-  `decide(..., infistar_profile=None, credit=None)` stays pure: the credit evidence is read by `run_gate` and passed in.
-- `quota._resolve`: accept `current` on provider `infistar` for a model that has an Infistar entry.
-- `dispatch._harness`: `infistar` → `omp`. `dispatch._dispatch`: accept a target that is the same model on Infistar.
-- `dispatch._handoff`: allowed moves become native → Devin (unchanged), Devin → Infistar, native → Infistar (only
-  when Devin is proven out at that moment; from Claude Code this is always a full handoff, playbook §4 case 2).
-  Infistar → anything mid-task is refused (`wait`).
-- New: `conductor_orca/credit.py`, `bin/infistar-credit`, `bin/infistar-settle`, helper template, policy-check rules.
-
-Handoff sequence for both lanes:
+### 10.1 Start sequence (boundary or handoff)
 
 ```
-GPT lane:    openai-codex/gpt-X (omp) --handoff--> devin/gpt-X (omp) --handoff--> infistar/<gpt-X id> (omp)
-Claude lane: anthropic/claude-Y (Claude Code) --handoff--> devin/claude-Y (omp) --handoff--> infistar/<claude-Y id> (omp)
-
-each arrow: gate decides -> reserve credit + lease (Infistar only) -> worker-stop old -> prove exit ->
-            install checkpoint as resume brief -> worker-start --retry-of -> ledger handoff row (from, to, reason, sha)
+1 identity (7)            fail -> exit 10
+2 gate: native / Devin eligibility / Devin proven out (3)      fail -> wait
+3 approval + pilot record (4.1, 6.2)                           fail -> wait
+4 placement: the worktree id exists in Orca, belongs to the repo, and has no writer other than the one being
+  handed off. A NEW child worktree is refused: its path exists only after worker-start.                fail -> wait
+5 cap evidence via the broker (6.3)                            fail -> wait
+6 grant state none -> reserved (no capability yet)
+7 fence the old writer, prove its exit                         fail -> exit 7, state back to none
+8 capability issued for a pre-made run_id; state -> granted
+9 worker-start on the verified worktree, --retry-of where it applies; launcher uses run_id as the OMP session id
+10 Orca receipt must confirm the start and the launched agent and model; else revoke at once, fence, state -> fenced
+11 ledger rows as today, plus capability id and approval event
 ```
 
-If the reservation succeeds but the old worker cannot be proven stopped, no replacement starts (exit 7, as today)
-and the reservation is released.
+### 10.2 End sequence (worker_done, handoff away, stop, expiry, any broker anomaly)
 
-## 11. Requirement 9: test plan (offline, fake transport and fixtures only)
+```
+1 broker stops accepting requests for the capability (expiry and anomalies do this by themselves)
+2 worker-stop; exit proven by the execution host. While the worker may be alive NOTHING is settled or reclaimed.
+3 capability revoked; state -> fenced
+4 reconcile (10.3); state -> reconciled, or stays fenced with usage unknown
+```
 
-All tests run with `python3 -I -m unittest discover -s tests -t .`, use `QUOTA_NOW`, `--usage-file` fixtures, a fake
-`ORCA`, a fake `OMP`, a throw-away `HOME`, and a fake credit file. No test opens a socket; a guard test fails the
-suite if `infistar.ai` is resolved or connected to. Keys in fixtures are the literal `FAKE-INFISTAR-KEY-…`.
+Expiry therefore never settles a live worker: it only closes the broker door, and step 2 must still succeed.
 
-Devin state:
+### 10.3 Reconciliation
 
-- **T-01** Devin available, native triggered → target is Devin; `detail.infistar.considered` is false.
-- **T-02** Devin weekly under reserve on every account, complete telemetry, personal, credit ok → `handoff` to the
-  Infistar selector of the same model and level; reason `devin_weekly_reserve`.
-- **T-03** Devin 5h window ≥ 85% on every account → Infistar; reason `devin_window_5h`.
-- **T-04** One Devin account hard, the other free → Devin (not Infistar).
-- **T-05** Task on Devin, `--rate-limited`, complete telemetry, second 429 within the hour → Infistar; first 429
-  with free telemetry → `wait`.
-- **T-06** Devin missing from the usage file → `wait`, `devin_state_unknown`.
-- **T-07** One known Devin account missing (state remembers it) → `wait`.
-- **T-08** Two anonymous Devin credentials (ambiguous) → `wait`.
-- **T-09** `omp usage` fails → exit 3, nothing reserved.
-- **T-10** Devin auth error / 5xx reported without `--rate-limited` → `wait`; with a forged `--rate-limited` but
-  incomplete telemetry → `wait`.
-- **T-11** Devin only over its daily threshold → rotate or `wait`, never Infistar.
+Three records are joined for the attempt:
+
+- broker receipts (authoritative for what was sent): one row per request, keyed by upstream response id;
+- the attempt's own transcript: the single session file named by `run_id` inside the per-attempt agent directory,
+  so no other session or attempt can be mixed in; rows matched to receipts by response id (V2);
+- the vendor's usage for the key: per request if Infistar reports it (I3), otherwise the change in the key's used
+  amount, which is attributable only because one attempt runs at a time on a dedicated key.
+
+Per request, never a sum of whatever happens to be present: a receipt without usage, a transcript row without a
+receipt, a vendor row without a receipt, or more than one model across the attempt leaves the attempt **unknown**
+and blocks the next one. `usage_summary` keeps its current role for run totals but is not the source for spend.
+
+### 10.4 Code touch points for the later implementation (not done here)
+
+`routing.candidates` (third lane, only with approval intent); `quota._route` and evidence origins;
+`dispatch` (identity first, sequence 10.1, exit 10); new `conductor_orca/infistar_gate.py` (approval parser, grant
+state), broker and launcher as separate small programs, `bin/infistar-reconcile`, `policy-check` rule
+`infistar_absent`.
+
+## 11. Requirement 9: test plan
+
+No test contacts `infistar.ai`. The whole suite runs under an **out-of-process network block** (a sandbox or
+firewall rule applied to the test runner from outside, not `--offline`), with loopback allowed. The upstream is a
+**counting fake transport**: a local server that records every request (method, path, headers present, model,
+effort) and returns scripted responses. Tests marked *real OMP* run the installed `omp` binary with an isolated
+`HOME` and agent directory against the real broker code and the fake transport. Fixture keys are
+`FAKE-INFISTAR-KEY-…`; canaries are unique random strings.
+
+Devin evidence (pure gate tests, usage fixtures):
+
+- **T-01** Devin can serve → Devin; `detail.infistar.considered` false.
+- **T-02** Every Devin credential reports limit reached with numbers and a future reset, complete and fresh, all
+  other gates pass → Infistar, same model and effort.
+- **T-03** One credential exhausted, one usable → Devin.
+- **T-04** Exhausted by numbers but the reading is older than the bound → `wait`.
+- **T-05** *(rewritten)* `--rate-limited` once, twice, and ten times within the hour, with telemetry showing a
+  usable account → `wait`, `devin_evidence_conflict`, every time. No count ever qualifies.
+- **T-06** `allowed: false` / `limitReached: true` with no weekly numbers → `wait`, `devin_evidence_no_numbers`.
+- **T-07** Pool missing; one known credential missing; two anonymous credentials → `wait`, `devin_state_unknown`.
+- **T-08** `omp usage` fails → exit 3; broker fake records zero calls.
+- **T-09** Only the weekly reserve or the 5h threshold is reached → rotate or `wait`, `devin_soft_threshold`.
+- **T-10** *(rewritten)* (a) forged `--rate-limited` with **complete telemetry showing usable quota** → `wait`;
+  (b) forged flag with complete telemetry showing exhaustion → Infistar, and the decision's origin is
+  `provider_usage`, not the flag (same result with the flag removed); (c) 401, 403, 5xx, timeout reported any way →
+  `wait` with the matching flag.
+- **T-11** Native → Infistar directly: Devin ineligible by role, by profile policy, by missing model, by context
+  over 272K → never Infistar. Devin eligible and proven out → Infistar.
 - **T-12** Native usable while Devin is out → native.
 
-Credit:
+Model at the transport (*real OMP* + broker + counting fake):
 
-- **T-13** Credit file missing; wrong mode (0644); wrong owner; two hard links; bad JSON → `wait`,
-  `infistar_credit_evidence_missing`. One sub-test each.
-- **T-14** Balance evidence stale, or `expires_at` passed → `wait`, `infistar_credit_evidence_stale`.
-- **T-15** Balance 0, and balance below `run_cap + margin` → `wait`, `infistar_credit_exhausted`.
-- **T-16** Spent + reservations reach `total_cap` → `wait`, `infistar_cap_reached`; two concurrent dispatches for
-  the last slot: exactly one reserves (lock test).
-- **T-17** `credit_type: postpaid`, or `auto_topup: true`, or no `hard_cap_source` → `wait`, `infistar_no_hard_cap`.
-- **T-18** No cap, cap 0, missing or non-owner `owner_ref` → `wait`, `infistar_cap_missing`.
-- **T-19** Settle: usage read → spend row equals tokens × fixture prices, reservation freed, lease and project config
-  removed; usage unreadable → the full reservation counts as spent; settle twice → one row (idempotent).
-- **T-20** Fake OMP exits 3 with the `cost-gate` notice → run recorded as stopped at the cap, task parks, no retry
-  on another provider.
+- **T-13** Happy path: wire model and effort equal the pilot record; fake returns the same id, a response id and
+  usage → receipt rows complete.
+- **T-14** Fake returns another model id (body; and mid-stream chunk) → capability revoked, attempt parks,
+  `verified` cleared, next request refused locally; fake counter shows no further request.
+- **T-15** Request with another model, a lower or missing effort, or an output limit over the record → refused by
+  the broker; fake counter unchanged.
+- **T-16** Response without an id; without usage; with malformed usage; with a duplicate id → revoke, park, usage
+  for the attempt `unknown`.
+- **T-17** Context over the pilot window → gate waits or `needs_split`; the level is never lowered; `alternates`
+  never offered.
+- **T-18** An upstream id containing `/` or `:` round-trips through selector parsing, `family_of`, `vendor_of`,
+  ledger and capability binding.
 
-Model, level and context:
+Channel and callers (*real OMP*):
 
-- **T-21** Model key without an Infistar entry, or `verified.date` null → `wait`, `infistar_model_not_offered`; the
-  `alternates` of the key are never offered on this lane.
-- **T-22** Level not in `levels` → `wait`, `infistar_level_not_offered` (not a lower level).
-- **T-23** Context over the Infistar window but within native → stays native or waits; over every lane → exit 11.
-- **T-24** Transcript reports a different response model → flag `infistar_model_mismatch`, task parks, key disabled.
-- **T-25** An upstream id containing `/` round-trips through selector parsing, `model_of`, `family_of`, the ledger
-  and the receipt binding.
+- **T-19** Default OMP (global agent dir) with `infistar/<id>` from the CLI, as a `modelRoles` entry, as a subagent
+  model and as a fallback target → "model not found"; fake and broker counters zero.
+- **T-20** **Another session in the same cwd** while a capability is active, using the default agent directory →
+  no provider, zero broker requests. The same with a different agent directory and other credentials → zero.
+- **T-21** Request to the broker with no capability, a random one, an expired one, a revoked one, one bound to
+  another worktree id or model → refused; fake counter unchanged.
+- **T-22** Capability expires **after** OMP has cached its credential and mid-session → the next request is
+  refused at the broker; the worker is fenced before anything is settled (T-34).
+- **T-23** Catalogue refresh, endpoint fingerprint and thinking probes from the isolated OMP → none reaches the
+  fake (config has `type` and thinking format; broker drops the rest). Run once with those config lines removed to
+  prove the broker alone blocks them.
+- **T-24** Inside the attempt: provider error, 429 and 5xx from the fake → no model switch, no other provider
+  contacted (isolated dir has no credential; env has no provider key); attempt parks.
+- **T-25** `policy-check`: `infistar` in any profile, chain key (exact, glob, `*`), chain target, role or tracked
+  config → error `infistar_absent`.
+- **T-45** Caller binding: a same-user process outside the launcher's process tree presents the valid capability →
+  refused. If the transport cannot identify the caller, the test is recorded as *not provable* and O4 stays open.
 
-Profile and policy:
+Profile:
 
-- **T-26** playpark, smartosc, pixelforge, studio with Devin proven out → exit 5 / 6 as today, flag
-  `infistar_not_permitted_profile`; the fake OMP and fake Orca record zero launches with an Infistar selector.
-- **T-27** Handoff of a playpark ledger row toward Infistar; a receipt naming `infistar/…`; a worktree outside the
-  personal root; `task.json` naming Infistar → exit 10 (receipt: 9), nothing started, nothing reserved.
-- **T-28** `policy-check`: Infistar in another profile's `providers_allowed` → error `infistar_profile`; Infistar as
-  a chain key (exact, `infistar/*`, `*`) or target → error `infistar_fallback`; `omp_config_merge.py` refuses too.
-- **T-29** `quota-gate` without `--infistar-profile` never returns Infistar, for every fixture above.
-- **T-30** Independence: `family_of` / `vendor_of` of an Infistar GPT selector is GPT/OpenAI; review of a Codex GPT
-  writer by `infistar/<gpt>` is refused; review/verify/security roles on Infistar are refused by policy; `pick`
-  never lists Infistar.
+- **T-26** *(rewritten)* For each company profile (playpark, smartosc, pixelforge, studio, a PoC profile): any
+  Infistar intent (approval flag, selector in target / receipt / `task.json`, handoff row, direct capability
+  request) → **exit 10**; cap never read, grant state untouched, zero broker and fake requests, zero Orca starts.
+  The same profiles without Infistar intent → today's result and exit, byte-identical decision JSON.
+- **T-27** Personal profile but: repo not in the profile; another worktree id; worktree id matches while cwd is a
+  company path; cwd is the pilot path while the worktree id is another → exit 10 in the first two and the last,
+  allowed in the third (cwd is ignored both ways).
+- **T-28** `dispatch` bypassed: a capability request sent straight to the broker with a non-pilot tuple → refused.
 
-Handoff and boundaries:
+Cost and approval:
 
-- **T-31** GPT lane: Codex → Devin → Infistar with a fake Orca: each step fences the old writer, proves exit,
-  installs the checkpoint, uses `--retry-of`, attempt increases, ledger rows carry from/to/reason/sha.
-- **T-32** Claude lane: Claude Code → Devin Claude → Infistar Claude, same assertions, plus hook flags of the Claude
-  attempt are carried on the first handoff row only.
-- **T-33** Old writer not proven stopped → exit 7, no start, reservation released.
-- **T-34** Two handoffs raced for one task → one writer (latest-attempt check), one lease.
-- **T-35** Mid-task on Infistar with native recovered → `continue` on Infistar; with credit gone → `wait`.
-- **T-36** Next task (new boundary) after an Infistar task, native recovered → native; `tasks` state shows the pool
-  change; no lease is created.
-- **T-37** `--dry-run`: no reservation, no lease, no project config, no state write, no notice.
-- **T-38** Worktree already has `.omp/config.yml` → refused, `infistar_project_config_conflict`.
+- **T-29** Approval comment: empty; not by the owner; missing a field; expired; another key id; another worktree;
+  another model; two conflicting approvals → `wait`, `infistar_approval_invalid`.
+- **T-30** **Upstream cap larger than the approval** (wallet 100, approved 5); another currency; top-up on; overage
+  possible; key expiry after the approval's → `wait` with the flag of 6.3.
+- **T-31** Cap reading: missing, malformed, 401, 403, 5xx, timeout → `wait`, `infistar_cap_evidence_missing`.
+- **T-32** **Concurrency**: two dispatches race → one `reserved`, the other waits. One capability, N parallel
+  requests from the worker (and subagents) → the broker forwards one at a time; fake never sees two in flight.
+- **T-33** `session.maxCost` reached → attempt stops and parks; no retry elsewhere. With `maxCost` removed the
+  broker and cap rules still hold (it is advisory).
 
-Secrets:
+Lifecycle:
 
-- **T-39** Canary key in a fake Keychain helper: after a full fake run (dispatch, handoff, settle, notices, glue,
-  ledger-span) the canary is absent from stdout, stderr, the ledger, spend log, leases, credit file, checkpoints,
-  state files, `otel.log`, the captured OTLP payload and every argv recorded by fake Orca/OMP.
-- **T-40** Helper: no lease → empty output, non-zero exit; expired lease → same; lease for another worktree → same.
-- **T-41** Every tracked file that mentions `infistar` (this document, fixtures, any later `proposals/infistar/`
-  example) contains no value matching a key shape other than the `FAKE-INFISTAR-KEY-…` literal, and every `apiKey`
-  for the provider is a `!` command (never an env-var name, never a literal).
-- **T-42** Isolated OMP check (throw-away `HOME` and `PI_CODING_AGENT_DIR`, `--offline`, no credentials, as
-  `apply-omp-config.sh` does): `omp models infistar --json` lists only the hand-written models with the configured
-  window, levels and prices; the provider is absent from `retry.fallbackChains`; with a helper that prints nothing
-  a request fails before any header is built; the helper's working directory is recorded (lease binding, section 9);
-  and a project `disabledProviders` list replaces the global one as section 5 assumes. This loads config only; it
-  sends nothing.
-- **T-43** Collector probe: a span with `gen_ai.provider.name=infistar` and `conductor.spend_usd` is kept; a span
-  carrying the canary in any string field is scrubbed or dropped.
+- **T-34** Expiry, anomaly and `worker_done`: stop is proven **before** revoke-and-settle; with a fake Orca that
+  cannot prove the exit, state stays `granted`, nothing is reclaimed, exit 7.
+- **T-35** Reserve succeeds, fence fails → no capability was ever issued; state back to `none`.
+- **T-36** Orca receipt does not confirm, or confirms another model → capability revoked before any request.
+- **T-37** Placement: a request that needs a new child worktree → `wait`; a worktree id unknown to Orca or with a
+  foreign writer → `wait`.
+- **T-38** Reconcile: all three records match → `reconciled`, spend = vendor number. Receipt without usage;
+  transcript row without receipt; vendor row without receipt; two models in the attempt; a second session file in
+  the directory → `unknown`, next attempt blocked. Reconcile twice → one ledger row.
+- **T-39** *(rewritten, real OMP)* GPT lane Codex → Devin → Infistar and Claude lane Claude Code → Devin → Infistar
+  with a fake Orca: fence, exit proof, checkpoint, `--retry-of`, attempt + 1, ledger rows, hook flags on the first
+  handoff row only.
+- **T-40** Mid-task on Infistar with native recovered → continue; next boundary → native, no capability issued.
+- **T-41** `--dry-run`: no cap read, no state, no capability, no agent directory, no notice.
+
+Secrets (*real OMP*, canary key in the broker, canary capability, canary in the synthetic prompt):
+
+- **T-42** *(rewritten)* The launcher runs for real and builds the isolated agent directory; the test then drives
+  an actual request through OMP → broker → fake, and asserts from the **fake's counter and the external network
+  block's log** (not from config listing) that the only connections are loopback, that no request left before the
+  capability was issued, and that with the broker stopped or the capability withheld exactly zero requests reach
+  the fake.
+- **T-43** Key canary: absent from the worker's environment, argv, agent directory, transcript, stdout, stderr,
+  ledger, grant state, checkpoints, receipts, `otel.log`, the OTLP payload **before** the Collector and the
+  exported payload **after** it. Run for the success path and for each failure path: vendor 401 whose body echoes
+  the key, 5xx, timeout, malformed stream, broker crash, worker killed.
+- **T-44** Capability canary and prompt canary: same sinks. The capability may appear only in the per-attempt
+  agent directory; the prompt canary may appear only in the transcript and the fake's request body. A failing
+  case is reported as a leak; a passing run is reported as "not found in these sinks", never as "cannot leak".
+- **T-46** Every tracked file that mentions `infistar` contains no key-shaped value other than the fixture literal.
 
 ## 12. Requirement 10: rollout
 
 | Step | Who | What | Exit condition |
 | --- | --- | --- | --- |
-| 0 | reviewer (other family) | review this design | approved or sent back |
-| 1 Offline | worker via `bin/dispatch` | implement behind the default-off table (4.2); all tests of section 11 green; no key, no network | cross-family review passed; PR not merged without the owner |
-| 2 Owner input | owner | answer section 13; create a dedicated Infistar key with a hard limit; add it to the Keychain; write `infistar-credit.json` (type, caps, `owner_ref`); install the helper; add the `infistar` provider to `models.yml`; add `infistar` to `personal.json` and `providers.json` (policy commit) | `bin/policy-check` passes; `infistar-credit show` prints caps with the key absent |
-| 3 Live smoke | owner, or a worker with the owner watching | one scripted run on a scratch repo with **synthetic** content only, `run_cap` set to the smallest useful amount: list models, one short turn per mapped model and level, record the reported model id, context acceptance and usage; compare the balance before and after with the local spend | every mapped model answers as itself; local spend matches the balance delta within the agreed tolerance; `verified` filled in per model |
-| 4 Enable for personal | owner | set `total_cap`, `run_cap` and `profiles_allowed: ["personal"]` in the table; first real tasks are watched; Nho gets a notice on every Infistar start and every cap/credit park | one week without a mismatch, leak or cap overrun |
-| Roll back | owner | clear `verified` or remove `infistar` from `personal.json`; delete the Keychain item; revoke the key | the gate returns `wait` exactly as before this design |
+| 0 | reviewer (other family) | review this design (round 2) | approved or sent back |
+| 1 Answers | owner | section 13; the blocking ones decide whether the pilot can exist at all | I1 to I3, O1 to O3 answered |
+| 2 Offline build | worker via `bin/dispatch` | gate changes, broker, launcher, reconcile; section 11 green under the network block; no key, no vendor call | cross-family review passed; PR not merged without the owner |
+| 3 Smoke key | owner | a dedicated key or wallet with a hard cap equal to the smoke amount, no top-up, an expiry; installed for the broker account by the owner; a smoke approval comment (6.2) on a scratch item | broker reports cap ≤ approval, top-up off, expiry set |
+| 4 **One gated smoke** | owner watching | one attempt through the full gate (no direct `omp` call): scratch personal repo, **synthetic** content only, isolated agent directory, the pilot model and effort, broker forwarding only the completion route, all other egress from the attempt blocked from outside the process. The cap, the approval (`purpose=smoke`) and the pilot record exist before this step, so no request is made ahead of its limits. | the broker's receipts show the exact id returned, effort accepted, usage per request |
+| 5 Reconcile | owner | reconcile the smoke (10.3); compare vendor-reported use with the receipts; fill `verified` only if they match | state `reconciled`; mismatch → stop, key revoked |
+| 6 Grant `personal` | owner | a new approval for the real worktree and amount; first tasks watched | each attempt reconciled before the next |
+| Roll back | owner | delete the pilot file or let the approval expire; stop the broker; revoke the key at Infistar | the gate returns `wait` exactly as before this design |
 
-Step 3 is the first time any request reaches `infistar.ai`. Nothing before it needs the key.
+Step 4 is the first time any byte reaches `infistar.ai`, and it goes through the same gate, capability and broker
+as a real attempt. Nothing is registered in global OMP at any step, so there is nothing to fingerprint or probe.
 
-## 13. Open questions for the owner
+## 13. Open questions (blocking unless marked)
 
-- **Q1. Billing model.** Is the Infistar credit prepaid (a balance that runs to zero), a subscription with a quota,
-  or postpaid? Can the account ever go negative or auto top-up? The design refuses anything without a hard limit.
-- **Q2. Models offered.** Which exact model ids does Infistar serve for Claude Fable 5.2, Opus 5.5, Sonnet 5.5,
-  Haiku 5.5, GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra? Are Claude models offered at all, and through an
-  Anthropic-style endpoint or only the OpenAI-compatible one?
-- **Q3. Id format.** Do the ids contain `/` or `:`? (Affects selector parsing, 4.4.)
-- **Q4. Hard limit per key.** Can one key carry its own spending limit, separate from the account balance? If yes,
-  the pilot key should be limited to `total_cap`.
-- **Q5. Cap values.** `total_cap` for the pilot, `run_cap` per run, and the currency. Should the cap reset per week
-  like the quota windows, or be one fixed amount until the owner raises it?
-- **Q6. Balance evidence.** Is there a balance or usage endpoint? If not, how often will the owner attest the
-  balance, and is 15 minutes (`evidence_max_age_s`) the right staleness limit for an API reading?
-- **Q7. Context and effort.** What context window and which reasoning levels does Infistar accept per model? A route
-  at `high` is not run at a lower level; it waits.
-- **Q8. Reviewer roles.** May a cross-family reviewer or verifier ever run on Infistar, or do those roles always
-  wait for native/Devin? The design says wait.
-- **Q9. 429 rule.** Should one Devin 429 be enough, or the proposed rule (telemetry agrees, or a second 429 within
-  an hour)?
-- **Q10. Reserve and mid-task.** Devin counts as out at the 15% weekly reserve, so Infistar credit is spent while
-  that reserve is untouched (exhaustion mode lowers it to 0 only when all three pools are low). Is that intended, or
-  should the reserve be used before paid credit? And when a task is on Devin mid-task and native has recovered, is
-  paying Infistar acceptable, or should the task wait?
-- **Q11. Scope of "personal".** Only `--profile personal`? `img2threejs.json` has `company: personal` but cannot be
-  loaded as a profile today; pixelforge and studio are refused by this design.
-- **Q12. Data terms.** Does Infistar log or train on prompts? Personal repos still contain the owner's code.
-- **Q13. Key custody.** Is the login Keychain acceptable, or is a separate keychain or an env file outside repos
-  (0600) preferred? The env-file option exposes the key to the worker's shell (section 9).
+Facts only Infistar can give:
+
+- **I1. Hard cap.** Can one dedicated key or wallet have a hard spend limit with no overage and no auto top-up, and
+  an expiry? Does the key have a non-secret id? Can cap, used amount, top-up state and expiry be read through an
+  API with that key? Without a provable hard cap the tier stays parked.
+- **I2. The pilot model.** Exact model id (does it contain `/` or `:`), endpoint shape (OpenAI-compatible or
+  Anthropic-style), the request field and value for the chosen effort, context window, maximum output, and whether
+  the response (streamed and not) always carries the model id.
+- **I3. Usage.** Does every response carry a response id and usage (also when streamed)? Is there per-request
+  usage or only a running total per key?
+- **I4. Data terms** *(not blocking the smoke; blocking step 6)*. Does Infistar store or train on prompts?
+
+Decisions and facts only the owner can give:
+
+- **O1. Pilot choice.** Which model and effort, which personal worktree (Orca id), and the amount, currency and
+  expiry for the smoke and for the pilot.
+- **O2. Launch channel.** May an Orca agent be registered whose command is the launcher (or will Orca gain a
+  per-launch hook)? Without one the capability cannot reach a worker.
+- **O3. Broker identity.** Is a dedicated OS account and local service (admin install) acceptable, or should the
+  broker run on another host?
+- **O4. Caller binding** *(only if T-45 is not provable)*. May the pilot run when a same-user process could reuse
+  an attempt's capability within that attempt's bounds?
+- **O5. Cap proof** *(only if I1 has no API)*. Is an owner attestation, or a deliberate cap-hit test that spends
+  the whole smoke amount, acceptable evidence? The default is park.
+
+To verify offline during step 2 (no one needs to answer):
+
+- **V1.** Whether `omp usage --json` gives, for every Devin credential, numeric windows with reset times and the
+  models they cover. If it does not, Devin can never be proven out and the tier never triggers.
+- **V2.** Whether the OMP transcript records the upstream response id; if not, receipts are matched by order within
+  the single-session directory and any count difference is `unknown`.
+- **V3.** Whether `PI_CODING_AGENT_DIR` isolates models, settings, credentials and sessions completely in 19.4.7.
+
+Closed since revision 1: the 429 rule (dropped), reviewer roles on Infistar (never), reserve before paid credit
+(provider exhaustion only), scope of "personal" (the one tuple of section 7), Keychain custody (replaced by O3).
 
 ## 14. Residual risks
 
-- A gateway can serve a different model while reporting the requested id; metadata checks cannot see that. The smoke
-  in step 3 and periodic spot checks are the only control.
-- Layers B and C estimate cost from prices the owner entered; a price change at Infistar makes them wrong until the
-  balance reconciliation notices. Layer A is the guarantee.
-- The key is readable by any process of the owner's user while a lease is open (section 9).
-- `session.maxCost` lets one request in flight finish past the cap; the reservation margin covers one worst request.
-- The project `.omp/config.yml` written per dispatch is a file in the worktree; scope guards must ignore it and
-  settle must remove it. If a hard-killed run leaves it behind, the next dispatch refuses (T-38) until it is cleaned.
-- Verified facts about OMP come from the 19.4.7 bundled docs; `update.auto` should stay `false` so an OMP upgrade is
-  a deliberate step followed by T-42.
+- A gateway can serve another model while returning the requested id. No check here detects that.
+- The hard cap is the vendor's promise. If the vendor's cap or its reporting is wrong, local checks cannot correct
+  it; the dedicated key and its expiry limit the exposure.
+- One request in flight can complete after a revoke or past an advisory stop; the hard cap still applies to it.
+- The key can leak through root, the broker account, a broker bug or the vendor. Tests show absence in named sinks
+  only.
+- A same-user process may be able to reuse a capability within one attempt's bounds if caller binding is not
+  provable (O4).
+- The broker is new code in the request path; a broker fault parks the tier (fail closed) but can also end a
+  healthy attempt.
+- OMP facts come from the 19.4.7 bundled docs; an OMP upgrade is a deliberate step followed by T-19 to T-24, T-42.
 
 ## 15. Alternatives considered
 
-- **Add `infistar` to `retry.fallbackChains` after Devin.** Rejected: OMP walks chains on any provider error and on a
-  missing credential, with no profile, credit or "proven out" check (requirement 3).
-- **Key in `~/.omp/.env` or an exported variable.** Rejected: literal-name fallback and exposure to worker tools.
-- **Local metering proxy** (`baseUrl` → loopback; the proxy holds the key, pre-authorises each request against the
-  lease and refuses at the cap). Strongest cap and best key isolation, but a new daemon and new code in the request
-  path. Recommended as phase 2 once the pilot shows the tier is worth keeping.
-- **Infistar as a normal pool in `pacing`** (daily threshold, rotation, exhaustion mode). Rejected: it is money, not
-  a renewable window; mixing it into rotation would let pacing logic spend credit.
+- **`infistar` in `retry.fallbackChains`, or as a global provider with a gated key helper** (revision 1). Rejected:
+  OMP has paths that never pass the gate (CLI, roles, subagents, catalogue refresh, probes), and a helper's output
+  is cached and readable by the worker's user.
+- **Per-dispatch `<worktree>/.omp/config.yml`.** Rejected: a repo-side config edit, bound to cwd, visible to every
+  process in the worktree.
+- **Local budget with reservations as the cap.** Rejected as a guarantee: estimates only. Kept as nothing more
+  than the one-at-a-time grant state.
+- **Caller-side 429 counting.** Rejected: no provider evidence.
+- **Postponed, not rejected:** more than one model, worktree or concurrent attempt; automatic notices to Nho;
+  reviewers on Infistar.
