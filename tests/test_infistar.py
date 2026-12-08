@@ -377,8 +377,14 @@ class UsageTest(HomeCase):
         with open(path, "a") as handle:
             handle.write(json.dumps({"type": "message", "message": message}) + "\n")
 
+    def served(self, directory, **models):
+        with open(directory / "agent" / infistar.SERVED, "a") as handle:
+            for ident, model in models.items():
+                handle.write(json.dumps({"id": ident, "model": model}) + "\n")
+
     def test_reported_usage_reaches_ledger_and_span(self):
         directory = self.attempt("T1", answers=[{"usage": ONE, "responseId": "r1"}, {"usage": ONE, "responseId": "r2"}])
+        self.served(directory, r1="gpt-6.2-sol", r2="gpt-6.2-sol")
         infistar.attach(directory, "ctx_1", "task_1")
         [row], [(args, kwargs)] = self.settle(directory)
         self.assertEqual((row["provider"], row["model_actual"], row["dispatch"], row["usage"]),
@@ -406,11 +412,21 @@ class UsageTest(HomeCase):
                          ("unknown", 0, None, ["infistar_429"]))
         self.assertNotIn("gen_ai.response.model", args[1])
 
+    def test_the_model_omp_fills_in_is_no_evidence(self):
+        """Review r1 item 7: a successful answer whose wire carried no model. OMP 19.4.7 writes the requested model
+        into message.model by itself; that is not evidence, so the row says unknown and keeps the usage."""
+        directory = self.attempt("T1", answers=[{"usage": ONE, "responseId": "r1", "stopReason": "stop"}])
+        [row], [(args, _)] = self.settle(directory)
+        self.assertEqual((row["model_actual"], row["usage"], row["tokens"]["totalTokens"], row["requests"]),
+                         ("unknown", "reported", 14, 1))
+        self.assertNotIn("gen_ai.response.model", args[1])
+        self.assertEqual(args[1]["gen_ai.usage.input_tokens"], 11)
+
     def test_the_recorded_model_is_the_one_that_answered(self):
         directory = self.attempt("T1")
-        self.answer(directory, usage=ONE, responseId="r1", model="gpt-6.2-sol-mini")
+        self.answer(directory, usage=ONE, responseId="r1", responseModel="gpt-6.2-sol-mini")
         self.answer(directory, usage=ONE, responseId="r2")
-        (directory / "agent" / infistar.SERVED).write_text(json.dumps({"id": "r2", "model": "other-model"}) + "\n")
+        self.served(directory, r2="other-model")
         self.answer(directory, responseId="r3", stopReason="error", errorStatus=500)
         rows, spans = self.settle(directory)
         self.assertEqual({r["model_actual"] for r in rows}, {"gpt-6.2-sol-mini", "other-model", "unknown"})
