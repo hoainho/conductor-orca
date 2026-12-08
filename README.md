@@ -33,7 +33,7 @@ Owner rules of 2026-12-07 (`~/.orca/bots/nho/memory/conductor-strategy.md`); dat
 
 ### Infistar, the last tier (`bin/infistar-check`)
 
-After native and Devin, the same Claude/GPT model on Infistar: `personal` profile only, and only when a fresh, complete `omp usage` reading shows Devin cannot serve. The model map `config/infistar-models.json` ships empty, so the tier parks until the owner fills it; the key stays in the macOS Keychain. `quota-gate` considers the tier only with `QUOTA_PROFILE=personal` (`bin/dispatch` sets it). `bin/infistar-check status|settle|release` reports readiness, writes usage to the ledger and clears a park or hold; none of them contacts Infistar. Not verified live. Rules, error handling, limits and the go-live steps: [`docs/infistar-fallback.md`](docs/infistar-fallback.md).
+After native and Devin, the same Claude/GPT model on Infistar: `personal` profile only, and only when a fresh, complete `omp usage` reading shows Devin cannot serve. The model map `config/infistar-models.json` ships empty, so the tier parks until the owner fills it; the key stays in the macOS Keychain. `quota-gate` considers the tier only with `QUOTA_PROFILE=personal` (`bin/dispatch` sets it). `bin/infistar-check status|settle|release|held` reports readiness, writes usage to the ledger, clears a park or hold, and answers the park/hold check each attempt's guard runs before every request; none of them contacts Infistar. Not verified live. Rules, error handling, limits and the go-live steps: [`docs/infistar-fallback.md`](docs/infistar-fallback.md).
 
 ### `bin/dispatch`: quota-gated local Orca workers
 
