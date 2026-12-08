@@ -8,7 +8,6 @@ warning: the reserve stays. Writer roles can never be listed or served.
 import argparse
 from datetime import datetime
 import json
-import math
 import os
 import re
 import stat
@@ -82,7 +81,7 @@ def problem(entry, rules):
     if not isinstance(roles, list) or not roles or any(role not in ROLES for role in roles):
         return "roles must be a non-empty list out of %s" % ", ".join(ROLES)
     floor, reserve = entry["floor"], float(rules["pacing"]["reserve"])
-    if type(floor) not in (int, float) or not math.isfinite(floor) or not 0 <= floor < reserve:
+    if type(floor) not in (int, float) or not 0 <= floor < reserve:      # NaN and infinities fail the range too
         return "floor must be a number from 0 up to (not including) the reserve %s" % reserve
     if expiry(entry["expires_at"]) is None:
         return "expires_at must be an ISO 8601 time with a zone, e.g. 2026-12-10T07:00:00Z"

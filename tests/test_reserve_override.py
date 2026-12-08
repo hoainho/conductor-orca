@@ -142,6 +142,7 @@ class GateOverrideTest(OverrideCase):
                "roles not a list": entry(roles="review"), "floor at the reserve": entry(floor=0.15),
                "negative floor": entry(floor=-0.1), "boolean floor": entry(floor=False),
                "text floor": entry(floor="0"), "naive expiry": entry(expires_at="2026-12-30T00:00:00"),
+               "NaN floor": entry(floor=float("nan")), "huge floor": entry(floor=10 ** 400),
                "no expiry": {k: v for k, v in entry().items() if k != "expires_at"},
                "item not int": entry(owner_item="201"), "event shape": entry(owner_event="e4962 x"),
                "unknown key": entry(extra=1), "not an object": "devin"}
