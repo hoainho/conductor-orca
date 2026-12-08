@@ -226,6 +226,9 @@ def check_report(worker_report, task_spec, worktree=None, base=None):
                        criterion=criterion_id)
     scope = set(task_spec.get("files_in_scope") or [])
     reported = set(worker_report.get("files_changed") or [])
+    if bad := scope_rules.invalid(scope):
+        _error(errors, "invalid_scope", "files_in_scope has entries that are not canonical repo-relative paths: %s"
+               % ", ".join(bad[:5]), entries=bad)
     for path in reported:
         if not scope_rules.matches(path, scope):
             _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)

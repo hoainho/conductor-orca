@@ -310,24 +310,32 @@ def _prepare_claude(path, row, scope, dry_run):
     directory = model_route.state_directory().resolve() / "claude-dispatch" / row["checkpoint_id"]
     if directory.is_relative_to(path.resolve()):
         raise DispatchError("Claude scope and scratch must be outside the worker worktree")
-    scope_file, scratch = directory / "scope.json", directory / "scratch"
+    scope_file, scratch, run_file = directory / "scope.json", directory / "scratch", directory / "run.json"
+    # The hook lets the worker write exactly the checkpoint its spec names, wherever ORCA_LEDGER put it.
+    checkpoint = _checkpoint_path(row["checkpoint_id"])
+    if checkpoint.resolve().is_relative_to(path.resolve()):
+        raise DispatchError("the checkpoint must be outside the worker worktree; point ORCA_LEDGER elsewhere")
     flags_path = Path(common.HOME) / ".conductor" / "hook-flags.jsonl"
     env = dict(CONDUCTOR_SCRATCH_DIR=str(scratch), CONDUCTOR_TASK_ID=row["quota_task"],
-               CONDUCTOR_DISPATCH_ID=row["checkpoint_id"], CONDUCTOR_SCOPE_MODE="exact", CONDUCTOR_SCOPE_REQUIRED="1")
+               CONDUCTOR_DISPATCH_ID=row["checkpoint_id"], CONDUCTOR_SCOPE_MODE="exact", CONDUCTOR_SCOPE_REQUIRED="1",
+               CONDUCTOR_RUN_FILE=str(run_file))
     install = [sys.executable, "-I", "-B", str(BIN / "install-claude-hooks"), str(path), "--apply",
                "--scope-file", str(scope_file), "--flags-path", str(flags_path),
                "--launch-env", json.dumps(env, separators=(",", ":"))]
     print(shlex.join(install), flush=True)
     if dry_run:
-        print(f"write {shlex.quote(str(scope_file))} (0600); mkdir {shlex.quote(str(scratch))} (0700)", flush=True)
+        print(f"write {shlex.quote(str(scope_file))} and {shlex.quote(str(run_file))} (0600); "
+              f"mkdir {shlex.quote(str(scratch))} (0700)", flush=True)
         return
     result = _run(install)
     if result.returncode:
         raise DispatchError("install-claude-hooks failed; no Claude worker started")
     directory.mkdir(mode=0o700, parents=True)
     scratch.mkdir(mode=0o700)
-    with os.fdopen(os.open(scope_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
-        handle.write(scope)
+    run = json.dumps({"schema_version": 1, "dispatch_id": row["checkpoint_id"], "checkpoint": str(checkpoint)})
+    for target, payload in ((scope_file, scope), (run_file, run.encode("utf-8") + b"\n")):
+        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(payload)
     row["hook_context_id"] = row["checkpoint_id"]
 
 

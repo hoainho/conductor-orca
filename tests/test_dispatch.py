@@ -233,8 +233,12 @@ class DispatchTest(unittest.TestCase):
                 self.assertFalse(Path(env["CONDUCTOR_SCOPE_FILE"]).is_relative_to(worktree))
                 self.assertTrue(Path(env["CONDUCTOR_SCRATCH_DIR"]).is_dir())
                 self.assertFalse((worktree / ".claude/settings.local.json").exists())
-                # The hook derives the writable checkpoint from CONDUCTOR_DISPATCH_ID: it must be the one in the spec.
-                self.assertIn("checkpoints/%s.md" % env["CONDUCTOR_DISPATCH_ID"], self.records("CALLS")[-1]["spec"])
+                # The hook reads the writable checkpoint from the run file (ORCA_LEDGER moved it here): same as the spec.
+                run = json.loads(Path(env["CONDUCTOR_RUN_FILE"]).read_text())
+                self.assertEqual(stat.S_IMODE(Path(env["CONDUCTOR_RUN_FILE"]).stat().st_mode), 0o600)
+                self.assertEqual(run["dispatch_id"], env["CONDUCTOR_DISPATCH_ID"])
+                self.assertIn("read `%s`" % run["checkpoint"], self.records("CALLS")[-1]["spec"])
+                self.assertEqual(Path(run["checkpoint"]).parent.parent, Path(self.env["ORCA_LEDGER"]).resolve().parent)
 
     def test_review_inside_the_devin_reserve_is_stamped_with_the_owner_override(self):
         self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
@@ -247,13 +251,22 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.records("ORCA_LEDGER"), [])
         path.write_text(json.dumps({"schema_version": 1, "entries": [
             {"pool": "devin", "roles": ["review"], "floor": 0.0, "expires_at": quota.iso(NOW + DAY),
-             "owner_item": 201, "owner_event": "event_42"}]}), encoding="utf-8")
+             "owner_item": 201, "owner_event": "event_42", "while_exhausted": "openai-codex"}]}), encoding="utf-8")
         path.chmod(0o600)
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         row = self.records("ORCA_LEDGER")[-1]
         self.assertEqual(row["reserve_override"], "201/event_42")
         self.assertEqual(row["selected"], "devin/gpt-6-2-astra:high")
+
+    def test_claude_dispatch_refuses_a_checkpoint_inside_the_worktree(self):
+        worktree = self.guard_worktree()
+        self.write_json(self.task, {"id": "T-scope", "role": "implement", "tier": "S", "scope": ["src/allowed.py"]})
+        self.env["ORCA_LEDGER"] = str(worktree / "ledger.jsonl")
+        result = self.launch()
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("checkpoint", result.stderr)
+        self.assertFalse(any(call["args"][:2] == ["orchestration", "worker-start"] for call in self.records("CALLS")))
 
     def test_claude_dispatch_aborts_after_installer_refusal(self):
         worktree = self.guard_worktree()

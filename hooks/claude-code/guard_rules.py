@@ -8,8 +8,9 @@ Scope list (files the task may touch), first source that is set wins:
                             plain text with one glob per line ('#' comments allowed)
   CONDUCTOR_FILES_IN_SCOPE  inline list, newline or comma separated
 Neither set: the scope rule is off. A scope source that is set but unreadable or empty fails closed.
-Whatever the list says, the run may write its own checkpoint (~/.conductor/checkpoints/<CONDUCTOR_DISPATCH_ID>.md) and
-inside CONDUCTOR_SCRATCH_DIR, both outside the worktree.
+Whatever the list says, the run may write inside CONDUCTOR_SCRATCH_DIR and the checkpoint that the dispatcher's run
+file (CONDUCTOR_RUN_FILE) names, both outside the worktree. That exception never creates a link or writes to a file
+with several hard links.
 """
 import hashlib
 import json
@@ -51,6 +52,7 @@ BOUND_RES = (
     ("places", re.compile(r"\bplaces\s*=\s*(\d+)"), -1),
     ("tolerance", re.compile(r"\b(?:delta|atol|rtol|abs|rel)\s*=\s*(\d+(?:\.\d+)?(?:e-?\d+)?)", re.I), 1),
 )
+CP_LINK_RE = re.compile(r"--link|--symbolic-link|-[A-Za-z]*[ls][A-Za-z]*")  # cp options that make links, not copies
 SNAPSHOT_FLAGS = {"--updatesnapshot", "--update-snapshot", "--update-snapshots", "--snapshot-update", "--update-snapshots-all"}
 RUNNERS = {"jest", "vitest", "ava", "mocha", "playwright", "karma", "tap", "ts-jest"}
 PKG_RUNNERS = {"npm", "npx", "yarn", "pnpm", "bun", "bunx"}
@@ -59,23 +61,6 @@ SHELLS = {"bash", "sh", "zsh", "dash"}
 
 
 # ------------------------------------------------------------------ scope
-def path_in_scope(rel, patterns):
-    """CONDUCTOR_SCOPE_MODE=glob: the shared matcher plus hook-only forms ('./x', 'dir/', and 'dir' for what is under it)."""
-    rel = os.path.normpath(rel).replace(os.sep, "/")
-    for pattern in patterns:
-        pattern = pattern.strip().replace("\\", "/")
-        while pattern.startswith("./"):
-            pattern = pattern[2:]
-        if not pattern:
-            continue
-        if pattern.endswith("/"):
-            if rel.startswith(pattern) or rel == pattern[:-1]:
-                return True
-        elif _scope.matches(rel, [pattern]) or (not _scope.is_pattern(pattern) and rel.startswith(pattern + "/")):
-            return True
-    return False
-
-
 MAX_SCOPE_BYTES = 256 * 1024
 
 
@@ -113,11 +98,10 @@ def _read_scope_file(source, worktree):
         os.close(fd)
 
 
-def scope_match(rel, patterns, env):
-    """The matcher bin/report-check uses (conductor_orca.scope): exact paths and `*`/`**`/`?` patterns."""
-    if (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob":
-        return path_in_scope(rel, patterns)
-    return _scope.matches(rel, patterns)  # load_scope refuses entries that are not canonical
+def scope_match(rel, patterns, env=None):
+    """The matcher bin/report-check uses (conductor_orca.scope). No environment setting, CONDUCTOR_SCOPE_MODE included,
+    changes the answer."""
+    return _scope.matches(rel, patterns)
 
 
 def load_scope(env, worktree=None):
@@ -153,11 +137,10 @@ def load_scope(env, worktree=None):
     patterns = [p for p in patterns if p.strip()]
     if not patterns:
         return None, "the task's scope list is empty; refusing to treat that as 'everything is allowed'"
-    if (env.get("CONDUCTOR_SCOPE_MODE") or "") != "glob":
-        bad = [p for p in patterns if p != os.path.normpath(p) or os.path.isabs(p) or p == "." or p.startswith("../")]
-        if bad:
-            return None, ("the scope list has entries that are not canonical repo-relative paths (%s); bin/report-check compares them "
-                          "verbatim, so the dispatcher must write them as `dir/file.ext` without './', '..', '//' or a trailing '/'" % ", ".join(bad[:5]))
+    bad = _scope.invalid(patterns)
+    if bad:
+        return None, ("the scope list has entries that are not canonical repo-relative paths (%s); bin/report-check refuses them "
+                      "too, so the dispatcher must write `dir/file.ext` or `dir/**` without './', '..', '//' or a trailing '/'" % ", ".join(bad[:5]))
     return patterns, None
 
 
@@ -195,6 +178,25 @@ def _anchored(path):
     return os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
 
 
+def _run_checkpoint(env, worktree):
+    """The checkpoint path the dispatcher recorded in this run's run file, or None. Never guessed: the dispatcher's
+    ledger setting decides where checkpoints live. The file is read like the scope file (private, outside the worktree)."""
+    source, run = env.get("CONDUCTOR_RUN_FILE"), env.get("CONDUCTOR_DISPATCH_ID")
+    if not source or not run:
+        return None
+    text, error = _read_scope_file(source, worktree)
+    if error:
+        return None
+    try:
+        data = json.loads(text)
+        path = data["checkpoint"]
+        if data["schema_version"] != 1 or data["dispatch_id"] != run or not os.path.isabs(path):
+            return None
+        return _anchored(path) if os.path.basename(path) == run + ".md" else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 class Paths:
     def __init__(self, payload, env):
         self.cwd = os.path.realpath(payload.get("cwd") or os.getcwd())
@@ -202,13 +204,9 @@ class Paths:
         extra = [p for p in (env.get("CONDUCTOR_SCOPE_EXTRA_ROOTS") or "").split(os.pathsep) if p]
         self.free_roots = [os.path.realpath(p) for p in extra]  # only what the dispatcher names for this task
         self.scratch = _anchored(env["CONDUCTOR_SCRATCH_DIR"]) if env.get("CONDUCTOR_SCRATCH_DIR") else None
-        run = env.get("CONDUCTOR_DISPATCH_ID") or ""
-        self.checkpoint = None
-        if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", run):  # the dispatcher's checkpoint id
-            folder = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".conductor", "checkpoints")
-            self.checkpoint = os.path.join(os.path.realpath(folder), run + ".md")
-        self.glob = (env.get("CONDUCTOR_SCOPE_MODE") or "") == "glob"
+        self.checkpoint = _run_checkpoint(env, self.worktree)
         self.scope_file = os.path.realpath(env["CONDUCTOR_SCOPE_FILE"]) if env.get("CONDUCTOR_SCOPE_FILE") else None
+        self.run_file = os.path.realpath(env["CONDUCTOR_RUN_FILE"]) if env.get("CONDUCTOR_RUN_FILE") else None
 
     def resolve(self, path, cwd=None):
         """-> (absolute real path, path relative to the worktree or None when outside)."""
@@ -219,17 +217,29 @@ class Paths:
         return absolute, None
 
     def in_scope(self, rel, patterns):
-        return path_in_scope(rel, patterns) if self.glob else scope_match(rel, patterns, {})
+        return scope_match(rel, patterns)
 
     def is_free(self, absolute):
         return any(absolute == r or absolute.startswith(r + os.sep) for r in self.free_roots)
 
-    def is_run_path(self, absolute, rel):
-        """This run's checkpoint or scratch: writable even when the scope list is empty or broken."""
-        if rel is not None:
+    def is_run_path(self, absolute, rel, kind="write"):
+        """This run's checkpoint or scratch: writable even when the scope list is empty or broken. Not for creating a
+        link, and not for writing or moving a file with several hard links: each reaches outside these paths. Removing
+        one name of such a file changes no content, so that stays allowed."""
+        if rel is not None or kind == "link":
             return False
-        return absolute == self.checkpoint or bool(
-            self.scratch and (absolute == self.scratch or absolute.startswith(self.scratch + os.sep)))
+        if absolute != self.checkpoint and not (
+                self.scratch and (absolute == self.scratch or absolute.startswith(self.scratch + os.sep))):
+            return False
+        if kind == "delete":
+            return True
+        try:
+            info = os.lstat(absolute)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        return stat.S_ISDIR(info.st_mode) or info.st_nlink == 1
 
 
 def is_test_path(rel):
@@ -239,7 +249,7 @@ def is_test_path(rel):
 
 
 def is_tamper_path(rel, absolute=None, paths=None):
-    if paths is not None and paths.scope_file and absolute == paths.scope_file:
+    if paths is not None and absolute and absolute in (paths.scope_file, paths.run_file):
         return True
     return bool(rel) and (rel.startswith(".claude/settings") or rel.startswith(".claude/hooks/") or rel.startswith(".claude/conductor-guard") or rel in (".git/config",) or
                           rel.startswith(".git/hooks/"))
@@ -634,6 +644,20 @@ def _positionals(args, value_flags=()):
         elif not a.startswith("-") or a == "-":
             out.append(a)
     return out
+
+
+def _target_directory(args):
+    """The -t / --target-directory value of cp, install or ln, or None."""
+    for index, a in enumerate(args):
+        if a == "--":
+            break
+        if a.startswith("--target-directory="):
+            return a.split("=", 1)[1]
+        if a == "--target-directory" or re.fullmatch(r"-[A-Za-z]*t", a):
+            return args[index + 1] if index + 1 < len(args) else None
+        if a.startswith("-t") and len(a) > 2:
+            return a[2:]
+    return None
 
 
 # ------------------------------------------------------------------ Bash rules
@@ -1085,10 +1109,22 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             if pos:
                 writes.append(("create", pos[-1], cwd, None))
                 writes.append(("move_dest", pos[-1], cwd, None))
-        elif cmd in ("cp", "install", "ln"):
+        elif cmd in ("cp", "install", "ln", "link"):
             pos = _positionals(args, ("-t", "--target-directory", "-m", "--mode", "-o", "-g"))
-            if pos:
-                writes.append(("create", pos[-1], cwd, None))
+            linking = cmd in ("ln", "link") or (cmd == "cp" and any(CP_LINK_RE.fullmatch(a) for a in args))
+            into = _target_directory(args)
+            sources = [p for p in pos if p != into] if into else pos[:-1]
+            if pos and not (linking and into):
+                writes.append(("link" if linking else "create", pos[-1], cwd, None))
+            dest = into or (pos[-1] if pos else None)
+            expand = bool(into) if linking else False
+            if dest and not linking:
+                absolute, rel = paths.resolve(dest, cwd)
+                expand = os.path.isdir(absolute) and paths.is_run_path(absolute, rel)
+            if expand:  # what is really written is <dir>/<name>, which in scratch may already link elsewhere
+                for source in sources:
+                    writes.append(("link" if linking else "create", os.path.join(dest, os.path.basename(source.rstrip("/"))),
+                                   cwd, None))
         elif cmd == "touch":
             for p in _positionals(args, ("-d", "-t", "-r", "--date", "--reference")):
                 writes.append(("create", p, cwd, None))
@@ -1142,7 +1178,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 seen_tamper.add(rel)
                 findings.append(_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute))
             continue
-        if paths.is_run_path(absolute, rel):
+        if paths.is_run_path(absolute, rel, kind):
             continue
         vendored = rel is not None and bool(set(rel.split("/")) & VENDORED)
         if scope_error:

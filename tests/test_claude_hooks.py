@@ -204,10 +204,11 @@ class FixtureCoverageTest(unittest.TestCase):
 
 class ScopeGlobTest(unittest.TestCase):
     def test_patterns(self):
-        ok = guard_rules.path_in_scope
+        ok = guard_rules.scope_match
         self.assertTrue(ok("src/a/b.ts", ["src/**"]))
-        self.assertTrue(ok("src/a.ts", ["src/"]))
-        self.assertTrue(ok("src/a/b.ts", ["src"]))
+        # Contract change (item 201 review, blocker 5): the hook has no forms of its own; report-check refuses these too.
+        self.assertFalse(ok("src/a.ts", ["src/"]))
+        self.assertFalse(ok("src/a/b.ts", ["src"]))
         self.assertTrue(ok("README.md", ["*.md"]))
         self.assertFalse(ok("docs/a.md", ["*.md"]))
         self.assertTrue(ok("docs/a.md", ["**/*.md"]))
@@ -220,9 +221,12 @@ class ScopeGlobTest(unittest.TestCase):
         d = tempfile.mkdtemp()
         text = os.path.join(d, "scope.txt")
         with open(text, "w") as f:
-            f.write("# comment\nsrc/**\n\ntests/\n")
+            f.write("# comment\nsrc/**\n\ntests/**\n")
         patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_SCOPE_FILE": text})
-        self.assertEqual((patterns, error), (["src/**", "tests/"], None))
+        self.assertEqual((patterns, error), (["src/**", "tests/**"], None))
+        patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_FILES_IN_SCOPE": "tests/"})
+        self.assertIsNone(patterns, "glob mode refuses a non-canonical entry like every other mode")
+        self.assertIn("tests/", error)
         patterns, error = guard_rules.load_scope({"CONDUCTOR_SCOPE_MODE": "glob", "CONDUCTOR_FILES_IN_SCOPE": "a/**, b.txt"})
         self.assertEqual((patterns, error), (["a/**", "b.txt"], None))
         self.assertEqual(guard_rules.load_scope({}), (None, None))

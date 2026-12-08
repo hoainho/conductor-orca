@@ -26,7 +26,7 @@ MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit"
 TOOL_EVENTS = (("PreToolUse", "pre"), ("PostToolUse", "post"), ("PostToolUseFailure", "post"))
 EVENTS = TOOL_EVENTS + (("PostToolBatch", "post"), ("UserPromptSubmit", "post"), ("Stop", "post"))
 DISPATCH_ENV = ("CONDUCTOR_SCRATCH_DIR", "CONDUCTOR_TASK_ID", "CONDUCTOR_DISPATCH_ID",
-                "CONDUCTOR_SCOPE_REQUIRED", "CONDUCTOR_SCOPE_MODE")
+                "CONDUCTOR_SCOPE_REQUIRED", "CONDUCTOR_SCOPE_MODE", "CONDUCTOR_RUN_FILE")
 
 
 class InstallError(Exception):

@@ -32,9 +32,16 @@ class Box(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.wt], check=True, env=GIT_ENV)
         self.scope_file = os.path.join(self.dispatch, "scope.json")
         self.scope(SCOPE)
+        self.run_file = os.path.join(self.dispatch, "run.json")
+        self.run_record(self.checkpoint)
         self.env = {"HOME": self.home, "PATH": os.environ["PATH"], "CONDUCTOR_SCOPE_FILE": self.scope_file,
                     "CONDUCTOR_SCOPE_MODE": "exact", "CONDUCTOR_SCOPE_REQUIRED": "1", "CONDUCTOR_DISPATCH_ID": RUN_ID,
-                    "CONDUCTOR_SCRATCH_DIR": self.scratch}
+                    "CONDUCTOR_SCRATCH_DIR": self.scratch, "CONDUCTOR_RUN_FILE": self.run_file}
+
+    def run_record(self, checkpoint, run_id=RUN_ID, mode=0o600):
+        with open(self.run_file, "w") as handle:
+            json.dump({"schema_version": 1, "dispatch_id": run_id, "checkpoint": checkpoint}, handle)
+        os.chmod(self.run_file, mode)
 
     def scope(self, entries):
         with open(self.scope_file, "w") as handle:
@@ -104,9 +111,38 @@ class SharedMatcherTest(Box):
         self.assertFalse(scope.matches("src/a.ts", ["src/"]), "a directory needs dir/**")
         self.assertTrue(scope.matches("app/[id].tsx", ["app/[id].tsx"]))
 
-    def report_check(self, files_changed):
+    # (scope entries, repo-relative path, may it be written). Both gates must give this answer, in every scope mode.
+    GATE_CASES = [
+        (["src"], "src/a.ts", False), (["src/"], "src/a.ts", False), (["src/**"], "src/a.ts", True),
+        (["src/*"], "src/deep/a.ts", False), (["src/a.ts"], "src/a.ts", True), (["./src/a.ts"], "src/a.ts", False),
+        (["src//a.ts"], "src/a.ts", False), (["src/a.ts", "lib/"], "src/a.ts", False),
+        (["src/**", "../x"], "src/a.ts", False), (["/abs", "src/**"], "src/a.ts", False),
+        (["**/*.md"], "docs/a.md", True), (["*.md"], "docs/a.md", False)]
+
+    def test_both_gates_give_the_same_answer(self):
+        self.commit_base()
+        for entries, rel, allowed in self.GATE_CASES:
+            path = os.path.join(self.wt, rel)
+            self.scope(entries)
+            for mode in ("exact", "glob"):
+                with self.subTest(entries=entries, path=rel, gate="hook", mode=mode):
+                    self.env["CONDUCTOR_SCOPE_MODE"] = mode
+                    self.assertEqual(self.write(path) == [], allowed)
+            with self.subTest(entries=entries, path=rel, gate="report-check"):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as handle:
+                    handle.write("x\n")
+                self.assertEqual(self.report_check([rel], entries) == [], allowed)
+                os.unlink(path)
+
+    def commit_base(self):
+        subprocess.run(["git", "-C", self.wt, "-c", "user.name=F", "-c", "user.email=f@example.test",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                        "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=GIT_ENV)
+
+    def report_check(self, files_changed, entries=SCOPE):
         spec = {"schema_version": 1, "task": "T", "profile": "p", "repo": "r", "role": "implement",
-                "budget": {"max_cost_usd": 1, "max_time": "1m"}, "files_in_scope": SCOPE, "context_pack": "", "rules": "r",
+                "budget": {"max_cost_usd": 1, "max_time": "1m"}, "files_in_scope": entries, "context_pack": "", "rules": "r",
                 "criteria": [{"id": "c1", "text": "t", "level": "e2e", "test": "t"}]}
         worker = {"schema_version": 1, "result": "done", "criteria": [{"id": "c1", "status": "met"}],
                   "files_changed": files_changed, "tests_added": 0, "tests_removed": 0, "risks": [],
@@ -115,9 +151,7 @@ class SharedMatcherTest(Box):
         return [(e["code"], e.get("path")) for e in result["errors"]]
 
     def test_report_check_accepts_what_the_hook_accepted(self):
-        subprocess.run(["git", "-C", self.wt, "-c", "user.name=F", "-c", "user.email=f@example.test",
-                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
-                        "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=GIT_ENV)
+        self.commit_base()
         new = "proposals/infistar/new/a.yml"
         os.makedirs(os.path.join(self.wt, os.path.dirname(new)))
         with open(os.path.join(self.wt, new), "w") as handle:
@@ -163,6 +197,68 @@ class RunPathsTest(Box):
         os.symlink(self.outside, self.scratch)
         self.assertEqual(self.write(os.path.join(self.outside, "a")), ["file_out_of_scope"],
                          "a link planted at the scratch path allows nothing new")
+
+    def test_a_moved_checkpoint_root_is_read_from_the_run_file(self):
+        moved = os.path.join(self.outside, "ledger", "checkpoints", RUN_ID + ".md")
+        self.run_record(moved)
+        self.assertEqual(self.write(moved), [])
+        self.assertEqual(self.bash("echo x >> '%s'" % moved), [])
+        self.assertEqual(self.write(self.checkpoint), ["file_out_of_scope"], "no guessed path")
+
+    def test_a_run_file_that_cannot_be_trusted_names_no_checkpoint(self):
+        evil = os.path.join(self.outside, "notes.md")
+        for name, arrange in (("not this run's name", lambda: self.run_record(evil)),
+                              ("another run", lambda: self.run_record(self.checkpoint, run_id="x")),
+                              ("group writable", lambda: self.run_record(self.checkpoint, mode=0o620)),
+                              ("missing", lambda: os.unlink(self.run_file))):
+            with self.subTest(name):
+                arrange()
+                self.assertEqual(self.write(evil), ["file_out_of_scope"])
+                self.assertEqual(self.write(self.checkpoint), ["file_out_of_scope"])
+        del self.env["CONDUCTOR_RUN_FILE"]
+        self.assertEqual(self.write(self.checkpoint), ["file_out_of_scope"])
+
+    def test_the_run_file_is_guarded(self):
+        self.assertEqual(self.write(self.run_file), ["guard_tamper"])
+
+    def victim(self):
+        path = os.path.join(self.outside, "victim")
+        with open(path, "w") as handle:
+            handle.write("keep\n")
+        return path
+
+    def test_hard_linked_run_files_are_not_overwritten(self):
+        victim = self.victim()
+        os.makedirs(self.checkpoints)
+        inside = os.path.join(self.scratch, "log.txt")
+        for path in (self.checkpoint, inside):
+            os.link(victim, path)
+            with self.subTest(path=path):
+                self.assertEqual(self.write(path), ["file_out_of_scope"])
+                for command in ("echo x > '%s'", "echo x >> '%s'", "echo x | tee '%s'", "truncate -s 0 '%s'"):
+                    self.assertEqual(self.bash(command % path), ["file_out_of_scope"], command)
+        for command in ("cp '%s' '%s/'" % (os.path.join(self.wt, "log.txt"), self.scratch),
+                        "cp log.txt '%s'" % self.scratch):
+            self.assertIn("file_out_of_scope", self.bash(command), command)
+        self.assertEqual(self.bash("rm '%s'" % inside), [], "removing one name changes no other file")
+        renamed = inside + ".2"
+        self.assertIn("file_out_of_scope", self.bash("mv '%s' '%s' && echo x > '%s'" % (inside, renamed, renamed)),
+                      "a rename must not carry the link to a name the guard has not seen yet")
+
+    def test_links_are_not_created_through_the_run_paths(self):
+        victim = self.victim()
+        os.makedirs(self.checkpoints)
+        name = os.path.join(self.scratch, "x")
+        for command in ("ln '%s' '%s'" % (victim, name), "ln -s '%s' '%s'" % (victim, name),
+                        "ln -sf '%s' '%s'" % (victim, self.checkpoint), "link '%s' '%s'" % (victim, name),
+                        "cp -l '%s' '%s'" % (victim, name), "cp -as '%s' '%s'" % (victim, name),
+                        "cp --link '%s' '%s'" % (victim, name), "ln -t '%s' log.txt" % self.scratch,
+                        "ln --target-directory='%s' log.txt" % self.scratch,
+                        "ln '%s' '%s' && echo x > '%s'" % (victim, name, name)):
+            with self.subTest(command=command):
+                self.scope(["log.txt"])
+                self.assertIn("file_out_of_scope", self.bash(command))
+        self.assertEqual(self.bash("cp log.txt '%s'" % name), [], "a plain copy into scratch is still fine")
 
     def test_scratch_cannot_reach_the_scope_list_or_the_worktree(self):
         self.assertEqual(self.write(os.path.join(self.scratch, "..", "scope.json")), ["guard_tamper"])

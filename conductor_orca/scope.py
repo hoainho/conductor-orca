@@ -2,7 +2,8 @@
 
 An entry is a repo-relative file path, or a pattern when it holds `*` or `?`: `*` and `?` stay inside one path segment,
 `**/` is any number of directories (also none), `**` is anything. Matching is on strings only, so `dir/**` covers files
-in directories that do not exist yet. A pattern never matches a path that is not canonical (`a/../b`, `/a`, `./a`).
+in directories that do not exist yet. Only canonical repo-relative strings count: a path such as `a/../b`, `/a` or
+`./a` is never covered, and one entry written that way (or with `//` or a trailing `/`) voids the whole list.
 """
 import posixpath
 import re
@@ -30,7 +31,14 @@ def _canonical(path):
             and not path.startswith("../"))
 
 
+def invalid(entries):
+    """The entries that are not canonical repo-relative paths or patterns. Both gates refuse a list that has any."""
+    return sorted(entry for entry in entries if entry.strip() and not _canonical(entry))
+
+
 def matches(path, entries):
     """Is the repo-relative `path` covered by the scope `entries`?"""
-    return any(path == entry or (is_pattern(entry) and _canonical(path) and
-                                 re.fullmatch(_regex(entry), path, re.S) is not None) for entry in entries)
+    if invalid(entries) or not _canonical(path):
+        return False
+    return any(path == entry or (is_pattern(entry) and re.fullmatch(_regex(entry), path, re.S) is not None)
+               for entry in entries)
