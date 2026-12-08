@@ -23,10 +23,12 @@ NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
 
 
 class DispatchError(Exception):
-    def __init__(self, message, code=2, gpt_out=None):
+    def __init__(self, message, code=2, gpt_out=None, route=None, output=None):
         super().__init__(message)
         self.code = code
         self.gpt_out = gpt_out      # quota-gate's evidence that a waiting GPT writer step has no GPT quota this week
+        self.route = route          # the model-route answer behind a needs_split
+        self.output = output        # printed on stdout when the error ends the run
 
 
 def _run(cmd, spec=None, env=None):
@@ -101,8 +103,8 @@ def _route(args, task_json, task):
                 "cross_family_impossible" in (route.get("escalation_reasons") or ())):
             reasons = ["cross_family_impossible"]
         if status == model_route.EXIT_NEEDS_SPLIT and model_route.CONTEXT_LIMIT in (reasons or ()):
-            print(output, end="")
-            raise DispatchError("needs_split: no eligible route fits the task context", status)
+            raise DispatchError("needs_split: no eligible route fits the task context", status, route=route,
+                                output=output)
         if reasons:
             print(output, end="")
             raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
@@ -118,6 +120,20 @@ def _route(args, task_json, task):
         raise DispatchError(f"model-route failed (exit {status})")
     if not isinstance(route, dict):
         raise DispatchError("model-route returned no route")
+    return route
+
+
+def _context_flip(split, rules):
+    """A needs_split on the table's GPT route stands unless the Claude route that the GPT-out flip (owner 238/e5028)
+    would take holds the context. Then the quota gate decides: only its gpt_out evidence turns the split into a flip.
+    -> the GPT route to ask the gate about, or raises `split`."""
+    route = split.route
+    if split.code != model_route.EXIT_NEEDS_SPLIT or not isinstance(route, dict) or not isinstance(
+            route.get("task"), dict) or (rules["models"].get(route.get("choice")) or {}).get("family") != "gpt":
+        raise split
+    flipped = routing.flip_route(route["task"], rules)
+    if flipped is None or not flipped["fallback_chain"]:
+        raise split
     return route
 
 
@@ -435,7 +451,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = None
+    decision = split = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -446,13 +462,17 @@ def _dispatch(args):
         task_input = json.loads(task_json)
         if not isinstance(task_input, dict):
             raise ValueError("task must be a JSON object")
-        route = _route(args, task_json, task_input)
         rules = quota.load_rules()
+        try:
+            route = _route(args, task_json, task_input)
+        except DispatchError as exc:
+            split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     family = rules["models"][route["choice"]]["family"]
     _harness(requested)
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
-    _require_provider(profile, policy, role, requested, decision)
+    if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
+        _require_provider(profile, policy, role, requested, decision)
     checkpoint_id = str(uuid.uuid4())
     task_key = str(task.get("id") or checkpoint_id)
     lineage = model_route.task_lineage(task) or task_key
@@ -463,13 +483,17 @@ def _dispatch(args):
         _repeated_repair(round_number)
     flip = {}
     try:
+        # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                                            boundary=True, dry_run=args.dry_run)
+                                            boundary=True, dry_run=args.dry_run or split is not None)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
-        # and a handoff (mid-task) never changes family; the next dispatch routes from the table again.
+        # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
+        # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
         flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
-        if flipped is None:
+        if flipped is None or not flipped["fallback_chain"]:
+            if split is not None:
+                raise split from None
             raise
         flip = {"auto_family_flip": True, "flipped_from": requested, "quota_evidence": exc.gpt_out}
         route = dict(route, choice=flipped["model"], selector=flipped["selector"],
@@ -479,6 +503,9 @@ def _dispatch(args):
         print(f"dispatch: GPT is out for the week; {role} runs on {requested} (auto_family_flip)", file=sys.stderr)
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run)
+    else:
+        if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
+            raise split
     if selected != requested:
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -669,6 +696,8 @@ def main(argv=None):
             _scope_owner_report(args, exc)
         return exc.exit_code
     except (OSError, ValueError, KeyError, TypeError, quota.GateError, model_route.RouteRefused, DispatchError) as exc:
+        if isinstance(exc, DispatchError) and exc.output:
+            print(exc.output, end="")
         print(f"dispatch: {exc}", file=sys.stderr)
         return exc.code if isinstance(exc, DispatchError) else 2
     return 0

@@ -323,6 +323,52 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["selected"], "devin/gpt-6-2-sol:high")
         self.assertNotIn("auto_family_flip", row)
 
+    def test_a_task_too_big_for_gpt_flips_to_a_claude_lane_that_holds_it(self):
+        # Round 2 review, item 4: debug at 550K tokens is over Sol (500K) but Sonnet holds 1M. With GPT out it must
+        # reach the flip instead of stopping at needs_split before quota is read. The owner's policy lets anthropic
+        # take every writer role; the fixture lists only some of them.
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["anthropic"]["allowed_roles"].append("debug")
+        self.write_json(self.providers, providers)
+        for dry in (True, False):
+            with self.subTest(dry_run=dry):
+                Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+                self.gpt_task(task="T-big-%s" % dry, role="debug", context_tokens=550000)
+                self.gpt_usage()
+                result = self.launch(*(["--dry-run"] if dry else []))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("needs_split", result.stderr)
+                if dry:
+                    self.assertIn("--agent claude --model claude-sonnet-5-5", result.stdout)
+                    continue
+                start = self.starts()[-1]
+                self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-5")
+                row = self.records("ORCA_LEDGER")[-1]
+                self.assertIs(row["auto_family_flip"], True)
+                self.assertEqual((row["flipped_from"], row["selected"], row["context_tokens"]), (SOL, SONNET, 550000))
+                self.assertEqual([a["week_left"] for a in row["quota_evidence"]["openai-codex"]], [0.0, 0.0])
+
+    def test_a_task_too_big_for_gpt_still_needs_split_without_the_flip(self):
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["anthropic"]["allowed_roles"].append("debug")
+        self.write_json(self.providers, providers)
+        cases = {"GPT has quota": (dict(codex=1.0, devin=0.9), dict(context_tokens=550000)),
+                 "Codex inside its reserve": (dict(codex=0.14), dict(context_tokens=550000)),
+                 "too big for Claude too": ({}, dict(context_tokens=1200000)),
+                 "a role that never flips": ({}, dict(role="verify", writer_model=SONNET, context_tokens=550000))}
+        for name, (reading, task) in cases.items():
+            with self.subTest(name):
+                Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+                self.gpt_task(task=name, **dict({"role": "debug"}, **task))
+                self.gpt_usage(**reading)
+                result = self.launch()
+                self.assertEqual(result.returncode, 11, result.stdout + result.stderr)
+                self.assertIn("needs_split", result.stderr)
+                self.assertIn("context_over_pool_limit", json.loads(result.stdout)["refusal_reasons"])
+                self.assertEqual(self.starts(), [])
+                self.assertEqual(self.records("ORCA_LEDGER"), [])
+                self.assertFalse(Path(self.env["QUOTA_STATE"]).exists(), "a needs_split writes no quota state")
+
     def test_with_gpt_out_a_review_still_needs_another_family(self):
         self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
         self.gpt_usage()
