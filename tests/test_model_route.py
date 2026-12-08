@@ -117,6 +117,20 @@ class ModelRouteTest(unittest.TestCase):
                 self.assertEqual(got["escalate_to"], "owner")
                 self.assertFalse(got.get("auto_default", False))
 
+    def test_history_keeps_owner_risk_flags_but_never_a_review_waiver(self):
+        old = {"id": "T-old", "role": "review", "writer_model": "anthropic/claude-sonnet-5-5:high",
+               "tags": ["waive_review", "prod", "new_permission", "security"]}
+        model_route.route(old, RULES, POLICY, ask=fake_ask(), log_path=self.log, profile="p", item=1)
+        for task in ({}, {"id": "T-new", "role": "review"}, {"id": "T-old", "role": "review"}):
+            with self.subTest(task=task):
+                _, flags, _ = model_route.audit_history(task, "p", 1, self.log)
+                self.assertEqual(model_route.OWNER_FLAGS & flags, {"prod", "new_permission", "high_risk"})
+        _, flags, _ = model_route.audit_history(old, "p", 1, self.log)
+        self.assertIn("waive_review", flags)        # this task asks for it itself
+        for profile, item in (("p", 2), ("q", 1)):
+            with self.subTest(profile=profile, item=item):
+                self.assertEqual(model_route.audit_history(old, profile, item, self.log)[:2], (None, {"waive_review"}))
+
     def test_auto_default_on_deviation_from_rule_table(self):
         got = self.route(choice="claude-sonnet-5-5")
         self.assertEqual(model_route.exit_code(got), 0)

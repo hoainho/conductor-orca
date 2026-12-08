@@ -1512,6 +1512,122 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((row["role"], row["model_launched"], row["independence_waived_quota"]),
                          ("review", selector, True))
 
+    OPUS = "anthropic/claude-opus-5-5:high"
+    ASTRA_DEVIN = "devin/gpt-6-2-astra:high"
+
+    def review_task(self, task="T-review", writer=SONNET, **extra):
+        value = dict({"id": task, "role": "review", "tier": "S"}, **extra)
+        if writer is not None:
+            value["writer_model"] = writer
+        self.write_json(self.task, value)
+
+    def launched_waiver(self, task="T-old-review"):
+        """An earlier review whose same-family waiver the owner approved, then used: item 239's history."""
+        self.review_task(task, tags=["waive_review"])
+        self.assertEqual(self.launch().returncode, 4)
+        decision = self.approved(selector=self.OPUS)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return decision
+
+    def test_an_earlier_waiver_does_not_gate_a_later_cross_family_review(self):
+        for earlier, current in (("T-old-review", "T-review"), ("T-same", "T-same")):
+            with self.subTest(earlier=earlier, current=current):
+                shutil.rmtree(self.root / ".conductor", ignore_errors=True)
+                Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+                self.write_json(self.env["USAGE"], usage())
+                self.launched_waiver(earlier)
+                history = Path(self.env["ROUTE_LOG"]).read_bytes()
+                self.review_task(current)
+                self.gpt_usage(codex=0.0, devin=0.9)
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn(f"--agent omp --model {self.ASTRA_DEVIN}", preview.stdout)
+                self.assertEqual(Path(self.env["ROUTE_LOG"]).read_bytes(), history)
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                row = self.records("ORCA_LEDGER")[-1]
+                self.assertEqual(row["selected"], self.ASTRA_DEVIN)
+                self.assertNotIn("independence_waived_quota", row)
+                self.assertNotIn("decision_id", row)
+                self.assertNotIn("waive_review", row["risk_flags"])
+                self.assertTrue(Path(self.env["ROUTE_LOG"]).read_bytes().startswith(history))
+
+    def test_rows_that_already_inherited_a_waiver_stay_in_the_log_and_stop_nothing(self):
+        # Builds before this rule copied the waiver onto every later row of the item, the current task's included.
+        self.review_task()
+        self.assertEqual(self.launch().returncode, 0)
+        log = Path(self.env["ROUTE_LOG"])
+        inherited = dict(self.records("ROUTE_LOG")[-1], risk_flags=["waive_review"], escalate_to="owner",
+                         escalation_reasons=["waive_review"])
+        with log.open("a", encoding="utf-8") as handle:
+            print(json.dumps(inherited), file=handle)
+        history = log.read_bytes()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(log.read_bytes().startswith(history))
+
+    def test_an_old_waiver_never_lets_a_review_skip_independence(self):
+        used = self.launched_waiver()
+        starts = len(self.starts())
+        for writer in (None, "mystery-model"):
+            with self.subTest(writer=writer):
+                self.review_task(writer=writer)
+                result = self.launch()
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("cross_family_impossible", result.stderr)
+        self.review_task()
+        self.assertEqual(self.launch("--decision", used).returncode, 9)
+        self.audit_current_task()
+        decision = self.approved("--owner-ref", "event_43", selector="devin/claude-opus-5-5:high")
+        refused = self.launch("--decision", decision)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("another model family", refused.stderr)
+        self.assertEqual(len(self.starts()), starts)
+
+    def audit_current_task(self):
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route", "--profile",
+                        "personal", "--item", "12", "--task", str(self.task)], check=True, capture_output=True,
+                       env=self.env)
+
+    def test_a_new_waiver_or_high_risk_tag_still_needs_the_owner_after_an_approved_one(self):
+        used = self.launched_waiver()
+        starts = len(self.starts())
+        for change, reason in (({"tags": ["waive_review"]}, "waive_review"), ({"high_risk": True}, "high_risk"),
+                               ({"tags": ["security"]}, "high_risk")):
+            with self.subTest(change=change):
+                self.review_task("T-new", **change)
+                result = self.launch()
+                self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+                self.assertIn(reason, json.loads(result.stdout)["escalation_reasons"])
+                replay = self.launch("--decision", used)
+                self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertEqual(len(self.starts()), starts)
+
+    def test_owner_risk_flags_of_the_item_stay_sticky_after_the_tag_is_dropped(self):
+        for tags, flag in ((["security"], "high_risk"), (["prod"], "prod"), (["new_permission"], "new_permission")):
+            with self.subTest(flag=flag):
+                shutil.rmtree(self.root / ".conductor", ignore_errors=True)
+                self.review_task(tags=tags)
+                self.assertEqual(self.launch().returncode, 4)
+                self.review_task()
+                result = self.launch()
+                self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)["escalation_reasons"], [flag])
+        self.assertEqual(self.starts(), [])
+
+    def test_a_sibling_waiver_request_does_not_void_an_unused_receipt(self):
+        self.escalate()
+        decision = self.approved()
+        original = self.task.read_bytes()
+        self.review_task("T-sibling", tags=["waive_review"])
+        self.assertEqual(self.launch().returncode, 4)
+        self.task.write_bytes(original)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_record_missing_worktree_refuses_before_checking_or_claiming_comment(self):
         self.audit_jev_exit_zero()
         result = self.record_decision("--owner-ref", "event_42", worktree=None)

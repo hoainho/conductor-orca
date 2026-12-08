@@ -21,7 +21,8 @@ MAX_REPAIR_ROUNDS = 3
 QUESTION = "model_route"
 OWNER_INSTRUCTIONS = ("ask the owner on this bot's own item (needs-you); once approved, use "
                       "route-decision record --approver owner --owner-ref <event ID>")
-OWNER_ONLY_TAGS = {"new_permission", "prod", "waive_review"}
+REVIEW_WAIVER = "waive_review"
+OWNER_ONLY_TAGS = {"new_permission", "prod", REVIEW_WAIVER}
 OWNER_FLAGS = OWNER_ONLY_TAGS | {"high_risk"}
 REPAIR_LIMIT = "repair_rounds_exhausted"
 REPAIR_STOP = "ask the owner on this bot's own item (needs-you) whether to stop or re-scope; no routing receipt can extend the limit"
@@ -122,6 +123,11 @@ def audit_history(task, profile, item, path=None):
         flags.update(OWNER_FLAGS.intersection(row.get("escalation_reasons", ())))
         if lineage is not None and row["role"] == "implement" and task_lineage(audited) == lineage:
             observed = max(observed, repair_round(audited))
+    # A review waiver is the current task's own request, not a risk of the item: only its tags carry it, never a row.
+    # Rows written before this rule hold inherited copies, and the log is append-only.
+    flags.discard(REVIEW_WAIVER)
+    if REVIEW_WAIVER in (task.get("tags") or ()):
+        flags.add(REVIEW_WAIVER)
     return latest, flags, observed
 
 
@@ -155,7 +161,7 @@ def repair_block(task, observed):
 
 
 def review_waiver_requested(task):
-    return task.get("role") == "review" and "waive_review" in (task.get("tags") or ())
+    return task.get("role") == "review" and REVIEW_WAIVER in (task.get("tags") or ())
 
 
 def _fit_context(default, options, task, rules, writer, waiver):
