@@ -8,7 +8,9 @@ error repeats the Authorization value back, as a careless gateway would. `served
 `calls` are (tool name, arguments) answered one per request before the text;
 `usage=False` omits token usage; `wire_model=False` omits the model field from every chunk; `split=True` makes the text
 "echo <key> end" and spreads it, and every tool call's arguments, over three chunks whose boundaries fall inside the
-key, as a gateway that streams the key back in pieces would. Every request is recorded as {method, path, model, key_ok, ...} - never the
+key, as a gateway that streams the key back in pieces would; `escaped=True` writes every character of the key inside
+tool-call arguments as a JSON \\uXXXX escape (valid JSON that decodes to the key); a tool call whose arguments are a
+string is sent as that raw text, valid JSON or not. Every request is recorded as {method, path, model, key_ok, ...} - never the
 Authorization value itself.
 """
 import json
@@ -21,9 +23,9 @@ FAKE_KEY = "fake-infistar-key-for-tests"
 
 class FakeTransport:
     def __init__(self, models=("gpt-6.2-sol",), status=200, usage=True, key=FAKE_KEY, served=None, delay=8, calls=(),
-                 wire_model=True, split=False):
+                 wire_model=True, split=False, escaped=False):
         self.models, self.status, self.usage, self.key = tuple(models), status, usage, key
-        self.wire_model, self.split = wire_model, split
+        self.wire_model, self.split, self.escaped = wire_model, split, escaped
         self.served, self.delay, self.calls, self.bodies = served, delay, list(calls), []
         self.stop = threading.Event()
         self.requests = []
@@ -91,8 +93,12 @@ class FakeTransport:
                     chunks = chunks[1:]
                 if transport.calls:                         # one scripted tool call per request, then plain text
                     name, arguments = transport.calls.pop(0)
+                    if not isinstance(arguments, str):
+                        arguments = json.dumps(arguments)
+                    if transport.escaped:
+                        arguments = arguments.replace(transport.key, "".join("\\u%04x" % ord(c) for c in transport.key))
                     call = {"index": 0, "id": "call_%d" % len(transport.requests), "type": "function",
-                            "function": {"name": name, "arguments": json.dumps(arguments)}}
+                            "function": {"name": name, "arguments": arguments}}
                     chunks[0] = dict(base, choices=[{"index": 0, "delta": {"role": "assistant", "tool_calls": [call]},
                                                      "finish_reason": None}])
                     chunks[1] = dict(base, choices=[{"index": 0, "delta": {}, "finish_reason": "tool_calls"}])
