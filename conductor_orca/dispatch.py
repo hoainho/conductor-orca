@@ -62,18 +62,23 @@ def _show(group, verb, *args):
     return _orca_result(_run(_local(group, verb, *args)))
 
 
-def _preview_route(args, task):
+def _route_policy():
     try:
-        policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+        return common.load_json(Path(common.policy_dir()) / "providers.json")
     except (OSError, ValueError):
-        policy = {}
+        return {}
+
+
+def _preview_route(args, task, rules=None):
+    policy = _route_policy()
     with tempfile.TemporaryDirectory(prefix="dispatch-route-") as folder:
         overrides = {"JEV_LOG": f"{folder}/judge", "CONDUCTOR_OTEL_LOG": f"{folder}/otel",
                      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "disabled"}
         previous = {key: os.environ.get(key) for key in overrides}
         os.environ.update(overrides)
         try:
-            return model_route.route(task, quota.load_rules(), policy, profile=args.profile, item=args.item, persist=False)
+            return model_route.route(task, rules or quota.load_rules(), policy, profile=args.profile, item=args.item,
+                                     persist=False)
         finally:
             for key, value in previous.items():
                 if value is None:
@@ -97,6 +102,22 @@ def _route(args, task_json, task):
                 route = json.loads(output)
             except ValueError:
                 pass
+    return _accept_route(route, status, output)
+
+
+def _flip_checked_route(args, task, rules):
+    """The Claude route of a GPT-out flip, judged like any route before it may start: Jev's risk score, the owner flags of
+    the task and the item, and the same refusals. A task that needed a split was never scored at all."""
+    flipped = routing.flip_rules(task, rules)
+    if args.dry_run:
+        route = _preview_route(args, task, flipped)
+    else:
+        route = model_route.route(task, flipped, _route_policy(), profile=args.profile, item=str(args.item))
+    return _accept_route(route, model_route.exit_code(route), json.dumps(route, ensure_ascii=False, indent=1) + "\n")
+
+
+def _accept_route(route, status, output):
+    """The route to start, or the reason no worker may start."""
     if isinstance(route, dict):
         reasons = route.get("refusal_reasons")
         if status == 3 and route.get("role") in ("review", "verify") and (
@@ -496,9 +517,8 @@ def _dispatch(args):
                 raise split from None
             raise
         flip = {"auto_family_flip": True, "flipped_from": requested, "quota_evidence": exc.gpt_out}
-        route = dict(route, choice=flipped["model"], selector=flipped["selector"],
-                     fallback_chain=flipped["fallback_chain"])
-        requested, family = flipped["selector"], rules["models"][flipped["model"]]["family"]
+        route = _flip_checked_route(args, task, rules)      # a pending owner approval stops here, exit 4
+        requested, family = route["selector"], rules["models"][route["choice"]]["family"]
         _require_provider(profile, policy, role, requested)
         print(f"dispatch: GPT is out for the week; {role} runs on {requested} (auto_family_flip)", file=sys.stderr)
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),

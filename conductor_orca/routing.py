@@ -126,6 +126,14 @@ def flip_route(task, rules):
             "fallback_chain": [c["selector"] for c in candidates(key, rules, task.get("context_tokens"), level)]}
 
 
+def flip_rules(task, rules):
+    """The rules as they read for this task while GPT is out: the flip model is the table's only choice for its role, so
+    model-route asks Jev and applies the owner gates to the route that would really run."""
+    role, key = task["role"], flip_route(task, rules)["model"]
+    row = dict(rules["roles"][role], options={key: "GPT is out for the week (owner 238/e5028): this step runs on Claude"})
+    return dict(rules, roles=dict(rules["roles"], **{role: row}), forced_model=key)
+
+
 def _independent_choice(options, writer_family, rules, flags, reasons):
     keys = list(options)
     if writer_family is None:
@@ -179,6 +187,9 @@ def default_route(task, rules):
     else:
         key = next(iter(options))
         reasons.append("%s: single table entry" % role)
+    if rules.get("forced_model"):                     # flip_rules
+        key = rules["forced_model"]
+        reasons.append("%s: GPT is out for the week" % role)
     if key not in options:
         raise RouteError("routing table for %s has no option %s" % (role, key))
 

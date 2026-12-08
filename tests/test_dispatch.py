@@ -32,7 +32,9 @@ args = dict(zip(sys.argv[2::2], sys.argv[3::2]))
 state = json.loads(args["--state"])
 print(json.dumps({"answers": {"model_route": {"choice": os.environ.get("FAKE_CHOICE", state["default"]),
     "confidence": float(os.environ.get("FAKE_CONFIDENCE", "0.97"))},
-    "high_risk": {"noul": float(os.environ.get("FAKE_HIGH_RISK", "0"))}}}))
+    "high_risk": {"noul": float(
+        (state["default"].startswith("claude") and os.environ.get("FAKE_CLAUDE_HIGH_RISK"))
+        or os.environ.get("FAKE_HIGH_RISK", "0"))}}}))
 '''
 
 ORCA = '''
@@ -368,6 +370,45 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(self.starts(), [])
                 self.assertEqual(self.records("ORCA_LEDGER"), [])
                 self.assertFalse(Path(self.env["QUOTA_STATE"]).exists(), "a needs_split writes no quota state")
+
+    def assert_owner_stop(self, task, reason, *extra):
+        Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+        Path(self.env["ROUTE_LOG"]).unlink(missing_ok=True)
+        self.gpt_task(**task)
+        self.gpt_usage()
+        result = self.launch(*extra)
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn("owner", result.stderr)
+        self.assertIn(reason, json.loads(result.stdout)["escalation_reasons"])
+        self.assertEqual(self.starts(), [])
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_a_flip_for_a_task_too_big_for_gpt_still_waits_for_the_owner(self):
+        # Round 3 review, item 4: needs_split carried approval_exit 4, and the flip dispatched it all the same.
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["anthropic"]["allowed_roles"].append("debug")
+        self.write_json(self.providers, providers)
+        pending = {"high_risk": {"high_risk": True}, "new_permission": {"tags": ["new_permission"]},
+                   "prod": {"tags": ["prod"]}, "waive_review": {"tags": ["waive_review"]}}
+        for reason, change in pending.items():
+            for extra in ((), ("--dry-run",)):
+                with self.subTest(reason, extra=extra):
+                    self.assert_owner_stop(dict(change, role="debug", context_tokens=550000), reason, *extra)
+        # Jev was never asked about a task that needed a split, so the Claude route must be scored before it starts.
+        self.env["FAKE_CLAUDE_HIGH_RISK"] = "0.9"
+        for extra in ((), ("--dry-run",)):
+            with self.subTest("Jev scores the Claude route", extra=extra):
+                self.assert_owner_stop(dict(role="debug", context_tokens=550000), "high_risk", *extra)
+
+    def test_every_flip_rechecks_the_risk_of_the_claude_route(self):
+        self.env["FAKE_CLAUDE_HIGH_RISK"] = "0.9"
+        self.assert_owner_stop({}, "high_risk")
+        # The owner flag is now on the item: the next run stops at it too.
+        self.env["FAKE_CLAUDE_HIGH_RISK"] = "0"
+        self.gpt_task()
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertEqual(self.starts(), [])
 
     def test_with_gpt_out_a_review_still_needs_another_family(self):
         self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
