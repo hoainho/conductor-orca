@@ -155,8 +155,17 @@ To turn the tier off: remove `overflow_pool` from `config/routing-rules.json`, o
 
 ## Limits
 
-* **Not verified live:** the Infistar API (endpoints, ids, limits, error codes, usage fields, `reasoning_effort`), and
-  Orca `worker-start --terminal` with an OMP terminal. The tests use a fake transport and a fake Orca.
+* **Not verified live:** the Infistar API (endpoints, ids, limits, error codes, usage fields, `reasoning_effort`) and
+  the real Keychain read. The tests use a fake transport and a fake Orca. One offline smoke ran the real Orca
+  (1.4.271) and OMP 19.4.7 against a loopback fake: `worker-start --terminal` was accepted from a bot chat and one
+  prompt sent one request. Orca refuses that call from a session that is itself a worker, so only a coordinator or
+  bot can dispatch to Infistar.
+* **The Infistar terminal stays open.** Orca did not close it: `worker-stop` answered `stop_unknown` ("the worker
+  terminal is external"). Close it (`orca terminal close`) when the work is done, or every later launch in that
+  worktree is refused for the open agent.
+* If `worker-start` is refused, the idle OMP terminal also stays open; its handle is in the printed command.
+* The ledger's dispatch row has `model_actual: unknown`, as on every lane; `settle` records the model from the wire.
+  Its `bot` is the policy profile's `bot`, not the chat that ran `dispatch`.
 * The worker runs as the same macOS user, so it could run the same `security` command and read the key. Without a
   broker (dropped in `e5021`) nothing prevents that; revoke the key at Infistar if in doubt.
 * There is no spending limit in this toolkit. The wallet balance is whatever Infistar enforces.
