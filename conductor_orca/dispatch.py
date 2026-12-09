@@ -29,6 +29,7 @@ SETTLED_WORKER = frozenset(("succeeded", "failed", "stopped", "abandoned", "unsu
 UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
 # worker-show dispatch statuses after which the attempt can no longer launch.
 TERMINAL_DISPATCH = ENDED_DISPATCH | {"cancelled"}
+_UNMATERIALIZED_RESOURCE = {"state": "absent", "reason": "not_materialized"}
 
 
 class DispatchError(Exception):
@@ -462,11 +463,16 @@ def _ended_before_claim(worker, record, cutoff):
 
 
 def _ever_bound(value):
-    # Any worktree id, resource or workspace Orca recorded anywhere in the attempt, even an empty one.
+    # Only Orca's exact unmaterialized resource marker is not a recorded binding.
     if isinstance(value, dict):
-        return any(item is not None and (key.lower().endswith("worktreeid")
-                                         or key in ("resource", "terminalResource", "workspace"))
-                   or _ever_bound(item) for key, item in value.items())
+        for key, item in value.items():
+            if key == "resource" and item == _UNMATERIALIZED_RESOURCE:
+                continue
+            if (item is not None and (key.lower().endswith("worktreeid")
+                                      or key in ("resource", "terminalResource", "workspace"))
+                    or _ever_bound(item)):
+                return True
+        return False
     return isinstance(value, list) and any(_ever_bound(item) for item in value)
 
 

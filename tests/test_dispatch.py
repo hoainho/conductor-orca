@@ -1147,7 +1147,8 @@ class DispatchTest(unittest.TestCase):
                               "createdAt": "2026-12-07 04:31:27", "dispatchedAt": "2026-12-07 04:31:27",
                               "completedAt": "2026-12-07T04:31:27.309Z"},
                  "worker": {"dispatchId": dispatch_id, "state": "failed", "worktreeId": None,
-                            "startOptions": {"worktree": "new-top-level", "resolvedWorktreeId": None}}}
+                            "startOptions": {"worktree": "new-top-level", "resolvedWorktreeId": None}},
+                 "projection": {"resource": {"state": "absent", "reason": "not_materialized"}}}
         self.env["FAKE_WORKER_LIST"] = json.dumps({"first": {"scope": {"source": "all"}, "workers": [listed],
                                                              "page": {"hasMore": False}}})
         for changes, code in (
@@ -1172,6 +1173,16 @@ class DispatchTest(unittest.TestCase):
             ({"dispatch": {"id": "ctx_other"}}, 7),
             ({"worker": {"startOptions": {"worktree": "new-top-level", "resolvedWorktreeId": "fixture::/elsewhere"}}}, 7),
             ({"resource": {"state": "exited"}}, 7),
+            ({"projection": {"resource": {"state": "absent", "reason": "not_materialized", "worktreeId": None}}}, 7),
+            ({"projection": {"resource": {"state": "absent", "reason": "not_materialized", "terminalId": "term_1"}}}, 7),
+            ({"projection": {"resource": {"state": "absent", "reason": "not_materialized", "workspaceId": "ws_1"}}}, 7),
+            ({"projection": {"resource": {"state": "active", "reason": "not_materialized"}}}, 7),
+            ({"projection": {"resource": {"state": "absent", "reason": "unknown"}}}, 7),
+            ({"projection": {"resource": {"state": "absent"}}}, 7),
+            ({"projection": {"resource": {}}}, 7),
+            ({"projection": {"resource": False}}, 7),
+            ({"projection": {"workspace": {}}}, 7),
+            ({"terminalResource": {"state": "absent", "reason": "not_materialized"}}, 7),
             ({"terminalResource": {"worktreeId": None}}, 7),
             ({"worker": {"worktreeId": ours}}, 7),
             ({"worker": {"worktreeId": "fixture::/elsewhere"}}, 0),  # Bound elsewhere: checked, not skipped.
