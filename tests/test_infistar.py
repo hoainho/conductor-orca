@@ -2,6 +2,7 @@
 loopback fake. No test contacts Infistar or reads a real key. Dispatch-level cases are in test_dispatch.py.
 InstalledOmpTest needs the OMP version the replay guard is pinned to and fails without it: after an OMP update these
 tests are the re-verification, so they are never passed over."""
+import copy
 import io
 import json
 import os
@@ -529,6 +530,137 @@ class CheckpointLinkTest(HomeCase):
         self.checkpoint = self.work / "d1.md"
         with self.assertRaises(infistar.InfistarError):
             self.attempt_env()
+
+
+class OverflowTierOnlyTest(HomeCase):
+    """Review r1 item 1: Infistar is chosen only by the gate's last tier. A routing-table cell that names it (the Devin
+    fallback, a native cell) is no lane at all, with the paid tier on or off."""
+
+    SWEEP_DEVIN = (("one@example.test", 0.9, 30 * HOUR),)          # 90% left, reset inside the 36 h sweep window
+
+    def table(self, **cells):
+        rules = copy.deepcopy(RULES)
+        for lane, value in cells.items():
+            rules["models"]["claude-sonnet-5-5"][lane] = value
+        return rules
+
+    def decide(self, rules, reading, overflow):
+        pools = quota.parse_usage(fresh(reading), rules, NOW)
+        extra = None if not overflow else {"models": infistar.load_map(rules), "blocked": None, "telemetry_fresh": True,
+                                           "stale_native": set()}
+        decision, _, _, detail = quota.decide("implement", "claude", SONNET, "T1", pools, quota.new_state(), rules, NOW,
+                                              boundary=True, notify=False, overflow=extra)
+        return decision, detail
+
+    def test_the_shipped_table_sweeps_to_devin(self):
+        decision, detail = self.decide(RULES, usage(devin=self.SWEEP_DEVIN), overflow=False)
+        self.assertEqual((decision["target"], decision["reason"], detail["tier"]),
+                         ("devin/claude-sonnet-5-5:high", "devin_sweep", "devin"))
+
+    def test_a_fallback_cell_naming_infistar_is_never_a_lane(self):
+        """The reviewer's probe: Devin 90% left, paid tier off, Devin cell on Infistar -> infistar via devin_sweep."""
+        for cell in ("infistar/claude-sonnet-5-5", "infistar/claude-sonnet-5-5-20260929"):
+            for overflow in (False, True):
+                for name, reading in (("sweep", usage(devin=self.SWEEP_DEVIN)),
+                                      ("all out", usage(devin=SPENT_DEVIN, **CLAUDE_SPENT))):
+                    with self.subTest(cell=cell, overflow=overflow, reading=name):
+                        decision, detail = self.decide(self.table(devin=cell), reading, overflow)
+                        chosen = decision["target"] or decision["current"]
+                        if infistar.is_infistar(chosen):
+                            self.assertEqual((overflow, detail["tier"]), (True, "overflow"), decision)
+                        self.assertNotIn("infistar", [c.split("/")[0] for c in detail["candidates"]])
+
+    def test_a_fallback_cell_on_another_provider_is_not_a_devin_lane(self):
+        decision, detail = self.decide(self.table(devin="openai-codex/gpt-6.2-sol"), usage(devin=self.SWEEP_DEVIN),
+                                       overflow=False)
+        self.assertEqual((decision["action"], decision["target"], detail["tier"]), ("continue", None, "native"))
+        self.assertEqual(detail["candidates"], [SONNET])
+
+    def test_quota_gate_reports_the_tier_that_chose(self):
+        _, detail = self.decide(RULES, usage(devin=SPENT_DEVIN, **CLAUDE_SPENT), overflow=True)
+        self.assertEqual((detail["pool"], detail["tier"]), ("infistar", "overflow"))
+        _, detail = self.decide(RULES, usage(devin=SPENT_DEVIN), overflow=True)
+        self.assertEqual(detail["tier"], "native")
+
+
+class NativeProofTest(HomeCase):
+    """Review r1 item 2: missing native evidence waits, it never pays. 'Native out' needs a fresh number for every
+    configured account and every bucket the model draws on."""
+
+    FABLE = "anthropic/claude-fable-5-2:high"
+
+    def setUp(self):
+        super().setUp()
+        self.map.write_text(json.dumps({"schema_version": 1, "models": dict(MAP["models"], **{
+            "claude-fable-5-2": {"id": "claude-fable-5-2", "context_tokens": 200000, "max_output_tokens": 8000}})}))
+
+    def decide(self, family, current, reading, role="implement", **kw):
+        (self.home / "quota.json").unlink(missing_ok=True)                    # a fresh state: no history to compare
+        decision, detail = quota.run_gate(role, family, current, "T1", fresh(reading), RULES,
+                                          state_path=str(self.home / "quota.json"), now=NOW, with_detail=True,
+                                          profile="personal", boundary=True, notify=False, **kw)
+        return decision["action"], decision["target"], detail["flags"]
+
+    @staticmethod
+    def two_anthropic(reading, a=(0.9, 0.0), b=(0.9, None)):
+        """Anthropic A and B, each (general weekly left, Fable weekly left or None when the bucket is not reported)."""
+        [template] = [r for r in reading["reports"] if r["provider"] == "anthropic"]
+        reports = [r for r in reading["reports"] if r["provider"] != "anthropic"]
+        for email, (general, fable) in (("claude-a@example.test", a), ("claude-b@example.test", b)):
+            report = copy.deepcopy(template)
+            report["metadata"] = {"email": email}
+            limits = []
+            for limit in report["limits"]:
+                if limit["id"] == "anthropic:7d":
+                    limit["amount"] = {"remainingFraction": general, "usedFraction": 1 - general}
+                if limit["id"] == "anthropic:7d:fable":
+                    if fable is None:
+                        continue
+                    limit["amount"] = {"remainingFraction": fable, "usedFraction": 1 - fable}
+                limits.append(limit)
+            report["limits"] = limits
+            reports.append(report)
+        return dict(reading, reports=reports)
+
+    def test_codex_reporting_only_one_account_is_not_proof(self):
+        """The reviewer's probe: a fresh state, Codex reports only A at 5% and no B -> one paid Infistar attempt."""
+        for role in ("review", "implement"):
+            for name, codex in (("A only", SPENT_CODEX[:1]), ("B only", SPENT_CODEX[1:])):
+                with self.subTest(role=role, reading=name):
+                    self.assertEqual(self.decide("gpt", SOL, usage(codex=codex, devin=SPENT_DEVIN), role=role)[:2],
+                                     ("wait", None))
+        self.assertEqual(self.decide("gpt", SOL, usage(codex=SPENT_CODEX, devin=SPENT_DEVIN), role="review")[:2],
+                         ("handoff", "infistar/gpt-6.2-sol:high"))
+
+    def test_an_anthropic_account_without_its_fable_number_is_not_proof(self):
+        """The reviewer's probe: A has no Fable left, B has general quota and no Fable number -> one paid attempt."""
+        missing = self.two_anthropic(usage(devin=SPENT_DEVIN), b=(0.9, None))
+        self.assertEqual(self.decide("claude", self.FABLE, missing, role="plan")[:2], ("wait", None))
+        free = self.two_anthropic(usage(devin=SPENT_DEVIN), b=(0.9, 0.8))
+        self.assertEqual(self.decide("claude", self.FABLE, free, role="plan")[:2], ("continue", None))
+        spent = self.two_anthropic(usage(devin=SPENT_DEVIN), b=(0.9, 0.0))
+        self.assertEqual(self.decide("claude", self.FABLE, spent, role="plan")[:2],
+                         ("handoff", "infistar/claude-fable-5-2:high"))
+
+    def test_no_fable_bucket_reported_at_all_is_not_proof(self):
+        reading = self.two_anthropic(usage(devin=SPENT_DEVIN), a=(0.9, None), b=(0.9, None))
+        self.assertEqual(self.decide("claude", self.FABLE, reading, role="plan")[:2], ("wait", None))
+
+    def test_a_missing_bucket_is_not_a_hard_limit(self):
+        pools = quota.parse_usage(self.two_anthropic(usage(), a=(0.9, 0.0), b=(0.9, None)), RULES)
+        cand = routing.candidates("claude-fable-5-2", RULES)[0]
+        status = quota._cand_status(cand, pools, quota.new_state(), RULES, False, {})
+        self.assertFalse(status["hard"], status)
+
+    def test_a_gpt_writer_keeps_the_claude_flip_on_the_same_incomplete_reading(self):
+        empty = tuple((email, 0.0, left) for email, _, left in SPENT_CODEX)
+        reading = self.two_anthropic(usage(codex=empty, devin=SPENT_DEVIN), b=(0.9, None))
+        action, target, flags = self.decide("gpt", SOL, reading, role="plan", flip=self.FABLE)
+        self.assertEqual((action, target), ("wait", None))
+        self.assertIn("claude_flip_first", flags)
+        spent = self.two_anthropic(usage(codex=empty, devin=SPENT_DEVIN), b=(0.9, 0.0))
+        self.assertEqual(self.decide("gpt", SOL, spent, role="plan", flip=self.FABLE)[:2],
+                         ("handoff", "infistar/gpt-6.2-sol:high"))
 
 
 class BoundaryTest(HomeCase):

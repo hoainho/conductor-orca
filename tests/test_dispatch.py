@@ -1856,6 +1856,37 @@ class WriterHistoryLockTest(unittest.TestCase):
                 self.assertEqual(len(self.started), 1, self.started)
 
 
+class QuotaTierTest(unittest.TestCase):
+    """Review r1 item 1: dispatch takes an Infistar target only when the gate says its last tier chose it."""
+
+    def gate(self, detail, target="infistar/claude-sonnet-5-5:high", current=SONNET):
+        decision = {"schema": 1, "action": "handoff" if target else "continue", "role": "implement",
+                    "family": "claude", "current": current, "target": target, "reason": "weekly_reserve", "pools": {}}
+        if detail is not None:
+            decision["detail"] = detail
+        done = subprocess.CompletedProcess([], 0, stdout=json.dumps(decision))
+        with patch.object(dispatch, "_run", lambda *a, **k: done):
+            return dispatch._quota("implement", "claude", current, "T1", None, boundary=True, overflow=True)
+
+    def test_an_infistar_target_from_any_other_tier_is_refused(self):
+        for detail in (None, {"flags": []}, {"tier": "devin", "pool": "infistar"},
+                       {"tier": "native", "pool": "infistar"}, {"tier": "overflow", "pool": "devin"}):
+            with self.subTest(detail=detail):
+                with self.assertRaises(dispatch.DispatchError) as caught:
+                    self.gate(detail)
+                self.assertIn("last tier", str(caught.exception))
+
+    def test_a_stay_on_infistar_also_needs_the_last_tier(self):
+        with self.assertRaises(dispatch.DispatchError):
+            self.gate({"tier": "devin", "pool": "infistar"}, target=None, current="infistar/claude-sonnet-5-5:high")
+
+    def test_the_last_tier_and_every_native_or_devin_lane_pass(self):
+        self.assertEqual(self.gate({"tier": "overflow", "pool": "infistar"})[0], "infistar/claude-sonnet-5-5:high")
+        self.assertEqual(self.gate({"tier": "devin", "pool": "devin"}, target="devin/claude-sonnet-5-5:high")[0],
+                         "devin/claude-sonnet-5-5:high")
+        self.assertEqual(self.gate(None, target=None)[0], SONNET)
+
+
 class InfistarStartTest(unittest.TestCase):
     def test_an_infistar_selector_never_takes_the_agent_launch_or_a_new_worktree(self):
         """The last line of defence for every caller of _start: nothing is claimed, consumed or run."""
@@ -2270,6 +2301,34 @@ class InfistarDispatchTest(unittest.TestCase):
         row = self.records("ORCA_LEDGER")[-1]
         self.assertEqual(row["selected"], "infistar/gpt-6.2-sol:high")
         self.assertNotIn("auto_family_flip", row)
+
+    def test_a_devin_cell_naming_infistar_never_starts_infistar(self):
+        """Review r1 item 1: Devin 90% left in its sweep window and a Devin cell on Infistar: no paid attempt."""
+        rules = json.loads(Path(ROOT / "config/routing-rules.json").read_text())
+        rules["models"]["claude-sonnet-5-5"]["devin"] = "infistar/claude-sonnet-5-5"
+        path = self.root / "routing-rules.json"
+        self.write_json(path, rules)
+        self.env["ROUTING_RULES"] = str(path)
+        self.write_json(self.task, {"id": "T-table", "role": "implement", "tier": "S", "send_backs": 1})
+        self.quota_reading(devin=(("one@example.test", 0.9, 30 * HOUR),))
+        self.start()
+        self.assertEqual((self.attempts(), self.records("SECURITY_CALLS")), ([], []))
+        self.assertFalse([row for row in self.records("ORCA_LEDGER") if "infistar" in str(row.get("selected"))])
+
+    def test_codex_reporting_one_account_never_pays(self):
+        """Review r1 item 2: a fresh state and Codex reporting only A (5% left), no B: wait, no paid attempt."""
+        self.gpt_out("gpt-6.2-sol", "claude-sonnet-5-5")
+        for codex in (SPENT_CODEX[:1], SPENT_CODEX[1:]):
+            with self.subTest(codex=codex[0][0]):
+                shutil.rmtree(self.root / ".conductor", ignore_errors=True)
+                for name in ("SECURITY_CALLS", "ORCA_LEDGER", "QUOTA_STATE"):
+                    Path(self.env[name]).unlink(missing_ok=True)
+                self.quota_reading(codex=codex, devin=SPENT_DEVIN)
+                result = self.start()
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn("quota wait", result.stderr)
+                self.assertEqual((self.attempts(), self.records("SECURITY_CALLS")), ([], []))
+                self.assertEqual(self.records("ORCA_LEDGER"), [])
 
     def table_names_infistar(self, native, **changes):
         """A ROUTING_RULES table whose first selector is already Infistar, so no attempt ever changes it."""

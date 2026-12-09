@@ -196,8 +196,23 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
                             WAIT if action == "wait" else EXHAUSTED, decision.get("gpt_out"))
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
+    chosen = decision["target"] or current
+    detail = decision.get("detail") or {}
+    if infistar.is_infistar(chosen) and (detail.get("tier"), detail.get("pool")) != ("overflow", infistar.PROVIDER):
+        # Only the gate's last tier, after native and Devin are proven out, may pay: never a table or fallback cell.
+        raise DispatchError("quota-gate named Infistar outside its last tier (after native and Devin); no worker started")
     override = decision.get("reserve_override")
-    return decision["target"] or current, decision["reason"], {"reserve_override": override} if override else {}
+    return chosen, decision["reason"], {"reserve_override": override} if override else {}
+
+
+def _refuse_table_infistar(args, existing):
+    if existing is None:
+        # Owner e5113: a worktree dispatch creates skips the open-agent check; deferred, so never start one there.
+        raise DispatchError(f"Infistar does not start in a new worktree (--worktree {args.worktree}; owner "
+                            "e5113): create the worktree first and pass --worktree id:<worktree-id>; "
+                            "no worker started")
+    raise DispatchError("Infistar is only the quota gate's last tier after native and Devin, never a routing-"
+                        "table or receipt selector; no worker started")
 
 
 def _harness(selector):
@@ -617,6 +632,9 @@ def _dispatch(args):
     task, role, requested = route["task"], route["role"], route["selector"]
     family = rules["models"][route["choice"]]["family"]
     _harness(requested)
+    if infistar.is_infistar(requested):
+        # Refused before the gate: the table lanes it would ask about name Infistar, which only its last tier may choose.
+        _refuse_table_infistar(args, existing)
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
         _require_provider(profile, policy, role, requested, decision)
@@ -668,8 +686,7 @@ def _dispatch(args):
                                 "e5113): create the worktree first and pass --worktree id:<worktree-id>; "
                                 "no worker started")
         if infistar.is_infistar(requested):
-            raise DispatchError("Infistar is only the quota gate's last tier after native and Devin, never a routing-"
-                                "table or receipt selector; no worker started")
+            _refuse_table_infistar(args, existing)
         if not eligible:
             raise DispatchError("quota target is not in the approved model route")
         infistar.require_identity(profile, "id:" + existing["repoId"], existing)

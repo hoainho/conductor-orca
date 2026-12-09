@@ -557,9 +557,12 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
     if accounts is None:
         return {"known": False, "trigger": None, "hard": False, "account": None}
     first_hard = soft_label = None
+    unproven = False
     for label, rows in accounts:
         if rows is None:
-            continue                     # a bucket of this account is not reported: it cannot be proven usable
+            # A bucket of this account is not reported: it is neither proven usable nor proven out.
+            unproven = True
+            continue
         hard = _hard_limits(rows, state, rules, floors)
         if hard:
             first_hard = first_hard or hard
@@ -577,7 +580,9 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
         return {"known": True, "trigger": None, "hard": False, "account": label}
     if soft_label:
         return {"known": True, "trigger": "daily_threshold", "hard": False, "account": soft_label}
-    return {"known": True, "trigger": first_hard or "weekly_reserve", "hard": True, "account": None}
+    # No account serves. Hard only when every account is proven out: an account with a bucket missing is unproven.
+    return {"known": True, "trigger": first_hard or "weekly_reserve", "hard": not unproven, "account": None,
+            "unproven": unproven}
 
 
 def _rotation_due(cands, state, pools, rules, now):
@@ -663,7 +668,7 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     flags = []
     native_c = [c for c in cands if c["lane"] == "native"]
     devin_c = [c for c in cands if c["lane"] == "devin"]
-    if model.get("devin") and not devin_c:
+    if model.get("devin") and not devin_c and provider_of(model["devin"]) == rules["fallback_pool"]:
         flags.append("context_over_devin_limit")
     if not any(c["model"] == ctx["key"] and c["lane"] == "native" for c in native_c):
         flags.extend(["context_over_model_limit", "needs_split"])
@@ -701,19 +706,43 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
         return None, "none", flags, None, False
     if dev_c and dev_st["known"] and dev_st["trigger"] is None:
         return dev_c, nat_trigger, flags, dev_st["account"], True
-    soft = next(((c, st) for c, st in nat if not st["hard"]), None)
+    # An unproven account (a bucket not reported) is not hard, but nothing proves it can serve either: wait.
+    soft = next(((c, st) for c, st in nat if not st["hard"] and not st.get("unproven")), None)
     if soft and not devin_c:
         # too big for Devin: stay native (flagged) or split; this runs on no budget, so it never justifies a new day
         return soft[0], nat_trigger, flags, soft[1]["account"], False
     return None, nat_trigger or "none", flags, None, False
 
 
-def _proven_complete(name, pools, state):
-    """`_complete`, and no account last seen without a weekly number is left out of this reading."""
+def _proven_complete(name, pools, state, rules):
+    """`_complete` against the configuration as well as the history: every account the owner configured (Codex A and
+    B) is in this reading, a bucket (Fable) has a row for every account of the pool it belongs to (Anthropic A and B),
+    and no account last seen without a weekly number is left out. A fresh state has no history, so only this proves
+    that an account the reading omits is not still able to serve."""
     if not _complete(name, pools, state):
         return False
-    present = {_key(name, acc) for acc in pools[name]["accounts"]}
+    accounts = pools[name]["accounts"]
+    if not set(rules["pools"][name].get("account_labels") or ()) <= {acc["label"] for acc in accounts}:
+        return False
+    parent = rules["pools"][name].get("bucket_of")
+    if parent and (parent not in pools or not {acc["id"] for acc in pools[parent]["accounts"]}
+                   <= {acc["id"] for acc in accounts}):
+        return False
+    present = {_key(name, acc) for acc in accounts}
     return not any(key.startswith(name + "/") and key not in present for key in state["unmeasured"])
+
+
+def _table_lanes(cands, rules):
+    """The routing-table lanes the gate may choose: a native cell on its model family's native pool and a Devin cell on
+    the Devin pool. A cell naming Infistar, or any other provider, is no lane: Infistar is only `_overflow`, the last
+    tier, after native and Devin are proven out. -> (lanes, refused selectors)."""
+    def fits(cand):
+        model = rules["models"].get(cand["model"])
+        if model is None or infistar.is_infistar(cand["selector"]) or cand["pool"] == rules.get("overflow_pool"):
+            return False
+        expected = rules["native_pool"].get(model["family"]) if cand["lane"] == "native" else rules["fallback_pool"]
+        return cand["pool"] == expected
+    return [c for c in cands if fits(c)], [c["selector"] for c in cands if not fits(c)]
 
 
 def _devin_unable(cands, ctx, state, pools, rules, overflow):
@@ -722,7 +751,7 @@ def _devin_unable(cands, ctx, state, pools, rules, overflow):
     from the caller, a daily threshold, missing telemetry, an account last seen without a weekly number that this
     reading leaves out, or a context too big for Devin are not evidence."""
     dev = next((c for c in cands if c["lane"] == "devin" and c["model"] == ctx["key"]), None)
-    if dev is None or not overflow["telemetry_fresh"] or not _proven_complete(dev["pool"], pools, state):
+    if dev is None or not overflow["telemetry_fresh"] or not _proven_complete(dev["pool"], pools, state, rules):
         return None
     reasons = [_acc_hard(acc, state, rules) for acc in pools[dev["pool"]]["accounts"]]
     return None if not reasons or None in reasons else reasons[0]
@@ -736,7 +765,7 @@ def _native_unable(cands, ctx, state, pools, rules, overflow):
                 ctx["model_error"] and cand["selector"].split(":")[0] == ctx["current"].split(":")[0]):
             continue
         if cand["pool"] in overflow.get("stale_native", ()) or not all(
-                _proven_complete(name, pools, state) for name in _buckets(cand, rules)):
+                _proven_complete(name, pools, state, rules) for name in _buckets(cand, rules)):
             return False
         if not _cand_status(cand, pools, state, rules, False, {})["hard"]:
             return False
@@ -754,7 +783,8 @@ def _free_flip(role, ctx, state, pools, rules, overflow, flip):
     keys = [routing.model_key(flip, rules, "claude")] if flip else sorted(
         set(table["plan" if role == "plan" else "other"].values()))
     for key in keys:
-        cands = routing.candidates(key, rules, ctx["context_tokens"] or 0, routing.level_of(ctx["current"]))
+        cands = _table_lanes(routing.candidates(key, rules, ctx["context_tokens"] or 0, routing.level_of(ctx["current"])),
+                             rules)[0]
         if not cands:
             continue                                  # no Claude lane holds the task
         claude = dict(ctx, family="claude", key=key, current=cands[0]["selector"], rate_limited=False,
@@ -806,7 +836,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     events = []
     state = _roll(state, pools, now, rules, events, notify)
     level = routing.level_of(current, rules.get("default_level", "high"))
-    cands = routing.candidates(key, rules, context_tokens or 0, level)
+    cands, refused = _table_lanes(routing.candidates(key, rules, context_tokens or 0, level), rules)
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
     task = state["tasks"].get(task_id)
@@ -861,6 +891,11 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 cand, more = _overflow(ctx, rules, overflow)
                 flags, account = flags + more, None
                 reason = evidence if cand else reason
+    if refused:
+        flags = flags + ["table_lane_refused"]
+    if cand is not None and cand["lane"] != "overflow" and (
+            infistar.is_infistar(cand["selector"]) or cand["pool"] == rules.get("overflow_pool")):
+        raise GateError("only the last tier may choose Infistar, not the %s lane (%s)" % (cand["lane"], cand["selector"]))
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
@@ -896,7 +931,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
               "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
               "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
-              "pool": cand["pool"] if cand else None, "account": account if cand and account != "?" else None}
+              "pool": cand["pool"] if cand else None, "tier": cand["lane"] if cand else None,
+              "refused_lanes": refused, "account": account if cand and account != "?" else None}
     return decision, state, events, detail
 
 

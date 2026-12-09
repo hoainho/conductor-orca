@@ -10,7 +10,9 @@ Infistar and no real key was read.
 `native -> Devin (same model) -> Infistar (same model)`; for a GPT writer step with GPT out for the week the free
 Claude flip comes before Infistar (below). Decided in `conductor_orca/quota.py`, only when native and Devin are both
 out. A routing-table or receipt selector that is already Infistar is never started: the quota gate's last tier is the
-only way in.
+only way in. The gate takes a table cell only on its own provider (native on the family's native pool, the fallback on
+Devin); a cell naming Infistar or another provider is no lane (`table_lane_refused`). `--verbose` reports the tier that
+chose (`detail.tier`), and dispatch refuses an Infistar target from any tier but `overflow`.
 
 Infistar is chosen only if **all** of these hold:
 
@@ -18,7 +20,7 @@ Infistar is chosen only if **all** of these hold:
 | --- | --- |
 | profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10, before any usage call, also with the tier turned off) |
 | this `omp usage` reading shows every native account of the model, and every Devin account, at the weekly reserve (or `limitReached`) or over the 5h window. For native the caller's own `--rate-limited` / `--model-error` counts too (a handoff) | wait |
-| that reading is complete and fresh for both pools: no account without usage or missing (also none last seen without a weekly number that the reading now leaves out), fetched within 15 minutes, no weekly window past its reset | wait |
+| that reading is complete and fresh for both pools: no account without usage or missing (also none last seen without a weekly number that the reading now leaves out, and every configured account, Codex A and B, present even on a fresh state), every bucket the model draws on reported for every account (Anthropic A and B in the Fable bucket: a missing bucket is unproven, not out), fetched within 15 minutes, no weekly window past its reset | wait (a GPT writer keeps the Claude flip on such a reading) |
 | family is `claude` or `gpt`, the model is in `config/infistar-models.json`, and the context fits both Devin and the mapped Infistar limit | wait; `needs_split` over the Infistar limit |
 | not parked, and this task is not held | wait |
 
