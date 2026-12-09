@@ -27,6 +27,8 @@ CLAIM_CLOCK_SKEW_NS = 2_000_000_000
 ENDED_DISPATCH = frozenset(("completed", "failed", "circuit_broken"))
 SETTLED_WORKER = frozenset(("succeeded", "failed", "stopped", "abandoned", "unsupervised"))
 UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
+# worker-show dispatch statuses after which the attempt can no longer launch.
+TERMINAL_DISPATCH = ENDED_DISPATCH | {"cancelled"}
 
 
 class DispatchError(Exception):
@@ -422,7 +424,12 @@ def _worktree_ids(*values):
     return {value for value in values if isinstance(value, str) and value}
 
 
-def _retained_dispatch(worker, records):
+def _inventory_show(inventory, verb, *args):
+    inventory["calls"][verb] += 1
+    return _show("orchestration", verb, *args)
+
+
+def _retained_dispatch(worker, records, inventory):
     # worker-list carries no timestamps. Read the retained dispatch record of the Task (one call per Task),
     # but never substitute a different (later) attempt.
     dispatch_id, task_id = worker.get("dispatchId"), worker.get("taskId")
@@ -430,7 +437,7 @@ def _retained_dispatch(worker, records):
         return None
     if task_id not in records:
         try:
-            records[task_id] = _show("orchestration", "dispatch-show", "--task", task_id).get("dispatch")
+            records[task_id] = _inventory_show(inventory, "dispatch-show", "--task", task_id).get("dispatch")
         except DispatchError:
             records[task_id] = None  # Unproven: the caller falls back to worker-show or refuses.
     record = records[task_id]
@@ -454,20 +461,50 @@ def _ended_before_claim(worker, record, cutoff):
             and (dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True)))
 
 
-def _shown_worktrees(worker):
+def _ever_bound(value):
+    # Any worktree id, resource or workspace Orca recorded anywhere in the attempt, even an empty one.
+    if isinstance(value, dict):
+        return any(item is not None and (key.lower().endswith("worktreeid")
+                                         or key in ("resource", "terminalResource", "workspace"))
+                   or _ever_bound(item) for key, item in value.items())
+    return isinstance(value, list) and any(_ever_bound(item) for item in value)
+
+
+def _shown_ended_unbound(shown, cutoff):
+    # worker-show writes createdAt/dispatchedAt with SQLite datetime('now'): UTC without a zone. Measured on live
+    # ctx_8ce29a77255e: createdAt and dispatchedAt "2026-12-07 04:31:27", completedAt "2026-12-07T04:31:27.309Z",
+    # one instant. Only those two fields accept that form; completedAt must carry its zone.
+    dispatch, worker = shown.get("dispatch"), shown.get("worker")
+    if not isinstance(dispatch, dict) or not isinstance(worker, dict):
+        return False
+    dispatched = dispatch.get("dispatchedAt")
+    return (dispatch.get("status") in TERMINAL_DISPATCH and worker.get("state") in SETTLED_WORKER
+            and _before_claim(dispatch.get("createdAt"), cutoff, sqlite_utc=True)
+            and (dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True))
+            and _before_claim(dispatch.get("completedAt"), cutoff) and not _ever_bound(shown))
+
+
+def _shown_worktrees(worker, cutoff, inventory):
+    # Returns the worktrees Orca binds the dispatch to, or None when it ended before the claim window without
+    # ever getting a worktree. Anything else fails closed.
     dispatch_id = worker.get("dispatchId")
     error = DispatchError(f"Orca returned a dispatch without a verifiable worktree ({dispatch_id})", 7)
     if not isinstance(dispatch_id, str) or not dispatch_id:
         raise error
+    inventory["checked"].append(dispatch_id)
     try:
-        shown = _show("orchestration", "worker-show", "--dispatch", dispatch_id)
+        shown = _inventory_show(inventory, "worker-show", "--dispatch", dispatch_id)
     except DispatchError as exc:
         raise error from exc
+    if dispatch_id not in (_field(shown, "dispatch", "id"), _field(shown, "worker", "dispatchId")):
+        raise error
     locations = _worktree_ids(_field(shown, "worker", "worktreeId"), _field(shown, "projection", "workspace", "id"),
                               _field(shown, "terminalResource", "worktreeId"))
-    if dispatch_id not in (_field(shown, "dispatch", "id"), _field(shown, "worker", "dispatchId")) or not locations:
-        raise error
-    return locations
+    if locations:
+        return locations
+    if _field(shown, "dispatch", "id") == dispatch_id and _shown_ended_unbound(shown, cutoff):
+        return None
+    raise error
 
 
 def _no_orca_launch(worktree, cutoff):
@@ -475,26 +512,31 @@ def _no_orca_launch(worktree, cutoff):
     if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
         raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
     cursor, seen, records = None, set(), {}
+    inventory = {"rows": 0, "skipped": [], "checked": [],
+                 "calls": {"worker-list": 0, "dispatch-show": 0, "worker-show": 0}}
     while True:
-        result = _show("orchestration", "worker-list", "--limit", "100", *(("--cursor", cursor) if cursor else ()))
+        result = _inventory_show(inventory, "worker-list", "--limit", "100", *(("--cursor", cursor) if cursor else ()))
         if (result.get("scope") or {}).get("source") != "all":
             raise DispatchError("Orca worker-list scope is not all Runs; use an unbound local shell", 7)
         if (not isinstance(result.get("workers"), list) or result.get("partialHostErrors")
                 or not all(isinstance(worker, dict) for worker in result["workers"])):
             raise DispatchError("Orca dispatch inventory is incomplete", 7)
+        inventory["rows"] += len(result["workers"])
         for worker in result["workers"]:
             locations = _worktree_ids(worker.get("worktreeId"), _field(worker, "resource", "worktreeId"),
                                       _field(worker, "projection", "workspace", "id"))
             if not locations:
-                if _ended_before_claim(worker, _retained_dispatch(worker, records), cutoff):
+                if not _ended_before_claim(worker, _retained_dispatch(worker, records, inventory), cutoff):
+                    locations = _shown_worktrees(worker, cutoff, inventory)  # Fails closed unless proven.
+                if not locations:
+                    inventory["skipped"].append(worker["dispatchId"])
                     continue
-                locations = _shown_worktrees(worker)  # Fails closed when Orca cannot bind it to a worktree.
             if worktree[3:] in locations and not _launched_before_claim(
-                    worker, _retained_dispatch(worker, records), cutoff):
+                    worker, _retained_dispatch(worker, records, inventory), cutoff):
                 raise DispatchError("Orca lists a dispatch in the recovery worktree", 7)
         page = result.get("page") or {}
         if page.get("hasMore") is False:
-            return
+            return inventory
         cursor = page.get("nextCursor")
         if page.get("hasMore") is not True or not isinstance(cursor, str) or not cursor or cursor in seen:
             raise DispatchError("Orca dispatch inventory pagination is incomplete", 7)
@@ -551,9 +593,10 @@ def _recover_claim(args):
         if current.get("hostId") != "local" or current.get("id") != worktree[3:] or "id:" + current["repoId"] != repo:
             raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
         _no_ledger_launch(ledger_path, proof, worktree_path, cutoff)
-        _no_orca_launch(worktree, cutoff)
+        inventory = _no_orca_launch(worktree, cutoff)
         output = dict(binding, action="would_release", worktree=worktree, claim=str(path),
-                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=sha256(encoded).hexdigest())
+                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=sha256(encoded).hexdigest(),
+                      orca_inventory=inventory)
         if args.apply:
             event_id = str(uuid.uuid4())
             backup = path.with_name(f"{path.name}.recovered-{event_id}")

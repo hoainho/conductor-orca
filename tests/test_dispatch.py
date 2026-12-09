@@ -1124,8 +1124,78 @@ class DispatchTest(unittest.TestCase):
                 calls = [c["args"] for c in self.records("CALLS")]
                 if code == 0:
                     self.assertEqual([c[1] for c in calls].count("worker-list"), 2)  # Both pages.
+                if name is None:
+                    self.assertEqual(json.loads(result.stdout)["orca_inventory"], {
+                        "rows": 3, "skipped": ["ctx_ended", "ctx_failed"], "checked": ["ctx_active"],
+                        "calls": {"worker-list": 2, "dispatch-show": 3, "worker-show": 1}})
                 if shown is not None:
                     self.assertEqual([c[c.index("--dispatch") + 1] for c in calls if c[1] == "worker-show"], shown)
+        self.assertEqual(claim.read_bytes(), b"")
+
+    def test_legacy_claim_recovery_skips_a_dispatch_that_failed_before_the_claim_without_a_worktree(self):
+        claim, evidence = self.legacy_claim()
+        claim_ns = 1796808219_000000000  # 2026-12-09T09:23:39Z; the cutoff is 09:23:37Z.
+        os.utime(claim, ns=(claim_ns, claim_ns))
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
+        ours, dispatch_id = self.env["FAKE_NEW_WORKTREE"], "ctx_8ce29a77255e"
+        listed = {"dispatchId": dispatch_id, "taskId": "task_8ce", "workerState": "failed", "dispatchStatus": "failed",
+                  "resource": None, "projection": {"workspace": None}}
+        # The live record (worker-show --json --full): createdAt and dispatchedAt are SQLite UTC without a zone,
+        # completedAt is ISO-Z; Orca wrote all three at the same instant. It never got a worktree.
+        shown = {"dispatch": {"id": dispatch_id, "taskId": "task_8ce", "status": "failed",
+                              "createdAt": "2026-12-07 04:31:27", "dispatchedAt": "2026-12-07 04:31:27",
+                              "completedAt": "2026-12-07T04:31:27.309Z"},
+                 "worker": {"dispatchId": dispatch_id, "state": "failed", "worktreeId": None,
+                            "startOptions": {"worktree": "new-top-level", "resolvedWorktreeId": None}}}
+        self.env["FAKE_WORKER_LIST"] = json.dumps({"first": {"scope": {"source": "all"}, "workers": [listed],
+                                                             "page": {"hasMore": False}}})
+        for changes, code in (
+            ({}, 0),
+            ({"record": None}, 0),  # dispatch-show names a later attempt of the Task.
+            ({"dispatch": {"status": "completed"}}, 0),
+            ({"dispatch": {"status": "cancelled"}}, 0),
+            ({"dispatch": {"dispatchedAt": None}}, 0),  # Never launched.
+            ({"dispatch": {"completedAt": "2026-12-09T09:23:36.999Z"}}, 0),
+            ({"dispatch": {"status": "dispatched"}}, 7),
+            ({"worker": {"state": "outcome_unknown"}}, 7),
+            ({"worker": {"state": "starting"}}, 7),
+            ({"worker": {"state": None}}, 7),
+            ({"dispatch": {"completedAt": None}}, 7),
+            ({"dispatch": {"completedAt": "2026-12-09T09:23:38Z"}}, 7),
+            ({"dispatch": {"completedAt": "2026-12-07 04:31:27"}}, 7),  # Naive only where Orca writes SQLite time.
+            ({"dispatch": {"dispatchedAt": "2026-12-09 09:24:00"}}, 7),  # Late launch from an old dispatch.
+            ({"dispatch": {"createdAt": "2026-12-09 09:23:38"}}, 7),
+            ({"dispatch": {"createdAt": None}}, 7),
+            ({"dispatch": {"createdAt": "2026-12-07T04:31:27"}}, 7),  # Ambiguous: not Orca's SQLite form.
+            ({"dispatch": {"createdAt": "2026-12-07 04:31"}}, 7),
+            ({"dispatch": {"id": "ctx_other"}}, 7),
+            ({"worker": {"startOptions": {"worktree": "new-top-level", "resolvedWorktreeId": "fixture::/elsewhere"}}}, 7),
+            ({"resource": {"state": "exited"}}, 7),
+            ({"terminalResource": {"worktreeId": None}}, 7),
+            ({"worker": {"worktreeId": ours}}, 7),
+            ({"worker": {"worktreeId": "fixture::/elsewhere"}}, 0),  # Bound elsewhere: checked, not skipped.
+        ):
+            with self.subTest(changes=changes):
+                show = {key: (dict(value, **changes.get(key, {})) if isinstance(value, dict) else value)
+                        for key, value in shown.items()}
+                show.update({key: value for key, value in changes.items() if key not in ("record", *shown)})
+                record = {"id": "ctx_retry", "task_id": "task_8ce", "status": "dispatched"} if "record" in changes else None
+                self.env.update(FAKE_RECOVERY_SHOWS=json.dumps({dispatch_id: show}),
+                                FAKE_RECOVERY_DISPATCHES=json.dumps({"task_8ce": record}))
+                Path(self.env["CALLS"]).write_text("")
+                result = self.recover_claim(evidence, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stderr)
+                calls = [c["args"][1] for c in self.records("CALLS")]
+                self.assertEqual((calls.count("worker-list"), calls.count("dispatch-show"), calls.count("worker-show")),
+                                 (1, 1, 1))
+                if code == 7:
+                    self.assertRegex(result.stderr, "dispatch without a verifiable worktree|Orca lists a dispatch")
+                    continue
+                skipped = [] if changes.get("worker", {}).get("worktreeId") else [dispatch_id]
+                self.assertEqual(json.loads(result.stdout)["orca_inventory"], {
+                    "rows": 1, "skipped": skipped, "checked": [dispatch_id],
+                    "calls": {"worker-list": 1, "dispatch-show": 1, "worker-show": 1}})
         self.assertEqual(claim.read_bytes(), b"")
 
     def test_legacy_claim_recovery_refuses_incomplete_or_positive_launch_evidence(self):
