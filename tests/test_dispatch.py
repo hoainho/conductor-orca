@@ -1069,13 +1069,30 @@ class DispatchTest(unittest.TestCase):
 
         rows = {"ended": row("ended", "unsupervised", "completed"), "active": row("active", "ready", "dispatched"),
                 "failed": row("failed", "failed", "failed")}
-        records = {"task_ended": record("ended", "completed", "2026-12-09 09:20:00"),
+        records = {"task_ended": record("ended", "completed", "2026-12-09T09:20:00Z"),
                    "task_active": record("active", "dispatched", None),
                    "task_failed": record("failed", "failed", "2026-12-09T09:23:36.999Z")}
-        shows = {"ctx_" + name: {"dispatch": {"id": "ctx_" + name}, "worker": {}} for name in rows}
-        shows["ctx_active"]["worker"] = {"worktreeId": "fixture::/elsewhere"}
+        shows = {}
+        for listed in rows.values():
+            retained = records[listed["taskId"]]
+            shows[listed["dispatchId"]] = {
+                "dispatch": dict(id=listed["dispatchId"], taskId=listed["taskId"], status=retained["status"],
+                                 createdAt=retained["created_at"], dispatchedAt=retained["dispatched_at"]),
+                "worker": dict(dispatchId=listed["dispatchId"], state=listed["workerState"]),
+            }
+        ended_show = shows["ctx_ended"]
+        active_show = shows["ctx_active"]
+        other_worker = dict(ended_show["worker"], worktreeId="fixture::/elsewhere")
+        active_show["worker"]["worktreeId"] = "fixture::/elsewhere"
+        ours_show = dict(active_show, worker=dict(active_show["worker"], worktreeId=ours))
         for name, changes, code, shown in (
             (None, {}, 0, ["ctx_active"]),
+            ("ended", {"record": {"completed_at": "2026-12-09 09:20:00"},
+                       "show": dict(ended_show, dispatch=dict(ended_show["dispatch"], completedAt="2026-12-09 09:20:00"))},
+             7, ["ctx_ended"]),
+            ("ended", {"record": {"completed_at": "2026-12-09 09:20:00"},
+                       "show": dict(ended_show, dispatch=dict(ended_show["dispatch"], completedAt="2026-12-09T09:20:00Z"))},
+             0, ["ctx_ended", "ctx_active"]),
             ("ended", {"record": {"completed_at": "2026-12-09 09:23:38"}}, 7, ["ctx_ended"]),
             ("ended", {"record": {"completed_at": None}}, 7, None),
             ("ended", {"record": {"completed_at": "yesterday"}}, 7, None),
@@ -1090,17 +1107,17 @@ class DispatchTest(unittest.TestCase):
             ("failed", {"record": {"completed_at": None}}, 7, None),  # On the second page.
             # Not provably ended, but worker-show binds it to another worktree.
             ("ended", {"record": {"completed_at": "2026-12-09 09:30:00"},
-                       "show": {"dispatch": {"id": "ctx_ended"}, "worker": {"worktreeId": "fixture::/elsewhere"}}},
+                       "show": dict(ended_show, worker=other_worker)},
              0, ["ctx_ended", "ctx_active"]),
             ("ended", {"record": {"completed_at": "2026-12-09 09:30:00"},
-                       "show": {"dispatch": {"id": "ctx_other"}, "worker": {"worktreeId": "fixture::/elsewhere"}}},
+                       "show": dict(ended_show, dispatch=dict(ended_show["dispatch"], id="ctx_other"), worker=other_worker)},
              7, None),
             # A dispatch created long before the claim but launched in this worktree after it.
             ("active", {"record": {"dispatched_at": "2026-12-09 09:24:00"},
-                        "show": {"dispatch": {"id": "ctx_active"}, "projection": {"workspace": {"id": ours}}}}, 7, None),
-            ("active", {"row": {"workerState": "starting"},
-                        "show": {"dispatch": {"id": "ctx_active"}, "worker": {"worktreeId": ours}}}, 7, None),
-            ("active", {"show": {"dispatch": {"id": "ctx_active"}, "worker": {"worktreeId": ours}}}, 0, ["ctx_active"]),
+                        "show": dict(active_show, worker=dict(active_show["worker"], worktreeId=None),
+                                     projection={"workspace": {"id": ours}})}, 7, None),
+            ("active", {"row": {"workerState": "starting"}, "show": ours_show}, 7, None),
+            ("active", {"show": ours_show}, 0, ["ctx_active"]),
         ):
             with self.subTest(name=name, changes=changes):
                 listed, retained, inspected = dict(rows), dict(records), dict(shows)
@@ -1130,6 +1147,57 @@ class DispatchTest(unittest.TestCase):
                         "calls": {"worker-list": 2, "dispatch-show": 3, "worker-show": 1}})
                 if shown is not None:
                     self.assertEqual([c[c.index("--dispatch") + 1] for c in calls if c[1] == "worker-show"], shown)
+        self.assertEqual(claim.read_bytes(), b"")
+
+    def test_legacy_claim_recovery_refuses_inconsistent_worker_show(self):
+        claim, evidence = self.legacy_claim()
+        claim_ns = 1796808219_000000000  # 2026-12-09T09:23:39Z; the cutoff is 09:23:37Z.
+        os.utime(claim, ns=(claim_ns, claim_ns))
+        self.write_json(evidence, dict(json.loads(evidence.read_bytes()), claim_mtime_ns=claim.stat().st_mtime_ns))
+        dispatch_id, task_id = "ctx_fixture", "task_fixture"
+        old = "2026-12-07 04:31:27"
+        completion = "2026-12-07T04:31:27.309Z"
+        ours = self.env["FAKE_NEW_WORKTREE"]
+        listing = dict(dispatchId=dispatch_id, taskId=task_id, resource=None, projection={"workspace": None})
+        retained = dict(id=dispatch_id, task_id=task_id, status="dispatched", created_at=old, dispatched_at=old)
+        shown_dispatch = dict(id=dispatch_id, taskId=task_id, status="dispatched", createdAt=old, dispatchedAt=old)
+        shown_worker = dict(dispatchId=dispatch_id, state="ready")
+
+        for name, dispatch_changes, worker_changes, location, code in (
+            ("early ready control", {}, {}, ours, 0),
+            ("wrong dispatch id", {"id": "ctx_other"}, {}, "fixture::/elsewhere", 7),
+            ("wrong task id", {"taskId": "task_other"}, {}, "fixture::/elsewhere", 7),
+            ("missing task id", {"taskId": None}, {}, "fixture::/elsewhere", 7),
+            ("wrong worker id elsewhere", {}, {"dispatchId": "ctx_other"}, "fixture::/elsewhere", 7),
+            ("missing worker id", {}, {"dispatchId": None}, "fixture::/elsewhere", 7),
+            ("wrong worker id unbound", {}, {"dispatchId": "ctx_other"}, None, 7),
+            ("starting", {}, {"state": "starting"}, ours, 7),
+            ("outcome unknown", {}, {"state": "outcome_unknown"}, ours, 7),
+            ("unsettled elsewhere", {}, {"state": "starting"}, "fixture::/elsewhere", 7),
+            ("missing worker state", {}, {"state": None}, ours, 7),
+            ("launch at cutoff", {"dispatchedAt": "2026-12-09 09:23:37"}, {}, ours, 7),
+            ("launch after cutoff", {"dispatchedAt": "2026-12-09 09:25:10"}, {}, ours, 7),
+            ("no proven launch time", {"dispatchedAt": None}, {}, ours, 7),
+        ):
+            with self.subTest(name=name):
+                listed = dict(listing, workerState="ready" if location is not None else "failed",
+                              dispatchStatus="dispatched" if location is not None else "failed")
+                show_dispatch = dict(shown_dispatch, **dispatch_changes)
+                show_worker = dict(shown_worker, worktreeId=location)
+                show_worker.update(worker_changes)
+                if location is None:
+                    show_dispatch.update(status="failed", completedAt=completion)
+                    show_worker["state"] = "failed"
+                self.env.update(FAKE_RECOVERY_DISPATCHES=json.dumps({task_id: retained} if location is not None else {}),
+                                FAKE_RECOVERY_SHOWS=json.dumps({dispatch_id: {"dispatch": show_dispatch, "worker": show_worker}}),
+                                FAKE_WORKER_LIST=json.dumps({"first": {"scope": {"source": "all"}, "workers": [listed],
+                                                                      "page": {"hasMore": False}}}))
+                Path(self.env["CALLS"]).write_text("")
+                result = self.recover_claim(evidence, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn("worker-show", [call["args"][1] for call in self.records("CALLS")])
+                if code == 0:
+                    self.assertEqual(json.loads(result.stdout)["action"], "would_release")
         self.assertEqual(claim.read_bytes(), b"")
 
     def test_legacy_claim_recovery_skips_a_dispatch_that_failed_before_the_claim_without_a_worktree(self):

@@ -407,7 +407,7 @@ def _before_claim(value, cutoff, *, sqlite_utc=False):
     if not isinstance(value, str):
         return False
     if sqlite_utc and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", value):
-        value += "+00:00"  # Orca's retained dispatch records use SQLite datetime('now').
+        value += "+00:00"  # Orca writes creation and launch times with SQLite datetime('now').
     try:
         at = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
     except ValueError:
@@ -458,7 +458,7 @@ def _ended_before_claim(worker, record, cutoff):
     return (worker.get("dispatchStatus") in ENDED_DISPATCH and worker.get("workerState") in SETTLED_WORKER
             and record is not None and record.get("status") in ENDED_DISPATCH
             and _before_claim(record.get("created_at"), cutoff, sqlite_utc=True)
-            and _before_claim(record.get("completed_at"), cutoff, sqlite_utc=True)
+            and _before_claim(record.get("completed_at"), cutoff)
             and (dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True)))
 
 
@@ -476,39 +476,48 @@ def _ever_bound(value):
     return isinstance(value, list) and any(_ever_bound(item) for item in value)
 
 
-def _shown_ended_unbound(shown, cutoff):
+def _shown_ended_unbound(shown, dispatch, worker_state, cutoff):
     # worker-show writes createdAt/dispatchedAt with SQLite datetime('now'): UTC without a zone. Measured on live
     # ctx_8ce29a77255e: createdAt and dispatchedAt "2026-12-07 04:31:27", completedAt "2026-12-07T04:31:27.309Z",
     # one instant. Only those two fields accept that form; completedAt must carry its zone.
-    dispatch, worker = shown.get("dispatch"), shown.get("worker")
-    if not isinstance(dispatch, dict) or not isinstance(worker, dict):
-        return False
+    status = dispatch.get("status")
     dispatched = dispatch.get("dispatchedAt")
-    return (dispatch.get("status") in TERMINAL_DISPATCH and worker.get("state") in SETTLED_WORKER
+    return (isinstance(status, str) and status in TERMINAL_DISPATCH and worker_state in SETTLED_WORKER
             and _before_claim(dispatch.get("createdAt"), cutoff, sqlite_utc=True)
             and (dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True))
             and _before_claim(dispatch.get("completedAt"), cutoff) and not _ever_bound(shown))
 
 
-def _shown_worktrees(worker, cutoff, inventory):
+def _shown_worktrees(worker, worktree_id, cutoff, inventory):
     # Returns the worktrees Orca binds the dispatch to, or None when it ended before the claim window without
     # ever getting a worktree. Anything else fails closed.
-    dispatch_id = worker.get("dispatchId")
+    dispatch_id, task_id = worker.get("dispatchId"), worker.get("taskId")
     error = DispatchError(f"Orca returned a dispatch without a verifiable worktree ({dispatch_id})", 7)
-    if not isinstance(dispatch_id, str) or not dispatch_id:
+    if not all(isinstance(value, str) and value for value in (dispatch_id, task_id)):
         raise error
     inventory["checked"].append(dispatch_id)
     try:
         shown = _inventory_show(inventory, "worker-show", "--dispatch", dispatch_id)
     except DispatchError as exc:
         raise error from exc
-    if dispatch_id not in (_field(shown, "dispatch", "id"), _field(shown, "worker", "dispatchId")):
+    dispatch, details = shown.get("dispatch"), shown.get("worker")
+    if (not isinstance(dispatch, dict) or not isinstance(details, dict)
+            or (dispatch.get("id"), dispatch.get("taskId"), details.get("dispatchId"))
+            != (dispatch_id, task_id, dispatch_id)):
         raise error
-    locations = _worktree_ids(_field(shown, "worker", "worktreeId"), _field(shown, "projection", "workspace", "id"),
+    state = details.get("state")
+    if not isinstance(state, str) or (state != "ready" and state not in SETTLED_WORKER):
+        raise error
+    locations = _worktree_ids(details.get("worktreeId"), _field(shown, "projection", "workspace", "id"),
                               _field(shown, "terminalResource", "worktreeId"))
     if locations:
+        # The retained record alone cannot override a late or unproven launch reported by worker-show.
+        if worktree_id in locations and not (
+                _before_claim(dispatch.get("createdAt"), cutoff, sqlite_utc=True)
+                and _before_claim(dispatch.get("dispatchedAt"), cutoff, sqlite_utc=True)):
+            raise DispatchError("Orca lists a dispatch in the recovery worktree", 7)
         return locations
-    if _field(shown, "dispatch", "id") == dispatch_id and _shown_ended_unbound(shown, cutoff):
+    if _shown_ended_unbound(shown, dispatch, state, cutoff):
         return None
     raise error
 
@@ -517,6 +526,7 @@ def _no_orca_launch(worktree, cutoff):
     agents = _show("agent", "list", "--worktree", worktree)
     if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
         raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
+    worktree_id = worktree[3:]
     cursor, seen, records = None, set(), {}
     inventory = {"rows": 0, "skipped": [], "checked": [],
                  "calls": {"worker-list": 0, "dispatch-show": 0, "worker-show": 0}}
@@ -533,11 +543,11 @@ def _no_orca_launch(worktree, cutoff):
                                       _field(worker, "projection", "workspace", "id"))
             if not locations:
                 if not _ended_before_claim(worker, _retained_dispatch(worker, records, inventory), cutoff):
-                    locations = _shown_worktrees(worker, cutoff, inventory)  # Fails closed unless proven.
+                    locations = _shown_worktrees(worker, worktree_id, cutoff, inventory)
                 if not locations:
                     inventory["skipped"].append(worker["dispatchId"])
                     continue
-            if worktree[3:] in locations and not _launched_before_claim(
+            if worktree_id in locations and not _launched_before_claim(
                     worker, _retained_dispatch(worker, records, inventory), cutoff):
                 raise DispatchError("Orca lists a dispatch in the recovery worktree", 7)
         page = result.get("page") or {}
