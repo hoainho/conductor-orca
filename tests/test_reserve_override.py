@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from conductor_orca import quota
-from tests.quota_fixtures import DAY, NOW, RULES, usage
+from tests.quota_fixtures import DAY, NOW, RULES, make_db, usage
 
 ROOT = Path(__file__).resolve().parents[1]
 ASTRA = "devin/gpt-6-2-astra:high"
@@ -70,9 +70,12 @@ class OverrideCase(unittest.TestCase):
         self.path = self.root / "reserve-overrides.json"
         self.state = self.root / "quota.json"
         self.calls = self.root / "owner-calls"
+        self.omp_agent = self.root / "omp"
+        make_db(self.omp_agent, [(101, "oauth", None), (102, "oauth", None)])
         self.enterContext(patch.dict(os.environ, {
             "ORCA": str(fake), "OWNER_CALLS": str(self.calls), "RESERVE_OVERRIDES": str(self.path),
-            "QUOTA_STATE": str(self.state), "QUOTA_NOW": str(NOW)}))
+            "QUOTA_STATE": str(self.state), "QUOTA_NOW": str(NOW),
+            "PI_CODING_AGENT_DIR": str(self.omp_agent), "OMP_PROFILE": ""}))
 
     def write(self, *entries, mode=0o600, text=None):
         self.path.write_text(json.dumps({"schema_version": 1, "entries": list(entries)}) if text is None else text,
@@ -266,7 +269,7 @@ class GateOverrideTest(OverrideCase):
         self.assertEqual(self.gate(reading={"devin": devin(0.14)})["reserve_override"], "201/e4962")
         writer = quota.run_gate("implement", "gpt", "openai-codex/gpt-6.2-sol:high", "T-w", measured, RULES,
                                 notify=False)
-        self.assertEqual([a["account"] for a in writer["gpt_out"]["devin"]], ["A", "B"])
+        self.assertEqual([a["credential_id"] for a in writer["gpt_out"]["devin"]], [101, 102])
 
     SOL = "openai-codex/gpt-6.2-sol:high"
     FLAGS = ({"limitReached": True}, {"allowed": False})
@@ -322,23 +325,24 @@ class GateOverrideTest(OverrideCase):
         self.assert_neither(self.both_gates(usage(codex=CODEX_OUT, devin=devin(0.14)[:1]), "only A"))
         self.assert_both(self.both_gates(usage(codex=CODEX_OUT, devin=devin(0.14)), "both measured"))
 
-    def test_the_memory_of_an_unmeasured_account_expires_with_the_account_memory(self):
+    def test_missing_reading_never_ages_out_an_enabled_credential(self):
         self.write(entry(expires_at=quota.iso(NOW + 30 * DAY)))
         self.assert_neither(self.both_gates(self.devin_reading("no limits"), "first", now=NOW))
-        for days, check in ((7.9, self.assert_neither), (8.1, self.assert_both)):
-            with self.subTest(days=days):
-                at = NOW + days * DAY
-                only_a = usage(codex=CODEX_OUT, devin=devin(0.14)[:1], now=at)
-                check(self.both_gates(only_a, "at %s" % days, now=at))
+        at = NOW + 8.1 * DAY
+        only_a = usage(codex=CODEX_OUT, devin=devin(0.14)[:1], now=at)
+        self.assert_neither(self.both_gates(only_a, "long absent", now=at))
+        make_db(self.omp_agent, [(101, "oauth", None), (102, "oauth", "retired")])
+        self.assert_both(self.both_gates(only_a, "retired", now=at))
 
-    def test_the_one_anonymous_credential_is_the_same_account_once_measured(self):
+    def test_anonymous_weekly_value_cannot_identify_even_one_credential(self):
         self.write(entry())
-        reading = usage(codex=CODEX_OUT, devin=(("one@example.test", 0.14, 5 * DAY),))
+        make_db(self.omp_agent, [(101, "oauth", None)])
+        reading = usage(codex=CODEX_OUT, devin=(devin(0.14)[0],))
         row = next(r for r in reading["reports"] if r["provider"] == "devin")
-        row["metadata"], limits, row["limits"] = {}, row["limits"], []
-        self.both_gates(reading, "first")
-        row["limits"] = limits
-        self.assert_both(self.both_gates(reading, "measured"))
+        slot = row["metadata"].pop("credentialId")
+        self.assert_neither(self.both_gates(reading, "unattributed"))
+        row["metadata"]["credentialId"] = slot
+        self.assert_both(self.both_gates(reading, "attributed"))
 
     def test_gpt_out_needs_codex_empty_for_the_week(self):
         sol = "openai-codex/gpt-6.2-sol:high"

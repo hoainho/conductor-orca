@@ -1,5 +1,8 @@
 """Builders for `omp usage --json` shaped reports used by the quota tests (shape copied from a live read on 2026-12-07)."""
+from contextlib import closing
 import copy
+import sqlite3
+from unittest.mock import patch
 
 from conductor_orca import quota
 
@@ -37,9 +40,10 @@ def usage(anthropic=(0.97, 0.17, 6.5 * DAY), fable=(1.0, 6.5 * DAY),
     reports.append({"provider": "minimax-code", "limits": [
         _limit("general:5h", "5h", 1 - m_5h, now + 3 * HOUR), _limit("general:7d", "7d", m_left, now + m_reset)],
         "metadata": {}})
-    for email, left, reset in devin:
-        reports.append({"provider": "devin", "limits": [_limit("devin:quota:weekly", "7d", left, now + reset)],
-                        "metadata": {"email": email}})
+    for cid, (email, left, reset) in enumerate(devin, 101):
+        reports.append({"provider": "devin", "fetchedAt": int(now * 1000),
+                        "limits": [_limit("devin:quota:weekly", "7d", left, now + reset)],
+                        "metadata": {"email": email, "credentialId": cid}})
     if xai:
         reports.append({"provider": "xai-oauth", "limits": [_limit("xai:1w", "1w", 0.36, now + DAY)], "metadata": {}})
     return {"reports": reports}
@@ -51,3 +55,29 @@ def pools(**kw):
 
 def clone(value):
     return copy.deepcopy(value)
+
+
+def fixture_credentials(raw):
+    return {r["metadata"]["credentialId"]: (False, 0) for r in raw["reports"] if r["provider"] == "devin"
+            and type(r.get("metadata", {}).get("credentialId")) is int}
+
+
+def fixture_gate(role, family, current, task, usage, rules, **kw):
+    with patch.object(quota.devin, "read_metadata", return_value=(fixture_credentials(usage), {})):
+        return quota.run_gate(role, family, current, task, usage, rules, **kw)
+
+
+def make_db(directory, credentials=None, blocks=(), *, raw=None):
+    if credentials is None:
+        credentials = [(cid, "oauth", None) for cid in fixture_credentials(raw)]
+    directory.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(directory / "agent.db")) as db, db:
+        db.executescript("""
+            DROP TABLE IF EXISTS auth_credential_blocks;
+            DROP TABLE IF EXISTS auth_credentials;
+            CREATE TABLE auth_credentials (id INTEGER PRIMARY KEY, provider TEXT, credential_type TEXT, disabled_cause TEXT);
+            CREATE TABLE auth_credential_blocks (credential_id INTEGER, provider_key TEXT, block_scope TEXT,
+                                                 blocked_until_ms INTEGER, updated_at INTEGER);
+        """)
+        db.executemany("INSERT INTO auth_credentials VALUES (?, 'devin', ?, ?)", credentials)
+        db.executemany("INSERT INTO auth_credential_blocks VALUES (?, ?, '', ?, 0)", blocks)

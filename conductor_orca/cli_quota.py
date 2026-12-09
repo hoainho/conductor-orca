@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import quota
+from . import devin, quota
 
 
 def _usage(path):
@@ -31,7 +31,10 @@ def quota_gate_main(argv=None):
     p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
     p.add_argument("--task", required=True, help="task id (task boundary = first call for this id, or --boundary)")
     p.add_argument("--boundary", action="store_true", help="the step starts a new task")
-    p.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
+    errors = p.add_mutually_exclusive_group()
+    errors.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
+    errors.add_argument("--weekly-exhausted", action="store_true", help="the current Devin turn hit its weekly limit")
+    p.add_argument("--credential-id", type=int, help="known credential of the failed Devin turn")
     p.add_argument("--model-error", action="store_true",
                    help="only the current model is unavailable (chore: MiniMax-M4 -> M3.1 Flash in the same pool)")
     p.add_argument("--context-tokens", type=int)
@@ -40,12 +43,15 @@ def quota_gate_main(argv=None):
     p.add_argument("--no-notify", action="store_true", help="write quota state without queuing or sending notices")
     p.add_argument("--verbose", action="store_true", help="add a `detail` object (flags, triggers, account)")
     a = p.parse_args(argv)
+    if a.credential_id is not None and not (a.weekly_exhausted and devin.credential_id(a.credential_id)):
+        p.error("--credential-id requires --weekly-exhausted and a positive credential id")
     try:
         rules = quota.load_rules()
         usage = _usage(a.usage_file)
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
-                                          context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True)
+                                          context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True,
+                                          weekly_error=a.weekly_exhausted, failed_id=a.credential_id)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
     except (OSError, ValueError, KeyError) as exc:

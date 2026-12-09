@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from conductor_orca import dispatch, observer, quota
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, fixture_gate, make_db, pools, usage
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
@@ -158,6 +158,7 @@ class DispatchTest(unittest.TestCase):
         self.checkpoint.write_text("Next: repair one assertion.\nTest: run focused test.\n", encoding="utf-8")
         self.env = dict(os.environ, HOME=str(self.root), GIT_ALLOW_PROTOCOL="none", POLICY_DIR=str(policy),
                         OMP_CONFIG=str(ROOT / "tests/fixtures/omp.yml"), QUOTA_NOW=str(NOW),
+                        PI_CODING_AGENT_DIR=str(self.root / "omp-agent"), OMP_PROFILE="",
                         ORCA=str(self.script("orca", ORCA)), CALLS=str(self.root / "calls"),
                         OWNER_CALLS=str(self.root / "owner-calls"),
                         OMP=str(self.script("omp", 'import os; from pathlib import Path; print(Path(os.environ["USAGE"]).read_text())')),
@@ -180,6 +181,8 @@ class DispatchTest(unittest.TestCase):
     def write_json(self, path, value):
         if path == self.task and "scope" not in value:
             value = dict(value, scope=["src/fixture.py"])
+        if "reports" in value and path == self.env["USAGE"]:
+            make_db(Path(self.env["PI_CODING_AGENT_DIR"]), raw=value)
         Path(path).write_text(json.dumps(value), encoding="utf-8")
 
     def records(self, name):
@@ -694,10 +697,10 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "worker-start"])
 
     def test_rotated_day_uses_target_when_native_still_blocked(self):
-        baseline = pools(anthropic=(.8, .91, 4 * DAY), codex=(("a@x", .8, 4 * DAY),),
+        baseline = usage(anthropic=(.8, .91, 4 * DAY), codex=(("a@x", .8, 4 * DAY),),
                          devin=(("d@x", .8, 4 * DAY),), fable=(.8, 4 * DAY), minimax=(.8, .1, 4 * DAY))
-        _, state, _, _ = quota.decide("implement", "claude", SONNET, "T-quota", baseline, None, RULES, NOW)
-        self.write_json(self.env["QUOTA_STATE"], state)
+        fixture_gate("implement", "claude", SONNET, "T-quota", baseline, RULES,
+                     state_path=self.env["QUOTA_STATE"], now=NOW, notify=False)
         self.write_json(self.env["USAGE"], usage(anthropic=(.6, .91, 4 * DAY), codex=(("a@x", .6, 4 * DAY),),
                                                 devin=(("d@x", .6, 4 * DAY),), fable=(.6, 4 * DAY),
                                                 minimax=(.6, .1, 4 * DAY)))
@@ -1015,6 +1018,59 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["reason"], "rate_limit_429")
+
+    def test_weekly_exhausted_without_attribution_is_ledgered_without_a_blind_retry(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        initial.update(model_launched="devin/claude-sonnet-5-5:high", provider="devin")
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(initial) + "\n", encoding="utf-8")
+        result = self.retry("--weekly-exhausted")
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("weekly_exhausted", result.stderr)
+        original, signal = self.records("ORCA_LEDGER")
+        self.assertEqual((signal["dispatch"], signal["reason"], signal["outcome"]),
+                         (original["dispatch"], "weekly_exhausted", "pending"))
+        self.assertNotIn("credential_id", signal)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(Path(self.env["STOPPED"]).exists())
+
+    def test_weekly_signal_redecides_and_fences_the_writer_before_trying_a_different_credential(self):
+        self.gpt_task()
+        self.gpt_usage(devin=.8)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        agent_dir = Path(self.env["PI_CODING_AGENT_DIR"])
+        # Gate-only exclusion is not enough if OMP can pick the failing credential again.
+        waiting = self.retry("--weekly-exhausted", "--credential-id", "101")
+        self.assertEqual(waiting.returncode, 5, waiting.stderr)
+        self.assertFalse(Path(self.env["STOPPED"]).exists())
+        self.assertEqual(len(self.starts()), 1)
+        make_db(agent_dir, [(101, "oauth", None), (102, "api_key", None)],
+                [(101, "devin:oauth", int((NOW + DAY) * 1000))])
+        result = self.retry()  # fetches the exact predecessor's already-ledgered weekly signal
+        self.assertEqual(result.returncode, 0, result.stderr)
+        original, signal, retry = self.records("ORCA_LEDGER")
+        self.assertEqual((signal["reason"], signal["credential_id"], signal["outcome"]),
+                         ("weekly_exhausted", 101, "pending"))
+        self.assertEqual((retry["retry_of"], retry["reason"], retry["selected"], retry["checkpoint_id"]),
+                         (original["dispatch"], "weekly_exhausted", original["selected"], original["checkpoint_id"]))
+        self.assertEqual([call["args"][1] for call in self.records("CALLS")][-4:],
+                         ["worker-show", "dispatch-show", "show", "worker-start"])
+        self.assertTrue(Path(self.env["STOPPED"]).exists())
+
+    def test_launch_reports_stale_unblocked_slots_without_flipping_or_starting(self):
+        self.gpt_task()
+        self.write_json(self.env["USAGE"], usage(codex=tuple((name, 0, DAY) for name in self.CODEX),
+                                                 devin=(("used@example.test", 0, DAY), ("good@example.test", 1, DAY))))
+        report = self.launch()
+        self.assertEqual(report.returncode, 5, report.stderr)
+        self.assertIn("devin_stale_credentials: 101", report.stderr)
+        self.assertFalse(self.starts())
+        make_db(Path(self.env["PI_CODING_AGENT_DIR"]), [(101, "oauth", None), (102, "api_key", None)],
+                [(101, "devin:oauth", int((NOW + DAY) * 1000))])
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
 
     def test_handoff_does_not_start_after_failed_or_unproven_stop(self):
         self.prepare_retry()

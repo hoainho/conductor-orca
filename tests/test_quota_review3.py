@@ -13,7 +13,7 @@ import yaml
 
 from conductor_orca import picker, quota
 from tests.o2_fixtures import PROFILE, PROVIDERS
-from tests.quota_fixtures import DAY, NOW, RULES, _limit, pools, usage
+from tests.quota_fixtures import DAY, NOW, RULES, _limit, fixture_gate, pools, usage
 from tests.test_quota_review2 import A, B, G, M, S, five, go
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -88,7 +88,7 @@ class InFlightTest(unittest.TestCase):                # change 4
                 h.write(key + "\n")
 
         def gate(left, sender):
-            return quota.run_gate("implement", "claude", S, "task", u(left), RULES, state_path=path, now=NOW,
+            return fixture_gate("implement", "claude", S, "task", u(left), RULES, state_path=path, now=NOW,
                                   sender=sender, with_detail=True)
         gate(.8, lambda *a: True)
         child = os.fork()

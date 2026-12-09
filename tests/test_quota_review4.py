@@ -12,7 +12,7 @@ from unittest import mock
 
 from conductor_orca import picker, quota
 from tests.o2_fixtures import PROFILE, PROVIDERS
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, fixture_gate, pools, usage
 from tests.test_quota_review2 import A, B, F, G, M, go
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -54,7 +54,7 @@ class NeverSelfWaiveTest(unittest.TestCase):          # condition 1
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         state_path = os.path.join(tmp, "q.json")
-        quota.run_gate("implement", "gpt", G, "t", u, RULES, state_path=state_path, now=NOW, sender=lambda *a: True)
+        fixture_gate("implement", "gpt", G, "t", u, RULES, state_path=state_path, now=NOW, sender=lambda *a: True)
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"POLICY_DIR": os.path.join(ROOT, "tests", "fixtures", "policy"),
                                           "QUOTA_STATE": state_path}), \
@@ -82,7 +82,7 @@ class NoEmptyVirtualDayTest(unittest.TestCase):       # condition 2
         self.addCleanup(shutil.rmtree, tmp)
         path, notices, results = os.path.join(tmp, "s"), [], []
         for i in range(3):                                             # cli-controls.py: rotate 1, 2, 3 before
-            d = quota.run_gate("implement", "gpt", G, "long-task", usage(codex=((A, .15, 4 * DAY),)), RULES,
+            d = fixture_gate("implement", "gpt", G, "long-task", usage(codex=((A, .15, 4 * DAY),)), RULES,
                                state_path=path, now=NOW + i, context_tokens=300000,
                                sender=lambda s, b, k: notices.append(k) or True)
             results.append((d["action"], d["virtual_day"]))

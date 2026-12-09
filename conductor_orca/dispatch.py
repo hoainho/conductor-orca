@@ -15,7 +15,7 @@ import sys
 import tempfile
 import uuid
 
-from . import common, ledger, model_route, quota, route_decision, routing
+from . import common, devin, ledger, model_route, quota, route_decision, routing
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
@@ -158,7 +158,8 @@ def _context_flip(split, rules):
     return route
 
 
-def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False):
+def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
+           weekly_error=False, failed_id=None):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -166,6 +167,10 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--boundary"]
     if rate_limited:
         cmd += ["--rate-limited"]
+    if weekly_error:
+        cmd += ["--weekly-exhausted"]
+        if failed_id is not None:
+            cmd += ["--credential-id", str(failed_id)]
     if dry_run:
         cmd += ["--dry-run"]
     result = _run(cmd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else None)
@@ -176,6 +181,9 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     decision = json.loads(result.stdout)
     if (decision["schema"], decision["role"], decision["family"], decision["current"]) != (1, role, family, current):
         raise DispatchError("quota-gate returned a decision for a different route")
+    stale = decision.get("devin_stale_credentials") or []
+    if stale and all(devin.credential_id(cid) is not None for cid in stale):
+        print("dispatch: devin_stale_credentials: " + ", ".join(map(str, stale)), file=sys.stderr)
     action = decision["action"]
     if action in ("wait", "exhausted"):
         resets = ", ".join(f"{name}={pool['reset_at'] or 'unknown'}" for name, pool in decision["pools"].items())
@@ -183,8 +191,14 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
                             WAIT if action == "wait" else EXHAUSTED, decision.get("gpt_out"))
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
-    override = decision.get("reserve_override")
-    return decision["target"] or current, decision["reason"], {"reserve_override": override} if override else {}
+    if weekly_error and decision.get("devin_retry_safe") is not True:
+        raise DispatchError("quota wait: weekly_exhausted; OMP could still select an exhausted or unproven credential",
+                            WAIT)
+    if stale and common.provider_of(decision["target"] or current) == "devin":
+        raise DispatchError("quota wait: OMP can still select a depleted Devin credential; see devin_stale_credentials",
+                            WAIT)
+    evidence = {key: decision[key] for key in ("reserve_override", "devin_stale_credentials") if key in decision}
+    return decision["target"] or current, devin.WEEKLY_EXHAUSTED if weekly_error else decision["reason"], evidence
 
 
 def _harness(selector):
@@ -557,19 +571,37 @@ def _dispatch(args):
            dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
 
 
-def _old_row(dispatch):
-    found = None
+def _predecessor_rows(dispatch, task):
+    launch = signal = None
     with open(common.ledger_path(), encoding="utf-8") as handle:
-        for line in handle:
-            try:
-                row = json.loads(line)
-            except ValueError:
+        for row in ledger.jsonl_records(handle):
+            if row.get("dispatch") != dispatch:
                 continue
-            if isinstance(row, dict) and row.get("dispatch") == dispatch and row.get("dispatch_event") in ("dispatch", "handoff"):
-                found = row
-    if found is None or not found.get("model_launched"):
+            if row.get("dispatch_event") in ("dispatch", "handoff"):
+                launch = row
+            if (row.get("task") == task and row.get("schema_version") == 1 and row.get("provider") == "devin"
+                    and row.get("reason") == devin.WEEKLY_EXHAUSTED
+                    and (row.get("run_status") == "quota" or row.get("dispatch_event") == "quota_signal")):
+                signal = row
+    if launch is None or not launch.get("model_launched"):
         raise DispatchError("no verified dispatch gate ledger row for the predecessor")
-    return found
+    return launch, signal
+
+
+def _record_weekly_signal(old, failed_id):
+    fields = ("company", "bot", "item", "dispatch", "task", "role", "model_requested", "attempt")
+    row = {field: old[field] for field in fields}
+    # Repeating a handoff after a wait must not duplicate the predecessor's signal.
+    key = uuid.uuid5(uuid.NAMESPACE_OID, f"{old['dispatch']}:{devin.WEEKLY_EXHAUSTED}:{failed_id}")
+    row.update(run_id=str(key), ts=datetime.now(timezone.utc).isoformat(), event_type="update",
+               dispatch_event="quota_signal", provider="devin", model_actual=old["model_launched"],
+               reason=devin.WEEKLY_EXHAUSTED, outcome="pending")
+    if failed_id is not None:
+        row["credential_id"] = failed_id
+    try:
+        ledger.append_record(row)
+    except ledger.DuplicateRunError:
+        pass
 
 
 def _handoff_hook_flags(old):
@@ -606,7 +638,7 @@ def _handoff(args):
     brief = args.checkpoint.read_text(encoding="utf-8")
     if not brief.strip():
         raise DispatchError("checkpoint is empty")
-    old = _old_row(args.dispatch)
+    old, signal = _predecessor_rows(args.dispatch, args.task)
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
     worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]
@@ -627,10 +659,22 @@ def _handoff(args):
     current = old["model_launched"]
     rules = quota.load_rules()
     family = routing.family_of(current, rules)
+    is_devin = common.provider_of(current) == "devin"
+    if args.weekly_exhausted and not is_devin:
+        raise DispatchError("weekly_exhausted requires a Devin predecessor")
+    weekly_error = is_devin and (signal is not None or args.weekly_exhausted or
+                                  devin.is_weekly_error(ctx.get("lastFailure")))
+    recorded_id = devin.credential_id(signal.get("credential_id")) if signal else None
+    if weekly_error and recorded_id is not None and args.credential_id not in (None, recorded_id):
+        raise DispatchError("credential id conflicts with the predecessor's quota signal")
+    failed_id = recorded_id or args.credential_id
+    if weekly_error and (signal is None or failed_id != recorded_id):
+        _record_weekly_signal(old, failed_id)
     selected, reason, override = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
-                                        rate_limited=args.rate_limited)
+                                        rate_limited=args.rate_limited and not weekly_error,
+                                        weekly_error=weekly_error, failed_id=failed_id)
     key = routing.model_key(current, rules, family)
-    if (not key or family not in ("claude", "gpt") or selected == current or
+    if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
             selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
         raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
     _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
@@ -686,7 +730,11 @@ def main(argv=None):
         parser.add_argument("--dispatch", required=True)
         parser.add_argument("--task", required=True)
         parser.add_argument("--checkpoint", required=True, type=Path)
-        parser.add_argument("--rate-limited", action="store_true", help="the current provider returned 429 / usage limit")
+        errors = parser.add_mutually_exclusive_group()
+        errors.add_argument("--rate-limited", action="store_true", help="the current provider returned HTTP 429")
+        errors.add_argument("--weekly-exhausted", action="store_true",
+                            help="the exact Devin predecessor ended on failed_precondition: weekly usage quota exhausted")
+        parser.add_argument("--credential-id", type=int, help="known credential of that failed turn (optional)")
     else:
         parser.add_argument("--profile", required=True)
         parser.add_argument("--item", required=True, type=int)
@@ -701,6 +749,9 @@ def main(argv=None):
                      "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; "
                      "11: needs_split (no route fits the task context).")
     args = parser.parse_args(argv[1:] if handoff else argv)
+    if handoff and args.credential_id is not None and not (args.weekly_exhausted and
+                                                            devin.credential_id(args.credential_id)):
+        parser.error("--credential-id requires --weekly-exhausted and a positive credential id")
     if not handoff and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
     try:

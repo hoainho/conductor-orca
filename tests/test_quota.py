@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from conductor_orca import quota
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, fixture_gate, pools, usage
 
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
@@ -326,7 +326,7 @@ class RunGateTest(unittest.TestCase):
 
     def run_gate(self, raw, **kw):
         sent = []
-        d = quota.run_gate("implement", "claude", SONNET, "T1", usage=raw, rules=RULES, state_path=self.path,
+        d = fixture_gate("implement", "claude", SONNET, "T1", usage=raw, rules=RULES, state_path=self.path,
                            now=kw.pop("now", NOW), sender=lambda s, b: sent.append((s, b)) or True, **kw)
         return d, sent
 

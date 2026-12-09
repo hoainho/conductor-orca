@@ -13,7 +13,7 @@ import time
 import urllib.parse
 import uuid
 
-from . import common, ledger, ledger_span, otel, session_inventory
+from . import common, devin, ledger, ledger_span, otel, quota, session_inventory
 
 DEFAULT_SEEN = Path.home() / ".conductor/observer-seen.jsonl"
 OMP_CONFIG = Path(__file__).resolve().parents[1] / "ops/observability/omp-telemetry-on.yml"
@@ -59,14 +59,17 @@ def _usage_rows(harness, path, account):
         provider = "anthropic" if claude else _shaped(message.get("provider"), r"[a-z][a-z0-9_.-]{0,31}")
         slot = message.get("credentialId")
         route = model, provider or "", str(slot) if type(slot) is int and slot >= 0 and not claude else account
+        weekly_error = (provider == "devin" and message.get("stopReason") == "error"
+                        and devin.is_weekly_error(message.get("errorMessage")))
         usage = message.get("usage")
         if not isinstance(usage, dict):
             usage = {}
         if claude and isinstance(message.get("id"), str):
             # Claude writes several content fragments of the same response; use its last usage.
-            requests[message["id"]] = route, usage
+            requests[message["id"]] = route, usage, None
         else:
-            yield route, usage
+            yield route, usage, {"reason": devin.WEEKLY_EXHAUSTED, **(
+                {"credential_id": slot} if devin.credential_id(slot) is not None else {})} if weekly_error else None
     yield from requests.values()
 
 
@@ -74,8 +77,9 @@ def usage_summary(harness, transcripts, account):
     totals = Counter()
     last = ("", "", None)
     switches = 0
+    signal = None
     for path in transcripts:
-        for route, usage in _usage_rows(harness, path, account):
+        for route, usage, signal in _usage_rows(harness, path, account):
             if last[0] and route != last:
                 switches += 1
             last = route
@@ -84,7 +88,7 @@ def usage_summary(harness, transcripts, account):
                 if type(value) is int and 0 <= value < (1 << 53):
                     totals[public] += value
     return dict(model_actual=last[0], provider=last[1], account=last[2],
-                tokens=dict(totals) or None, route_switches=switches)
+                tokens=dict(totals) or None, route_switches=switches, **(signal or {}))
 
 
 def _option(command, option):
@@ -222,12 +226,14 @@ def run_main(argv=None):
     except (OSError, UnicodeError) as error:
         print(f"observer-run: cannot read transcript metadata: {type(error).__name__}", file=sys.stderr)
         summary = usage_summary(args.harness, (), None)
-    status = "aborted" if code < 0 else "failed" if code else "succeeded"
+    status = "aborted" if code < 0 else "quota" if summary.get("reason") == devin.WEEKLY_EXHAUSTED else (
+        "failed" if code else "succeeded")
     row = dict(start, ts=_iso(end_ns), end_ns=end_ns, duration_s=duration_ns / 1e9,
                harness=args.harness, task=args.task, item=args.item, role=args.role,
                dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,
                retry_of=args.retry_of, virtual_day=args.virtual_day, exit=code, run_status=status,
-               outcome={"aborted": "abandoned", "failed": "failed", "succeeded": "pending"}[status], **summary)
+               outcome={"aborted": "abandoned", "failed": "failed", "succeeded": "pending", "quota": "pending"}[status],
+               **summary)
     try:
         row = ledger.append_record(row)
     except (OSError, ValueError, ledger.LedgerError, SystemExit) as error:
@@ -358,6 +364,16 @@ def _discover(args, start, end):
                                       bot_roots, start, end)
 
 
+def _devin_warnings(now):
+    inventory, weeks = devin.read_metadata(history_at=now)
+    state = quota.load_state(quota.default_state_path()) or {}
+    for cid, week in devin.observed_weeks(state.get("devin_weekly") or [], now).items():
+        if cid not in weeks or week.at >= weeks[cid].at:
+            weeks[cid] = week
+    reserve = quota.load_rules()["pacing"]["reserve"]
+    return devin.stale_ids(inventory, weeks, now, reserve)
+
+
 def check_main(argv=None):
     args = _inventory_parser("observer-check", "Read-only 24-hour run coverage").parse_args(argv)
     end = time.time_ns()
@@ -366,11 +382,12 @@ def check_main(argv=None):
         sessions = _discover(args, start, end)
         traced, native, legacy = _phoenix_traces(start, end)
         bots = coverage(args.seen, args.ledger, traced, start, end, sessions, native)
+        stale = _devin_warnings(end / 1e9)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"observer-check: cannot measure coverage: {error}", file=sys.stderr)
         return 2
     print(json.dumps({"from": _iso(start), "until": _iso(end), "journal_present": args.seen.is_file(),
-                      "by_bot": bots, "legacy_ledger_traces": legacy}, sort_keys=True))
+                      "by_bot": bots, "legacy_ledger_traces": legacy, "devin_stale_credentials": stale}, sort_keys=True))
     return 0
 
 

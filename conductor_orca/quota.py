@@ -10,9 +10,9 @@ Decision JSON (shared contract, schema 1):
   {"schema":1,"action":"continue|handoff|wait|rotate_day|exhausted","role","family","current","target","reason",
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
 plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
-and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every Devin
-account is under the writer's reserve (an account reported without a weekly number is unknown and blocks both, also in
-later readings that omit it).
+and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every enabled
+Devin credential is proven under the writer's reserve. An unblocked, depleted Devin credential appears by id only
+in "devin_stale_credentials" when another credential can meet the effective reserve.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from .common import HOME, exclusive_temp, model_of, provider_of
-from . import routing
+from . import devin, routing
 
 SCHEMA = 1                 # decision contract
 STATE_SCHEMA = 2           # ~/.conductor/quota-pacing.json and quota-alert-state.json
@@ -128,6 +128,9 @@ class Pools(dict):
     """The pools of one reading. `unmeasured` ({provider: account ids}) are the accounts reported without a weekly number:
     kept apart from the balances, also for a provider where none has one and so has no pool."""
     unmeasured = None
+    devin_weeks = None       # populated by _gate_pools; ordinary account reports are display-only for this pool
+    devin_inventory = None
+    devin_at = None
 
 
 def parse_usage(raw, rules):
@@ -211,6 +214,26 @@ def parse_usage(raw, rules):
         pools[name] = {"left": left, "reset_at": min(resets) if resets else None,
                        "window_5h_used": min(used) if used else None, "accounts": rows,
                        "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
+    return pools
+
+
+def _gate_pools(pools, raw, now, failed_id=None):
+    """Replace the display aggregate with fresh, selectable per-credential rows for routing and pacing."""
+    inventory, _ = devin.read_metadata()
+    weeks = devin.live_weeks(raw, inventory, now)
+    pools = copy.copy(pools)
+    pools.devin_inventory, pools.devin_weeks, pools.devin_at = inventory, weeks, now
+    pools.pop("devin", None)
+    pools.unmeasured = {name: accounts for name, accounts in pools.unmeasured.items() if name != "devin"}
+    rows = [dict(id=f"credential:{cid}", label=str(cid), credential_id=cid, anonymous=False,
+                 left=w.left, week_left=w.left, reset_at=w.reset, window_5h_used=w.window_5h_used)
+            for cid, w in sorted(weeks.items()) if cid != failed_id and devin.selectable(inventory, cid, now)]
+    if rows:
+        pools["devin"] = {"left": sum(row["left"] for row in rows) / len(rows), "accounts": rows,
+                          "reset_at": min(row["reset_at"] for row in rows),
+                          "window_5h_used": min((row["window_5h_used"] for row in rows
+                                                if row["window_5h_used"] is not None), default=None),
+                          "ambiguous": False, "anonymous_count": 0}
     return pools
 
 
@@ -343,6 +366,9 @@ def _expected(name, state):
 
 def _complete(name, pools, state, now=None):
     """The reading proves the whole pool: present, not ambiguous, and every recently seen account reported."""
+    if name == "devin" and pools.devin_weeks is not None:
+        return name in pools and all(cid in pools.devin_weeks for cid in pools.devin_inventory
+                                     if devin.selectable(pools.devin_inventory, cid, pools.devin_at))
     if name not in pools or pools[name].get("ambiguous"):
         return False
     present = {_key(name, acc) for acc in pools[name]["accounts"]}
@@ -351,6 +377,9 @@ def _complete(name, pools, state, now=None):
 
 def _all_measured(name, pools, state):
     """`_complete`, and no account of the pool that was seen without a weekly number still lacks one."""
+    if name == "devin" and pools.devin_weeks is not None:
+        return name in pools and all(disabled or cid in pools.devin_weeks
+                                     for cid, (disabled, _) in pools.devin_inventory.items())
     return _complete(name, pools, state) and not any(k.startswith(name + "/") for k in state["unmeasured"])
 
 
@@ -365,6 +394,14 @@ def exhaustion_proven(pools, state, rules):
 
 def _pool_mean_bounds(name, pools, state, now):
     """(lower, upper) bound of the pool's quota (mean over its accounts); a missing account counts 0 / its last value."""
+    if name == "devin" and pools.devin_weeks is not None:
+        # An entire healthy seat cannot be averaged away by several exhausted duplicate logins.
+        weeks = pools.devin_weeks
+        if not weeks:
+            return None
+        maximum = max(w.left for w in weeks.values())
+        complete = all(disabled or cid in weeks for cid, (disabled, _) in pools.devin_inventory.items())
+        return maximum, maximum if complete else 1.0
     if name not in pools:
         return None
     present = {_key(name, acc): acc["left"] for acc in pools[name]["accounts"]}
@@ -396,6 +433,10 @@ def _week_spent(name, pools, state, rules, reserve):
     window under `reserve` (or empty), no known account is missing and no account seen without a number lacks it. A 5-hour
     block, a limit flag or a missing reading is not that proof. Codex is checked with reserve 0 (its week is empty:
     owner 201/e4957, 238/e5028); inside its 15% reserve it is not out."""
+    if name == "devin" and pools.devin_weeks is not None:
+        weeks = pools.devin_weeks
+        return bool(weeks) and all(disabled or (cid in weeks and (weeks[cid].left < reserve - EPS
+                   or weeks[cid].left <= EPS)) for cid, (disabled, _) in pools.devin_inventory.items())
     if not _all_measured(name, pools, state):
         return False
     accounts = pools[name]["accounts"]
@@ -409,11 +450,15 @@ def _gpt_out(pools, state, rules):
     """Weekly evidence that GPT cannot serve a writer, else None: Codex A and B have an empty week AND every Devin
     account is under the writer's reserve (0 in exhaustion mode)."""
     codex, devin, reserve = rules["native_pool"]["gpt"], rules["fallback_pool"], _reserve(state, rules)
-    names = (codex, devin)
     if not (_week_spent(codex, pools, state, rules, 0.0) and _week_spent(devin, pools, state, rules, reserve)):
         return None
-    return dict({name: [{"account": acc["label"], "week_left": round(acc["week_left"], 4), "reset_at": iso(acc["reset_at"])}
-                        for acc in pools[name]["accounts"]] for name in names}, reserve=reserve)
+    native = [{"account": a["label"], "week_left": round(a["week_left"], 4), "reset_at": iso(a["reset_at"])}
+              for a in pools[codex]["accounts"]]
+    fallback = ([{"credential_id": cid, "week_left": round(w.left, 4), "reset_at": iso(w.reset)}
+                 for cid, w in sorted(pools.devin_weeks.items())] if pools.devin_weeks is not None else
+                [{"account": a["label"], "week_left": round(a["week_left"], 4), "reset_at": iso(a["reset_at"])}
+                 for a in pools[devin]["accounts"]])
+    return {codex: native, devin: fallback, "reserve": reserve}
 
 
 def _period(pools, names):
@@ -450,8 +495,9 @@ def _roll(state, pools, now, rules, events, notify):
     names = rules["pacing"]["exhaustion_pools"]
     reserve = float(rules["pacing"]["reserve"])
     bounds = {n: _pool_mean_bounds(n, pools, state, now) for n in names}
-    if not state["exhaustion_mode"] and all(_complete(n, pools, state, now) and bounds[n][1] < reserve - EPS
-                                            for n in names):
+    if not state["exhaustion_mode"] and all(bounds[n] and bounds[n][1] < reserve - EPS and
+                                            (n == "devin" and pools.devin_weeks is not None or
+                                             _complete(n, pools, state, now)) for n in names):
         state["exhaustion_mode"] = True
         _rebudget(state, rules, now)
         if notify:
@@ -475,7 +521,7 @@ def _row_hard(row, state, rules, floor=None):
     if floor is not None and floor < reserve:
         spent = row["left"] <= floor + EPS          # reaching the floor stops: nothing under it is ever used
     else:
-        spent = row["left"] < reserve - EPS
+        spent = (row["left"] <= reserve + EPS if "credential_id" in row else row["left"] < reserve - EPS)
     return "weekly_reserve" if spent or row["left"] <= EPS else None
 
 
@@ -534,13 +580,14 @@ def _hard_limits(rows, state, rules, floors):
     return None
 
 
-
 def _cand_status(cand, pools, state, rules, blocked_429, floors):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
     daily budget left serves."""
     if blocked_429:
         return {"known": True, "trigger": "rate_limit_429", "hard": True, "account": None}
     accounts = _account_rows(cand, pools, rules)
+    if cand["pool"] == "devin" and pools.devin_weeks is not None and accounts is None:
+        return {"known": False, "trigger": "devin_quota_unknown", "hard": True, "account": None}
     if accounts is None:
         return {"known": False, "trigger": None, "hard": False, "account": None}
     first_hard = soft_label = None
@@ -655,6 +702,8 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     current_base = ctx["current"].split(":")[0]
 
     def status(c):
+        if ctx["weekly_error"] and ctx["failed_id"] is None and c["lane"] == "devin":
+            return {"known": False, "trigger": devin.WEEKLY_EXHAUSTED, "hard": True, "account": None}
         pool_429 = ctx["rate_limited"] and c["pool"] == provider_of(ctx["current"])
         model_429 = ctx["model_error"] and c["selector"].split(":")[0] == current_base
         return _cand_status(c, pools, state, rules, pool_429 or model_429, floors or {})
@@ -695,7 +744,8 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
 
 def _system_exhausted(pools, rules):
     names = rules["pacing"]["exhaustion_pools"]
-    return all(n in pools and all(a["left"] <= EPS for a in pools[n]["accounts"]) for n in names)
+    return all(_week_spent(n, pools, {}, rules, 0.0) if n == "devin" and pools.devin_weeks is not None
+               else n in pools and all(a["left"] <= EPS for a in pools[n]["accounts"]) for n in names)
 
 
 def _pool_view(name, pool, state):
@@ -709,7 +759,7 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False, notify=True, grants=None):
+           context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
@@ -717,14 +767,18 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     key = _resolve(family, current, rules, role)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
+    if pools.devin_weeks is not None:
+        state["devin_weekly"] = [[cid, w.left, int(w.reset * 1000), int(w.at * 1000)]
+                                 for cid, w in pools.devin_weeks.items()]
     level = routing.level_of(current, rules.get("default_level", "high"))
     cands = routing.candidates(key, rules, context_tokens or 0, level)
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
     task = state["tasks"].get(task_id)
     ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
-           "boundary": bool(boundary) or task is None, "rate_limited": bool(rate_limited),
-           "model_error": bool(model_error), "context_tokens": context_tokens}
+           "boundary": not weekly_error and (bool(boundary) or task is None), "rate_limited": bool(rate_limited),
+           "model_error": bool(model_error), "weekly_error": weekly_error, "failed_id": failed_id,
+           "context_tokens": context_tokens}
     rotated = False
     if _rotation_due(cands, state, pools, rules, now):
         # Try the new virtual day with the waiting request itself (429, model error, boundary, context, sweep). Commit
@@ -741,6 +795,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     sweep = _sweep(state, pools, rules, now, family)
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
     override = None
+    floor = _reserve(state, rules)
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first, and every account
     # of the released pool must be measured (one without a weekly number might serve the step above its reserve).
     grants = {name: entry for name, entry in (grants or {}).items()
@@ -750,12 +805,14 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
         retry = _route(ctx, state, pools, rules, sweep, cands, floors)
         if retry[0] is not None and retry[0]["pool"] in grants:
+            if retry[0]["pool"] == "devin":
+                floor = min(floor, floors[retry[0]["pool"]])
             cand, reason, flags, account, _ = retry
             entry = grants[cand["pool"]]
             override = "%s/%s" % (entry["owner_item"], entry["owner_event"])
     target = None
     if cand is None:
-        if _system_exhausted(pools, rules):
+        if not (weekly_error and failed_id is None) and _system_exhausted(pools, rules):
             action, reason = "exhausted", "all_exhausted"
             if notify:
                 names = rules["pacing"]["exhaustion_pools"]
@@ -763,6 +820,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                         exhausted_message(state, pools, now, rules), now)
         else:
             action = "wait"
+            if weekly_error:
+                reason = devin.WEEKLY_EXHAUSTED
     else:
         if cand["selector"].split(":")[0] != current.split(":")[0]:
             target = cand["selector"]
@@ -781,14 +840,30 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 "notify_nho": bool(events), "ts": iso(now)}
     if override:
         decision["reserve_override"] = override
+    credential = int(account) if cand and cand["pool"] == "devin" and pools.devin_weeks is not None else None
+    if pools.devin_weeks is not None:
+        inventory, weeks = pools.devin_inventory, pools.devin_weeks
+        stale = devin.stale_ids(inventory, weeks, now, floor)
+        if stale:
+            decision["devin_stale_credentials"] = stale
+            flags.append("devin_stale_credentials")
+        if (weekly_error and credential is not None and failed_id in inventory
+                and not devin.selectable(inventory, failed_id, now)
+                and all(cid in weeks and weeks[cid].left > floor + EPS for cid in inventory
+                        if devin.selectable(inventory, cid, now))):
+            # OMP must actually skip the failed slot; excluding it only inside the gate is not enough for a retry.
+            decision["devin_retry_safe"] = True
     # The gate never changes the family itself: `dispatch` may, at a task boundary, on this evidence.
-    if cand is None and family == "gpt" and role in routing.FLIP_ROLES and (evidence := _gpt_out(pools, state, rules)):
+    if (cand is None and not (weekly_error and failed_id is None) and family == "gpt" and role in routing.FLIP_ROLES
+            and (evidence := _gpt_out(pools, state, rules))):
         decision["gpt_out"] = evidence
     detail ={"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
               "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
               "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
               "pool": cand["pool"] if cand else None, "account": account if cand and account != "?" else None}
+    if credential is not None:
+        detail["credential_id"] = credential
     return decision, state, events, detail
 
 
@@ -979,12 +1054,15 @@ def _pending(state, status="pending"):
 
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
-             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True):
+             rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
+             weekly_error=False, failed_id=None):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
+    if weekly_error and (provider_of(current) != "devin" or rate_limited):
+        raise GateError("weekly_exhausted requires a Devin selector, not a provider-wide rate limit")
     pools = parse_usage(usage, rules)
     if not pools:
         raise UsageError("omp usage reported no known pool")
@@ -994,8 +1072,9 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
 
     def step():
         at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
-        return decide(role, family, current, task_id, pools, load_state(path), rules, at, rate_limited=rate_limited,
-                      boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
+        return decide(role, family, current, task_id, _gate_pools(pools, usage, at, failed_id), load_state(path),
+                      rules, at, rate_limited=rate_limited, boundary=boundary, context_tokens=context_tokens,
+                      model_error=model_error, notify=notify, weekly_error=weekly_error, failed_id=failed_id,
                       grants=reserve_override.still_valid(verified, at, overrides))
     if dry_run:
         decision, state, events, detail = step()

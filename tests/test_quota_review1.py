@@ -3,6 +3,7 @@ with real transitions (successive omp usage readings), never by editing the save
 import importlib.util
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ import yaml
 
 from conductor_orca import jev, model_route, picker, policy, quota, routing
 from tests.o2_fixtures import OMP_CONFIG, PROFILE, PROVIDERS, usage as pick_usage
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, make_db, pools, usage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = "anthropic/claude-sonnet-5-5:high"
@@ -175,6 +176,8 @@ class DeliveryTest(unittest.TestCase):               # review item 4 (delivery)
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, "pacing.json")
+        make_db(Path(self.tmp.name), [(101, "oauth", None)])
+        self.enterContext(mock.patch.dict(os.environ, PI_CODING_AGENT_DIR=self.tmp.name, OMP_PROFILE=""))
 
     def tearDown(self):
         self.tmp.cleanup()

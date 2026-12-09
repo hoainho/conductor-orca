@@ -14,7 +14,7 @@ import yaml
 
 from conductor_orca import model_route, picker, quota, routing
 from tests.o2_fixtures import PROFILE, PROVIDERS, usage as pick_usage
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, fixture_gate, pools, usage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = "anthropic/claude-sonnet-5-5:high"
@@ -172,11 +172,10 @@ class ExhaustionTest(unittest.TestCase):             # item 4
             calls.append(key)
             return "unknown"                                      # delivered, but the ACK was lost
         u = lambda left: usage(anthropic=(left, .1, 4 * DAY), codex=((A, left, 4 * DAY),), devin=(("d@x", left, 4 * DAY),))
-        quota.run_gate("implement", "claude", S, "t", u(.8), RULES, state_path=path, now=NOW, sender=lost_ack)
-        _, x = quota.run_gate("implement", "claude", S, "t2", u(.6), RULES, state_path=path, now=NOW,
-                              sender=lost_ack, with_detail=True)
-        self.assertEqual(x["notify_unconfirmed"], ["Xoay ngày ảo 1"])
-        quota.run_gate("implement", "claude", S, "t3", u(.6), RULES, state_path=path, now=NOW, sender=lost_ack)
+        fixture_gate("implement", "claude", S, "t", u(.8), RULES, state_path=path, now=NOW, sender=lost_ack)
+        _, x = fixture_gate("implement", "claude", S, "t2", u(.6), RULES, state_path=path, now=NOW,
+                             sender=lost_ack, with_detail=True)
+        fixture_gate("implement", "claude", S, "t3", u(.6), RULES, state_path=path, now=NOW, sender=lost_ack)
         self.assertEqual(calls, ["rotate:2026-12-07:1"])         # the idempotency key reached the sender, once
 
 

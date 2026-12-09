@@ -1,11 +1,12 @@
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 
-from tests.quota_fixtures import DAY, NOW, usage
+from tests.quota_fixtures import DAY, NOW, make_db, usage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -19,6 +20,7 @@ class CliTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         d = self.tmp.name
         self.usage = os.path.join(d, "usage.json")
+        self.agent_dir = Path(d) / "omp-agent"
         self.write_usage(usage())
         self.orca_log = os.path.join(d, "orca.log")
         self.orca = os.path.join(d, "orca")
@@ -27,6 +29,7 @@ class CliTest(unittest.TestCase):
         os.chmod(self.orca, 0o755)
         self.env = dict(os.environ, QUOTA_STATE=os.path.join(d, "state", "pacing.json"),
                         QUOTA_ALERT_STATE=os.path.join(d, "state", "alert.json"), QUOTA_NOW=str(NOW),
+                        PI_CODING_AGENT_DIR=str(self.agent_dir), OMP_PROFILE="",
                         ORCA=self.orca, ORCA_LOG=self.orca_log, OMP=os.path.join(d, "no-omp"),
                         ROUTE_LOG=os.path.join(d, ".conductor", "route-decisions.jsonl"), JEV_LOG=os.path.join(d, "judge.log"),
                         CONDUCTOR_OTEL_LOG=os.path.join(d, "otel.log"),
@@ -38,6 +41,7 @@ class CliTest(unittest.TestCase):
     def write_usage(self, raw):
         with open(self.usage, "w") as f:
             json.dump(raw, f)
+        make_db(self.agent_dir, raw=raw)
 
     def run_bin(self, name, *args):
         return subprocess.run([sys.executable, "-I", os.path.join(ROOT, "bin", name)] + list(args),

@@ -65,6 +65,32 @@ class ObserverTest(unittest.TestCase):
         self.assertNotIn("private transcript text", self.ledger.read_text())
         self.assertIn("OTLP span dropped", (self.root / "otel.log").read_text())
 
+    def test_devin_weekly_precondition_is_a_quota_signal_not_a_task_failure(self):
+        fake = self.root / "omp"
+        fake.write_text(
+            "#!" + sys.executable + "\n"
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "a = sys.argv\n"
+            "rid = a[a.index('--session-id') + 1]\n"
+            "p = Path(a[a.index('--session-dir') + 1]) / ('time_' + rid + '.jsonl')\n"
+            "msg = dict(role='assistant', model='gpt-6-2-sol', provider='devin', credentialId=42, "
+            "stopReason='error', errorMessage='failed_precondition: weekly usage quota has been exhausted')\n"
+            "p.write_text(json.dumps(dict(type='message', message=msg)) + '\\n')\n"
+            "sys.exit(7)\n"
+        )
+        fake.chmod(0o700)
+        run = subprocess.run([sys.executable, str(ROOT / "bin/observer-run"), "--bot", "Nick",
+                              "--profile", "personal", "--item", "42", "--task", "task_42",
+                              "--role", "implement", "--model-requested", "devin/gpt-6-2-sol",
+                              "--harness", "omp", "--dispatch", "ctx_old", "--", str(fake),
+                              "--session-dir", str(self.root)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 7, run.stderr)
+        row = json.loads(self.ledger.read_text())
+        self.assertEqual((row.get("reason"), row.get("credential_id"), row["run_status"], row["outcome"]),
+                         ("weekly_exhausted", 42, "quota", "pending"))
+        self.assertNotIn("failed_precondition", self.ledger.read_text())
+
     def test_duplicate_run_key_and_metadata_in_replay(self):
         row = {"run_id": RUN_ID, "schema_version": 1, "ts": "2026-12-07T00:00:00+00:00",
                "start_ns": 1796601599000000000, "end_ns": 1796601600000000000,
