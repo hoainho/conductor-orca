@@ -711,9 +711,13 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
 def _devin_unable(cands, ctx, state, pools, rules, overflow):
     """Provider evidence that Devin cannot serve this very model now: a fresh, complete usage reading in which every
     account is at the weekly reserve (limitReached counts) or over the 5h window. -> that reason, else None. A 429 flag
-    from the caller, a daily threshold, missing telemetry or a context too big for Devin are not evidence."""
+    from the caller, a daily threshold, missing telemetry, an account last seen without a weekly number that this
+    reading leaves out, or a context too big for Devin are not evidence."""
     dev = next((c for c in cands if c["lane"] == "devin" and c["model"] == ctx["key"]), None)
     if dev is None or not overflow["telemetry_fresh"] or not _complete(dev["pool"], pools, state):
+        return None
+    present = {_key(dev["pool"], acc) for acc in pools[dev["pool"]]["accounts"]}
+    if any(key.startswith(dev["pool"] + "/") and key not in present for key in state["unmeasured"]):
         return None
     reasons = [_acc_hard(acc, state, rules) for acc in pools[dev["pool"]]["accounts"]]
     return None if not reasons or None in reasons else reasons[0]

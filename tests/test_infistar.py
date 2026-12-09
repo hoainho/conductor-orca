@@ -279,6 +279,66 @@ class GateOrderTest(HomeCase):
         self.assertEqual((action, target), ("wait", None))
 
 
+class ReserveAndMemoryTest(HomeCase):
+    """The tier next to what conductor-v9 added: owner-released reserves, unmeasured-account memory, a live clock."""
+
+    GRANT = {"pool": "devin", "floor": 0.0, "owner_item": 201, "owner_event": "e4962", "while_exhausted": "openai-codex"}
+    CODEX_EMPTY = tuple((email, 0.0, left) for email, _, left in SPENT_CODEX)
+
+    def decide(self, grant, current=SOL, state=None, boundary=True, blocked=None):
+        pools = quota.parse_usage(usage(codex=self.CODEX_EMPTY, devin=SPENT_DEVIN), RULES, NOW)
+        overflow = {"models": infistar.load_map(RULES), "telemetry_fresh": True, "blocked": blocked}
+        decision, state, _, detail = quota.decide("review", "gpt", current, "T1", pools, state, RULES, NOW,
+                                                  boundary=boundary, grants={"devin": grant} if grant else None,
+                                                  overflow=overflow)
+        return decision["action"], decision["target"], decision.get("reserve_override"), state, detail["flags"]
+
+    def test_a_released_devin_reserve_goes_before_infistar(self):
+        self.assertEqual(self.decide(None)[:3], ("handoff", "infistar/gpt-6.2-sol:high", None))
+        self.assertEqual(self.decide(self.GRANT)[:3], ("handoff", "devin/gpt-6-2-sol:high", "201/e4962"))
+        spent_to_the_floor = dict(self.GRANT, floor=0.10)
+        self.assertEqual(self.decide(spent_to_the_floor)[:3], ("handoff", "infistar/gpt-6.2-sol:high", None))
+
+    def test_a_grant_never_moves_a_task_running_on_infistar(self):
+        state = self.decide(None)[3]
+        action, target, override, _, flags = self.decide(self.GRANT, current="infistar/gpt-6.2-sol:high", state=state,
+                                                         boundary=False, blocked="infistar_task_hold")
+        self.assertEqual((action, target, override), ("wait", None, None))
+        self.assertIn("infistar_task_hold", flags)
+
+    def test_an_unmeasured_devin_account_that_disappears_is_not_proof_devin_is_out(self):
+        unmeasured = fresh(usage(devin=SPENT_DEVIN, **CLAUDE_SPENT))
+        for report in unmeasured["reports"]:
+            if report["metadata"].get("email") == "two@example.test":
+                report["limits"] = []
+        self.assertEqual(self.gate(reading=unmeasured)[:2], ("wait", None))
+        gone = fresh(usage(devin=SPENT_DEVIN[:1], **CLAUDE_SPENT))
+        self.assertEqual(self.gate(reading=gone, task="T2")[:2], ("wait", None))
+        measured = fresh(usage(devin=SPENT_DEVIN, **CLAUDE_SPENT))
+        self.assertEqual(self.gate(reading=measured, task="T3")[1], "infistar/claude-sonnet-5-5:high")
+
+    def test_a_live_call_without_now_still_drops_a_reset_window(self):
+        """`quota-gate` passes no time: both the reset 5h window and the telemetry age must use the real clock."""
+        now = time.time()
+
+        def live(left, five_hour_reset=None):
+            value = usage(devin=(("one@example.test", left, 6 * DAY),), now=now, **CLAUDE_SPENT)
+            for report in value["reports"]:
+                report["fetchedAt"] = int(now * 1000)
+                if report["provider"] == "devin" and five_hour_reset is not None:
+                    report["limits"].append({"window": {"id": "5h", "resetsAt": int(five_hour_reset * 1000)},
+                                             "amount": {"remainingFraction": 0.0}})
+            return value
+
+        for name, reading, target in (("reset window", live(0.9, now - 300), "devin/claude-sonnet-5-5:high"),
+                                      ("week spent", live(0.05), "infistar/claude-sonnet-5-5:high")):
+            with self.subTest(name):
+                decision = quota.run_gate("implement", "claude", SONNET, "T-live", reading, RULES,
+                                          state_path=str(self.home / (name + ".json")), profile="personal",
+                                          boundary=True, notify=False)
+                self.assertEqual(decision["target"], target, decision)
+
+
 class BoundaryTest(HomeCase):
     def test_mid_task_stays_on_infistar_and_returns_to_native_at_the_boundary(self):
         for family, current, chosen, _, spent in LANES:
