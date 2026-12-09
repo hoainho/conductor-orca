@@ -653,8 +653,12 @@ def _dispatch(args):
         if infistar.is_infistar(selected):
             if not eligible:
                 raise DispatchError("quota target is not in the approved model route")
-            if existing is not None:
-                infistar.require_identity(profile, "id:" + existing["repoId"], existing)
+            if existing is None:
+                # Owner e5113: a worktree dispatch creates skips the open-agent check; deferred, so never start one there.
+                raise DispatchError(f"Infistar does not start in a new worktree (--worktree {args.worktree}; owner "
+                                    "e5113): create the worktree first and pass --worktree id:<worktree-id>; "
+                                    "no worker started")
+            infistar.require_identity(profile, "id:" + existing["repoId"], existing)
             if task_key == checkpoint_id:
                 raise DispatchError("Infistar needs a stable 'id' or 'lineage' in task.json, so that a failed request "
                                     "holds the task; no worker started")

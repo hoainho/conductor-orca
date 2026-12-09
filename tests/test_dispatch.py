@@ -1882,6 +1882,10 @@ class InfistarDispatchTest(unittest.TestCase):
                         INFISTAR_SECURITY=str(self.script("security", SECURITY)),
                         SECURITY_CALLS=str(self.root / "security-calls"))
         self.quota_reading(devin=SPENT_DEVIN, **CLAUDE_SPENT)
+    def start(self, *extra):
+        """An Infistar start needs an existing worktree (owner e5113)."""
+        return self.launch("--worktree", "name:existing", *extra)
+
     def quota_reading(self, **kw):
         value = usage(**kw)
         for report in value["reports"]:
@@ -1901,11 +1905,11 @@ class InfistarDispatchTest(unittest.TestCase):
                 self.assertNotIn(b"fake-infistar-key", path.read_bytes(), str(path))
 
     def test_claude_lane_starts_in_an_isolated_terminal(self):
-        result = self.launch()
+        result = self.start()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.verbs(), ["worktree create", "terminal create", "terminal wait",
+        self.assertEqual(self.verbs(), ["worktree show", "agent list", "terminal create", "terminal wait",
                                         "orchestration worker-start"])
-        _, terminal, _, start = (call["args"] for call in self.records("CALLS"))
+        _, _, terminal, _, start = (call["args"] for call in self.records("CALLS"))
         command = terminal[terminal.index("--command") + 1]
         [attempt] = self.attempts()
         self.assertIn(f"PI_CODING_AGENT_DIR={attempt / 'agent'}", command)
@@ -1951,7 +1955,7 @@ class InfistarDispatchTest(unittest.TestCase):
                 self.assert_no_secret(result)
 
     def test_next_task_returns_to_native(self):
-        self.assertEqual(self.launch().returncode, 0)
+        self.assertEqual(self.start().returncode, 0)
         self.quota_reading()
         self.write_json(self.task, {"id": "T-next", "role": "implement", "tier": "S"})
         result = self.launch()
@@ -1986,11 +1990,12 @@ class InfistarDispatchTest(unittest.TestCase):
             with self.subTest(name=name):
                 before = self.env.get(name)
                 self.env[name] = value
-                result = self.launch()
+                Path(self.env["CALLS"]).unlink(missing_ok=True)
+                result = self.start()
                 self.env.pop(name) if before is None else self.env.update({name: before})
                 self.assertEqual(result.returncode, 5, result.stderr)
                 self.assertIn(message, result.stderr)
-                self.assertEqual(self.records("CALLS"), [])
+                self.assertEqual(self.verbs(), ["worktree show"])
                 self.assertEqual(self.attempts(), [])
 
     def test_context_over_infistar_limit_asks_to_split(self):
@@ -2004,14 +2009,14 @@ class InfistarDispatchTest(unittest.TestCase):
         for status, flag in ((402, "infistar_parked"), (429, "infistar_task_hold"), (500, "infistar_task_hold")):
             with self.subTest(status=status):
                 shutil.rmtree(self.root / ".conductor/infistar", ignore_errors=True)
-                self.assertEqual(self.launch().returncode, 0)
+                self.assertEqual(self.start().returncode, 0)
                 [attempt] = self.attempts()
                 (attempt / "agent/infistar-latch.json").write_text(json.dumps({"status": status, "ts": NOW}))
-                before = len(self.records("CALLS"))
-                result = self.launch()
+                before = len(self.verbs())
+                result = self.start()
                 self.assertEqual(result.returncode, 5, result.stderr)
                 self.assertIn(flag, result.stderr)
-                self.assertEqual(len(self.records("CALLS")), before)
+                self.assertEqual(self.verbs()[before:], ["worktree show"])
 
     def test_company_profile_never_starts_or_reaches_infistar(self):
         company = dict(self.personal, company="acme")
@@ -2056,7 +2061,7 @@ class InfistarDispatchTest(unittest.TestCase):
         self.assertEqual(self.attempts(), [])
 
     def test_the_attempt_carries_the_task_scope_and_checkpoint(self):
-        self.assertEqual(self.launch().returncode, 0)
+        self.assertEqual(self.start().returncode, 0)
         [attempt] = self.attempts()
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual(json.loads((attempt / "scope.json").read_text())["files_in_scope"], row["scope"])
@@ -2066,19 +2071,19 @@ class InfistarDispatchTest(unittest.TestCase):
     def test_the_hold_follows_the_task_not_the_attempt(self):
         task = {"role": "implement", "tier": "S"}
         self.write_json(self.task, task)
-        result = self.launch()
+        result = self.start()
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("'id' or 'lineage'", result.stderr)
-        self.assertEqual(self.records("CALLS"), [])
+        self.assertEqual(self.verbs(), ["worktree show"])
         self.write_json(self.task, dict(task, lineage="L-237"))
-        self.assertEqual(self.launch().returncode, 0)
+        self.assertEqual(self.start().returncode, 0)
         [attempt] = self.attempts()
         (attempt / "agent/infistar-latch.json").write_text(json.dumps({"status": 429, "ts": NOW}))
-        before = len(self.records("CALLS"))
-        result = self.launch()
+        before = len(self.verbs())
+        result = self.start()
         self.assertEqual(result.returncode, 5, result.stderr)
         self.assertIn("infistar_task_hold", result.stderr)
-        self.assertEqual(len(self.records("CALLS")), before)
+        self.assertEqual(self.verbs()[before:], ["worktree show"])
 
     def test_handoff_to_infistar_keeps_the_single_writer(self):
         self.quota_reading()
@@ -2112,15 +2117,16 @@ class InfistarDispatchTest(unittest.TestCase):
         self.assertEqual(self.verbs()[before:], ["worktree show", "agent list", "orchestration worker-start"])
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["provider"], "openai-codex")
 
-    def test_a_new_worktree_stays_locked_from_its_creation_to_the_start_receipt(self):
-        """Review r2 item 6: on a worktree dispatch creates, the lock is held while it opens the terminal, waits for it
-        and starts the worker, so no other dispatch can read the worktree's writer history in between."""
+    def test_the_worktree_stays_locked_from_the_writer_check_to_the_start_receipt(self):
+        """Review r2 item 6: the lock is held while dispatch checks for open agents, opens the terminal, waits for it
+        and starts the worker, and on a worktree it creates for a native writer, so no other dispatch can read the
+        worktree's writer history in between."""
         self.env["FAKE_LOCK_PROBE"] = "1"
-        result = self.launch()
+        result = self.start()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([(" ".join(c["args"][:2]), c["locked"]) for c in self.records("CALLS")],
-                         [("worktree create", False), ("terminal create", True), ("terminal wait", True),
-                          ("orchestration worker-start", True)])
+                         [("worktree show", False), ("agent list", True), ("terminal create", True),
+                          ("terminal wait", True), ("orchestration worker-start", True)])
         self.quota_reading()
         self.write_json(self.task, {"id": "T-claude", "role": "implement", "tier": "S"})
         before = len(self.records("CALLS"))
@@ -2133,7 +2139,7 @@ class InfistarDispatchTest(unittest.TestCase):
                          [("create", False), ("worker-start", True)])
 
     def test_a_native_handoff_where_infistar_wrote_asks_before_the_stop(self):
-        self.assertEqual(self.launch().returncode, 0)            # an Infistar writer in this worktree
+        self.assertEqual(self.start().returncode, 0)             # an Infistar writer in this worktree
         self.quota_reading()
         self.write_json(self.task, {"id": "T-native", "role": "implement", "tier": "S"})
         self.assertEqual(self.launch().returncode, 0)            # then a native one, once nothing was open
@@ -2175,16 +2181,86 @@ class InfistarDispatchTest(unittest.TestCase):
         for name in ("FAKE_TUI_BUSY", "FAKE_TERMINAL_HOST"):
             with self.subTest(name=name):
                 self.env[name] = "remote"
-                result = self.launch()
+                result = self.start()
                 self.env.pop(name)
                 self.assertEqual(result.returncode, 7, result.stderr)
                 self.assertNotIn("orchestration worker-start", self.verbs())
                 self.assertEqual(self.records("ORCA_LEDGER"), [])
 
     def test_dry_run_prints_the_launch_and_writes_nothing(self):
-        result = self.launch("--dry-run")
+        result = self.start("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("terminal create", result.stdout)
         self.assertIn("--terminal '<terminal-handle>'", result.stdout)
-        self.assertEqual(self.records("CALLS"), [])
+        self.assertEqual(self.verbs(), ["worktree show"])
         self.assertEqual(self.attempts(), [])
+
+    def test_a_new_worktree_is_refused_for_infistar(self):
+        """Owner e5113: a worktree dispatch creates skips the open-agent check, so no Infistar route may use one."""
+        self.write_json(self.task, {"id": "T-new", "role": "implement", "tier": "S", "scope": ["src.py"],
+                                    "send_backs": 1})
+        for extra in ((), ("--worktree", "new-child"), ("--worktree", "new-top-level")):
+            for dry in ((), ("--dry-run",)):
+                with self.subTest(extra=extra, dry=dry):
+                    result = self.launch(*extra, *dry)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("Infistar does not start in a new worktree", result.stderr)
+                    self.assertIn("--worktree id:<worktree-id>", result.stderr)
+                    self.assertEqual((self.records("CALLS"), self.records("ORCA_LEDGER"), self.attempts(),
+                                      self.records("SECURITY_CALLS")), ([], [], [], []))
+        self.assertEqual(list(self.root.rglob("repair-rounds/*")), [], "a refusal claims no repair round")
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(list(self.root.rglob("repair-rounds/*"))), 1)
+
+    def test_a_new_worktree_is_still_fine_when_the_route_is_not_infistar(self):
+        self.quota_reading(**CLAUDE_SPENT)
+        result = self.launch("--worktree", "new-child")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["provider"], "devin")
+
+    def gpt_out(self, *mapped):
+        """Codex A and B empty and Devin under the writer reserve: v9's weekly proof that GPT is out (238/e5028)."""
+        mapping = Path(self.env["INFISTAR_MODELS"])
+        entries = json.loads(mapping.read_text())["models"]
+        self.write_json(mapping, {"schema_version": 1, "models": {name: entries[name] for name in mapped}})
+        self.write_json(self.task, {"id": "T-gpt-out", "role": "implement", "tier": "M", "tags": ["backend"],
+                                    "scope": ["src.py"]})
+
+    def empty_codex(self, **kw):
+        self.quota_reading(codex=tuple((email, 0.0, 2 * DAY) for email, _, _ in SPENT_CODEX), devin=SPENT_DEVIN, **kw)
+
+    def test_gpt_out_runs_the_same_model_on_infistar_before_any_family_flip(self):
+        self.gpt_out("gpt-6.2-sol", "claude-sonnet-5-5")
+        self.empty_codex()
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["selected"], "infistar/gpt-6.2-sol:high")
+        self.assertNotIn("auto_family_flip", row)
+
+    def test_gpt_out_still_flips_to_claude_when_infistar_cannot_serve_gpt(self):
+        self.gpt_out("claude-sonnet-5-5")
+        self.empty_codex()
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        start = self.records("CALLS")[-1]["args"]
+        self.assertEqual((start[start.index("--agent") + 1], start[start.index("--effort") + 1]), ("claude", "high"))
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["selected"], row["auto_family_flip"], row["flipped_from"]), (SONNET, True, SOL))
+        self.assertEqual(self.attempts(), [])
+
+    def test_a_flipped_claude_route_may_use_infistar_and_never_a_new_worktree(self):
+        self.gpt_out("claude-sonnet-5-5")
+        self.empty_codex(**CLAUDE_SPENT)
+        result = self.launch("--worktree", "new-child")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Infistar does not start in a new worktree", result.stderr)
+        self.assertEqual((self.records("CALLS"), self.attempts()), ([], []))
+        result = self.start()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["selected"], row["auto_family_flip"], row["flipped_from"]),
+                         ("infistar/claude-sonnet-5-5:high", True, SOL))
+        self.assertNotIn("--effort", self.records("CALLS")[-1]["args"])
+

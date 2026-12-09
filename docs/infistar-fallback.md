@@ -16,7 +16,7 @@ Infistar is chosen only if **all** of these hold:
 | --- | --- |
 | profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10, before any usage call, also with the tier turned off) |
 | this `omp usage` reading shows every Devin account at the weekly reserve (or `limitReached`) or over the 5h window | wait |
-| that reading is complete and fresh: no Devin account without usage or missing, fetched within 15 minutes, no weekly window past its reset | wait |
+| that reading is complete and fresh: no Devin account without usage or missing (also none last seen without a weekly number that the reading now leaves out), fetched within 15 minutes, no weekly window past its reset | wait |
 | family is `claude` or `gpt`, the model is in `config/infistar-models.json`, and the context fits both Devin and the mapped Infistar limit | wait; `needs_split` over the Infistar limit |
 | not parked, and this task is not held | wait |
 
@@ -28,6 +28,13 @@ Not evidence: a daily pacing threshold, `--rate-limited` or `--model-error`, an 
 quota number), a 5xx, a context too big for Devin.
 
 A task that is on Infistar stays there until it ends (or waits). The next task starts on native again.
+
+Next to the other quota rules:
+
+* An owner-released Devin reserve (`bin/reserve-override`, review roles) is used **before** Infistar. A task already on
+  Infistar is never moved back by it mid-task.
+* The GPT-out flip to Claude (owner 238/e5028) happens only when the gate waits, so a mapped GPT model on Infistar
+  serves a GPT writer step **before** it flips. The flipped Claude route may itself use Infistar.
 
 ## Model map
 
@@ -95,13 +102,18 @@ either, `dispatch` refuses Infistar.
 
 ## One writer, same scope
 
+**Infistar never starts in a new worktree** (owner e5113). `bin/dispatch` exits 2 when the route is Infistar and
+`--worktree` is `new-child` (the default) or `new-top-level`: create the worktree first, then pass `--worktree
+id:<worktree-id>`. This is a recorded exception, not a fix: a worktree that `dispatch` creates itself still skips the
+open-agent check, so the refusal keeps Infistar away from that path.
+
 An existing worktree must have **no open agent of any kind** (`orca agent list`, under the lock the Claude lane uses)
 before the terminal is created; a handoff also asks before it stops the predecessor. The other direction holds too: in
 a worktree an Infistar writer was ever started in (an attempt's `meta.json` names it), every launch (Claude, Codex,
 Devin, a handoff) waits until Orca lists no open agent there, the predecessor a handoff proved exited aside. One
 per-worktree lock is held from before that writer history is read until Orca's start receipt, also on a worktree
-`dispatch` has just created (through `terminal create`, `terminal wait` and `worker-start`), so a first Infistar start
-cannot land between a launch reading the history and acting on it. A launch that finds the lock taken exits 7. `task.json` needs `scope` for a
+`dispatch` has just created for a Claude writer, so a first Infistar start cannot land between a launch reading the
+history and acting on it. A launch that finds the lock taken exits 7. `task.json` needs `scope` for a
 writer role, exactly as on the Claude lane.
 
 OMP starts with `--tools read,glob,grep,todo,write,edit,bash --no-lsp` (edits in `replace` mode). The guard sends every
