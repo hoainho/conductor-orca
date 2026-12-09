@@ -11,16 +11,19 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 
-from conductor_orca import cli_quota, common, infistar, ledger, otel, quota, routing
+from conductor_orca import cli_quota, common, infistar, ledger, otel, quota, reserve_override, routing
 from tests.fixtures.infistar.fake_transport import FAKE_KEY, FakeTransport
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, usage
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "hooks" / "claude-code"))
+import guard_rules  # noqa: E402
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 MAP = {"schema_version": 1, "models": {
@@ -337,6 +340,195 @@ class ReserveAndMemoryTest(HomeCase):
                                           state_path=str(self.home / (name + ".json")), profile="personal",
                                           boundary=True, notify=False)
                 self.assertEqual(decision["target"], target, decision)
+
+
+class FlipFirstTest(HomeCase):
+    """Owner e5028: with GPT out for the week a writer moves to Claude first. Infistar credit pays for a GPT writer
+    only when Claude is provably out too, or the flip does not apply."""
+
+    CODEX_EMPTY = tuple((email, 0.0, left) for email, _, left in SPENT_CODEX)
+    CHOSEN = "infistar/gpt-6.2-sol:high"
+
+    def out(self, **kw):
+        return fresh(usage(codex=self.CODEX_EMPTY, devin=SPENT_DEVIN, **kw))
+
+    def decision(self, reading, role="implement", task="T1", current=SOL, **kw):
+        (self.home / "quota.json").unlink(missing_ok=True)
+        return quota.run_gate(role, "gpt", current, task, reading, RULES, state_path=str(self.home / "quota.json"),
+                              now=NOW, with_detail=True, profile="personal", boundary=True, notify=False, **kw)
+
+    def assert_flip_first(self, reading, **kw):
+        decision, detail = self.decision(reading, **kw)
+        self.assertEqual((decision["action"], decision["target"]), ("wait", None))
+        self.assertIn("gpt_out", decision)
+        self.assertIn("claude_flip_first", detail["flags"])
+
+    def test_every_writer_role_waits_for_the_free_flip(self):
+        for role in routing.FLIP_ROLES:
+            with self.subTest(role=role):
+                self.assert_flip_first(self.out(), role=role)
+
+    def test_claude_out_on_native_and_devin_pays_for_the_same_gpt_model(self):
+        decision, _ = self.decision(self.out(**CLAUDE_SPENT))
+        self.assertEqual((decision["action"], decision["target"]), ("handoff", self.CHOSEN))
+        self.assertNotIn("gpt_out", decision)
+
+    def test_claude_that_is_not_provably_out_is_not_paid_around(self):
+        absent = self.out(**CLAUDE_SPENT)
+        absent["reports"] = [r for r in absent["reports"] if r["provider"] != "anthropic"]
+        stale = self.out(**CLAUDE_SPENT)
+        partial = self.out(**CLAUDE_SPENT)
+        partial["accountsWithoutUsage"] = [{"provider": "anthropic"}]
+        for report in stale["reports"]:
+            if report["provider"] == "anthropic":
+                report["fetchedAt"] = int((NOW - 3600) * 1000)
+        for name, reading in (("absent", absent), ("stale", stale), ("without_usage", partial)):
+            with self.subTest(name):
+                self.assert_flip_first(reading)
+
+    def test_the_flip_model_the_caller_names_decides_whether_claude_is_out(self):
+        reading = self.out(fable=(0.0, 6 * DAY))             # only Fable's own bucket is empty
+        fable, sonnet = "anthropic/claude-fable-5-2:high", SONNET
+        decision, _ = self.decision(reading, role="plan", flip=fable)
+        self.assertEqual(decision["target"], self.CHOSEN)
+        self.assert_flip_first(reading, role="plan", flip=sonnet)
+        self.assert_flip_first(reading, role="plan")           # unnamed: any flip model left is a free flip
+
+    def test_roles_that_never_flip_still_use_infistar(self):
+        for role in ("verify", "review"):
+            with self.subTest(role=role):
+                self.assertEqual(self.decision(self.out(), role=role)[0]["target"], self.CHOSEN)
+
+    def test_a_task_already_running_never_changes_family(self):
+        state = self.home / "quota.json"
+        self.gate("gpt", SOL, fresh(usage()), task="T9")
+        self.assertTrue(state.exists())
+        self.assertEqual(self.gate("gpt", SOL, self.out(), task="T9", boundary=False)[:2], ("handoff", self.CHOSEN))
+
+    def test_quota_gate_cli_takes_the_flip_selector(self):
+        reading = self.home / "usage.json"
+        reading.write_text(json.dumps(self.out(fable=(0.0, 6 * DAY))))
+        out = io.StringIO()
+        env = {"QUOTA_PROFILE": "personal", "QUOTA_NOW": str(NOW), "QUOTA_STATE": str(self.home / "quota.json")}
+        with patch.dict(os.environ, env), redirect_stdout(out):
+            code = cli_quota.quota_gate_main(["--role", "plan", "--family", "gpt", "--current", SOL, "--task", "T1",
+                                              "--boundary", "--no-notify", "--usage-file", str(reading),
+                                              "--flip", "anthropic/claude-fable-5-2:high"])
+        self.assertEqual((code, json.loads(out.getvalue())["target"]), (0, self.CHOSEN))
+
+
+class NativeEvidenceTest(HomeCase):
+    """Infistar is for a family that is out on native as well as on Devin, not one that is only paced or unread."""
+
+    def test_native_only_over_its_daily_threshold_is_not_out(self):
+        def devin_window_full(anthropic):
+            value = fresh(usage(anthropic=anthropic, devin=(("one@example.test", 0.9, 6 * DAY),)))
+            for report in value["reports"]:
+                if report["provider"] == "devin":
+                    report["limits"].append({"window": {"id": "5h"}, "amount": {"remainingFraction": 0.01}})
+            return value
+
+        self.gate(reading=fresh(usage(devin=(("one@example.test", 0.9, 6 * DAY),))))
+        self.assertEqual(self.gate(reading=devin_window_full((0.5, 0.1, 6 * DAY)), task="T2")[:3],
+                         ("wait", None, "daily_threshold"))
+
+    def test_a_known_native_account_that_disappears_blocks_infistar(self):
+        self.gate("gpt", SOL, fresh(usage()), role="review")
+        reading = fresh(usage(codex=SPENT_CODEX[:1], devin=SPENT_DEVIN))
+        self.assertEqual(self.gate("gpt", SOL, reading, role="review", task="T2")[:2], ("wait", None))
+
+
+class DecisionTimeTest(HomeCase):
+    def test_a_five_hour_window_that_resets_while_waiting_goes_to_devin(self):
+        """The usage is judged at the time of the decision: after the wait for Orca and for the lock."""
+        reading = fresh(usage(devin=(("one@example.test", 0.9, 6 * DAY),), **CLAUDE_SPENT))
+        for report in reading["reports"]:
+            if report["provider"] == "devin":
+                report["limits"].append({"window": {"id": "5h", "resetsAt": int((NOW + 60) * 1000)},
+                                         "amount": {"remainingFraction": 0.0}})
+        enter, grants = quota._Locked.__enter__, reserve_override.grants
+        clock = []
+
+        def waited_for_lock(locked):
+            clock[0] = NOW + 120
+            return enter(locked)
+
+        def waited_for_orca(*args, **kw):
+            value = grants(*args, **kw)
+            clock[0] = NOW + 120
+            return value
+
+        for name, owner, attribute, slow in (("lock", quota._Locked, "__enter__", waited_for_lock),
+                                             ("orca", reserve_override, "grants", waited_for_orca)):
+            with self.subTest(name):
+                clock[:] = [NOW]
+                with patch.object(quota, "now_ts", lambda: clock[0]), patch.object(owner, attribute, slow):
+                    decision = quota.run_gate("implement", "claude", SONNET, "T1", reading, RULES,
+                                              state_path=str(self.home / (name + ".json")), profile="personal",
+                                              boundary=True, notify=False)
+                self.assertEqual(decision["target"], "devin/claude-sonnet-5-5:high", decision)
+
+
+class CheckpointLinkTest(HomeCase):
+    """The checkpoint is writable only the way v9 allows it: named by the run file, never through a link."""
+
+    def setUp(self):
+        super().setUp()
+        root = Path(os.path.realpath(self.home))
+        self.work, self.victim = root / "work", root / "victim"
+        self.checkpoint = root / ".conductor/checkpoints/d1.md"
+        self.work.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.work)], check=True)
+        self.victim.write_text("keep\n")
+        self.checkpoint.parent.mkdir(parents=True)
+
+    def attempt_env(self, name="a"):
+        directory = infistar.run_directory(name)
+        agent = infistar.render(directory, "gpt-6.2-sol", infistar.load_map(RULES), {"task": "T1"},
+                                scope={"worktree": self.work, "files": ["src.py"], "checkpoint": self.checkpoint,
+                                       "task": "T1", "dispatch": "d1"})
+        source = (agent / infistar.GUARD).read_text()
+        config = json.loads(source.split("const CFG = ", 1)[1].split(";\n", 1)[0])
+        return directory, config["scope"]["env"]
+
+    def flags(self, env, tool, **tool_input):
+        payload = {"session_id": "s", "cwd": str(self.work), "hook_event_name": "PreToolUse", "tool_name": tool,
+                   "tool_input": tool_input}
+        return [f["flag"] for f in guard_rules.evaluate_pre(payload, dict(env, HOME=str(self.home)))]
+
+    def attempts_to_write(self, env):
+        path = str(self.checkpoint)
+        yield self.flags(env, "Write", file_path=path, content="x\n")
+        yield self.flags(env, "Edit", file_path=path, old_string="keep", new_string="gone")
+        for command in ("echo x > '%s'", "echo x >> '%s'", "echo x | tee '%s'", "truncate -s 0 '%s'"):
+            yield self.flags(env, "Bash", command=command % path)
+
+    def test_the_plain_checkpoint_is_writable_through_the_run_file(self):
+        directory, env = self.attempt_env()
+        self.assertEqual(list(self.attempts_to_write(env)), [[]] * 6)
+        self.assertNotIn("CONDUCTOR_SCOPE_EXTRA_ROOTS", env)
+        run = Path(env["CONDUCTOR_RUN_FILE"])
+        self.assertEqual(json.loads(run.read_text()),
+                         {"schema_version": 1, "dispatch_id": "d1", "checkpoint": str(self.checkpoint)})
+        self.assertEqual(stat.S_IMODE(run.stat().st_mode), 0o600)
+        self.assertEqual(self.flags(env, "Write", file_path=str(run), content="{}"), ["guard_tamper"])
+
+    def test_a_linked_checkpoint_is_refused_whether_planted_before_or_after_the_start(self):
+        for kind, plant in (("hard link", os.link), ("symlink", os.symlink)):
+            for when in ("before", "after"):
+                with self.subTest(kind, planted=when):
+                    self.checkpoint.unlink(missing_ok=True)
+                    if when == "before":
+                        plant(self.victim, self.checkpoint)
+                    _, env = self.attempt_env(f"{kind}-{when}".replace(" ", "-"))
+                    if when == "after":
+                        plant(self.victim, self.checkpoint)
+                    self.assertEqual(list(self.attempts_to_write(env)), [["file_out_of_scope"]] * 6)
+
+    def test_a_checkpoint_inside_the_worktree_is_refused(self):
+        self.checkpoint = self.work / "d1.md"
+        with self.assertRaises(infistar.InfistarError):
+            self.attempt_env()
 
 
 class BoundaryTest(HomeCase):
@@ -804,6 +996,23 @@ class InstalledOmpTest(HomeCase):
         self.assertFalse((self.home / "escape.txt").exists())
         offered = {t["function"]["name"] for t in self.bodies[0]["tools"]}
         self.assertEqual(offered, set(infistar.TOOLS.split(",")))
+
+    def test_a_linked_checkpoint_is_not_written_through(self):
+        checkpoint = self.home / ".conductor/checkpoints/d1.md"
+        victim = self.home / "victim"
+        for kind, plant in (("hard link", os.link), ("symlink", os.symlink)):
+            with self.subTest(kind):
+                shutil.rmtree(infistar.run_directory("real"), ignore_errors=True)
+                checkpoint.parent.mkdir(parents=True, exist_ok=True)
+                checkpoint.unlink(missing_ok=True)
+                victim.write_text("keep\n")
+                plant(victim, checkpoint)
+                calls = [("write", {"path": str(checkpoint), "content": "gone\n"}),
+                         ("edit", {"path": str(checkpoint), "old_string": "keep", "new_string": "gone"}),
+                         ("bash", {"command": "echo gone >> '%s'" % checkpoint})]
+                result, posts, _ = self.run_omp(calls=calls, files=["src.py"])
+                self.assertEqual((result.returncode, len(posts)), (0, len(calls) + 1), result.stderr)
+                self.assertEqual(victim.read_text(), "keep\n", self.tool_results())
 
     def test_a_read_only_task_writes_only_its_checkpoint(self):
         checkpoint = self.home / ".conductor/checkpoints/d1.md"

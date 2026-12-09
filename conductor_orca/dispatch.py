@@ -159,7 +159,7 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           overflow=False):
+           overflow=False, flip=None):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -174,6 +174,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     if overflow:
         env["QUOTA_PROFILE"] = infistar.PROFILE
         cmd += ["--verbose"]
+        if flip:
+            cmd += ["--flip", flip]
     result = _run(cmd, env=env)
     if result.returncode == common.ScopeError.exit_code:
         raise common.ScopeError("quota-gate refused this profile")
@@ -473,11 +475,15 @@ def _infistar_terminal(worktree_id, path, row, selected, overflow, dry_run):
     print(shlex.join(create), flush=True)
     if dry_run:
         return "<terminal-handle>", directory
-    infistar.render(directory, overflow["key"], overflow["mapping"],
-                    {"task": row["quota_task"], "item": row["item"], "role": row["role"], "attempt": row["attempt"],
-                     "requested": row["model_requested"]},
-                    scope={"worktree": path, "files": overflow["files"], "checkpoint": _checkpoint_path(row["checkpoint_id"]),
-                           "task": row["quota_task"], "dispatch": row["checkpoint_id"]})
+    try:
+        infistar.render(directory, overflow["key"], overflow["mapping"],
+                        {"task": row["quota_task"], "item": row["item"], "role": row["role"], "attempt": row["attempt"],
+                         "requested": row["model_requested"]},
+                        scope={"worktree": path, "files": overflow["files"],
+                               "checkpoint": _checkpoint_path(row["checkpoint_id"]), "task": row["quota_task"],
+                               "dispatch": row["checkpoint_id"]})
+    except infistar.InfistarError as exc:
+        raise DispatchError(f"{exc}; no worker started") from exc
     terminal = _orca_result(_run(create)).get("terminal") or {}
     handle = terminal.get("handle")
     if not handle or terminal.get("worktreeId") != worktree_id or terminal.get("executionHostId") != "local":
@@ -497,6 +503,8 @@ def _infistar_terminal(worktree_id, path, row, selected, overflow, dry_run):
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, overflow=None, predecessor=None):
     agent, model = _harness(selected)
+    if infistar.is_infistar(selected) and (overflow is None or existing_worktree is None):
+        raise DispatchError("Infistar starts only in its own terminal in an existing worktree; no worker started")
     if decision is not None:
         route_decision.consume(decision, dry_run=dry_run)
     if repair_path is not None and not dry_run:
@@ -628,13 +636,15 @@ def _dispatch(args):
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
+        claude = routing.flip_route(task, rules) if family == "gpt" else None
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                                            boundary=True, dry_run=args.dry_run or split is not None, overflow=eligible)
+                                            boundary=True, dry_run=args.dry_run or split is not None, overflow=eligible,
+                                            flip=claude["selector"] if claude else None)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        # The gate waits only after the same-model tiers (Infistar included) cannot serve, so the flip comes after them.
+        # The gate waits after native and Devin, and keeps Infistar for the GPT model only when Claude is out too.
         flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
@@ -650,22 +660,26 @@ def _dispatch(args):
     else:
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
-    if selected != requested:
-        if infistar.is_infistar(selected):
-            if not eligible:
-                raise DispatchError("quota target is not in the approved model route")
-            if existing is None:
-                # Owner e5113: a worktree dispatch creates skips the open-agent check; deferred, so never start one there.
-                raise DispatchError(f"Infistar does not start in a new worktree (--worktree {args.worktree}; owner "
-                                    "e5113): create the worktree first and pass --worktree id:<worktree-id>; "
-                                    "no worker started")
-            infistar.require_identity(profile, "id:" + existing["repoId"], existing)
-            if task_key == checkpoint_id:
-                raise DispatchError("Infistar needs a stable 'id' or 'lineage' in task.json, so that a failed request "
-                                    "holds the task; no worker started")
-            files = json.loads(_scope_bytes(task_input, "Infistar"))["files_in_scope"]
-            overflow = dict(_overflow_ready(selected, route["choice"], rules), files=files)
-        elif decision is not None:
+    # Judged on the selector that would run, changed or not: a routing table can name Infistar from the start.
+    if infistar.is_infistar(selected):
+        if existing is None:
+            # Owner e5113: a worktree dispatch creates skips the open-agent check; deferred, so never start one there.
+            raise DispatchError(f"Infistar does not start in a new worktree (--worktree {args.worktree}; owner "
+                                "e5113): create the worktree first and pass --worktree id:<worktree-id>; "
+                                "no worker started")
+        if infistar.is_infistar(requested):
+            raise DispatchError("Infistar is only the quota gate's last tier after native and Devin, never a routing-"
+                                "table or receipt selector; no worker started")
+        if not eligible:
+            raise DispatchError("quota target is not in the approved model route")
+        infistar.require_identity(profile, "id:" + existing["repoId"], existing)
+        if task_key == checkpoint_id:
+            raise DispatchError("Infistar needs a stable 'id' or 'lineage' in task.json, so that a failed request "
+                                "holds the task; no worker started")
+        files = json.loads(_scope_bytes(task_input, "Infistar"))["files_in_scope"]
+        overflow = dict(_overflow_ready(selected, route["choice"], rules), files=files)
+    elif selected != requested:
+        if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
                 raise route_decision.DecisionError("quota target is not the approved model on Devin")
@@ -673,6 +687,7 @@ def _dispatch(args):
                 role == "chore" and any(entry.partition(":")[0] == selected.partition(":")[0]
                                         for entry in rules["chore_chain"]))):
             raise DispatchError("quota target is not in the approved model route")
+    if selected != requested:
         _require_provider(profile, policy, role, selected, decision)
     claude_scope = _scope_bytes(task_input) if _harness(selected)[0] == "claude" else None
     if claude_scope is not None and existing is not None and existing.get("hostId") != "local":
@@ -788,6 +803,8 @@ def _handoff(args):
     overflow = None
     exiting = (ctx.get("assigneePaneKey"), ctx.get("processIncarnation"))
     if infistar.is_infistar(selected):
+        if not eligible:
+            raise DispatchError("quota target is not in the approved model route; old worker was not stopped")
         infistar.require_identity(profile, "id:" + worktree["repoId"], worktree)
         if old["quota_task"] == old.get("checkpoint_id"):
             raise DispatchError("the task has no stable id or lineage, so Infistar cannot hold it; old worker was not stopped")

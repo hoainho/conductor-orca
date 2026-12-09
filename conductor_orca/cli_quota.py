@@ -35,6 +35,8 @@ def quota_gate_main(argv=None):
     p.add_argument("--model-error", action="store_true",
                    help="only the current model is unavailable (chore: MiniMax-M4 -> M3.1 Flash in the same pool)")
     p.add_argument("--context-tokens", type=int)
+    p.add_argument("--flip", help="the Claude selector a GPT writer step would move to while GPT is out; Infistar is "
+                   "used for the GPT model only when that one is out too (default: any model of the flip table)")
     p.add_argument("--usage-file", help="omp usage --json output to read instead of running omp usage")
     p.add_argument("--dry-run", action="store_true", help="read-only: write no state and send nothing")
     p.add_argument("--no-notify", action="store_true", help="write quota state without queuing or sending notices")
@@ -46,7 +48,8 @@ def quota_gate_main(argv=None):
         usage = _usage(a.usage_file)
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
-                                          context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True)
+                                          context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True,
+                                          flip=a.flip)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
     except (OSError, ValueError, KeyError) as exc:

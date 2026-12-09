@@ -7,25 +7,28 @@ Infistar and no real key was read.
 
 ## Order and evidence
 
-`native -> Devin (same model) -> Infistar (same model)`. Decided in `conductor_orca/quota.py`, only when neither native
-nor Devin can run.
+`native -> Devin (same model) -> Infistar (same model)`; for a GPT writer step with GPT out for the week the free
+Claude flip comes before Infistar (below). Decided in `conductor_orca/quota.py`, only when native and Devin are both
+out. A routing-table or receipt selector that is already Infistar is never started: the quota gate's last tier is the
+only way in.
 
 Infistar is chosen only if **all** of these hold:
 
 | Condition | Otherwise |
 | --- | --- |
 | profile is `personal`, and its `providers_allowed` and `providers.json` list `infistar` for the role | wait (a request that names Infistar from another profile: exit 10, before any usage call, also with the tier turned off) |
-| this `omp usage` reading shows every Devin account at the weekly reserve (or `limitReached`) or over the 5h window | wait |
-| that reading is complete and fresh: no Devin account without usage or missing (also none last seen without a weekly number that the reading now leaves out), fetched within 15 minutes, no weekly window past its reset | wait |
+| this `omp usage` reading shows every native account of the model, and every Devin account, at the weekly reserve (or `limitReached`) or over the 5h window. For native the caller's own `--rate-limited` / `--model-error` counts too (a handoff) | wait |
+| that reading is complete and fresh for both pools: no account without usage or missing (also none last seen without a weekly number that the reading now leaves out), fetched within 15 minutes, no weekly window past its reset | wait |
 | family is `claude` or `gpt`, the model is in `config/infistar-models.json`, and the context fits both Devin and the mapped Infistar limit | wait; `needs_split` over the Infistar limit |
 | not parked, and this task is not held | wait |
 
-A 5h window past its reset is ignored altogether, so Devin is tried again: its number, and a `limitReached` beside a
+The reading is judged at the time of the decision, after any wait for Orca or for the quota lock. A 5h window past its
+reset by then is ignored altogether, so Devin is tried again: its number, and a `limitReached` beside a
 weekly number once any window other than the weekly one has reset, whether that window carries a number or not (the
 flag names no window). A `limitReached` with no weekly number next to a reset window waits.
 
-Not evidence: a daily pacing threshold, `--rate-limited` or `--model-error`, an auth refusal (`allowed: false` with no
-quota number), a 5xx, a context too big for Devin.
+Not evidence: a daily pacing threshold (native or Devin), `--rate-limited` or `--model-error` about Devin, an auth
+refusal (`allowed: false` with no quota number), a 5xx, a context too big for Devin.
 
 A task that is on Infistar stays there until it ends (or waits). The next task starts on native again.
 
@@ -33,8 +36,13 @@ Next to the other quota rules:
 
 * An owner-released Devin reserve (`bin/reserve-override`, review roles) is used **before** Infistar. A task already on
   Infistar is never moved back by it mid-task.
-* The GPT-out flip to Claude (owner 238/e5028) happens only when the gate waits, so a mapped GPT model on Infistar
-  serves a GPT writer step **before** it flips. The flipped Claude route may itself use Infistar.
+* The GPT-out flip to Claude (owner 238/e5028) comes **before** Infistar. At a task boundary, with Codex A and B empty
+  for the week and Devin under the writer reserve, a GPT writer step waits (`claude_flip_first`) and `dispatch` flips
+  it. It uses Infistar for the same GPT model only when the Claude model it would flip to is out on native and Devin
+  too, by the same evidence as above (`quota-gate --flip <selector>`; without it, every model of the flip table must be
+  out). A Claude reading that is missing, stale or only paced is not "out". Roles that never flip (`verify`, `review`,
+  `security`) and a task already running (a handoff never changes family) are not held back. A flipped Claude route may
+  itself use Infistar.
 
 ## Model map
 
@@ -104,7 +112,8 @@ either, `dispatch` refuses Infistar.
 
 **Infistar never starts in a new worktree** (owner e5113). `bin/dispatch` exits 2 when the route is Infistar and
 `--worktree` is `new-child` (the default) or `new-top-level`: create the worktree first, then pass `--worktree
-id:<worktree-id>`. This is a recorded exception, not a fix: a worktree that `dispatch` creates itself still skips the
+id:<worktree-id>`. This holds for the selector that would run, whether or not the quota gate changed it. This is a
+recorded exception, not a fix: a worktree that `dispatch` creates itself still skips the
 open-agent check, so the refusal keeps Infistar away from that path.
 
 An existing worktree must have **no open agent of any kind** (`orca agent list`, under the lock the Claude lane uses)
@@ -119,7 +128,8 @@ writer role, exactly as on the Claude lane.
 OMP starts with `--tools read,glob,grep,todo,write,edit,bash --no-lsp` (edits in `replace` mode). The guard sends every
 `write`, `edit` and `bash` call through `hooks/claude-code/conductor_guard.py` (exact file list, test, push, merge and
 identity rules; worktree diff afterwards) and blocks any other tool that could write. Allowed outside the worktree:
-this attempt's `scratch/` and the one checkpoint file named in the task spec.
+this attempt's `scratch/` and the one checkpoint its `run.json` (`CONDUCTOR_RUN_FILE`) names. As on the Claude lane,
+neither may be written through a symlink or a file with several hard links.
 
 The guard is verified on 19.4.7 only. On another version `dispatch` parks, and `InstalledOmpTest` in
 `tests/test_infistar.py` fails until it is re-verified and `OMP_VERSION` is updated.

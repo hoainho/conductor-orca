@@ -188,11 +188,10 @@ def guard_source(config):
     return GUARD_TEMPLATE.replace("__CONFIG__", json.dumps(config))
 
 
-GUARD_TEMPLATE = r"""import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+GUARD_TEMPLATE = r"""import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 
 const CFG = __CONFIG__;
 const LATCH = join(CFG.agent, "infistar-latch.json");
@@ -498,14 +497,6 @@ const payload = (kind: string, event: any, tool: [string, any]) => ({
   session_id: CFG.session, cwd: process.cwd(),
 });
 
-function isCheckpoint(path: string): boolean {
-  const target = resolve(process.cwd(), path.replace(/^~(?=\/)/, homedir()));
-  try {
-    if (join(realpathSync(dirname(target)), basename(target)) !== CFG.scope.checkpoint) return false;
-  } catch { return false; }
-  try { return !lstatSync(target).isSymbolicLink(); } catch { return true; }
-}
-
 export default function (pi: any) {
   pi.on("tool_call", async (event: any) => {
     if (READ_ONLY.includes(event.toolName)) return;
@@ -514,13 +505,12 @@ export default function (pi: any) {
     // the key and the park belong to a person
     if (tool[0] === "Bash" && /find-generic-password|conductor-infistar|infistar-check|\.conductor\/infistar/.test(tool[1].command))
       return { block: true, reason: "BLOCKED: the Infistar key and state are not the worker's to touch" };
-    if (tool[0] !== "Bash" && isCheckpoint(tool[1].file_path)) return;
     const { reason } = claudeGuard("pre", payload("PreToolUse", event, tool));
     if (reason) return { block: true, reason };
   });
   pi.on("tool_result", async (event: any) => {
     const tool = CFG.scope && asClaude(event);
-    if (!tool || (tool[0] !== "Bash" && isCheckpoint(tool[1].file_path))) return;
+    if (!tool) return;
     const { reason } = claudeGuard("post", payload("PostToolUse", event, tool));
     if (reason) return { content: [...(event.content ?? []), { type: "text", text: reason }], isError: true };
   });
@@ -569,19 +559,24 @@ def render(directory, key, mapping, meta, *, base_url=BASE_URL, key_command=KEY_
 
 def _prepare_scope(directory, scope):
     """The Claude lane's guard contract for this attempt: an exact file list outside the worktree, a private scratch
-    directory, and the one checkpoint file the task must be able to write."""
+    directory, and a run file naming the one checkpoint, which the guard then protects from links like any v9 run."""
     worktree, directory = Path(scope["worktree"]).resolve(), directory.resolve()
     if directory.is_relative_to(worktree):
         raise InfistarError("Infistar state must be outside the worker worktree")
-    checkpoint = Path(scope["checkpoint"]).resolve()
+    checkpoint = Path(scope["checkpoint"])
+    if checkpoint.resolve().is_relative_to(worktree):
+        raise InfistarError("the checkpoint must be outside the worker worktree; point ORCA_LEDGER elsewhere")
     checkpoint.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    scratch, listed = directory / "scratch", directory / "scope.json"
+    checkpoint = checkpoint.parent.resolve() / checkpoint.name   # never the file itself: a link there is not followed
+    scratch, listed, run = directory / "scratch", directory / "scope.json", directory / "run.json"
     scratch.mkdir(mode=0o700)
     _write(listed, json.dumps({"schema_version": 1, "files_in_scope": scope["files"]}) + "\n")
-    return {"checkpoint": str(checkpoint), "env": {
+    _write(run, json.dumps({"schema_version": 1, "dispatch_id": str(scope["dispatch"]),
+                            "checkpoint": str(checkpoint)}) + "\n")
+    return {"env": {
         "CONDUCTOR_WORKTREE": str(worktree), "CONDUCTOR_SCOPE_FILE": str(listed), "CONDUCTOR_SCOPE_MODE": "exact",
         "CONDUCTOR_SCOPE_REQUIRED": "1", "CONDUCTOR_SCRATCH_DIR": str(scratch),
-        "CONDUCTOR_SCOPE_EXTRA_ROOTS": str(checkpoint), "CONDUCTOR_TASK_ID": str(scope["task"]),
+        "CONDUCTOR_RUN_FILE": str(run), "CONDUCTOR_TASK_ID": str(scope["task"]),
         "CONDUCTOR_DISPATCH_ID": str(scope["dispatch"]),
         "CONDUCTOR_HOOK_FLAGS": str(Path(common.HOME) / ".conductor" / "hook-flags.jsonl")}}
 

@@ -708,19 +708,61 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     return None, nat_trigger or "none", flags, None, False
 
 
+def _proven_complete(name, pools, state):
+    """`_complete`, and no account last seen without a weekly number is left out of this reading."""
+    if not _complete(name, pools, state):
+        return False
+    present = {_key(name, acc) for acc in pools[name]["accounts"]}
+    return not any(key.startswith(name + "/") and key not in present for key in state["unmeasured"])
+
+
 def _devin_unable(cands, ctx, state, pools, rules, overflow):
     """Provider evidence that Devin cannot serve this very model now: a fresh, complete usage reading in which every
     account is at the weekly reserve (limitReached counts) or over the 5h window. -> that reason, else None. A 429 flag
     from the caller, a daily threshold, missing telemetry, an account last seen without a weekly number that this
     reading leaves out, or a context too big for Devin are not evidence."""
     dev = next((c for c in cands if c["lane"] == "devin" and c["model"] == ctx["key"]), None)
-    if dev is None or not overflow["telemetry_fresh"] or not _complete(dev["pool"], pools, state):
-        return None
-    present = {_key(dev["pool"], acc) for acc in pools[dev["pool"]]["accounts"]}
-    if any(key.startswith(dev["pool"] + "/") and key not in present for key in state["unmeasured"]):
+    if dev is None or not overflow["telemetry_fresh"] or not _proven_complete(dev["pool"], pools, state):
         return None
     reasons = [_acc_hard(acc, state, rules) for acc in pools[dev["pool"]]["accounts"]]
     return None if not reasons or None in reasons else reasons[0]
+
+
+def _native_unable(cands, ctx, state, pools, rules, overflow):
+    """Every native selector that holds the task is out now: the caller's own 429 or model error, or a hard limit in a
+    fresh and complete reading. A daily threshold, an unread pool or a missing account is not."""
+    for cand in (c for c in cands if c["lane"] == "native"):
+        if (ctx["rate_limited"] and cand["pool"] == provider_of(ctx["current"])) or (
+                ctx["model_error"] and cand["selector"].split(":")[0] == ctx["current"].split(":")[0]):
+            continue
+        if cand["pool"] in overflow.get("stale_native", ()) or not all(
+                _proven_complete(name, pools, state) for name in _buckets(cand, rules)):
+            return False
+        if not _cand_status(cand, pools, state, rules, False, {})["hard"]:
+            return False
+    return True
+
+
+def _free_flip(role, ctx, state, pools, rules, overflow, flip):
+    """Owner rule 238/e5028: at a task boundary a GPT writer step with no GPT quota this week moves to Claude, which
+    costs nothing, so no Infistar credit is spent on it. True unless the flip does not apply, or every Claude model it
+    could move to (`flip`: the one the caller would take) is provably out on native and Devin too."""
+    table = rules.get("gpt_out_flip")
+    if not (table and ctx["family"] == "gpt" and role in routing.FLIP_ROLES and ctx["boundary"]
+            and _gpt_out(pools, state, rules)):
+        return False
+    keys = [routing.model_key(flip, rules, "claude")] if flip else sorted(
+        set(table["plan" if role == "plan" else "other"].values()))
+    for key in keys:
+        cands = routing.candidates(key, rules, ctx["context_tokens"] or 0, routing.level_of(ctx["current"]))
+        if not cands:
+            continue                                  # no Claude lane holds the task
+        claude = dict(ctx, family="claude", key=key, current=cands[0]["selector"], rate_limited=False,
+                      model_error=False)
+        if not (_native_unable(cands, claude, state, pools, rules, overflow)
+                and _devin_unable(cands, claude, state, pools, rules, overflow)):
+            return True
+    return False
 
 
 def _overflow(ctx, rules, overflow):
@@ -752,13 +794,14 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False, notify=True, grants=None, overflow=None):
+           context_tokens=None, model_error=False, notify=True, grants=None, overflow=None, flip=None):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
     not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role.
-    overflow: None (no Infistar tier) or {models, telemetry_fresh, blocked}; it is only consulted when neither native
-    nor Devin (a granted reserve included) can run."""
+    overflow: None (no Infistar tier) or {models, telemetry_fresh, blocked, stale_native}; it is only consulted when
+    native and Devin (a granted reserve included) are both out and, for a GPT writer, no free Claude flip is left.
+    flip: the Claude selector the caller would move a GPT writer step to (default: any model of the flip table)."""
     key = _resolve(family, current, rules, role)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
@@ -807,13 +850,17 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
             cand, reason, flags, account, _ = retry
             entry = grants[cand["pool"]]
             override = "%s/%s" % (entry["owner_item"], entry["owner_event"])
-    # Last tier, after the owner's released Devin reserve: Devin quota already paid for goes before Infistar credit.
+    # Last tier, after the owner's released Devin reserve and the Claude flip: quota already paid for goes before
+    # Infistar credit.
     if cand is None and not stay and overflow and family in infistar.FAMILIES:
         evidence = _devin_unable(cands, ctx, state, pools, rules, overflow)
-        if evidence:
-            cand, more = _overflow(ctx, rules, overflow)
-            flags, account = flags + more, None
-            reason = evidence if cand else reason
+        if evidence and _native_unable(cands, ctx, state, pools, rules, overflow):
+            if _free_flip(role, ctx, state, pools, rules, overflow, flip):
+                flags = flags + ["claude_flip_first"]
+            else:
+                cand, more = _overflow(ctx, rules, overflow)
+                flags, account = flags + more, None
+                reason = evidence if cand else reason
     target = None
     if cand is None:
         if _system_exhausted(pools, rules):
@@ -1051,7 +1098,7 @@ def require_overflow_profile(current, rules, profile=None):
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
-             profile=None):
+             profile=None, flip=None):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them.
     profile (default: QUOTA_PROFILE): the Infistar tier exists only for `personal`."""
@@ -1059,9 +1106,10 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     clock = now_ts if now is None else lambda: now
     _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
     profile = require_overflow_profile(current, rules, profile)
+    if flip is not None and routing.family_of(flip, rules) != "claude":
+        raise GateError("flip selector %r is not a Claude model" % flip)
     pool = rules.get("overflow_pool")
-    pools = parse_usage(usage, rules, clock())            # `now` is None on a live call
-    if not pools:
+    if not parse_usage(usage, rules):
         raise UsageError("omp usage reported no known pool")
     from . import reserve_override                       # it imports this module
     overrides = reserve_override.default_path(path)
@@ -1069,13 +1117,16 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
 
     def step():
         at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
+        pools = parse_usage(usage, rules, at)      # nor keeps a window that has reset during that wait
         overflow = None
         if pool and profile == infistar.PROFILE:
             overflow = {"models": infistar.load_map(rules), "blocked": infistar.blocked(task_id),
-                        "telemetry_fresh": infistar.telemetry_fresh(usage, rules["fallback_pool"], at)}
+                        "telemetry_fresh": infistar.telemetry_fresh(usage, rules["fallback_pool"], at),
+                        "stale_native": {name for name in rules["native_pool"].values()
+                                         if not infistar.telemetry_fresh(usage, name, at)}}
         return decide(role, family, current, task_id, pools, load_state(path), rules, at, rate_limited=rate_limited,
                       boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
-                      grants=reserve_override.still_valid(verified, at, overrides), overflow=overflow)
+                      grants=reserve_override.still_valid(verified, at, overrides), overflow=overflow, flip=flip)
     if dry_run:
         decision, state, events, detail = step()
     else:
