@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import fcntl
 from hashlib import sha256
 import io
 import json
@@ -57,7 +58,7 @@ if args[:3] == ["bot", "item", "show"]:
                                              "events": [] if mode == "missing" else [event, dict(event, id="event_43")]}}))
     sys.exit(0)
 verb = args[1]
-if verb not in {"worker-start", "worker-show", "worker-stop", "dispatch-show", "show", "send", "create", "list"}:
+if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create", "list"}:
     sys.exit(9)
 with open(os.environ["CALLS"], "a") as handle:
     print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
@@ -73,11 +74,20 @@ if verb == "list":
     agents = [{"agent": "claude"}] if os.environ.get("FAKE_OPEN_CLAUDE") else []
     print(json.dumps({"ok": True, "result": {"agents": agents, "truncated": False}}))
     sys.exit(0)
+if verb == "worker-list":
+    page = "next" if "--cursor" in args else "first"
+    result = json.loads(os.environ.get("FAKE_WORKER_LIST", "{}")).get(page,
+        {"scope": {"source": "all"}, "workers": [], "page": {"hasMore": False, "nextCursor": None}})
+    print(json.dumps({"ok": True, "result": result}))
+    sys.exit(0)
 if verb == "worker-start":
     opt = lambda flag: args[args.index(flag) + 1]
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
     if os.environ.get("FAKE_NO_START_RECEIPT"):
+        sys.exit(1)
+    if os.environ.get("FAKE_START_TIMEOUT"):
+        print(json.dumps({"ok": False, "error": {"code": "agent_readiness_timeout"}}))
         sys.exit(1)
     if opt("--agent") == "claude" and os.environ.get("GUARD_AT_START"):
         worktree = Path(os.environ["FAKE_NEW_WORKTREE"].split("::", 1)[1])
@@ -785,6 +795,170 @@ class DispatchTest(unittest.TestCase):
         args = call["args"]
         self.assertEqual(args[:2], ["orchestration", "worker-start"])
         self.assertEqual(args[args.index("--agent") + 1], "omp")
+
+    def test_repair_preflight_preserves_round_and_decision_until_start(self):
+        self.write_json(self.task, {"id": "T-repair", "lineage": "T-original", "role": "implement", "send_backs": 1})
+        self.escalate()
+        worktree = "id:" + self.env["FAKE_NEW_WORKTREE"]
+        decision = self.approved(worktree=worktree)
+        launch = lambda: self.launch("--decision", decision, "--worktree", worktree)
+        claim = self.repair_claim()
+        locks = claim.parent.parent / "claude-worktree-locks"
+        locks.mkdir()
+        lock = locks / sha256(os.fsencode(Path(worktree.split("::", 1)[1]).resolve())).hexdigest()
+        with lock.open("wb") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            refused = launch()
+            self.assertEqual(refused.returncode, 7, refused.stderr)
+            self.assertIn("another Claude dispatch", refused.stderr)
+            self.assertNotIn("worker-start", refused.stdout)
+            self.assertFalse(claim.exists())
+            self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        settings = Path(worktree.split("::", 1)[1]) / ".claude/settings.json"
+        settings.parent.mkdir()
+        settings.write_text("not JSON")
+        self.env["FAKE_OPEN_CLAUDE"] = "1"
+        for reason in ("no open Claude agent", "install-claude-hooks failed"):
+            with self.subTest(reason=reason):
+                refused = launch()
+                self.assertEqual(refused.returncode, 2, refused.stderr)
+                self.assertIn(reason, refused.stderr)
+                self.assertNotIn("worker-start", refused.stdout)
+                self.assertFalse(claim.exists())
+                self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+                self.assertEqual(self.records("ORCA_LEDGER"), [])
+            self.env.pop("FAKE_OPEN_CLAUDE", None)
+        settings.unlink()
+        started = launch()
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn(launch().returncode, (7, 9))
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")].count("worker-start"), 1)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["lineage"], row["repair_round"], row["decision_id"]), ("T-original", 1, decision))
+
+    def test_repair_start_timeout_or_unknown_keeps_nonlegacy_claim(self):
+        self.write_json(self.task, {"id": "T-repair", "lineage": "T-original", "role": "implement", "send_backs": 1})
+        for round_number, key, value in ((1, "FAKE_START_TIMEOUT", "1"), (2, "FAKE_START_STATE", "outcome_unknown")):
+            with self.subTest(outcome=key):
+                self.write_json(self.task, dict(json.loads(self.task.read_bytes()), send_backs=round_number))
+                self.env[key] = value
+                ambiguous = self.launch()
+                self.assertEqual(ambiguous.returncode, 7, ambiguous.stderr)
+                self.assertIn("worker-start", ambiguous.stdout)
+                self.assertEqual(len(self.records("ORCA_LEDGER")), round_number - 1)
+                self.env.pop(key)
+                refused = self.launch()
+                self.assertEqual(refused.returncode, 7, refused.stderr)
+                self.assertIn(f"repair round {round_number} already claimed", refused.stderr)
+                self.assertNotIn("worker-start", refused.stdout)
+                self.assertNotEqual(self.repair_claim(round_number).read_bytes(), b"")
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")].count("worker-start"), 2)
+
+    def repair_claim(self, round_number=1):
+        key = sha256(json.dumps(["personal", 12, "T-original", round_number]).encode()).hexdigest()
+        return self.root / ".conductor/repair-rounds" / key
+
+    def legacy_claim(self):
+        claim = self.repair_claim()
+        claim.parent.mkdir(parents=True)
+        claim.touch(mode=0o600)
+        Path(self.env["ORCA_LEDGER"]).touch()
+        self.write_json(self.task, {"id": "T-repair", "lineage": "T-original", "role": "implement", "send_backs": 1})
+        evidence = self.root / "no-start.json"
+        self.write_json(evidence, dict(profile="personal", item=12, lineage="T-original", task="T-repair", round=1,
+                                       worktree="id:" + self.env["FAKE_NEW_WORKTREE"], worker_start_invoked=False,
+                                       claim_mtime_ns=claim.stat().st_mtime_ns, proof="Original dispatch stopped at agent list"))
+        return claim, evidence
+
+    def recover_claim(self, evidence, *extra):
+        return self.run_bin("claim-recover", "--profile", "personal", "--item", "12", "--lineage", "T-original",
+                            "--task", "T-repair", "--round", "1", "--evidence", str(evidence), *extra)
+
+    def test_legacy_claim_recovery_previews_then_preserves_audit_and_allows_retry(self):
+        claim, evidence = self.legacy_claim()
+        original_stat = claim.stat()
+        preview = self.recover_claim(evidence)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(json.loads(preview.stdout)["action"], "would_release")
+        self.assertEqual(list(claim.parent.iterdir()), [claim])
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        recovered = self.recover_claim(evidence, "--apply")
+        self.assertEqual(recovered.returncode, 0, recovered.stderr)
+        result = json.loads(recovered.stdout)
+        self.assertEqual(result["action"], "released")
+        self.assertFalse(claim.exists())
+        backup = Path(result["backup"])
+        self.assertEqual((backup.read_bytes(), backup.stat().st_mtime_ns), (b"", original_stat.st_mtime_ns))
+        [event] = self.records("ORCA_LEDGER")
+        self.assertEqual((event["dispatch_event"], event["dispatch"], event["quota_task"], event["repair_round"]),
+                         ("claim_recovery", None, "T-repair", 1))
+        self.assertEqual(event["evidence_sha256"], sha256(evidence.read_bytes()).hexdigest())
+        self.assertNotIn("worker-start", [c["args"][1] for c in self.records("CALLS")])
+        result = self.launch("--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_legacy_claim_recovery_refuses_incomplete_or_positive_launch_evidence(self):
+        claim, evidence = self.legacy_claim()
+        ledger_path = Path(self.env["ORCA_LEDGER"])
+        orphan_at_worktree = {"projection": {"workspace": {"id": self.env["FAKE_NEW_WORKTREE"]}}}
+        page = {"scope": {"source": "all"}, "workers": [], "page": {"hasMore": True, "nextCursor": "page-two"}}
+        proof = evidence.read_bytes()
+        for reason, env, launch, evidence_ok in (
+            ("evidence", {}, None, False),
+            ("agent", {"FAKE_OPEN_CLAUDE": "1"}, None, True),
+            ("scope", {"FAKE_WORKER_LIST": json.dumps({"first": dict(page, scope={"source": "bound"})})}, None, True),
+            ("dispatch", {"FAKE_WORKER_LIST": json.dumps({"first": page,
+                "next": dict(page, workers=[orphan_at_worktree], page={"hasMore": False, "nextCursor": None})})}, None, True),
+            ("ledger", {}, dict(dispatch_event="dispatch", dispatch="ctx_existing", company="personal", item=12,
+                                lineage="T-original", quota_task="earlier-name", repair_round=1), True),
+        ):
+            with self.subTest(reason=reason):
+                before = json.dumps(launch) + "\n" if launch else ""
+                ledger_path.write_text(before)
+                evidence.write_bytes(proof if evidence_ok else b"{}")
+                self.env.update(env)
+                try:
+                    result = self.recover_claim(evidence, "--apply")
+                finally:
+                    for key in env:
+                        self.env.pop(key)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(claim.read_bytes(), b"")
+                self.assertEqual(list(claim.parent.iterdir()), [claim])
+                self.assertEqual(ledger_path.read_text(), before)
+        self.assertNotIn("worker-start", [c["args"][1] for c in self.records("CALLS")])
+
+    def test_legacy_claim_recovery_does_not_release_nonempty_claim_or_release_without_durable_audit(self):
+        claim, evidence = self.legacy_claim()
+        # Update the evidence timestamp too: nonempty contents alone must fence a post-invocation claim.
+        claim.write_bytes(b"dispatch reservation v1\n")
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
+        result = self.recover_claim(evidence, "--apply")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("empty legacy claim", result.stderr)
+        self.assertNotEqual(claim.read_bytes(), b"")
+        claim.write_bytes(b"")
+        self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
+        fd = os.open(claim.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            result = self.recover_claim(evidence, "--apply")
+            self.assertEqual(result.returncode, 7, result.stderr)
+            self.assertIn("locked", result.stderr)
+        finally:
+            os.close(fd)
+        invalid_config = self.root / "invalid-omp.yml"
+        invalid_config.write_text("modelRoles: []\n")
+        self.env["OMP_CONFIG"] = str(invalid_config)
+        result = self.recover_claim(evidence, "--apply")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("modelRoles", result.stderr)
+        self.assertEqual(claim.read_bytes(), b"")
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        [backup] = claim.parent.glob("*.recovered-*")
+        self.assertEqual(backup.stat().st_ino, claim.stat().st_ino)
 
     def test_sibling_task_can_start_at_zero_and_claim_its_own_round_on_same_item(self):
         repair = {"id": "T-A", "role": "implement", "send_backs": 1}

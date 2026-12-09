@@ -322,6 +322,144 @@ def _repeated_repair(round_number):
     raise DispatchError(f"repair round {round_number} already claimed; inspect its dispatch, do not start it again", 7)
 
 
+@contextmanager
+def _repair_lock(directory, mode):
+    # Starts may prepare different rounds in parallel; recovery needs a stable view across them.
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise DispatchError("repair-round state is locked by another operation", 7) from exc
+        yield fd
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def _reserve_repair(path, round_number):
+    retained = False
+
+    def retain():
+        nonlocal retained
+        retained = True
+
+    if path is None:
+        yield retain
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with _repair_lock(path.parent, fcntl.LOCK_SH) as directory:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            _repeated_repair(round_number)
+        try:
+            # Old claims were empty even after worker-start. Never let recovery mistake a new
+            # attempt for one of those: persist this marker before a worker can be invoked.
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(b"dispatch reservation v1\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.fsync(directory)
+            yield retain
+        finally:
+            if not retained:
+                path.unlink()
+
+
+def _no_orca_launch(worktree):
+    agents = _show("agent", "list", "--worktree", worktree)
+    if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
+        raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
+    cursor, seen = None, set()
+    while True:
+        result = _show("orchestration", "worker-list", "--limit", "100", *(("--cursor", cursor) if cursor else ()))
+        if (result.get("scope") or {}).get("source") != "all":
+            raise DispatchError("Orca worker-list scope is not all Runs; use an unbound local shell", 7)
+        if not isinstance(result.get("workers"), list) or result.get("partialHostErrors"):
+            raise DispatchError("Orca dispatch inventory is incomplete", 7)
+        for worker in result["workers"]:
+            locations = (worker.get("worktreeId"), (worker.get("resource") or {}).get("worktreeId"),
+                         ((worker.get("projection") or {}).get("workspace") or {}).get("id"))
+            if worktree[3:] in locations:
+                raise DispatchError("Orca lists a dispatch in the recovery worktree", 7)
+            if not any(isinstance(location, str) and location for location in locations):
+                raise DispatchError("Orca returned a dispatch without a verifiable worktree", 7)
+        page = result.get("page") or {}
+        if page.get("hasMore") is False:
+            return
+        cursor = page.get("nextCursor")
+        if page.get("hasMore") is not True or not isinstance(cursor, str) or not cursor or cursor in seen:
+            raise DispatchError("Orca dispatch inventory pagination is incomplete", 7)
+        seen.add(cursor)
+
+
+def _no_ledger_launch(path, proof, worktree_path):
+    with open(path, encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        for line in handle:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise DispatchError("ledger contains a non-object row", 7)
+            same_item = row.get("company") == proof["profile"] and str(row.get("item")) == str(proof["item"])
+            same_lineage = (row.get("lineage") == proof["lineage"]
+                            or row.get("quota_task", row.get("task")) == proof["task"])
+            if row.get("dispatch") and (row.get("worktree_path") == worktree_path or
+                    (same_item and same_lineage and row.get("repair_round") == proof["round"])):
+                raise DispatchError("ledger contains a dispatch for this repair or worktree", 7)
+
+
+def _recover_claim(args):
+    if not (1 <= args.round <= model_route.MAX_REPAIR_ROUNDS and args.lineage.strip() and args.task.strip()):
+        raise DispatchError("recovery requires a valid repair round, lineage and task")
+    profile = common.load_active_profile(args.profile)
+    binding = {key: getattr(args, key) for key in ("profile", "item", "lineage", "task", "round")}
+    encoded = args.evidence.read_bytes()
+    try:
+        proof = json.loads(encoded)
+        if (not isinstance(proof, dict) or any(type(proof.get(k)) is not type(v) or proof[k] != v for k, v in binding.items())
+                or proof.get("worker_start_invoked") is not False or type(proof.get("claim_mtime_ns")) is not int
+                or not isinstance(proof.get("proof"), str) or not proof["proof"].strip()
+                or not isinstance(proof.get("worktree"), str) or not re.fullmatch(r"id:[^:]+::/.*", proof["worktree"])):
+            raise ValueError
+    except ValueError as exc:
+        raise DispatchError("invalid no-start evidence: bind the exact tuple, claim mtime, local worktree and proof") from exc
+    worktree = proof["worktree"]
+    repo, worktree_path = worktree.split("::", 1)
+    common.require_profile_repo(profile, repo)
+    path = _repair_path(args.profile, args.item, args.lineage, args.round)
+    ledger_path = common.ledger_path()
+    with _repair_lock(path.parent, fcntl.LOCK_EX) as directory:
+        original = path.lstat()
+        if not (stat.S_ISREG(original.st_mode) and original.st_size == 0 and original.st_uid == os.geteuid()
+                and stat.S_IMODE(original.st_mode) == 0o600 and original.st_mtime_ns == proof["claim_mtime_ns"]):
+            raise DispatchError("claim is not the empty legacy claim bound to the evidence", 7)
+        current = _show("worktree", "show", "--worktree", worktree).get("worktree") or {}
+        if current.get("hostId") != "local" or current.get("id") != worktree[3:] or "id:" + current["repoId"] != repo:
+            raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
+        _no_ledger_launch(ledger_path, proof, worktree_path)
+        _no_orca_launch(worktree)
+        output = dict(binding, action="would_release", worktree=worktree, claim=str(path),
+                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=sha256(encoded).hexdigest())
+        if args.apply:
+            event_id = str(uuid.uuid4())
+            backup = path.with_name(f"{path.name}.recovered-{event_id}")
+            os.link(path, backup, follow_symlinks=False)  # Keep the original inode and timestamp.
+            os.fsync(directory)
+            ledger.append_record(dict(run_id=event_id, event_type="update", dispatch_event="claim_recovery",
+                                      ts=datetime.now(timezone.utc).isoformat(), company=args.profile, bot=profile["bot"],
+                                      item=args.item, task=args.task, quota_task=args.task, lineage=args.lineage,
+                                      repair_round=args.round, dispatch=None, role="implement", model_requested="unknown",
+                                      model_actual="unknown", provider="unknown", attempt=1, outcome="pending",
+                                      worktree_path=worktree_path, worktree_id=worktree, claim_backup=str(backup),
+                                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=output["evidence_sha256"]),
+                                 path=ledger_path)
+            path.unlink()
+            os.fsync(directory)
+            output.update(action="released", backup=str(backup), audit_event=event_id)
+    print(json.dumps(output))
+
+
 def _scope_bytes(task):
     scope = task.get("scope")
     if "scope" not in task and task["role"] not in CLAUDE_WRITERS:
@@ -417,48 +555,42 @@ def _idle_claude_worktree(worktree, path, dry_run):
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None):
     agent, model = _harness(selected)
-    if decision is not None:
-        route_decision.consume(decision, dry_run=dry_run)
-    if repair_path is not None and not dry_run:
-        # Keep the claim even if Orca does not confirm the outcome of the launch.
-        repair_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            os.close(os.open(repair_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-        except FileExistsError:
-            _repeated_repair(row["repair_round"])
-    worktree_id = existing_worktree
-    guard_worktree = nullcontext()
-    if claude_scope is not None:
-        worktree_id, path = _claude_worktree(placement, existing_worktree, row, dry_run)
-        placement = ["--worktree", "id:" + worktree_id]
-        if existing_worktree is None:
-            placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
-        else:
-            guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
-    cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
-    # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-    if agent == "omp" or (agent == "claude" and (
-            decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
-        cmd += ["--effort", routing.level_of(selected)]
-    with guard_worktree:
+    guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
+    with _reserve_repair(None if dry_run else repair_path, row.get("repair_round")) as retain, guard_decision:
+        worktree_id = existing_worktree
+        guard_worktree = nullcontext()
         if claude_scope is not None:
-            _prepare_claude(path, row, claude_scope, dry_run)
-        print(shlex.join(cmd), flush=True)
-        if dry_run:
-            return
-        try:
-            result = _run(cmd, spec)
-            receipt = _orca_result(result, start=True)
-            print(result.stdout, end="", flush=True)
-            dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
-            if state not in ("ready", "starting", "outcome_unknown") or not all(
-                    isinstance(value, str) and value for value in (dispatch_id, task_id)):
-                raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
-        except (DispatchError, OSError) as exc:
-            if claude_scope is None:
-                raise
-            raise DispatchError(f"{exc}; Claude hook context {row['hook_context_id']} unmapped; "
-                                "inspect Orca before retrying", 7) from exc
+            worktree_id, path = _claude_worktree(placement, existing_worktree, row, dry_run)
+            placement = ["--worktree", "id:" + worktree_id]
+            if existing_worktree is None:
+                placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
+            else:
+                guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
+        cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
+        # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
+        if agent == "omp" or (agent == "claude" and (
+                decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
+            cmd += ["--effort", routing.level_of(selected)]
+        with guard_worktree:
+            if claude_scope is not None:
+                _prepare_claude(path, row, claude_scope, dry_run)
+            print(shlex.join(cmd), flush=True)
+            if decision is not None:
+                route_decision.consume(decision, dry_run=dry_run)
+            if dry_run:
+                return
+            retain()  # No local preflight below here; a lost receipt must not make this round reusable.
+            try:
+                result = _run(cmd, spec)
+                receipt = _orca_result(result, start=True)
+                print(result.stdout, end="", flush=True)
+                dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
+                if state not in ("ready", "starting", "outcome_unknown") or not all(
+                        isinstance(value, str) and value for value in (dispatch_id, task_id)):
+                    raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
+            except (DispatchError, OSError, subprocess.TimeoutExpired) as exc:
+                context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
+                raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
     effective = (receipt.get("launch") or {}).get("effective") or {}
     model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
     if worktree_id is None and model_launched:
@@ -723,10 +855,23 @@ def _handoff(args):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    handoff = argv[:1] == ["handoff"]
-    parser = argparse.ArgumentParser(prog="dispatch handoff" if handoff else "dispatch", description=__doc__)
-    parser.add_argument("--worktree", required=handoff, default="new-child")
-    if handoff:
+    mode = argv[0] if argv[:1] in (["handoff"], ["claim-recover"]) else None
+    handoff = mode == "handoff"
+    recovery = mode == "claim-recover"
+    parser = argparse.ArgumentParser(prog=f"dispatch {mode}" if mode else "dispatch", description=__doc__)
+    if not recovery:
+        parser.add_argument("--worktree", required=handoff, default="new-child")
+    if recovery:
+        parser.add_argument("--profile", required=True)
+        parser.add_argument("--item", required=True, type=int)
+        parser.add_argument("--lineage", required=True)
+        parser.add_argument("--task", required=True)
+        parser.add_argument("--round", required=True, type=int)
+        parser.add_argument("--evidence", required=True, type=Path)
+        action = parser.add_mutually_exclusive_group()
+        action.add_argument("--dry-run", action="store_true", help="check and preview recovery (default)")
+        action.add_argument("--apply", action="store_true", help="archive the claim, append an audit event, then release")
+    elif handoff:
         parser.add_argument("--dispatch", required=True)
         parser.add_argument("--task", required=True)
         parser.add_argument("--checkpoint", required=True, type=Path)
@@ -748,25 +893,26 @@ def main(argv=None):
                      "4: follow the approval diagnostic; 5: wait; 6: exhausted; "
                      "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; "
                      "11: needs_split (no route fits the task context).")
-    args = parser.parse_args(argv[1:] if handoff else argv)
+    args = parser.parse_args(argv[1:] if mode else argv)
     if handoff and args.credential_id is not None and not (args.weekly_exhausted and
                                                             devin.credential_id(args.credential_id)):
         parser.error("--credential-id requires --weekly-exhausted and a positive credential id")
-    if not handoff and args.selector is not None and args.decision is None:
+    if mode is None and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
     try:
         if not handoff and args.item < 1:
             raise DispatchError("item must be positive")
-        (_handoff if handoff else _dispatch)(args)
+        (_recover_claim if recovery else _handoff if handoff else _dispatch)(args)
     except route_decision.DecisionError as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
         return route_decision.REFUSED
     except common.ScopeError as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
-        if not handoff:
+        if mode is None:
             _scope_owner_report(args, exc)
         return exc.exit_code
-    except (OSError, ValueError, KeyError, TypeError, quota.GateError, model_route.RouteRefused, DispatchError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ledger.LedgerError, quota.GateError,
+            model_route.RouteRefused, DispatchError) as exc:
         if isinstance(exc, DispatchError) and exc.output:
             print(exc.output, end="")
         print(f"dispatch: {exc}", file=sys.stderr)

@@ -1,5 +1,7 @@
 """Append-only human approvals for audited Jev routes."""
 import argparse
+from contextlib import contextmanager
+import fcntl
 from hashlib import sha256
 import json
 import os
@@ -265,6 +267,16 @@ def load(decision_id, task, binding, expected_selector):
     if new_flags := flags - recorded_flags:
         raise DecisionError("new risk flags require another decision: " + ", ".join(sorted(new_flags)))
     return record
+
+
+@contextmanager
+def launch_lock(record):
+    # Serialize preflight for this receipt without consuming it or creating a second claim file.
+    path = _path(record["id"])
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        _available(record, path.with_suffix(".used"))
+        yield
 
 
 def consume(record, *, dry_run):

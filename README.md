@@ -47,6 +47,18 @@ For `escalate_to: owner`, ask the owner on your bot's own item (`needs-you`) and
 
 For repairs, keep the same `lineage` in `task.json` and increase `send_backs`. `lineage` defaults to the task `id`; if you rename a task, carry its original lineage explicitly. Sibling tasks on the same item have their own lineage and can start at zero. Dispatch tracks counts and claims each round once per profile, item and lineage, even if the spec changes. Rounds 1–3 are allowed, with Opus required at rounds 2–3; after the final round, ask the owner whether to stop or re-scope. Quota waits and dry runs do not claim a round. Handoff (`--retry-of` in Orca) carries the predecessor's lineage, round and checkpoint automatically.
 
+The round reservation blocks concurrent starts while dispatch checks the worktree and prepares hooks, scope and checkpoint. A refusal before `worker-start` releases the reservation and leaves any approved route receipt unused. Once dispatch invokes `worker-start`, a timeout, missing receipt or `outcome_unknown` keeps the claim: inspect Orca, do not start that round again.
+
+**Recover an empty legacy claim only with positive evidence of a local refusal.** Inspect the original dispatch log: it must show the exact attempt refused locally without invoking `worker-start`. An empty claim and missing launch rows alone are not proof. Stop using older dispatch binaries and keep other launchers off that worktree while recovering; run from an unbound local shell with the same profile, state and `ORCA_LEDGER` as the original dispatch.
+
+```sh
+bin/dispatch claim-recover --profile "$PROFILE" --item "$ITEM" --lineage "$LINEAGE" \
+  --task "$TASK_ID" --round "$ROUND" --evidence "$EVIDENCE_JSON"
+# After reviewing the preview and obtaining operator approval, repeat with --apply.
+```
+
+The JSON evidence must contain the same `profile`, numeric `item`, `lineage`, `task`, numeric `round`, the exact `worktree` (`id:<repo-id>::<absolute-path>`), integer `claim_mtime_ns` (Python `Path.stat().st_mtime_ns`), `worker_start_invoked: false`, and a nonblank `proof` identifying the retained original log and its refusal. Do not include credentials; retain the evidence file and the log. The command checks the empty claim, the ledger and all pages of Orca's local agent/dispatch inventory; missing, incomplete or positive launch evidence refuses recovery. Default is read-only (also `--dry-run`). `--apply` preserves the original claim, appends a `claim_recovery` ledger event with its archive path and evidence digest, then releases the claim. It does not start a worker or modify lineage, rounds, receipts or existing ledger rows.
+
 Giving the same work a new task ID without carrying its lineage is a process violation. Dispatch cannot distinguish that from a genuine sibling task; reviewers can trace it in the dispatch audit ledger, which records the original task ID (`quota_task`) and effective `lineage`.
 
 ```sh
@@ -71,7 +83,7 @@ Each owner event can authorize only one decision, even if that decision expires 
 
 The receipt in `~/.conductor/route-decisions/<id>.json` binds the repo, worktree, selector, and both files by SHA-256. A separate append-only digest entry detects an edited or unindexed receipt; it is a local integrity check, not identity authentication or protection against rewriting the whole store. Unindexed receipts must be reissued. Use a trusted Orca executable; `ORCA` can substitute one for testing.
 
-`dispatch` still checks profile, repo, worktree, provider role and quota. An owner receipt for a `review` task tagged `waive_review` may select a same-family reviewer in a new session; it never skips the review. The writer's model family must be known. The resulting ledger row records `independence_waived_quota: true`; verify and security retain their independence requirement. Quota may switch to the same model on Devin. Wait, exhaustion and previews leave the decision unused. The launch attempt consumes it before contacting Orca, even if the receipt is lost. The ledger records `decision_id`, `approver`, and `risk_flags`, plus `override_by=owner` for an override of Jev exit 0.
+`dispatch` still checks profile, repo, worktree, provider role and quota. An owner receipt for a `review` task tagged `waive_review` may select a same-family reviewer in a new session; it never skips the review. The writer's model family must be known. The resulting ledger row records `independence_waived_quota: true`; verify and security retain their independence requirement. Quota may switch to the same model on Devin. Wait, exhaustion, previews and local preflight refusals leave the decision unused. Dispatch consumes it immediately before invoking `worker-start`, even if the receipt is lost. The ledger records `decision_id`, `approver`, and `risk_flags`, plus `override_by=owner` for an override of Jev exit 0.
 
 ### `bin/report-glue --in <report file | - | inline JSON> --kind <worker_to_bot|bot_to_bot|notice|doc> [--dry-run] [--json]`
 MiniMax-M4 glue layer (owner rule 2026-12-07). **M4 writes no text.** It only decides which template section each *group of lines* goes in and in what order; code pastes the lines byte-for-byte.
