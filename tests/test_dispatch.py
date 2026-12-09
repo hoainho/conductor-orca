@@ -1072,6 +1072,25 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
 
+    def test_launch_waits_for_selectable_devin_seat_without_a_reading(self):
+        self.gpt_task()
+        raw = usage(codex=tuple((name, 0, DAY) for name in self.CODEX), devin=((None, 1.0, DAY),))
+        next(row for row in raw["reports"] if row["provider"] == "devin")["metadata"]["credentialId"] = 18
+        self.write_json(self.env["USAGE"], raw)
+        agent_dir = Path(self.env["PI_CODING_AGENT_DIR"])
+        credentials = [(10, "oauth", None), (18, "api_key", None)]
+        make_db(agent_dir, credentials)
+
+        result = self.launch()
+        self.assertEqual(result.returncode, dispatch.WAIT, result.stdout + result.stderr)
+        self.assertIn("dispatch: devin_stale_credentials: 10", result.stderr.splitlines())
+        self.assertFalse(self.starts())
+
+        make_db(agent_dir, credentials, [(10, "devin:oauth", int((NOW + DAY) * 1000))])
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
+
     def test_handoff_does_not_start_after_failed_or_unproven_stop(self):
         self.prepare_retry()
         for mode in ("fail", "unproven"):

@@ -11,8 +11,8 @@ Decision JSON (shared contract, schema 1):
    "virtual_day","pools":{pool:{"left","reset_at","daily_budget","used_today"}},"notify_nho","ts"}
 plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
 and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every enabled
-Devin credential is proven under the writer's reserve. An unblocked, depleted Devin credential appears by id only
-in "devin_stale_credentials" when another credential can meet the effective reserve.
+Devin credential is proven under the writer's reserve. Selectable Devin credentials without fresh weekly readings
+appear by id only in "devin_stale_credentials", along with depleted seats when another can meet the effective reserve.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.

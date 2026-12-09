@@ -117,15 +117,21 @@ def selectable(inventory, cid, now):
 
 
 def stale_ids(inventory, weeks, now, reserve):
-    depleted = []
+    unmeasured, depleted = [], []
     usable = False
-    for cid, week in weeks.items():
-        if selectable(inventory, cid, now):
-            if week.left == 0:
-                depleted.append(cid)
-            elif week.left > reserve:
-                usable = True
-    return sorted(depleted) if usable else []
+    for cid in inventory:
+        if not selectable(inventory, cid, now):
+            continue
+        week = weeks.get(cid)
+        if week is None:
+            unmeasured.append(cid)
+        elif week.left == 0:
+            depleted.append(cid)
+        elif week.left > reserve:
+            usable = True
+    if usable:
+        unmeasured.extend(depleted)
+    return sorted(unmeasured)
 
 
 def observed_weeks(entries, now):

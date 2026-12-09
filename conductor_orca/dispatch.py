@@ -195,7 +195,7 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         raise DispatchError("quota wait: weekly_exhausted; OMP could still select an exhausted or unproven credential",
                             WAIT)
     if stale and common.provider_of(decision["target"] or current) == "devin":
-        raise DispatchError("quota wait: OMP can still select a depleted Devin credential; see devin_stale_credentials",
+        raise DispatchError("quota wait: OMP can still select an unmeasured or depleted Devin credential; see devin_stale_credentials",
                             WAIT)
     evidence = {key: decision[key] for key in ("reserve_override", "devin_stale_credentials") if key in decision}
     return decision["target"] or current, devin.WEEKLY_EXHAUSTED if weekly_error else decision["reason"], evidence

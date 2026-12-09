@@ -75,7 +75,7 @@ class DevinGateTest(unittest.TestCase):
         decision, detail = self.decide(now=END + 1)
         self.assertEqual(decision["action"], "continue")
         self.assertEqual(detail.get("credential_id"), 4)
-        self.assertNotIn("devin_stale_credentials", decision)
+        self.assertEqual(decision.get("devin_stale_credentials"), [1, 2, 3, 5])
 
     def test_observer_check_emits_stale_ids_from_metadata_without_fetching_usage(self):
         # Observer reads numeric history for credential-keyed rows, not the vendor or account identity.
