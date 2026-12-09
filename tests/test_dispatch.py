@@ -2045,6 +2045,9 @@ class InfistarDispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(self.verbs(), ["worktree show", "agent list"])
                 self.assertEqual((self.attempts(), self.records("ORCA_LEDGER")), ([], []))
+                # The advice must be one dispatch accepts: Infistar takes no new worktree (owner e5113).
+                self.assertIn("pass another existing worktree", result.stderr)
+                self.assertNotIn("use a new worktree", result.stderr)
 
     def test_a_free_existing_worktree_is_checked_before_the_terminal(self):
         result = self.launch("--worktree", "name:existing")

@@ -452,7 +452,8 @@ def _idle_worktree(worktree, path, dry_run, mind="claude", predecessor=None):
         if mind != "infistar" or used:
             print(shlex.join(check), flush=True)
             if _open_writers(_orca_result(_run(check)), mind == "any" or used, predecessor):
-                raise DispatchError("existing worktree must have no open agent for an Infistar worker; use a new worktree"
+                raise DispatchError("existing worktree must have no open agent for an Infistar worker; stop that agent "
+                                    "or pass another existing worktree (Infistar takes no new one)"
                                     if mind == "any" else
                                     "an Infistar writer was started in this worktree and Orca still lists an open agent "
                                     "there; start nothing until it has stopped, or use a new worktree" if used else
