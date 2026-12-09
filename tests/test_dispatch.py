@@ -113,6 +113,10 @@ if verb == "worker-start":
     print(json.dumps({"ok": True, "result": receipt}))
     sys.exit(0 if state == "ready" else 1)
 elif verb == "worker-show":
+    if "FAKE_RECOVERY_SHOWS" in os.environ:
+        shown = json.loads(os.environ["FAKE_RECOVERY_SHOWS"]).get(args[args.index("--dispatch") + 1])
+        print(json.dumps({"ok": shown is not None, "result": shown}))
+        sys.exit(0 if shown is not None else 1)
     stopped = Path(os.environ["STOPPED"]).exists()
     receipt = {"dispatch": {"id": "ctx_old", "taskId": "task_orca", "runId": "run_test",
         "capabilityRevokedAt": "stopped-at" if stopped else None, "hostScope": {"kind": "local"}},
@@ -957,21 +961,53 @@ class DispatchTest(unittest.TestCase):
         self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
         worktree_path = self.env["FAKE_NEW_WORKTREE"].split("::", 1)[1]
         row = dict(dispatch_event="handoff", company="personal", item="12", lineage="T-original",
-                   quota_task="T-sibling", task="task_orca", repair_round=1, dispatch="ctx_sibling",
+                   quota_task="T-sibling", task="task_orca", dispatch="ctx_sibling",
                    worktree_path=worktree_path, ts="2026-12-09T10:23:36.999999+01:00")
         ledger_path = Path(self.env["ORCA_LEDGER"])
         for changes, code in (
-            ({}, 0),  # A sibling just outside the 2s margin, with the same lineage and round.
+            ({}, 0),  # A sibling of the same lineage (not of this round) just outside the 2s margin.
             ({"ts": "2026-12-09T09:23:37Z"}, 7),
             ({"ts": "2026-12-09T09:23:39Z"}, 7),
             ({"ts": "2026-12-09T09:24:00Z"}, 7),
             ({"ts": "2026-12-09T09:04:07"}, 7),
             ({"ts": None}, 7),
             ({"ts": "not a timestamp"}, 7),
-            ({"ts": "2026-12-09T09:24:00Z", "dispatch_event": "quota_signal"}, 0),
-            ({"quota_task": "T-repair", "worktree_path": "/elsewhere"}, 7),
-            ({"quota_task": None, "task": "T-repair", "worktree_path": "/elsewhere"}, 7),
-            ({"quota_task": "T-repair", "lineage": "T-other"}, 0),
+            ({"ts": "2026-12-09T09:24:00Z", "dispatch_event": "quota_signal"}, 7),
+            ({"ts": "2026-12-09T09:24:00Z", "worktree_path": "/elsewhere"}, 0),
+            ({"repair_round": 2}, 0),
+        ):
+            with self.subTest(changes=changes):
+                ledger_path.write_text(json.dumps(dict(row, **changes)) + "\n")
+                result = self.recover_claim(evidence, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stderr)
+                if code == 7:
+                    self.assertIn("ledger contains a dispatch", result.stderr)
+        self.assertEqual(claim.read_bytes(), b"")
+
+    def test_legacy_claim_recovery_blocks_the_exact_repair_regardless_of_worktree_or_time(self):
+        claim, evidence = self.legacy_claim()
+        claim_ns = 1796808219_000000000  # 2026-12-09T09:23:39Z
+        os.utime(claim, ns=(claim_ns, claim_ns))
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
+        # Long before the claim and in another worktree: only the repair identity can block it.
+        row = dict(dispatch_event="dispatch", company="personal", item=12, dispatch="ctx_earlier", repair_round=1,
+                   worktree_path="/elsewhere", ts="2026-12-01T00:00:00Z")
+        ledger_path = Path(self.env["ORCA_LEDGER"])
+        for changes, code in (
+            ({"lineage": "T-original", "quota_task": "T-repair"}, 7),  # The exact tuple.
+            ({"lineage": "T-original", "quota_task": "earlier-name"}, 7),  # Same claim key, renamed task.
+            ({"lineage": "T-original"}, 7),
+            ({"quota_task": "T-repair"}, 7),  # A legacy row without lineage, same task.
+            ({"task": "T-repair"}, 7),  # Legacy rows before quota_task named the task in "task".
+            ({"lineage": "T-other", "quota_task": "T-repair"}, 7),
+            ({"lineage": "T-original", "quota_task": "T-repair", "dispatch_event": "quota_signal"}, 7),
+            ({"lineage": "T-original", "quota_task": "T-repair", "item": "12"}, 7),
+            ({"lineage": "T-original", "quota_task": "T-repair", "repair_round": 2}, 0),
+            ({"lineage": "T-original", "quota_task": "T-repair", "item": 13}, 0),
+            ({"lineage": "T-original", "quota_task": "T-repair", "company": "other"}, 0),
+            ({"lineage": "T-other", "quota_task": "T-other"}, 0),
+            ({"lineage": "T-original", "quota_task": "T-repair", "dispatch": None}, 0),
         ):
             with self.subTest(changes=changes):
                 ledger_path.write_text(json.dumps(dict(row, **changes)) + "\n")
@@ -1002,6 +1038,7 @@ class DispatchTest(unittest.TestCase):
             ({}, 0),
             ({"created_at": "2026-12-09 09:23:39"}, 7),
             ({"dispatched_at": "2026-12-09 09:23:40"}, 7),
+            ({"dispatched_at": None}, 7),  # Created before the claim but not launched: it can still start after it.
             ({"created_at": None}, 7),
             ({"id": "ctx_different_attempt"}, 7),
         ):
@@ -1012,6 +1049,83 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stderr)
                 if code == 7:
                     self.assertIn("Orca lists a dispatch", result.stderr)
+        self.assertEqual(claim.read_bytes(), b"")
+
+    def test_legacy_claim_recovery_reads_unbound_orca_rows_unless_they_ended_before_the_claim(self):
+        claim, evidence = self.legacy_claim()
+        claim_ns = 1796808219_000000000  # 2026-12-09T09:23:39Z; the cutoff is 09:23:37Z.
+        os.utime(claim, ns=(claim_ns, claim_ns))
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, claim_mtime_ns=claim.stat().st_mtime_ns))
+        ours = self.env["FAKE_NEW_WORKTREE"]
+
+        def row(name, worker_state, status):  # worker-list --full: no worktree, no timestamps.
+            return {"dispatchId": "ctx_" + name, "taskId": "task_" + name, "workerState": worker_state,
+                    "dispatchStatus": status, "resource": None, "projection": {"workspace": None}}
+
+        def record(name, status, completed, dispatched="2026-12-09 09:00:01"):
+            return {"id": "ctx_" + name, "task_id": "task_" + name, "status": status, "created_at": "2026-12-09 09:00:00",
+                    "dispatched_at": dispatched, "completed_at": completed}
+
+        rows = {"ended": row("ended", "unsupervised", "completed"), "active": row("active", "ready", "dispatched"),
+                "failed": row("failed", "failed", "failed")}
+        records = {"task_ended": record("ended", "completed", "2026-12-09 09:20:00"),
+                   "task_active": record("active", "dispatched", None),
+                   "task_failed": record("failed", "failed", "2026-12-09T09:23:36.999Z")}
+        shows = {"ctx_" + name: {"dispatch": {"id": "ctx_" + name}, "worker": {}} for name in rows}
+        shows["ctx_active"]["worker"] = {"worktreeId": "fixture::/elsewhere"}
+        for name, changes, code, shown in (
+            (None, {}, 0, ["ctx_active"]),
+            ("ended", {"record": {"completed_at": "2026-12-09 09:23:38"}}, 7, ["ctx_ended"]),
+            ("ended", {"record": {"completed_at": None}}, 7, None),
+            ("ended", {"record": {"completed_at": "yesterday"}}, 7, None),
+            ("ended", {"record": {"status": "dispatched"}}, 7, None),
+            ("ended", {"record": {"id": "ctx_retry"}}, 7, None),  # dispatch-show names a later attempt.
+            ("ended", {"record": None}, 7, None),
+            ("ended", {"record": {"dispatched_at": "2026-12-09 09:24:00"}}, 7, None),
+            ("ended", {"row": {"workerState": "outcome_unknown"}}, 7, None),
+            ("ended", {"row": {"workerState": "starting", "dispatchStatus": "dispatched"}}, 7, None),
+            ("ended", {"row": {"dispatchStatus": "pending"}}, 7, None),
+            ("ended", {"row": {"taskId": None}}, 7, None),
+            ("failed", {"record": {"completed_at": None}}, 7, None),  # On the second page.
+            # Not provably ended, but worker-show binds it to another worktree.
+            ("ended", {"record": {"completed_at": "2026-12-09 09:30:00"},
+                       "show": {"dispatch": {"id": "ctx_ended"}, "worker": {"worktreeId": "fixture::/elsewhere"}}},
+             0, ["ctx_ended", "ctx_active"]),
+            ("ended", {"record": {"completed_at": "2026-12-09 09:30:00"},
+                       "show": {"dispatch": {"id": "ctx_other"}, "worker": {"worktreeId": "fixture::/elsewhere"}}},
+             7, None),
+            # A dispatch created long before the claim but launched in this worktree after it.
+            ("active", {"record": {"dispatched_at": "2026-12-09 09:24:00"},
+                        "show": {"dispatch": {"id": "ctx_active"}, "projection": {"workspace": {"id": ours}}}}, 7, None),
+            ("active", {"row": {"workerState": "starting"},
+                        "show": {"dispatch": {"id": "ctx_active"}, "worker": {"worktreeId": ours}}}, 7, None),
+            ("active", {"show": {"dispatch": {"id": "ctx_active"}, "worker": {"worktreeId": ours}}}, 0, ["ctx_active"]),
+        ):
+            with self.subTest(name=name, changes=changes):
+                listed, retained, inspected = dict(rows), dict(records), dict(shows)
+                if name:
+                    listed[name] = dict(rows[name], **changes.get("row", {}))
+                    if "record" in changes:
+                        retained["task_" + name] = (None if changes["record"] is None
+                                                    else dict(records["task_" + name], **changes["record"]))
+                    inspected["ctx_" + name] = changes.get("show", shows["ctx_" + name])
+                self.env.update(FAKE_RECOVERY_DISPATCHES=json.dumps(retained), FAKE_RECOVERY_SHOWS=json.dumps(inspected),
+                                FAKE_WORKER_LIST=json.dumps({
+                                    "first": {"scope": {"source": "all"}, "workers": [listed["ended"], listed["active"]],
+                                              "page": {"hasMore": True, "nextCursor": "page-two"}},
+                                    "next": {"scope": {"source": "all"}, "workers": [listed["failed"]],
+                                             "page": {"hasMore": False}}}))
+                Path(self.env["CALLS"]).write_text("")
+                result = self.recover_claim(evidence, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stderr)
+                if code == 7:
+                    self.assertRegex(result.stderr, "dispatch without a verifiable worktree|Orca lists a dispatch")
+                calls = [c["args"] for c in self.records("CALLS")]
+                if code == 0:
+                    self.assertEqual([c[1] for c in calls].count("worker-list"), 2)  # Both pages.
+                if shown is not None:
+                    self.assertEqual([c[c.index("--dispatch") + 1] for c in calls if c[1] == "worker-show"], shown)
         self.assertEqual(claim.read_bytes(), b"")
 
     def test_legacy_claim_recovery_refuses_incomplete_or_positive_launch_evidence(self):
@@ -1027,7 +1141,7 @@ class DispatchTest(unittest.TestCase):
             ("dispatch", {"FAKE_WORKER_LIST": json.dumps({"first": page,
                 "next": dict(page, workers=[orphan_at_worktree], page={"hasMore": False, "nextCursor": None})})}, None, True),
             ("ledger", {}, dict(dispatch_event="dispatch", dispatch="ctx_existing", company="personal", item=12,
-                                lineage="T-original", quota_task="T-repair", repair_round=1), True),
+                                lineage="T-original", quota_task="earlier-name", repair_round=1), True),
         ):
             with self.subTest(reason=reason):
                 before = json.dumps(launch) + "\n" if launch else ""

@@ -22,6 +22,11 @@ CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
 NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
 # Fence second-resolution Orca timestamps and small wall-clock differences.
 CLAIM_CLOCK_SKEW_NS = 2_000_000_000
+# Orca dispatch_contexts statuses that settle an attempt, worker states that settle its worker, and
+# worker states whose launch is still unresolved.
+ENDED_DISPATCH = frozenset(("completed", "failed", "circuit_broken"))
+SETTLED_WORKER = frozenset(("succeeded", "failed", "stopped", "abandoned", "unsupervised"))
+UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
 
 
 class DispatchError(Exception):
@@ -407,38 +412,86 @@ def _before_claim(value, cutoff, *, sqlite_utc=False):
     return at.tzinfo is not None and at < cutoff
 
 
-def _orca_dispatch_before_claim(worker, cutoff):
-    # worker-list does not expose a creation time. Compare the retained read-only
-    # dispatch record for the Task, but never substitute a different (later) attempt.
+def _field(value, *keys):
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def _worktree_ids(*values):
+    return {value for value in values if isinstance(value, str) and value}
+
+
+def _retained_dispatch(worker, records):
+    # worker-list carries no timestamps. Read the retained dispatch record of the Task (one call per Task),
+    # but never substitute a different (later) attempt.
     dispatch_id, task_id = worker.get("dispatchId"), worker.get("taskId")
     if not all(isinstance(value, str) and value for value in (dispatch_id, task_id)):
-        return False
-    record = _show("orchestration", "dispatch-show", "--task", task_id).get("dispatch")
-    if not isinstance(record, dict) or (record.get("id"), record.get("task_id")) != (dispatch_id, task_id):
-        return False
-    dispatched = record.get("dispatched_at")
-    return _before_claim(record.get("created_at"), cutoff, sqlite_utc=True) and (
-        dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True))
+        return None
+    if task_id not in records:
+        try:
+            records[task_id] = _show("orchestration", "dispatch-show", "--task", task_id).get("dispatch")
+        except DispatchError:
+            records[task_id] = None  # Unproven: the caller falls back to worker-show or refuses.
+    record = records[task_id]
+    return record if isinstance(record, dict) and (record.get("id"), record.get("task_id")) == (dispatch_id, task_id) else None
+
+
+def _launched_before_claim(worker, record, cutoff):
+    # A dispatch created before the claim can still start after it: require its launch time, not its creation.
+    return (record is not None and worker.get("workerState") not in UNSETTLED_LAUNCH
+            and _before_claim(record.get("created_at"), cutoff, sqlite_utc=True)
+            and _before_claim(record.get("dispatched_at"), cutoff, sqlite_utc=True))
+
+
+def _ended_before_claim(worker, record, cutoff):
+    # Only a settled attempt whose retained record completed before the claim window cannot have launched in it.
+    dispatched = None if record is None else record.get("dispatched_at")
+    return (worker.get("dispatchStatus") in ENDED_DISPATCH and worker.get("workerState") in SETTLED_WORKER
+            and record is not None and record.get("status") in ENDED_DISPATCH
+            and _before_claim(record.get("created_at"), cutoff, sqlite_utc=True)
+            and _before_claim(record.get("completed_at"), cutoff, sqlite_utc=True)
+            and (dispatched is None or _before_claim(dispatched, cutoff, sqlite_utc=True)))
+
+
+def _shown_worktrees(worker):
+    dispatch_id = worker.get("dispatchId")
+    error = DispatchError(f"Orca returned a dispatch without a verifiable worktree ({dispatch_id})", 7)
+    if not isinstance(dispatch_id, str) or not dispatch_id:
+        raise error
+    try:
+        shown = _show("orchestration", "worker-show", "--dispatch", dispatch_id)
+    except DispatchError as exc:
+        raise error from exc
+    locations = _worktree_ids(_field(shown, "worker", "worktreeId"), _field(shown, "projection", "workspace", "id"),
+                              _field(shown, "terminalResource", "worktreeId"))
+    if dispatch_id not in (_field(shown, "dispatch", "id"), _field(shown, "worker", "dispatchId")) or not locations:
+        raise error
+    return locations
 
 
 def _no_orca_launch(worktree, cutoff):
     agents = _show("agent", "list", "--worktree", worktree)
     if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
         raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
-    cursor, seen = None, set()
+    cursor, seen, records = None, set(), {}
     while True:
         result = _show("orchestration", "worker-list", "--limit", "100", *(("--cursor", cursor) if cursor else ()))
         if (result.get("scope") or {}).get("source") != "all":
             raise DispatchError("Orca worker-list scope is not all Runs; use an unbound local shell", 7)
-        if not isinstance(result.get("workers"), list) or result.get("partialHostErrors"):
+        if (not isinstance(result.get("workers"), list) or result.get("partialHostErrors")
+                or not all(isinstance(worker, dict) for worker in result["workers"])):
             raise DispatchError("Orca dispatch inventory is incomplete", 7)
         for worker in result["workers"]:
-            locations = (worker.get("worktreeId"), (worker.get("resource") or {}).get("worktreeId"),
-                         ((worker.get("projection") or {}).get("workspace") or {}).get("id"))
-            if worktree[3:] in locations and not _orca_dispatch_before_claim(worker, cutoff):
+            locations = _worktree_ids(worker.get("worktreeId"), _field(worker, "resource", "worktreeId"),
+                                      _field(worker, "projection", "workspace", "id"))
+            if not locations:
+                if _ended_before_claim(worker, _retained_dispatch(worker, records), cutoff):
+                    continue
+                locations = _shown_worktrees(worker)  # Fails closed when Orca cannot bind it to a worktree.
+            if worktree[3:] in locations and not _launched_before_claim(
+                    worker, _retained_dispatch(worker, records), cutoff):
                 raise DispatchError("Orca lists a dispatch in the recovery worktree", 7)
-            if not any(isinstance(location, str) and location for location in locations):
-                raise DispatchError("Orca returned a dispatch without a verifiable worktree", 7)
         page = result.get("page") or {}
         if page.get("hasMore") is False:
             return
@@ -455,15 +508,14 @@ def _no_ledger_launch(path, proof, worktree_path, cutoff):
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise DispatchError("ledger contains a non-object row", 7)
-            if not row.get("dispatch"):
-                continue
-            same_repair = (row.get("company") == proof["profile"] and str(row.get("item")) == str(proof["item"])
-                           and row.get("lineage") == proof["lineage"] and row.get("repair_round") == proof["round"]
-                           and (row.get("quota_task") or row.get("task")) == proof["task"])
-            event = row.get("dispatch_event")
-            launch = event in ("dispatch", "handoff") or (event is None and row.get("event_type") in (None, "update"))
-            if same_repair or (launch and row.get("worktree_path") == worktree_path
-                               and not _before_claim(row.get("ts"), cutoff)):
+            same_item = row.get("company") == proof["profile"] and str(row.get("item")) == str(proof["item"])
+            same_lineage = (row.get("lineage") == proof["lineage"]
+                            or row.get("quota_task", row.get("task")) == proof["task"])
+            # The same repair blocks at any time and in any worktree; another dispatch in this
+            # worktree blocks unless it is proven earlier than the claim.
+            if row.get("dispatch") and ((same_item and same_lineage and row.get("repair_round") == proof["round"])
+                                        or (row.get("worktree_path") == worktree_path
+                                            and not _before_claim(row.get("ts"), cutoff))):
                 raise DispatchError("ledger contains a dispatch for this repair or worktree", 7)
 
 
