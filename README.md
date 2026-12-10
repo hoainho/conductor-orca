@@ -17,6 +17,14 @@ Architecture and contract versioning: [`docs/architecture.md`](docs/architecture
 - `bin/ledger-append [record.json|-]` stamps a valid ledger line with schema/policy/playbook/model-role provenance and appends it to `ORCA_LEDGER` (default `~/.conductor/orca-ledger.jsonl`).
 - `bin/new-profile <name> --bot NAME --root DIR [--apply]` is a dry run by default. Apply writes only the profile, a null identity entry and the root directory; it prints but never executes the NanoBrain and `orca bot create --offer` commands.
 
+### Disk retention: `bin/disk-gc`
+
+- `bin/disk-gc scratch [--days N]` reports reclaimable files in `~/.conductor/claude-dispatch/*/scratch/`. It requires a ledger-backed launch and confirms every recorded dispatch for that checkpoint has exited in local Orca and completed at least `N` days ago (default 2). Keeps `scope.json`, `run.json`, UTF-8/UTF-16 text smaller than 1 MB, and symlinks.
+- `bin/disk-gc worktrees` inventories `~/orca/workspaces` by size, bot and class. Only `clean-pushed`, `clean-unpushed` and `tool-artifacts-only` can be removed. “Pushed” means reachable from a **local** remote-tracking ref; no fetch. Unregistered, recent, open, pinned, main, dirty or unverifiable worktrees stay. Ignored files count: only `.claude/`, `.omc/`, `.omp/`, `.conductor`, `node_modules/`, `.serena/` and `.DS_Store` can qualify as tool artifacts.
+- A path, ancestor or descendant referenced by an Orca automation, bot policy/profile/ops/skills, running or stopped Docker container mount, Claude settings, omp config or `~/.conductor/protected-worktrees.txt` protects the worktree. The report names the protecting source without printing config or prompt contents. List literal absolute or `~/` paths, one per line; include dependencies assembled dynamically in scripts. The [seed list](config/protected-worktrees.txt) protects the dispatch router (`conductor-v9`) and health reports (`health`); keep the owner file in place. An unreadable required source (including an offline Docker engine) blocks worktree removal.
+- JSON to stdout, short Vietnamese summary to stderr; sizes are estimates, not free-space deltas. `--apply` on either subcommand requires owner approval; it records one `maintenance_event: disk_gc` in the Orca ledger. It rechecks each worktree immediately before calling local Orca; only tool-artifact removal uses `--force`. It never requests branch deletion. Exit 1 means a source, scan, apply or ledger error; inspect the JSON before taking further action.
+- [Proposed weekly report-only automation](proposals/disk-gc-weekly.md); not installed.
+
 ### Quota router: `bin/quota-gate`, `bin/quota-alert`, `bin/model-route`
 Owner rules of 2026-12-07 (`~/.orca/bots/nho/memory/conductor-strategy.md`); data in `config/routing-rules.json` (`ROUTING_RULES` overrides). No LLM call except `model-route` (one Jev call).
 

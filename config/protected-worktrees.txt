@@ -1,0 +1,3 @@
+# Local worktrees with operational consumers. One literal path per line.
+~/orca/workspaces/conductor-orca/conductor-v9
+~/orca/workspaces/conductor-orca/health

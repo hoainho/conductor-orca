@@ -93,7 +93,7 @@ def append_once(path, value):
     return value
 
 
-def append_record(record, path=None, policy_path=None, omp_config=None):
+def append_record(record, path=None, policy_path=None, omp_config=None, *, require_provenance=True):
     path = path or ledger_path()
     policy_path = policy_path or policy_dir()
     value = stamp(record)
@@ -103,7 +103,7 @@ def append_record(record, path=None, policy_path=None, omp_config=None):
     try:
         value.update(_provenance(policy_path, omp_config))
     except (LedgerError, OSError, ValueError, TypeError):
-        if "harness" not in value:
+        if require_provenance and "harness" not in value:
             raise
         value.update(policy_commit=None, playbook_version=None, model_roles_hash=None,
                      flags=[*value.get("flags", []), "provenance_unavailable"])
