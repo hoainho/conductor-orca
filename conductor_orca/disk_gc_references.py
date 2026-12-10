@@ -15,8 +15,10 @@ class Unverified(Exception):
 
 HOME_PREFIX = re.compile(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)")
 PATH_START = r"(?:~|\$HOME|\$\{HOME\})?/"
-QUOTED = re.compile(r"(?P<quote>['\"`])(?P<path>" + PATH_START + r"[^'\"`\r\n]*)(?P=quote)")
-UNQUOTED = re.compile(r"(?<![\w./-])" + PATH_START + r"(?:\\ |[^\s'\"`,;:\[\]{}()<>|&\\])+")
+PATHS = re.compile(
+    r"(?P<quote>['\"`])(?P<path>" + PATH_START + r"[^'\"`\r\n]*)(?P=quote)"
+    r"|(?<![\w./-])" + PATH_START + r"(?:\\ |[^\s'\"`,;:\[\]{}()<>|&\\])+"
+)
 CASEFOLD = os.uname().sysname == "Darwin"
 MAX_SOURCE = 8_000_000
 
@@ -25,20 +27,34 @@ class References:
     def __init__(self, home):
         self.home = home
         self.errors = []
-        self.direct = defaultdict(set)
-        self.descendants = defaultdict(set)
+        self.unresolved = set()
+        self.sources = defaultdict(set)
+
+    def add(self, path, source):
+        self.sources[path].add(source)
+        for parent in path.parents:
+            self.sources[parent].add(source)
 
     def path(self, value, source):
-        value = HOME_PREFIX.sub(lambda _: str(self.home), value)
-        path = Path(value)
-        if not path.is_absolute():
-            raise ValueError("expected an absolute path")
-        # Keep both lexical and resolved paths: a symlink inside a worktree is itself a dependency.
-        for variant in {Path(os.path.normpath(path)), path.resolve()}:
-            normalized = self.key(variant)
-            self.direct[normalized].add(source)
-            for parent in normalized.parents:
-                self.descendants[parent].add(source)
+        path = Path(HOME_PREFIX.sub(lambda _: str(self.home), value))
+        try:
+            if not path.is_absolute():
+                raise ValueError("expected an absolute path")
+            # A symlink inside a worktree is itself a dependency.
+            literal = self.key(Path(os.path.normpath(path)))
+            self.add(literal, source)
+            try:
+                resolved = path.resolve(strict=True)
+            except (FileNotFoundError, NotADirectoryError):
+                # A referenced path need not exist yet. Its existing symlink prefix still matters.
+                resolved = path.resolve()
+            target = self.key(resolved)
+            if target != literal:
+                self.add(target, source)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.unresolved.add(f"{source}: reference-path-unresolved ({type(exc).__name__})")
+            return False
+        return True
 
     @staticmethod
     def key(path):
@@ -46,21 +62,16 @@ class References:
         return Path(normalize("NFD", str(path)).casefold()) if CASEFOLD else path
 
     def matches(self, path):
-        path = self.key(path)
-        found = set(self.descendants.get(path, ()))
-        for parent in (path, *path.parents):
-            found.update(self.direct.get(parent, ()))
-        return sorted(found)
+        return self.sources.get(self.key(path), ())
 
     def text(self, text, source):
         text = unquote(text).replace("file://localhost/", "/").replace("file:///", "/")
         for home in ("$HOME", "${HOME}", "~"):
             text = text.replace(f'"{home}"/', home + "/").replace(f"'{home}'/", home + "/")
-        for match in QUOTED.finditer(text):
-            self.path(match["path"].replace(r"\ ", " "), source)
-        for match in UNQUOTED.finditer(text):
-            path = match[0].replace(r"\ ", " ").rstrip(".!?")
-            if path and not path.startswith("//"):
+        for match in PATHS.finditer(text):
+            quoted = match["path"]
+            path = (quoted if quoted is not None else match[0].rstrip(".!?")).replace(r"\ ", " ")
+            if path and (quoted is not None or not path.startswith("//")):
                 self.path(path, source)
 
     def data(self, value, source):
@@ -104,7 +115,8 @@ def file_tree(refs, path, *, markdown_policy=False):
         entry = todo.pop()
         info = entry.lstat()
         if stat.S_ISLNK(info.st_mode):
-            refs.path(str(entry), str(entry))
+            if not refs.path(str(entry), str(entry)):
+                continue
             try:
                 info = entry.stat()
             except FileNotFoundError:
@@ -191,7 +203,8 @@ def protection_sources(local, inventory):
                 path.lstat()
             except FileNotFoundError:
                 return
-            refs.path(str(path), str(path))
+            if not refs.path(str(path), str(path)):
+                return
             if directory:
                 file_tree(refs, path, markdown_policy=policy)
             else:

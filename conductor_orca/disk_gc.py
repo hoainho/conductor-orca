@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
+from heapq import nsmallest
 import json
 import os
 from pathlib import Path
@@ -312,7 +313,8 @@ def classify(local, path, inventory, refs, cutoff):
     doc = {"bot": worktree.get("bot"), "worktree_id": worktree.get("worktreeId")}
     protections = refs.matches(path)
     if protections:
-        return dict(doc, **{"class": "protected", "reason": "referenced", "protected_by": protections}), None
+        return dict(doc, **{"class": "protected", "reason": "referenced",
+                            "protected_by": nsmallest(3, protections), "protected_by_count": len(protections)}), None
     wt_id = doc["worktree_id"]
     reason = None
     if (worktree.get("workspaceKind") != "git" or not isinstance(wt_id, str) or
@@ -364,7 +366,8 @@ def worktrees(local, args, report):
         report["errors"].append(str(exc))
     refs = protection_sources(local, inventory)
     report["errors"].extend(refs.errors)
-    halted = False
+    report["errors"].extend(sorted(refs.unresolved))
+    halted = bool(refs.unresolved)
     for path in worktree_paths(root, inventory):
         row = {"path": str(path), "size_bytes": disk_bytes(local, path), "removed": False}
         decision, identity = classify(local, path, inventory, refs, cutoff)
@@ -379,9 +382,15 @@ def worktrees(local, args, report):
             fresh = worktree_inventory(local)
             current_refs = protection_sources(local, fresh)
             report["errors"].extend(e for e in current_refs.errors if e not in report["errors"])
+            if current_refs.unresolved:
+                report["errors"].extend(e for e in sorted(current_refs.unresolved) if e not in report["errors"])
+                halted = True
             decision, now = classify(local, path, fresh, current_refs, cutoff)
             if now is None:
                 row.update(decision)
+                continue
+            if halted:
+                row["reason"] = "apply-halted"
                 continue
             if now != identity or decision["class"] != row["class"]:
                 row.update(decision, reason="changed-since-inventory")

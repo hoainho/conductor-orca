@@ -298,7 +298,73 @@ class DiskGcTests(unittest.TestCase):
         self.assertFalse(sibling.exists())
         self.assertEqual(len([c for c in calls if c[:2] == ["worktree", "rm"]]), 1)
 
-    def test_parent_reference_and_unavailable_protection_source_block_apply(self):
+    def test_ancestor_references_do_not_protect_children_in_report_only(self):
+        self.init_git()
+        router = self.worktree("conductor-v9", repo="conductor-orca")
+        health = self.worktree("health", repo="conductor-orca")
+        retired = self.worktree("retired", repo="conductor-orca")
+        spare = self.worktree("spare")
+        spaced = self.worktree("retired sibling", repo="conductor-orca")
+        seed = str(BIN.parents[1] / "config" / "protected-worktrees.txt")
+        playbook = self.put(".orca/bots/nho/policy/playbook.md",
+                            'ROOT="$HOME/orca/workspaces"\n'
+                            'ROUTER="$HOME/orca/workspaces/conductor-orca/conductor-v9/bin/conductor"\n')
+        self.put(".orca/bots/nho/ops/keyloop-recording.command", f'cd "{router.parent}"\n')
+        for i in range(2_000):
+            self.put(f".orca/bots/pixelforge/skills/skill-{i}/SKILL.md", 'Browse `~/orca/workspaces/*`.\n')
+        self.state["containers"] = {
+            "a" * 64: [{"Source": "/host_mnt" + str(router / "telemetry" / "collector.yml"), "Type": "bind"}],
+        }
+        self.state["automations"] = [
+            {"id": "browse", "prompt": f"Browse {router.parent} and ~/orca/workspaces/conductor-orca/*."},
+            {"id": "quota-alert", "prompt": f'Run "{router}/bin/quota-alert".'},
+            {"id": "daily-digest", "prompt": f"Run {health}/bin/daily-digest."},
+            {"id": "scorecard", "prompt": f"Run {health}/bin/scorecard."},
+            {"id": "quoted-path", "prompt": f'Run "{spaced}/bin/check".'},
+        ]
+        report, calls = self.run_gc("worktrees")
+        summary = report["summary"]
+        self.assertEqual((summary["items"], summary["eligible"], summary["skipped_by_reason"]),
+                         (5, 2, {"referenced": 3}))
+        rows = {Path(row["path"]): row for row in report["items"]}
+        for path in (retired, spare):
+            self.assertEqual(rows[path]["class"], "clean-pushed")
+        for path, sources in {
+            router: {seed, str(playbook), "Docker container aaaaaaaaaaaa mount", "Orca automation quota-alert"},
+            health: {seed, "Orca automation daily-digest", "Orca automation scorecard"},
+            spaced: {"Orca automation quoted-path"},
+        }.items():
+            row = rows[path]
+            self.assertEqual(row["class"], "protected")
+            self.assertEqual(row["protected_by_count"], len(sources))
+            self.assertEqual(len(row["protected_by"]), min(len(sources), 3))
+            self.assertLessEqual(set(row["protected_by"]), sources)
+        self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
+        self.assertFalse(self.ledger.exists())
+
+    def test_unresolvable_reference_is_logged_but_does_not_mask_eligibility(self):
+        self.init_git()
+        spare = self.worktree("spare")
+        referenced = self.worktree("referenced")
+        loop = self.home / "loop"
+        loop.symlink_to(loop)
+        automation = {"id": "with-loop", "prompt": f"Run {loop}/bin/check, then {referenced}/bin/check."}
+        self.state["automations"] = [automation]
+        report, _ = self.run_gc("worktrees", status=1)
+        rows = {Path(row["path"]): row for row in report["items"]}
+        self.assertEqual(rows[spare]["reason"], "eligible")
+        self.assertEqual(rows[referenced]["protected_by"], ["Orca automation with-loop"])
+        self.assertTrue(any("Orca automation with-loop" in error for error in report["errors"]))
+        # Unresolved input blocks deletion both at inventory and if introduced during the apply recheck.
+        for late in (False, True):
+            with self.subTest(late=late):
+                self.state["automations"], self.state["late_automations"] = (([], [automation]) if late else ([automation], []))
+                applied, calls = self.run_gc("worktrees", "--apply", status=1)
+                self.assertTrue(any("Orca automation with-loop" in error for error in applied["errors"]))
+                self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
+                self.assertTrue(spare.is_dir())
+
+    def test_unavailable_protection_source_blocks_apply(self):
         self.init_git()
         first = self.worktree("first", repo="protected-repo")
         other = self.worktree("other")
@@ -306,7 +372,7 @@ class DiskGcTests(unittest.TestCase):
         self.state["docker_error"] = True
         report, calls = self.run_gc("worktrees", "--apply", status=1)
         by_path = {row["path"]: row for row in report["items"]}
-        self.assertEqual(by_path[str(first)]["protected_by"], ["Orca automation parent"])
+        self.assertEqual(by_path[str(first)]["reason"], "protection-sources-unverified")
         self.assertEqual(by_path[str(other)]["reason"], "protection-sources-unverified")
         self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
         self.assertEqual([row["outcome"] for row in self.audit_rows()], ["failed"])
