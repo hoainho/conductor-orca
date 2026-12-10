@@ -19,6 +19,18 @@ PATHS = re.compile(
     r"(?P<quote>['\"`])(?P<path>" + PATH_START + r"[^'\"`\r\n]*)(?P=quote)"
     r"|(?<![\w./-])" + PATH_START + r"(?:\\ |[^\s'\"`,;:\[\]{}()<>|&\\])+"
 )
+# A reference made relative to an unknown variable ($WS/repo/wt) cannot be resolved here.
+def var_start(group):
+    return rf"\$(?:\{{(?P<{group}>[A-Za-z_]\w*)\}}|(?P<{group}b>[A-Za-z_]\w*))/"
+
+
+VAR_PATHS = re.compile(
+    r"(?P<quote>['\"`])" + var_start("qvar") + r"(?P<qtail>[^'\"`\r\n]*)(?P=quote)"
+    r"|(?<![\w$\\])" + var_start("var") + r"(?P<tail>(?:\\ |[^\s'\"`,;:\[\]{}()<>|&\\])*)"
+)
+# Text stuck to the end of a path (**, …, —, ”, ’s) is not part of it: a path segment is [\w.-].
+# Whitespace reaches a path only through quotes or a backslash escape, so there it is part of the name.
+NOT_SEGMENT = re.compile(r"[^\w\s./-]")
 CASEFOLD = os.uname().sysname == "Darwin"
 MAX_SOURCE = 8_000_000
 
@@ -29,6 +41,7 @@ class References:
         self.errors = []
         self.unresolved = set()
         self.sources = defaultdict(set)
+        self.variables = defaultdict(set)
 
     def add(self, path, source):
         self.sources[path].add(source)
@@ -64,15 +77,46 @@ class References:
     def matches(self, path):
         return self.sources.get(self.key(path), ())
 
+    @staticmethod
+    def bounded(value, start=0):
+        """The whole value, plus every prefix ending where a character that cannot be in a path segment begins."""
+        yield value
+        for match in NOT_SEGMENT.finditer(value, start):
+            prefix = value[:match.start()]
+            yield prefix
+            if prefix.rstrip(". \t") != prefix:
+                yield prefix.rstrip(". \t")
+
+    def variable(self, tail, source):
+        for value in self.bounded(tail):
+            parts = tuple(self.key(Path(part)).name for part in value.split("/") if part not in ("", "."))
+            if parts:
+                self.variables[parts].add(source)
+
+    def unresolved_for(self, relative):
+        """Sources naming this worktree under an unknown variable: `$X/<repo>/<wt>` anywhere, or `$X/<wt>` first."""
+        names = tuple(self.key(Path(part)).name for part in relative)
+        found = set()
+        for parts, sources in self.variables.items():
+            if parts[:1] == names[-1:] or any(parts[i:i + len(names)] == names for i in range(len(parts))):
+                found |= sources
+        return found
+
     def text(self, text, source):
         text = unquote(text).replace("file://localhost/", "/").replace("file:///", "/")
-        for home in ("$HOME", "${HOME}", "~"):
-            text = text.replace(f'"{home}"/', home + "/").replace(f"'{home}'/", home + "/")
+        text = re.sub(r"(['\"])(~|\$\{?[A-Za-z_]\w*\}?)\1/", r"\2/", text)
         for match in PATHS.finditer(text):
             quoted = match["path"]
             path = (quoted if quoted is not None else match[0].rstrip(".!?")).replace(r"\ ", " ")
             if path and (quoted is not None or not path.startswith("//")):
-                self.path(path, source)
+                home = HOME_PREFIX.match(path)
+                for value in self.bounded(path, home.end() + 1 if home else 1):
+                    self.path(value, source)
+        for match in VAR_PATHS.finditer(text):
+            name = next(match[g] for g in ("qvar", "qvarb", "var", "varb") if match[g] is not None)
+            if name != "HOME":
+                tail = match["qtail"] if match["qtail"] is not None else match["tail"].rstrip(".!?")
+                self.variable(tail.replace(r"\ ", " "), source)
 
     def data(self, value, source):
         if isinstance(value, str):

@@ -231,7 +231,7 @@ class DiskGcTests(unittest.TestCase):
         self.put(renamed / ".omp" / "untracked", "temp")
         self.git("mv", "code.txt", ".omp/moved", cwd=renamed)
         orphan = self.worktree("orphan", registered=False)
-        active = self.worktree("active", agents=[{"state": "done"}])
+        active = self.worktree("active", agents=[{"state": "working"}])
         recent = self.worktree("recent", lastActivityAt=int(time.time() * 1000))
         pinned = self.worktree("pinned", isPinned=True)
         main = self.worktree("is-main", isMainWorktree=True)
@@ -341,6 +341,73 @@ class DiskGcTests(unittest.TestCase):
             self.assertLessEqual(set(row["protected_by"]), sources)
         self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
         self.assertFalse(self.ledger.exists())
+
+    def test_text_stuck_to_a_path_end_does_not_hide_a_direct_reference(self):
+        self.init_git()
+        forms = {"bold": "**{}**", "dash": "{}\u2014now", "ellipsis": "{}\u2026", "curly": "\u201c{}\u201d",
+                 "possessive": "{}\u2019s", "quoted-bold": '"{}**"'}
+        cases = {name: self.worktree(name) for name in forms}
+        base = self.worktree("base")
+        sibling = self.worktree("base-other")
+        lines = [form.format(cases[name]) for name, form in forms.items()] + [f"Run {sibling}."]
+        policy = self.put(".orca/bots/nho/policy/playbook.md", "\n".join(lines) + "\n")
+        report, calls = self.run_gc("worktrees", "--apply")
+        rows = {Path(row["path"]): row for row in report["items"]}
+        for name, path in cases.items():
+            with self.subTest(form=name):
+                self.assertEqual((rows[path]["class"], rows[path]["protected_by"]), ("protected", [str(policy)]))
+                self.assertTrue((path / ".git").exists())
+        self.assertEqual(rows[sibling]["class"], "protected")
+        # A sibling sharing the name prefix is a different segment: it must not protect the shorter worktree.
+        self.assertEqual((rows[base]["class"], rows[base]["reason"]), ("clean-pushed", "removed"))
+        self.assertFalse(base.exists())
+        self.assertEqual([c[c.index("--worktree") + 1] for c in calls if c[:2] == ["worktree", "rm"]],
+                         [f"id:repo::{base}"])
+
+    def test_idle_only_when_every_agent_is_done_and_no_terminal_is_live(self):
+        self.init_git()
+        done = {"state": "done", "mainAgent": {"state": "done"}, "children": []}
+        live = dict(status="active", terminalVerdict="live", liveTerminalCount=1)
+        idle = self.worktree("all-done", agents=[done, dict(done, children=[done])])
+        blocked = {
+            "done-live-terminal": self.worktree("done-live-terminal", agents=[done], **live),
+            "done-live-count": self.worktree("done-live-count", agents=[done], liveTerminalCount=1),
+            "working": self.worktree("working", agents=[done, {"state": "working"}]),
+            "unknown": self.worktree("unknown", agents=[{"state": "waiting-for-input"}]),
+            "no-state": self.worktree("no-state", agents=[{}]),
+            "main-working": self.worktree("main-working", agents=[dict(done, mainAgent={"state": "working"})]),
+            "child-working": self.worktree("child-working", agents=[dict(done, children=[{"state": "working"}])]),
+            "not-a-list": self.worktree("not-a-list", agents=None),
+        }
+        report, calls = self.run_gc("worktrees", "--apply")
+        rows = {Path(row["path"]): row for row in report["items"]}
+        self.assertEqual((rows[idle]["class"], rows[idle]["reason"]), ("clean-pushed", "removed"))
+        self.assertFalse(idle.exists())
+        for name, path in blocked.items():
+            with self.subTest(name=name):
+                self.assertEqual(rows[path]["class"], "active")
+                self.assertTrue((path / ".git").exists())
+        self.assertEqual(len([c for c in calls if c[:2] == ["worktree", "rm"]]), 1)
+
+    def test_variable_relative_references_are_reported_not_protected(self):
+        self.init_git()
+        full = self.worktree("var-full")
+        short = self.worktree("var-short")
+        plain = self.worktree("plain")
+        prefix = self.worktree("var-full-x")
+        policy = self.put(".orca/bots/nho/policy/playbook.md",
+                          'WS="$HOME/orca/workspaces"\nRun $WS/repo/var-full/bin/check\u2026\n'
+                          'cd "${REPO}"/var-short\nAlso $WS/repo/var-full-x-y/bin.\n')
+        report, calls = self.run_gc("worktrees")
+        rows = {Path(row["path"]): row for row in report["items"]}
+        for path in (full, short):
+            with self.subTest(path=path.name):
+                self.assertEqual((rows[path]["class"], rows[path]["reason"]), ("clean-pushed", "eligible"))
+                self.assertEqual((rows[path]["unresolved_by"], rows[path]["unresolved_by_count"]), ([str(policy)], 1))
+        for path in (plain, prefix):
+            self.assertNotIn("unresolved_by", rows[path])
+        self.assertEqual((report["summary"]["unresolved_references"], report["errors"]), (2, []))
+        self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
 
     def test_unresolvable_reference_is_logged_but_does_not_mask_eligibility(self):
         self.init_git()

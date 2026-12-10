@@ -306,11 +306,24 @@ def git_state(local, path):
     return category, (branch, sha, common_dir)
 
 
-def classify(local, path, inventory, refs, cutoff):
+def settled_agent(agent):
+    """An agent session counts as idle only in the terminal 'done' state, with its main agent and children too."""
+    if not isinstance(agent, dict) or agent.get("state") != "done":
+        return False
+    main, children = agent.get("mainAgent"), agent.get("children", [])
+    return ((main is None or isinstance(main, dict) and main.get("state") == "done")
+            and isinstance(children, list) and all(map(settled_agent, children)))
+
+
+def classify(local, path, inventory, refs, cutoff, root=None):
     """Return (public decision, identity evidence private to this run)."""
     rows = inventory.get(path, [])
     worktree = rows[0] if len(rows) == 1 else {}
     doc = {"bot": worktree.get("bot"), "worktree_id": worktree.get("worktreeId")}
+    unresolved = refs.unresolved_for(path.relative_to(root).parts) if root and path.is_relative_to(root) else ()
+    if unresolved:
+        # Reported, not protected: the variable's value is unknown to this run.
+        doc.update(unresolved_by=nsmallest(3, unresolved), unresolved_by_count=len(unresolved))
     protections = refs.matches(path)
     if protections:
         return dict(doc, **{"class": "protected", "reason": "referenced",
@@ -326,7 +339,8 @@ def classify(local, path, inventory, refs, cutoff):
           or worktree.get("defaultBranch") is True):
         category = reason = "pinned-or-main"
     elif (worktree.get("status") != "inactive" or worktree.get("isActive") is not False
-          or worktree.get("agents") != [] or worktree.get("terminalVerdict") != "none"
+          or not isinstance(worktree.get("agents"), list) or not all(map(settled_agent, worktree["agents"]))
+          or worktree.get("terminalVerdict") != "none"
           or type(worktree.get("liveTerminalCount")) is not int or worktree["liveTerminalCount"] != 0
           or type(worktree.get("unverifiableTerminalCount")) is not int or worktree["unverifiableTerminalCount"] != 0):
         category, reason = "active", "open-agent-terminal-or-unknown"
@@ -370,7 +384,7 @@ def worktrees(local, args, report):
     halted = bool(refs.unresolved)
     for path in worktree_paths(root, inventory):
         row = {"path": str(path), "size_bytes": disk_bytes(local, path), "removed": False}
-        decision, identity = classify(local, path, inventory, refs, cutoff)
+        decision, identity = classify(local, path, inventory, refs, cutoff, root)
         row.update(decision)
         report["items"].append(row)
         if not args.apply or identity is None:
@@ -385,7 +399,7 @@ def worktrees(local, args, report):
             if current_refs.unresolved:
                 report["errors"].extend(e for e in sorted(current_refs.unresolved) if e not in report["errors"])
                 halted = True
-            decision, now = classify(local, path, fresh, current_refs, cutoff)
+            decision, now = classify(local, path, fresh, current_refs, cutoff, root)
             if now is None:
                 row.update(decision)
                 continue
@@ -439,6 +453,7 @@ def summarize(report):
     removed = [r for r in rows if r["removed"]]
     skipped = Counter(r["reason"].split(":", 1)[0] for r in rows if not r["removed"] and r["reason"] != "eligible")
     return {"items": len(rows), "eligible": len(eligible), "removed": len(removed),
+            "unresolved_references": sum(1 for r in rows if r.get("unresolved_by_count")),
             "files": sum(r.get("files", 0) for r in rows),
             "eligible_bytes": sum(r["size_bytes"] or 0 for r in eligible),
             "removed_bytes": sum(r["size_bytes"] or 0 for r in removed), "skipped_by_reason": dict(skipped)}
@@ -487,5 +502,6 @@ def main(argv=None):
     print(f"{args.mode}: {summary['items']} mục; đủ điều kiện {summary['eligible']} "
           f"({summary['eligible_bytes'] / 1e9:.3f} GB); đã dọn {summary['removed']} "
           f"({summary['removed_bytes'] / 1e9:.3f} GB); tệp {summary['files']}; "
-          f"bỏ qua: {skipped or 'không'}; lỗi: {len(report['errors'])}.", file=sys.stderr)
+          f"bỏ qua: {skipped or 'không'}; tham chiếu qua biến chưa giải: {summary['unresolved_references']}; "
+          f"lỗi: {len(report['errors'])}.", file=sys.stderr)
     return 1 if report["errors"] else 0
