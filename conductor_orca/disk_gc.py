@@ -322,12 +322,14 @@ def classify(local, path, inventory, refs, cutoff, root=None):
     doc = {"bot": worktree.get("bot"), "worktree_id": worktree.get("worktreeId")}
     unresolved = refs.unresolved_for(path.relative_to(root).parts) if root and path.is_relative_to(root) else ()
     if unresolved:
-        # Reported, not protected: the variable's value is unknown to this run.
+        # The variable's value is unknown to this run, so the reference may be live: never eligible.
         doc.update(unresolved_by=nsmallest(3, unresolved), unresolved_by_count=len(unresolved))
     protections = refs.matches(path)
     if protections:
         return dict(doc, **{"class": "protected", "reason": "referenced",
                             "protected_by": nsmallest(3, protections), "protected_by_count": len(protections)}), None
+    if unresolved:
+        return dict(doc, **{"class": "protected", "reason": "unresolved-reference"}), None
     wt_id = doc["worktree_id"]
     reason = None
     if (worktree.get("workspaceKind") != "git" or not isinstance(wt_id, str) or

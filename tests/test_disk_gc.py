@@ -389,7 +389,7 @@ class DiskGcTests(unittest.TestCase):
                 self.assertTrue((path / ".git").exists())
         self.assertEqual(len([c for c in calls if c[:2] == ["worktree", "rm"]]), 1)
 
-    def test_variable_relative_references_are_reported_not_protected(self):
+    def test_variable_relative_references_block_removal(self):
         self.init_git()
         full = self.worktree("var-full")
         short = self.worktree("var-short")
@@ -402,12 +402,34 @@ class DiskGcTests(unittest.TestCase):
         rows = {Path(row["path"]): row for row in report["items"]}
         for path in (full, short):
             with self.subTest(path=path.name):
-                self.assertEqual((rows[path]["class"], rows[path]["reason"]), ("clean-pushed", "eligible"))
+                self.assertEqual((rows[path]["class"], rows[path]["reason"]), ("protected", "unresolved-reference"))
                 self.assertEqual((rows[path]["unresolved_by"], rows[path]["unresolved_by_count"]), ([str(policy)], 1))
         for path in (plain, prefix):
             self.assertNotIn("unresolved_by", rows[path])
         self.assertEqual((report["summary"]["unresolved_references"], report["errors"]), (2, []))
         self.assertNotIn(["worktree", "rm"], [x[:2] for x in calls])
+
+    def test_apply_never_removes_worktree_with_unresolved_reference_including_on_recheck(self):
+        self.init_git()
+        short = self.worktree("short")
+        full = self.worktree("full")
+        late = self.worktree("late")
+        free = self.worktree("free")
+        policy = self.put(".orca/bots/nho/policy/playbook.md", 'cd "$WS/short"\nRun $VAR/repo/full/bin/task.\n')
+        self.state["late_automations"] = [{"id": "late", "prompt": "Run $VAR/repo/late/bin/task."}]
+        report, calls = self.run_gc("worktrees", "--apply")
+        rows = {Path(row["path"]): row for row in report["items"]}
+        removals = [c[c.index("--worktree") + 1] for c in calls if c[:2] == ["worktree", "rm"]]
+        self.assertEqual(removals, [f"id:repo::{free}"])
+        self.assertFalse(free.exists())
+        for path, source in ((short, str(policy)), (full, str(policy)), (late, "Orca automation late")):
+            with self.subTest(path=path.name):
+                self.assertTrue((path / ".git").exists())
+                self.assertFalse(rows[path]["removed"])
+                self.assertEqual((rows[path]["class"], rows[path]["reason"]), ("protected", "unresolved-reference"))
+                self.assertEqual(rows[path]["unresolved_by"], [source])
+        self.assertEqual(report["errors"], [])
+        self.assertEqual([row["disk_gc"]["removed"] for row in self.audit_rows()], [1])
 
     def test_unresolvable_reference_is_logged_but_does_not_mask_eligibility(self):
         self.init_git()
