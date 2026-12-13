@@ -25,6 +25,9 @@ SHA = "a" * 40
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 HAIKU = "devin/claude-haiku-5-5:high"
+EXACT = "openai-codex/gpt-6.3-astra:xhigh"
+EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
+EXACT_TASK = "pf-formula-creatures-p22"
 ROUTE_CLI = ROOT / "tests/route_cli_fixture.py"
 
 JUDGE = '''
@@ -51,12 +54,14 @@ if args[:3] == ["bot", "item", "show"]:
         print(json.dumps(number), file=handle)
     event = {"id": "event_42", "actor": {"kind": "bot" if mode == "bot" else "owner"},
              "kind": "status" if mode == "status" else "commented",
-             "data": {"text": "Edited owner comment" if mode == "edited" else "Run this task on Claude Sonnet."}}
+             "data": {"text": "Edited owner comment" if mode == "edited" else
+                      os.environ.get("FAKE_OWNER_TEXT", "Run this task on Claude Sonnet.")}}
     if mode == "cli-error":
         print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
         sys.exit(1)
     print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
-                                             "events": [] if mode == "missing" else [event, dict(event, id="event_43")]}}))
+                                             "events": [] if mode == "missing" else
+                                             [event, dict(event, id="event_43"), dict(event, id="e6532")]}}))
     sys.exit(0)
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create", "list"}:
@@ -134,7 +139,9 @@ elif verb == "dispatch-show":
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
     wt = os.environ["FAKE_NEW_WORKTREE"] if selector != "name:wrong" else "fixture::/wrong"
-    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": "fixture", "hostId": "local"}}}))
+    repo, path = wt.split("::", 1)
+    print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": repo,
+        "path": path, "hostId": os.environ.get("FAKE_WORKTREE_HOST", "local")}}}))
 elif verb == "worker-stop":
     if os.environ.get("FAKE_STOP") == "fail":
         print(json.dumps({"ok": False, "error": {"code": "stop_unknown"}}))
@@ -1738,6 +1745,176 @@ class DispatchTest(unittest.TestCase):
 
     def decision_file(self, decision):
         return self.root / ".conductor" / "route-decisions" / f"{decision}.json"
+
+    def exact_fixture(self, *, profile="pixelforge", repo=EXACT_REPO, item=297, worktree="formula-creatures",
+                      task=EXACT_TASK, role="implement", level="xhigh", selector=EXACT, **task_overrides):
+        self.write_json(self.profile.with_name(f"{profile}.json"), dict(
+            json.loads(self.profile.read_text()), company=profile, repos=[{"orca_repo": repo}]))
+        self.write_json(self.task, dict(id=task, role=role, level=level, **task_overrides))
+        self.env["FAKE_NEW_WORKTREE"] = repo.removeprefix("id:") + "::" + str(self.root / worktree)
+        stable = "id:" + self.env["FAKE_NEW_WORKTREE"]
+        scope = ["--profile", profile, "--item", str(item), "--repo", repo, "--worktree", stable,
+                 "--spec-file", str(self.spec)]
+        audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
+                                "--task", str(self.task), "--profile", profile, "--item", str(item)],
+                               capture_output=True, text=True, env=self.env)
+        self.assertIn(audit.returncode, (0, 2, 4), audit.stderr)
+        binding = dict(profile=profile, item=item, repo=repo, worktree=stable, selector=selector, task=task,
+                       role=role, task_sha256=sha256(self.task.read_bytes()).hexdigest(),
+                       spec_sha256=sha256(self.spec.read_bytes()).hexdigest())
+        self.env["FAKE_OWNER_TEXT"] = "approve-exact-dispatch " + json.dumps(binding, sort_keys=True, separators=(",", ":"))
+        return scope
+
+    def exact_record(self, scope, *extra, selector=EXACT, event="event_42"):
+        return subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "route-decision", "record",
+                               "--task", str(self.task), "--selector", selector, "--approver", "owner",
+                               "--reason", "Fixture approval for one exact launch", "--owner-ref", event, *scope, *extra],
+                              capture_output=True, text=True, env=self.env)
+
+    def exact_receipt(self, scope):
+        record = self.exact_record(scope)
+        self.assertEqual(record.returncode, 0, record.stderr)
+        return json.loads(record.stdout)["id"]
+
+    def exact_quota(self, weekly=0.8, short=0.9, *, scoped=True, fetched=NOW):
+        raw = usage(codex=(("hoainho.work@example.test", 0.8, 3 * DAY),))
+        codex = raw["reports"][0]
+        codex["fetchedAt"] = int(fetched * 1000)
+        if scoped:
+            codex["limits"].extend(
+                {"scope": {"selector": EXACT, "windowId": window},
+                 "window": {"id": window, "resetsAt": int((NOW + seconds) * 1000)},
+                 "amount": {"remainingFraction": left}}
+                for window, seconds, left in (("7d", 3 * DAY, weekly), ("5h", HOUR, short)))
+        self.write_json(self.env["USAGE"], raw)
+
+    def exact_launch(self, scope, receipt, *extra, dry_run=True):
+        return self.run_bin("--task-json", str(self.task), *scope, "--decision", receipt, "--selector", EXACT,
+                            *(("--dry-run",) if dry_run else ()), *extra)
+
+    def assert_exact_no_start(self, receipt=None):
+        self.assertNotIn("worker-start", [call["args"][1] for call in self.records("CALLS")])
+        self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
+        if receipt:
+            self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+
+    def test_exact_override_previews_pinned_argv_but_blocks_actual_start(self):
+        scope = self.exact_fixture()
+        no_receipt = self.run_bin("--task-json", str(self.task), *scope, "--dry-run")
+        self.assertEqual(no_receipt.returncode, 9, no_receipt.stderr)
+        self.assertIn("exact owner receipt", no_receipt.stderr)
+        receipt = self.exact_receipt(scope)
+        self.exact_quota()
+        preview = self.exact_launch(scope, receipt)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        argv = shlex.split(preview.stdout)
+        self.assertEqual(argv[1:3], ["orchestration", "worker-start"])
+        self.assertEqual(argv[argv.index("--worktree") + 1], scope[7])
+        self.assertEqual(argv[argv.index("--model") + 1], EXACT)
+        self.assertEqual(argv[argv.index("--effort") + 1], "xhigh")
+        self.assertIn("BLOCKED", preview.stderr)
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("no-fallback", refused.stderr)
+        self.assertEqual(refused.stdout, "")
+        self.assert_exact_no_start(receipt)
+        if os.environ.get("EXACT_OVERRIDE_TRANSCRIPT"):
+            command = ["bin/dispatch", "--task-json", str(self.task), *scope, "--decision", receipt,
+                       "--selector", EXACT, "--dry-run"]
+            print(shlex.join(command), preview.stdout, preview.stderr, sep="\n", end="")
+
+    def test_exact_override_refuses_wrong_binding_even_for_owner(self):
+        cases = (
+            ({"profile": "other"}, "profile"), ({"repo": "id:other"}, "repo"),
+            ({"item": 298}, "item"), ({"worktree": "other"}, "worktree"),
+            ({"task": "other"}, "task"), ({"role": "review", "writer_model": SOL}, "role"),
+            ({"level": "high"}, "effort"), ({"selector": EXACT.replace("xhigh", "max")}, "effort"),
+            ({"selector": SOL}, "exact owner receipt"), ({"send_backs": 2}, "mandatory Opus"),
+            ({"native_pool_available": False}, "native lane"), ({"tags": ["waive_review"]}, "writer independence"),
+        )
+        for override, reason in cases:
+            with self.subTest(override=override):
+                scope = self.exact_fixture(**override)
+                record = self.exact_record(scope, selector=override.get("selector", EXACT))
+                self.assertNotEqual(record.returncode, 0, record.stdout)
+                self.assertIn(reason, record.stderr)
+        self.assert_exact_no_start()
+
+    def test_exact_override_requires_fresh_actor_and_text_and_refuses_replay(self):
+        scope = self.exact_fixture()
+        self.env["FAKE_ITEM_EVENT"] = "bot"
+        refused = self.exact_record(scope)
+        self.assertIn("not an owner comment", refused.stderr)
+        del self.env["FAKE_ITEM_EVENT"]
+        approval = self.env["FAKE_OWNER_TEXT"]
+        self.env["FAKE_OWNER_TEXT"] = "Approved the gate change, not the worker."
+        refused = self.exact_record(scope)
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertIn("approve-exact-dispatch", refused.stderr)
+        self.env["FAKE_OWNER_TEXT"] = approval
+        refused = self.exact_record(scope, event="e6532")
+        self.assertNotEqual(refused.returncode, 0, refused.stdout)
+        self.assertIn("e6532", refused.stderr)
+        receipt = self.exact_receipt(scope)
+        refused = self.exact_record(scope)
+        self.assertIn("already claimed", refused.stderr)
+        self.env["FAKE_ITEM_EVENT"] = "bot"
+        self.assertIn("not an owner comment", self.exact_launch(scope, receipt).stderr)
+        del self.env["FAKE_ITEM_EVENT"]
+        self.exact_quota()
+        decision_file = self.decision_file(receipt)
+        os.link(decision_file, decision_file.with_suffix(".used"))
+        replay = self.exact_launch(scope, receipt)
+        self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertIn("already used", replay.stderr)
+        self.assert_exact_no_start()
+
+    def test_exact_override_refuses_unproved_or_spent_selector_quota(self):
+        scope = self.exact_fixture()
+        receipt = self.exact_receipt(scope)
+        Path(self.env["USAGE"]).unlink()
+        result = self.exact_launch(scope, receipt)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("quota", result.stderr)
+        for reading, reason, code in (({"scoped": False}, "unknown", 3),
+                                      ({"fetched": NOW - HOUR}, "unknown", 3),
+                                      ({"weekly": None}, "unknown", 3),
+                                      ({"weekly": 0}, "exhausted", 6),
+                                      ({"short": 0}, "exhausted", 6),
+                                      ({"weekly": 0.1}, "weekly_reserve", 5)):
+            with self.subTest(reading=reading):
+                self.exact_quota(**reading)
+                result = self.exact_launch(scope, receipt)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn("worker-start", result.stdout)
+        self.assert_exact_no_start(receipt)
+
+    def test_exact_override_rejects_any_substitution_and_remote_worktree(self):
+        scope = self.exact_fixture()
+        receipt = self.exact_receipt(scope)
+        self.exact_quota()
+        for selector in (SOL, SONNET, "devin/gpt-6-3-astra:xhigh", EXACT.replace("xhigh", "high"), f"{EXACT},{SOL}"):
+            with self.subTest(selector=selector):
+                result = self.exact_launch(scope, receipt, "--selector", selector)
+                self.assertEqual(result.returncode, 9, result.stderr)
+                self.assertIn("mismatch: selector", result.stderr)
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        result = self.exact_launch(scope, receipt)
+        self.assertEqual(result.returncode, 10, result.stderr)
+        self.assertIn("local", result.stderr)
+        self.assert_exact_no_start(receipt)
+
+    def test_exact_override_is_not_a_default_or_jev_option(self):
+        self.exact_fixture(level="high")
+        ordinary = self.launch("--dry-run")
+        self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
+        self.assertIn(f"--model {SOL}", ordinary.stdout)
+        self.env["FAKE_CHOICE"] = "gpt-6.3-astra"
+        refused = self.launch("--dry-run")
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("invalid_choice", refused.stderr)
+        self.assert_exact_no_start()
 
     def test_decision_resumes_escalation_without_asking_jev_again_and_stamps_ledger(self):
         self.escalate()

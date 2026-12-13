@@ -246,6 +246,52 @@ def read_live_usage():
         raise UsageError(str(exc))
 
 
+def check_exact_preview(selector, rules):
+    """Read-only exact-lane preflight. A provider-wide balance cannot prove selector quota."""
+    provider, now = provider_of(selector), now_ts()
+    usage = read_live_usage()
+    reports = [entry for entry in usage["reports"] if entry.get("provider") == provider]
+    unknown = f"exact selector quota unknown: {selector}"
+    if not reports:
+        raise UsageError(unknown)
+    for report in reports:
+        fetched = _number(report.get("fetchedAt"))
+        if fetched is None or not 0 <= now - fetched / 1000 <= 300:
+            raise UsageError(unknown)
+        limits = [limit for limit in report.get("limits", ()) if (limit.get("scope") or {}).get("selector") == selector]
+        by_window = {}
+        for limit in limits:
+            window, left, reset = _window(limit), _left(limit), _reset(limit)
+            if window in by_window or left is None or not 0 <= left <= 1 or reset is None or reset <= now:
+                raise UsageError(unknown)
+            by_window[window] = left
+        week, short = by_window.get("7d"), by_window.get("5h")
+        if week is None or short is None:
+            raise UsageError(unknown)
+        metadata = report.get("metadata") or {}
+        if min(week, short) <= EPS or metadata.get("limitReached") is True or metadata.get("allowed") is False:
+            return "exhausted"
+        if reason := _row_hard(dict(left=week, window_5h_used=1 - short), {}, rules):
+            return reason
+
+    # Keep the existing Codex provider pacing as a separate gate; only explicit selector windows prove exact quota.
+    provider_usage = {"reports": [
+        dict(report, limits=[limit for limit in report.get("limits", ()) if not (limit.get("scope") or {}).get("selector")])
+        for report in reports]}
+    pools = parse_usage(provider_usage, rules)
+    if provider not in pools or pools.unmeasured.get(provider) or pools[provider]["ambiguous"]:
+        raise UsageError(f"{unknown}; provider pacing unmeasured")
+    state = _roll(load_state(default_state_path()), pools, now, rules, [], notify=False)
+    for account in pools[provider]["accounts"]:
+        if account["reset_at"] is None or account["reset_at"] <= now:
+            raise UsageError(f"{unknown}; provider weekly reset unmeasured")
+        if reason := _acc_hard(account, state, rules):
+            return reason
+        if _acc_spent(account, state["accounts"][_key(provider, account)], state, rules):
+            return "daily_threshold"
+    return None
+
+
 # ---------------------------------------------------------------- threshold math
 
 def days_to_reset(reset_at, now, virtual_day=0):

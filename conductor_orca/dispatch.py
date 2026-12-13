@@ -30,6 +30,8 @@ UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
 # worker-show dispatch statuses after which the attempt can no longer launch.
 TERMINAL_DISPATCH = ENDED_DISPATCH | {"cancelled"}
 _UNMATERIALIZED_RESOURCE = {"state": "absent", "reason": "not_materialized"}
+_EXACT_BLOCKED = ("exact override BLOCKED: no-fallback model and effort not proven; "
+                  "Orca worker-start has no documented run-scoped OMP config passthrough")
 
 
 class DispatchError(Exception):
@@ -286,6 +288,12 @@ def _approved_route(args, rules):
         decision = route_decision.load(args.decision, task, binding, args.selector)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
+        if route_decision.is_exact_model(selected):
+            if role in rules["independent_roles"]:
+                raise route_decision.DecisionError("exact override cannot waive writer independence")
+            if int(task.get("context_tokens") or 0) > routing.context_limit(selected, rules):
+                raise route_decision.DecisionError("exact override exceeds the native pool context limit")
+            return spec, {"task": task, "role": role, "selector": selected}, decision
         key = routing.model_key(selected, rules)
         if not key or selected.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
             raise route_decision.DecisionError("selector is not served by the routing table")
@@ -726,6 +734,12 @@ def _idle_claude_worktree(worktree, path, dry_run):
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None):
+    if route_decision.is_exact_model(selected):
+        if selected != route_decision.EXACT_SELECTOR or decision is None or decision["selector"] != selected:
+            raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
+        if not dry_run:
+            raise route_decision.DecisionError(_EXACT_BLOCKED)
+        print(f"dispatch: {_EXACT_BLOCKED}; argv is preview only", file=sys.stderr)
     agent, model = _harness(selected)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     with _reserve_repair(None if dry_run else repair_path, row.get("repair_round")) as retain, guard_decision:
@@ -801,13 +815,14 @@ def _dispatch(args):
         task_input = json.loads(task_json)
         if not isinstance(task_input, dict):
             raise ValueError("task must be a JSON object")
+        if route_decision.is_exact_task(task_input, args.profile, args.item):
+            raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
         try:
             route = _route(args, task_json, task_input)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
-    family = rules["models"][route["choice"]]["family"]
     _harness(requested)
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
@@ -820,6 +835,27 @@ def _dispatch(args):
     repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
+
+    def flags(agent, model):
+        return ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"]
+
+    if route_decision.is_exact_model(requested):
+        if decision is None:
+            raise route_decision.DecisionError("exact override requires a fresh owner receipt, not a normal route")
+        if (existing is None or existing.get("hostId") != "local" or
+                f'{existing["repoId"]}::{existing.get("path")}' != existing_worktree):
+            raise common.ScopeError("exact override requires a confirmed local worktree matching the receipt")
+        if args.dry_run:
+            try:
+                reason = quota.check_exact_preview(requested, rules)
+            except (quota.UsageError, OSError, KeyError, TypeError, ValueError) as exc:
+                raise DispatchError(f"exact selector quota unavailable: {exc}", NO_USAGE) from exc
+            if reason:
+                raise DispatchError(f"exact selector quota {reason}; fallback prohibited",
+                                    EXHAUSTED if reason == "exhausted" else WAIT)
+        _start(flags, {}, requested, dry_run=args.dry_run, decision=decision, placement=placement)
+        return
+    family = rules["models"][route["choice"]]["family"]
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
@@ -870,8 +906,7 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
-    _start(lambda agent, model: ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"],
-           row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
+    _start(flags, row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
            dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
 
 
@@ -943,6 +978,8 @@ def _handoff(args):
     if not brief.strip():
         raise DispatchError("checkpoint is empty")
     old, signal = _predecessor_rows(args.dispatch, args.task)
+    if route_decision.is_exact_model(old["model_launched"]):
+        raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
     worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]

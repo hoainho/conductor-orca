@@ -19,9 +19,54 @@ REFUSED = 9
 SELECTOR_PATTERN = r"[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+"
 NHO_DEPRECATED = "deprecated: dùng owner hoặc luật xác định"
 
+EXACT_SELECTOR = "openai-codex/gpt-6.3-astra:xhigh"
+EXACT_PROFILE, EXACT_ITEM = "pixelforge", 297
+EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
+EXACT_TASK = "pf-formula-creatures-p22"
+EXACT_WORKTREE = "formula-creatures"
+
 
 class DecisionError(Exception):
     pass
+
+
+def is_exact_model(selector):
+    return common.model_of(selector).lower() in ("gpt-6.3-astra", "gpt-6-3-astra")
+
+
+def is_exact_task(task, profile, item):
+    return (task.get("id"), profile, item) == (EXACT_TASK, EXACT_PROFILE, EXACT_ITEM)
+
+
+def _exact_approval(task, binding, selector, owner_ref):
+    """Require the owner to approve this snapshot, not merely to have commented on the item."""
+    if not is_exact_model(selector):
+        if is_exact_task(task, binding["profile"], binding["item"]):
+            raise DecisionError(f"this task requires an exact owner receipt for {EXACT_SELECTOR}")
+        return None
+    if selector != EXACT_SELECTOR or task.get("level", "xhigh") != "xhigh":
+        raise DecisionError(f"exact override requires the provider, model and effort {EXACT_SELECTOR}")
+    payload = dict(binding, task=task.get("id"), role=task.get("role"), selector=selector)
+    for field, expected in (("profile", EXACT_PROFILE), ("item", EXACT_ITEM), ("repo", EXACT_REPO),
+                            ("task", EXACT_TASK), ("role", "implement")):
+        if payload[field] != expected:
+            raise DecisionError(f"exact override mismatch: {field}")
+    repo, sep, path = binding["worktree"].partition("::")
+    if (repo != EXACT_REPO or not sep or str(Path(path)) != path or ".." in Path(path).parts
+            or Path(path).name != EXACT_WORKTREE):
+        raise DecisionError(f"exact override requires the stable existing {EXACT_WORKTREE} worktree ID")
+    if owner_ref == "e6532":
+        raise DecisionError("e6532 approves the gate change, not a worker launch; get a fresh owner event")
+    if model_route.repair_round(task) >= 2:
+        raise DecisionError("exact override cannot replace the mandatory Opus repair route")
+    if task.get("native_pool_available", True) is not True or model_route.REVIEW_WAIVER in (task.get("tags") or ()):
+        raise DecisionError("exact override requires the native lane and cannot waive writer independence")
+    return "approve-exact-dispatch " + json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+
+def _require_exact_approval(text, approval):
+    if approval is not None and text.strip() != approval:
+        raise DecisionError(f"owner launch comment must be exactly: {approval}")
 
 
 def snapshot(task_path, spec_path, profile, item, repo, worktree):
@@ -184,6 +229,7 @@ def _record(args):
     if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
+    approval = _exact_approval(task, binding, args.selector, args.owner_ref)
     escalated, flags = _audit(task, args.profile, args.item)
     _require_owner(args.approver, args.owner_ref, flags)
     binding.update(selector=args.selector, approver=args.approver, owner_ref=args.owner_ref)
@@ -193,6 +239,7 @@ def _record(args):
     if os.path.lexists(claim):
         raise DecisionError("owner event already claimed by a route decision")
     text = _owner_comment(args.item, args.owner_ref)
+    _require_exact_approval(text, approval)
     if args.dry_run:
         return dict(binding, dry_run=True)
     decision_id, now = uuid.uuid4().hex, int(time.time())
@@ -249,6 +296,7 @@ def load(decision_id, task, binding, expected_selector):
             raise DecisionError(f"route decision mismatch: {key}")
     recorded_flags = set(record["risk_flags"])
     _require_owner(record["approver"], record["owner_ref"], recorded_flags)
+    approval = _exact_approval(task, binding, record["selector"], record["owner_ref"])
     escalated, flags = _audit(task, binding["profile"], binding["item"])
     overrode = record.get("override_by") == "owner"
     # A receipt without override_by that holds a copied waiver may have read its escalation from that copy alone.
@@ -264,6 +312,7 @@ def load(decision_id, task, binding, expected_selector):
     text = _owner_comment(binding["item"], record["owner_ref"])
     if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
         raise DecisionError("owner event text changed since the decision was recorded")
+    _require_exact_approval(text, approval)
     if new_flags := flags - recorded_flags:
         raise DecisionError("new risk flags require another decision: " + ", ".join(sorted(new_flags)))
     return record
