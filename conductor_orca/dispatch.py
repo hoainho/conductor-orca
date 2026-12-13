@@ -30,8 +30,8 @@ UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
 # worker-show dispatch statuses after which the attempt can no longer launch.
 TERMINAL_DISPATCH = ENDED_DISPATCH | {"cancelled"}
 _UNMATERIALIZED_RESOURCE = {"state": "absent", "reason": "not_materialized"}
-_EXACT_BLOCKED = ("exact override BLOCKED: no-fallback model and effort not proven; "
-                  "Orca worker-start has no documented run-scoped OMP config passthrough")
+_EXACT_BLOCKED = ("exact override BLOCKED: Codex HTTP transport retries 429/5xx despite the OMP overlay "
+                  "in the 19.6.0 canary; no supported transport retry opt-out proven")
 
 
 class DispatchError(Exception):

@@ -1793,7 +1793,9 @@ class DispatchTest(unittest.TestCase):
                             *(("--dry-run",) if dry_run else ()), *extra)
 
     def assert_exact_no_start(self, receipt=None):
-        self.assertNotIn("worker-start", [call["args"][1] for call in self.records("CALLS")])
+        calls = {tuple(call["args"][:2]) for call in self.records("CALLS")}
+        self.assertTrue({("terminal", "create"), ("orchestration", "worker-start")}.isdisjoint(calls), calls)
+        self.assertFalse(Path(self.env["ORCA_LEDGER"]).exists())
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
         if receipt:
             self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
@@ -1815,7 +1817,7 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("BLOCKED", preview.stderr)
         refused = self.exact_launch(scope, receipt, dry_run=False)
         self.assertEqual(refused.returncode, 9, refused.stderr)
-        self.assertIn("no-fallback", refused.stderr)
+        self.assertIn("Codex HTTP transport retries 429/5xx despite the OMP overlay", refused.stderr)
         self.assertEqual(refused.stdout, "")
         self.assert_exact_no_start(receipt)
         if os.environ.get("EXACT_OVERRIDE_TRANSCRIPT"):
