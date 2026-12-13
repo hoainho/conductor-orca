@@ -1,14 +1,17 @@
 """Bot entry point for a locally supervised, quota-gated Orca dispatch."""
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import fcntl
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shlex
+import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -30,8 +33,31 @@ UNSETTLED_LAUNCH = frozenset(("starting", "outcome_unknown"))
 # worker-show dispatch statuses after which the attempt can no longer launch.
 TERMINAL_DISPATCH = ENDED_DISPATCH | {"cancelled"}
 _UNMATERIALIZED_RESOURCE = {"state": "absent", "reason": "not_materialized"}
-_EXACT_BLOCKED = ("exact override BLOCKED: Codex HTTP transport retries 429/5xx despite the OMP overlay "
-                  "in the 19.6.0 canary; no supported transport retry opt-out proven")
+# The macOS loopback canary asserts the executable and the overlay/argv contract.
+# A version string alone does not distinguish different builds of the adapter.
+_EXACT_PLATFORM = ("darwin", "arm64")
+_EXACT_OMP_VERSION = "19.6.0"
+_EXACT_OMP_PROFILE = "pixelforge-exact-298"
+_EXACT_OMP_SHA = "7766357b8afc38f3954371b4f873aad4cab09b85c441713bada035c3ad37e453"
+_EXACT_RETRY = {"enabled": False, "maxRetries": 0, "modelFallback": False, "usageAwareFallback": False,
+                "rateLimitWalksChain": False, "waitForUsageReset": False}
+_EXACT_MODEL, _EXACT_EFFORT = route_decision.EXACT_SELECTOR.split(":")
+_EXACT_SETTINGS = {
+    "retry": {**_EXACT_RETRY, "fallbackChains": {}},
+    "enabledModels": [_EXACT_MODEL], "disabledProviders": ["openai"], "setupVersion": 3,
+    "startup": {"setupWizard": False},
+    "autoResume": False, "externalThinking": False, "magicKeywords": {"ultrathink": False},
+    "plan": {"defaultOnStartup": False}, "goal": {"enabled": False},
+    "compaction": {"enabled": False}, "composer": {"predictions": False}, "recap": {"enabled": False},
+    "memories": {"enabled": False}, "update": {"auto": False}, "dev": {"autoqa": False},
+    "providers": {"cacheWarming": "off", "openaiWebsockets": "off", "openaiResponsesWebsockets": False},
+    "title": {"refreshOnReplan": False, "refreshAfterPrompts": 0}
+}
+_EXACT_OVERLAY = (json.dumps(_EXACT_SETTINGS, sort_keys=True, separators=(",", ":")) + "\n").encode()
+_EXACT_FLAGS = ("--model", _EXACT_MODEL, "--thinking", _EXACT_EFFORT, "--models", _EXACT_MODEL,
+                "--no-prewalk", "--no-extensions", "--no-tools", "--tools", "read,grep,glob,bash,edit,write",
+                "--no-title", "--offline", "--no-judge", "--no-spotlight")
+_EXACT_CONTRACT_SHA = "fe74999ec38220144f919904b2630ac7217a5d1cb19c76f5cd662572d43383d0"
 
 
 class DispatchError(Exception):
@@ -732,14 +758,204 @@ def _idle_claude_worktree(worktree, path, dry_run):
         yield
 
 
+def _exact_contract(overlay):
+    return sha256(overlay + b"\0" + b"\0".join(os.fsencode(flag) for flag in _EXACT_FLAGS)).hexdigest()
+
+
+def _exact_argv(omp, overlay, cwd):
+    return [str(omp), "--config", str(overlay), "--cwd", str(cwd), *_EXACT_FLAGS]
+
+
+def _exact_env(home=None):
+    home = common.HOME if home is None else str(home)
+    agent = Path(home) / ".omp/profiles" / _EXACT_OMP_PROFILE / "agent"
+    return {"HOME": home, "PI_CODING_AGENT_DIR": str(agent), "OMP_PROFILE": _EXACT_OMP_PROFILE,
+            "PATH": os.environ.get("PATH", os.defpath), "TERM": "xterm-256color",
+            "DO_NOT_TRACK": "1", "OTEL_SDK_DISABLED": "true"}
+
+
+def _exact_registry(path):
+    agent = Path(_exact_env()["PI_CODING_AGENT_DIR"])
+    for directory in (agent, *(p / ".omp" for p in (path, *path.parents))):
+        if any(os.path.lexists(directory / name) for name in ("models.yml", "models.yaml", "models.json")):
+            raise route_decision.DecisionError("exact override BLOCKED: custom OMP model registry is unproven")
+        for name in ("extensions", "hooks"):
+            location = directory / name
+            if location.is_symlink() or (location.is_dir() and any(location.iterdir())):
+                raise route_decision.DecisionError("exact override BLOCKED: OMP hooks or extensions would be bypassed")
+    if (agent / "auth.json").exists():
+        raise route_decision.DecisionError("exact override BLOCKED: legacy OMP credentials are unproven")
+    # Credential metadata only. The exact profile must not expose another
+    # provider to startup discovery; no tokens are read or transferred.
+    try:
+        uri = (agent / "agent.db").resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1)) as db:
+            inventory = set(db.execute("SELECT DISTINCT provider, credential_type FROM auth_credentials"))
+    except (OSError, sqlite3.Error) as exc:
+        raise route_decision.DecisionError(f"exact override BLOCKED: credential profile {_EXACT_OMP_PROFILE} unproven") from exc
+    if inventory != {("openai-codex", "oauth")}:
+        raise route_decision.DecisionError(f"exact override BLOCKED: {_EXACT_OMP_PROFILE} must contain only native Codex OAuth")
+
+
+def _exact_setting_mismatch(actual):
+    for section, settings in _EXACT_SETTINGS.items():
+        values = ((f"{section}.{key}", value) for key, value in settings.items()) if isinstance(
+            settings, dict) else ((section, settings),)
+        for key, expected in values:
+            # OMP merges this map; the checked modelFallback and
+            # usageAwareFallback switches disable every retained chain.
+            if key != "retry.fallbackChains" and actual[key]["value"] != expected:
+                return key
+    return None
+
+
+def _exact_settings(omp, path, overlay=None):
+    argv = [omp, "config", "list", "--json"]
+    if overlay is not None:
+        argv.extend(("--config", overlay))
+    try:
+        result = subprocess.run(argv, cwd=path, env=_exact_env(), capture_output=True, check=True, text=True, timeout=15)
+        settings = json.loads(result.stdout)
+        if overlay is not None and (differing := _exact_setting_mismatch(settings)):
+            raise route_decision.DecisionError(f"exact override BLOCKED: effective OMP setting {differing} differs")
+        if any(settings.get(key, {}).get("value") for key in ("auth.broker.url", "extensions", "enabledExtensions")):
+            raise route_decision.DecisionError("exact override BLOCKED: external OMP auth or extensions are unproven")
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError) as exc:
+        raise route_decision.DecisionError("exact override BLOCKED: cannot prove effective OMP overlay") from exc
+
+
+def _exact_runtime():
+    binary = shutil.which(os.environ.get("OMP", "omp"))
+    error = f"exact override BLOCKED: executable must match the OMP {_EXACT_OMP_VERSION} macOS arm64 canary"
+    if not binary or (sys.platform, platform.machine()) != _EXACT_PLATFORM:
+        raise route_decision.DecisionError(error)
+    binary = Path(binary).resolve()
+    try:
+        with binary.open("rb") as handle:
+            if file_digest(handle, "sha256").hexdigest() != _EXACT_OMP_SHA:
+                raise route_decision.DecisionError(error)
+    except OSError as exc:
+        raise route_decision.DecisionError(error) from exc
+    if _exact_contract(_EXACT_OVERLAY) != _EXACT_CONTRACT_SHA:
+        raise route_decision.DecisionError("exact override BLOCKED: unproven OMP overlay or launch flags")
+    return binary
+
+
+@contextmanager
+def _exact_idle_worktree(worktree, path):
+    locks = model_route.state_directory() / "exact-worktree-locks"
+    locks.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(locks / sha256(os.fsencode(path)).hexdigest(),
+                           os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "wb") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise DispatchError("another exact dispatch is preparing this worktree", 7) from exc
+        for group, key in (("agent", "agents"), ("terminal", "terminals")):
+            listing = _show(group, "list", "--worktree", "id:" + worktree)
+            if listing.get("truncated") is not False or listing.get(key) != []:
+                raise DispatchError(f"exact worktree has an open {group} or incomplete inventory", 7)
+        yield
+
+
+def _exact_running(terminal_pid, argv):
+    # Terminal create reports the login-shell PID, not necessarily OMP's PID.
+    children = {}
+    snapshot = subprocess.check_output(["/bin/ps", "-ax", "-o", "pid=,ppid="], text=True)
+    for line in snapshot.splitlines():
+        pid, parent = map(int, line.split())
+        children.setdefault(parent, []).append(pid)
+    pending = [terminal_pid]
+    expected = " ".join(argv)
+    while pending:
+        pid = pending.pop()
+        pending.extend(children.get(pid, ()))
+        result = subprocess.run(["/bin/ps", "-ww", "-p", str(pid), "-o", "command="],
+                                capture_output=True, text=True)
+        if result.returncode == 0 and result.stdout.strip() == expected:
+            return True
+    return False
+
+
+def _same_exact_terminal(terminal, created):
+    return (all(terminal.get(key) == created[key] for key in ("handle", "worktreeId", "incarnationId", "executionHostId"))
+            and terminal.get("worktreePath") == created["worktreeId"].partition("::")[2]
+            and terminal.get("connected") is True and terminal.get("orphaned") is False)
+
+
+@contextmanager
+def _exact_overlay(path, omp, checkpoint_id, dry_run):
+    if dry_run:
+        yield Path("<run-private-directory>/omp-config.yml")
+        return
+    parent = model_route.state_directory() / "exact-dispatch"
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = parent / checkpoint_id
+    directory.mkdir(mode=0o700)
+    overlay = directory / "omp-config.yml"
+    ready = False
+    try:
+        with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "wb") as handle:
+            handle.write(_EXACT_OVERLAY)
+        if _exact_contract(overlay.read_bytes()) != _EXACT_CONTRACT_SHA:
+            raise route_decision.DecisionError("exact override BLOCKED: OMP overlay does not match canary")
+        _exact_settings(omp, path, overlay)
+        ready = True
+        # Preserve the overlay if the terminal could have started, even if the
+        # response is lost. OMP must never see the file disappear in a live run.
+        yield overlay
+    finally:
+        if not ready:
+            overlay.unlink(missing_ok=True)
+            directory.rmdir()
+
+
+@contextmanager
+def _exact_terminal(worktree, argv, checkpoint_id, dry_run):
+    # Pin actual argv, not the Orca model defaults. The login shell cannot add
+    # provider/auth overrides to the exact process via inherited environment.
+    command = shlex.join(["exec", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in _exact_env().items()), *argv])
+    cmd = _local("terminal", "create", "--worktree", "id:" + worktree,
+                 "--title", "conductor-exact-" + checkpoint_id, "--command", command)
+    print(shlex.join(cmd), flush=True)
+    if dry_run:
+        yield "<created-terminal-handle>"
+        return
+    terminal = _orca_result(_run(cmd)).get("terminal") or {}
+    handle, pid = terminal.get("handle"), terminal.get("processId")
+    if (not isinstance(handle, str) or not re.fullmatch(r"term_[a-zA-Z0-9-]+", handle)
+            or terminal.get("worktreeId") != worktree or terminal.get("executionHostId") != "local"
+            or not terminal.get("incarnationId") or type(pid) is not int or pid <= 1):
+        raise DispatchError("Orca did not confirm an owned exact terminal; inspect the create receipt", 7)
+    try:
+        wait = _show("terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "30000").get("wait") or {}
+        live = _show("terminal", "show", "--terminal", handle).get("terminal") or {}
+        if (wait.get("handle") != handle or wait.get("satisfied") is not True or wait.get("status") != "running"
+                or not _same_exact_terminal(live, terminal) or live.get("agentIdentity") != "omp"):
+            raise DispatchError("Orca did not confirm the pinned OMP process in the exact terminal", 7)
+        if not _exact_running(pid, argv):
+            raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
+    except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
+        try:
+            current = _show("terminal", "show", "--terminal", handle).get("terminal") or {}
+            if _same_exact_terminal(current, terminal):
+                _show("terminal", "close", "--terminal", handle, "--tab")
+        except (OSError, DispatchError) as cleanup:
+            raise DispatchError(f"{exc}; exact terminal cleanup unconfirmed: {cleanup}", 7) from exc
+        if isinstance(exc, route_decision.DecisionError):
+            raise
+        raise DispatchError(str(exc), 7) from exc
+    # From here Orca may already supervise the terminal even if the response
+    # is lost. Ownership of cleanup moves to orchestration; never close blindly.
+    yield handle
+
+
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None):
-    if route_decision.is_exact_model(selected):
-        if selected != route_decision.EXACT_SELECTOR or decision is None or decision["selector"] != selected:
-            raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
-        if not dry_run:
-            raise route_decision.DecisionError(_EXACT_BLOCKED)
-        print(f"dispatch: {_EXACT_BLOCKED}; argv is preview only", file=sys.stderr)
+           repair_path=None, placement=(), claude_scope=None, exact_omp=None):
+    exact = route_decision.is_exact_model(selected)
+    if exact and (selected != route_decision.EXACT_SELECTOR or decision is None or
+                  decision["selector"] != selected or exact_omp is None or existing_worktree is None):
+        raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     agent, model = _harness(selected)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     with _reserve_repair(None if dry_run else repair_path, row.get("repair_round")) as retain, guard_decision:
@@ -752,22 +968,39 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
             else:
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
-        cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
-        # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-        if agent == "omp" or (agent == "claude" and (
-                decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
-            cmd += ["--effort", routing.level_of(selected)]
-        with guard_worktree:
+        if exact:
+            path = Path(worktree_id.partition("::")[2]).resolve()
+            guard_worktree = nullcontext() if dry_run else _exact_idle_worktree(worktree_id, path)
+        cmd = None
+        if not exact:
+            cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
+            # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
+            if agent == "omp" or (agent == "claude" and (
+                    decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
+                cmd += ["--effort", routing.level_of(selected)]
+        config = _exact_overlay(path, exact_omp, row["checkpoint_id"], dry_run) if exact else nullcontext()
+        with guard_worktree, config as overlay:
             if claude_scope is not None:
                 _prepare_claude(path, row, claude_scope, dry_run)
-            print(shlex.join(cmd), flush=True)
+            terminal = nullcontext()
+            if exact:
+                terminal = _exact_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
+                                           row["checkpoint_id"], dry_run)
+            else:
+                print(shlex.join(cmd), flush=True)
             if decision is not None:
                 route_decision.consume(decision, dry_run=dry_run)
-            if dry_run:
-                return
-            retain()  # No local preflight below here; a lost receipt must not make this round reusable.
+            if not dry_run:
+                retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
-                result = _run(cmd, spec)
+                with terminal as handle:
+                    if exact:
+                        cmd = _local("orchestration", "worker-start", "--terminal", handle, "--item", str(row["item"]),
+                                     "--spec-file", "-")
+                        print(shlex.join(cmd), flush=True)
+                    if dry_run:
+                        return
+                    result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
@@ -778,7 +1011,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
     effective = (receipt.get("launch") or {}).get("effective") or {}
-    model_launched = selected if (effective.get("agent"), effective.get("model")) == (agent, model) else None
+    # Exact launch provenance is the owned executable argv, not an inferred provider response.
+    model_launched = selected if exact or (effective.get("agent"), effective.get("model")) == (agent, model) else None
     if worktree_id is None and model_launched:
         worktree_id = next((effect.get("id") for effect in receipt.get("effects") or ()
                             if isinstance(effect, dict) and effect.get("kind") == "worktree"
@@ -845,15 +1079,29 @@ def _dispatch(args):
         if (existing is None or existing.get("hostId") != "local" or
                 f'{existing["repoId"]}::{existing.get("path")}' != existing_worktree):
             raise common.ScopeError("exact override requires a confirmed local worktree matching the receipt")
-        if args.dry_run:
-            try:
-                reason = quota.check_exact_preview(requested, rules)
-            except (quota.UsageError, OSError, KeyError, TypeError, ValueError) as exc:
-                raise DispatchError(f"exact selector quota unavailable: {exc}", NO_USAGE) from exc
-            if reason:
-                raise DispatchError(f"exact selector quota {reason}; fallback prohibited",
-                                    EXHAUSTED if reason == "exhausted" else WAIT)
-        _start(flags, {}, requested, dry_run=args.dry_run, decision=decision, placement=placement)
+        exact_omp = _exact_runtime()
+        exact_path = Path(existing["path"]).resolve()
+        _exact_registry(exact_path)
+        _exact_settings(exact_omp, exact_path)
+        try:
+            reason = quota.check_exact(requested, rules, omp=exact_omp, path=exact_path, env=_exact_env())
+        except (quota.UsageError, OSError, KeyError, TypeError, ValueError) as exc:
+            raise DispatchError(f"exact selector quota unavailable: {exc}", NO_USAGE) from exc
+        if reason:
+            raise DispatchError(f"exact selector quota {reason}; fallback prohibited",
+                                EXHAUSTED if reason == "exhausted" else WAIT)
+        row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key,
+                   bot=profile["bot"], role=role, model_requested=requested, quota_task=task_key, lineage=lineage,
+                   context_tokens=task.get("context_tokens"), checkpoint_id=checkpoint_id, attempt=1,
+                   reason="exact_selector_quota", decision_id=decision["id"], approver=decision["approver"],
+                   risk_flags=decision["risk_flags"], owner_ref=decision["owner_ref"])
+        if round_number:
+            row["repair_round"] = round_number
+        if decision.get("override_by") is not None:
+            row["override_by"] = decision["override_by"]
+        _start(flags, row, requested, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
+               existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision,
+               repair_path=repair_path, placement=placement, exact_omp=exact_omp)
         return
     family = rules["models"][route["choice"]]["family"]
     flip = {}

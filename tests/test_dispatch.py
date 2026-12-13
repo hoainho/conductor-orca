@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -61,14 +62,48 @@ if args[:3] == ["bot", "item", "show"]:
         sys.exit(1)
     print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
                                              "events": [] if mode == "missing" else
-                                             [event, dict(event, id="event_43"), dict(event, id="e6532")]}}))
+                                             [event, dict(event, id="event_43"), dict(event, id="e6532"),
+                                              dict(event, id="e6571")]}}))
     sys.exit(0)
 verb = args[1]
-if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create", "list"}:
+if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create",
+                "list", "wait", "close"}:
     sys.exit(9)
 with open(os.environ["CALLS"], "a") as handle:
     print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
+if args[0] == "terminal":
+    import shlex
+    opt = lambda flag: args[args.index(flag) + 1]
+    wt = os.environ["FAKE_NEW_WORKTREE"]
+    handle = "term_fixture"
+    terminal = {"handle": handle, "processId": 424242, "worktreeId": wt, "worktreePath": wt.partition("::")[2],
+                "incarnationId": "fixture-incarnation", "executionHostId": "local",
+                "connected": True, "orphaned": False, "agentIdentity": "omp"}
+    mode = os.environ.get("FAKE_EXACT_TERMINAL")
+    if verb == "list":
+        result = {"terminals": [{"handle": "term_unrelated"}] if mode == "busy" else [], "truncated": False}
+    elif verb == "create":
+        assert opt("--worktree") == "id:" + wt
+        command = shlex.split(opt("--command"))
+        conf = Path(command[command.index("--config") + 1])
+        assert conf.is_file() and conf.stat().st_mode & 0o777 == 0o400
+        result = {"terminal": terminal}
+    else:
+        assert opt("--terminal") == handle
+        if verb == "wait":
+            result = {"wait": {"handle": handle, "satisfied": True, "status": "running"}}
+        elif verb == "show":
+            if mode == "wrong-incarnation":
+                terminal["incarnationId"] = "another-terminal"
+            if mode == "no-omp":
+                terminal["agentIdentity"] = None
+            result = {"terminal": terminal}
+        elif verb == "close":
+            assert mode == "no-omp"
+            result = {"close": {"handle": handle}}
+    print(json.dumps({"ok": True, "result": result}))
+    sys.exit(0)
 if verb == "create":
     assert args[0] == "worktree" and "--agent" not in args
     wt = os.environ["FAKE_NEW_WORKTREE"]
@@ -90,6 +125,13 @@ if verb == "worker-start":
     opt = lambda flag: args[args.index(flag) + 1]
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
+    if "--terminal" in args:
+        assert opt("--terminal") == "term_fixture" and opt("--item") == "297"
+        assert all(flag not in args for flag in ("--agent", "--model", "--effort", "--worktree"))
+        assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
+        print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
+                                                "runId": "run_test", "state": "ready"}}))
+        sys.exit(0)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
     if os.environ.get("FAKE_START_TIMEOUT"):
@@ -1751,7 +1793,37 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.profile.with_name(f"{profile}.json"), dict(
             json.loads(self.profile.read_text()), company=profile, repos=[{"orca_repo": repo}]))
         self.write_json(self.task, dict(id=task, role=role, level=level, **task_overrides))
-        self.env["FAKE_NEW_WORKTREE"] = repo.removeprefix("id:") + "::" + str(self.root / worktree)
+        path = self.root / worktree
+        path.mkdir(exist_ok=True)
+        self.env["FAKE_NEW_WORKTREE"] = repo.removeprefix("id:") + "::" + str(path)
+        omp = self.script("exact omp", '''
+import json, os, sys
+from pathlib import Path
+if sys.argv[1] == "usage":
+    assert sys.argv[2:] in (["--json"], ["--json", "--provider", "openai-codex", "--no-extensions"])
+    assert "USAGE" in os.environ or sys.argv[3:] == ["--provider", "openai-codex", "--no-extensions"]
+    print((Path(os.environ["HOME"]) / "usage.json").read_text())
+elif sys.argv[1] == "config":
+    settings = json.loads(Path(sys.argv[-1]).read_bytes()) if "--config" in sys.argv else {}
+    values = {}
+    for key, setting in settings.items():
+        if isinstance(setting, dict):
+            values.update({f"{key}.{name}": {"value": value} for name, value in setting.items()})
+        else:
+            values[key] = {"value": setting}
+    if settings and (Path(os.environ["HOME"]) / "wrong-effort-config").exists():
+        values["externalThinking"]["value"] = True
+    print(json.dumps(values))
+else:
+    sys.exit(2)
+''')
+        self.env.update(OMP=str(omp), FIXTURE_EXACT_OMP_SHA=sha256(omp.read_bytes()).hexdigest())
+        self.exact_agent = self.root / ".omp/profiles/pixelforge-exact-298/agent"
+        self.exact_agent.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(self.exact_agent / "agent.db")) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS auth_credentials (provider TEXT PRIMARY KEY, credential_type TEXT)")
+            db.execute("INSERT OR IGNORE INTO auth_credentials VALUES ('openai-codex', 'oauth')")
+            db.commit()
         stable = "id:" + self.env["FAKE_NEW_WORKTREE"]
         scope = ["--profile", profile, "--item", str(item), "--repo", repo, "--worktree", stable,
                  "--spec-file", str(self.spec)]
@@ -1800,7 +1872,7 @@ class DispatchTest(unittest.TestCase):
         if receipt:
             self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
 
-    def test_exact_override_previews_pinned_argv_but_blocks_actual_start(self):
+    def test_exact_override_previews_pinned_argv_and_adopts_only_owned_terminal(self):
         scope = self.exact_fixture()
         no_receipt = self.run_bin("--task-json", str(self.task), *scope, "--dry-run")
         self.assertEqual(no_receipt.returncode, 9, no_receipt.stderr)
@@ -1809,21 +1881,96 @@ class DispatchTest(unittest.TestCase):
         self.exact_quota()
         preview = self.exact_launch(scope, receipt)
         self.assertEqual(preview.returncode, 0, preview.stderr)
-        argv = shlex.split(preview.stdout)
-        self.assertEqual(argv[1:3], ["orchestration", "worker-start"])
-        self.assertEqual(argv[argv.index("--worktree") + 1], scope[7])
-        self.assertEqual(argv[argv.index("--model") + 1], EXACT)
-        self.assertEqual(argv[argv.index("--effort") + 1], "xhigh")
-        self.assertIn("BLOCKED", preview.stderr)
-        refused = self.exact_launch(scope, receipt, dry_run=False)
-        self.assertEqual(refused.returncode, 9, refused.stderr)
-        self.assertIn("Codex HTTP transport retries 429/5xx despite the OMP overlay", refused.stderr)
-        self.assertEqual(refused.stdout, "")
+        create, adopt = [shlex.split(line) for line in preview.stdout.splitlines()]
+        self.assertEqual(create[1:3], ["terminal", "create"])
+        self.assertEqual(create[create.index("--worktree") + 1], scope[7])
+        argv = shlex.split(create[create.index("--command") + 1])
+        self.assertEqual(argv[argv.index("--model") + 1], EXACT.rsplit(":", 1)[0])
+        self.assertEqual(argv[argv.index("--thinking") + 1], "xhigh")
+        self.assertEqual(adopt[1:3], ["orchestration", "worker-start"])
+        self.assertEqual(adopt[adopt.index("--terminal") + 1], "<created-terminal-handle>")
         self.assert_exact_no_start(receipt)
+        saved = self.root / ".omp/agent/config.yml"
+        saved.parent.mkdir(parents=True)
+        original = b"modelRoles:\n  default: openai-codex/gpt-6.2-sol:high\n"
+        saved.write_bytes(original)
+        launched = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(launched.returncode, 0, launched.stderr)
+        [start] = [c for c in self.records("CALLS") if c["args"][1] == "worker-start"]
+        self.assertIn("Original assignment.", start["spec"])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertIn(row["checkpoint_id"] + ".md", start["spec"])
+        self.assertEqual((row["model_launched"], row["model_actual"], row["decision_id"]), (EXACT, "unknown", receipt))
+        self.assertEqual(saved.read_bytes(), original)
+        used = self.decision_file(receipt).with_suffix(".used")
+        self.assertEqual(used.read_bytes(), self.decision_file(receipt).read_bytes())
+        repeat = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(repeat.returncode, 9, repeat.stderr)
+        self.assertIn("already used", repeat.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER"), [row])
+        self.assertEqual([c for c in self.records("CALLS") if c["args"][1] == "worker-start"], [start])
         if os.environ.get("EXACT_OVERRIDE_TRANSCRIPT"):
             command = ["bin/dispatch", "--task-json", str(self.task), *scope, "--decision", receipt,
                        "--selector", EXACT, "--dry-run"]
             print(shlex.join(command), preview.stdout, preview.stderr, sep="\n", end="")
+
+    def test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal(self):
+        scope = self.exact_fixture()
+        receipt = self.exact_receipt(scope)
+        self.exact_quota()
+        digest = self.env["FIXTURE_EXACT_OMP_SHA"]
+        self.env["FIXTURE_EXACT_OMP_SHA"] = "0" * 64
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("match the OMP", refused.stderr)
+        self.assert_exact_no_start(receipt)
+        self.env["FIXTURE_EXACT_OMP_SHA"] = digest
+
+        with contextlib.closing(sqlite3.connect(self.exact_agent / "agent.db")) as db:
+            db.execute("INSERT INTO auth_credentials VALUES ('devin', 'oauth')")
+            db.commit()
+            refused = self.exact_launch(scope, receipt, dry_run=False)
+            self.assertEqual(refused.returncode, 9, refused.stderr)
+            self.assertIn("only native Codex OAuth", refused.stderr)
+            self.assert_exact_no_start(receipt)
+            db.execute("DELETE FROM auth_credentials WHERE provider = 'devin'")
+            db.commit()
+
+        wrong = self.root / "wrong-effort-config"
+        wrong.touch()
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("effective OMP setting externalThinking differs", refused.stderr)
+        self.assert_exact_no_start(receipt)
+        wrong.unlink()
+
+        self.env["FAKE_EXACT_TERMINAL"] = "busy"
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("open terminal", refused.stderr)
+        self.assert_exact_no_start(receipt)
+
+        self.env["FAKE_EXACT_TERMINAL"] = "wrong-incarnation"
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        calls = [c["args"][:2] for c in self.records("CALLS")]
+        self.assertNotIn(["orchestration", "worker-start"], calls)
+        self.assertNotIn(["terminal", "close"], calls)
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        self.assertTrue(self.decision_file(receipt).with_suffix(".used").exists())
+
+    def test_exact_override_closes_only_its_own_unready_terminal(self):
+        scope = self.exact_fixture()
+        receipt = self.exact_receipt(scope)
+        self.exact_quota()
+        self.env["FAKE_EXACT_TERMINAL"] = "no-omp"
+        refused = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        calls = [c["args"] for c in self.records("CALLS")]
+        self.assertNotIn(["orchestration", "worker-start"], [args[:2] for args in calls])
+        [closed] = [args for args in calls if args[:2] == ["terminal", "close"]]
+        self.assertEqual(closed[closed.index("--terminal") + 1], "term_fixture")
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
 
     def test_exact_override_refuses_wrong_binding_even_for_owner(self):
         cases = (
@@ -1854,9 +2001,11 @@ class DispatchTest(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0, refused.stdout)
         self.assertIn("approve-exact-dispatch", refused.stderr)
         self.env["FAKE_OWNER_TEXT"] = approval
-        refused = self.exact_record(scope, event="e6532")
-        self.assertNotEqual(refused.returncode, 0, refused.stdout)
-        self.assertIn("e6532", refused.stderr)
+        for event in ("e6532", "e6571"):
+            with self.subTest(event=event):
+                refused = self.exact_record(scope, event=event)
+                self.assertEqual(refused.returncode, 9, refused.stdout)
+                self.assertIn(event, refused.stderr)
         receipt = self.exact_receipt(scope)
         refused = self.exact_record(scope)
         self.assertIn("already claimed", refused.stderr)
@@ -1875,7 +2024,7 @@ class DispatchTest(unittest.TestCase):
         scope = self.exact_fixture()
         receipt = self.exact_receipt(scope)
         Path(self.env["USAGE"]).unlink()
-        result = self.exact_launch(scope, receipt)
+        result = self.exact_launch(scope, receipt, dry_run=False)
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn("quota", result.stderr)
         for reading, reason, code in (({"scoped": False}, "unknown", 3),
@@ -1886,7 +2035,7 @@ class DispatchTest(unittest.TestCase):
                                       ({"weekly": 0.1}, "weekly_reserve", 5)):
             with self.subTest(reading=reading):
                 self.exact_quota(**reading)
-                result = self.exact_launch(scope, receipt)
+                result = self.exact_launch(scope, receipt, dry_run=False)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertIn(reason, result.stderr)
                 self.assertNotIn("worker-start", result.stdout)

@@ -246,10 +246,15 @@ def read_live_usage():
         raise UsageError(str(exc))
 
 
-def check_exact_preview(selector, rules):
+def check_exact(selector, rules, *, omp, path, env):
     """Read-only exact-lane preflight. A provider-wide balance cannot prove selector quota."""
     provider, now = provider_of(selector), now_ts()
-    usage = read_live_usage()
+    try:
+        result = subprocess.run([omp, "usage", "--json", "--provider", provider, "--no-extensions"],
+                                cwd=path, env=env, capture_output=True, check=True, text=True, timeout=30)
+        usage = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise UsageError("exact selector quota unknown; scoped OMP usage unavailable") from exc
     reports = [entry for entry in usage["reports"] if entry.get("provider") == provider]
     unknown = f"exact selector quota unknown: {selector}"
     if not reports:

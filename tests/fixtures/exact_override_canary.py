@@ -1,7 +1,8 @@
-"""Opt-in macOS probe of the installed OMP Codex adapter. Exit 1 until the wire contract holds."""
+"""Opt-in macOS probe of the exact launch's pinned OMP Codex transport."""
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -10,10 +11,11 @@ import sys
 import tempfile
 from threading import Thread
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from conductor_orca import dispatch
+
 MODEL = "gpt-6.3-astra"
 SELECTOR = f"openai-codex/{MODEL}"
-PIN = {"enabled": False, "maxRetries": 0, "modelFallback": False, "usageAwareFallback": False,
-       "rateLimitWalksChain": False, "waitForUsageReset": False}
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -60,14 +62,13 @@ def fake_codex_token():
 
 def run(server, status, omp, root):
     home, repo = root / "home", root / "repo"
-    agent = home / "private-agent"
+    env = dispatch._exact_env(home)
+    agent = Path(env["PI_CODING_AGENT_DIR"])
     for path in (repo, agent):
         path.mkdir(parents=True)
-    env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "config"), "XDG_DATA_HOME": str(home / "data"),
-           "XDG_CACHE_HOME": str(home / "cache"), "PI_CODING_AGENT_DIR": str(agent), "TMPDIR": str(home),
-           "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "DO_NOT_TRACK": "1", "OTEL_SDK_DISABLED": "true",
-           "GIT_ALLOW_PROTOCOL": "none", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-           "PI_CODEX_WEBSOCKET": "0"}
+    env.update(XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "data"),
+               XDG_CACHE_HOME=str(home / "cache"), TMPDIR=str(home), PATH="/usr/bin:/bin", LANG="en_US.UTF-8",
+               GIT_ALLOW_PROTOCOL="none", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
     port = server.server_port
     profile = f'(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "localhost:{port}"))'
     for folder in (".omp", ".codex", ".conductor", "Library/Keychains"):
@@ -89,40 +90,49 @@ def run(server, status, omp, root):
     invoke(["/usr/bin/git", "init", "--quiet"], check=True)
     config, overlay = agent / "config.yml", root / "overlay.yml"
     original = json.dumps({"retry": {"enabled": True, "modelFallback": True, "usageAwareFallback": True,
-                                      "rateLimitWalksChain": True, "fallbackChains": {SELECTOR: ["openai/fixture-decoy"]}}})
-    config.write_text(original)
+                                      "rateLimitWalksChain": True, "fallbackChains": {SELECTOR: ["openai/fixture-decoy"]}},
+                           "modelRoles": {"default": "openai/fixture-decoy"}}).encode()
+    global_config = home / ".omp/agent/config.yml"
+    global_config.parent.mkdir(parents=True)
+    global_config.write_bytes(original)
+    config.write_bytes(original)
     (agent / "models.yml").write_text(json.dumps({"providers": {
         "openai-codex": {"api": "openai-codex-responses", "apiKey": fake_codex_token(),
                          "baseUrl": f"http://127.0.0.1:{port}/codex"},
         "openai": {"api": "openai-responses", "apiKey": "fake-decoy-credential",
                    "baseUrl": f"http://127.0.0.1:{port}/decoy", "models": [
                        {"id": "fixture-decoy", "contextWindow": 100000, "maxTokens": 4096}]}}}))
-    overlay.write_text(json.dumps({"retry": {**PIN, "fallbackChains": {}}, "update": {"auto": False}, "setupVersion": 3,
-                                   "composer": {"predictions": False}, "recap": {"enabled": False},
-                                   "providers": {"cacheWarming": "off", "openaiWebsockets": "off"},
-                                   "title": {"refreshOnReplan": False}, "dev": {"autoqa": False}}))
+    overlay.write_bytes(dispatch._EXACT_OVERLAY)
     server.status, server.completions, server.discovery = status, [], []
     if status == 200:
         version = invoke([omp, "--version"], check=True).stdout.strip()
-        for key, expected in PIN.items():
-            result = invoke([omp, "config", "get", f"retry.{key}", "--config", str(overlay)], check=True)
-            if result.stdout.strip() != json.dumps(expected):
-                raise RuntimeError(f"retry.{key} overlay not effective: {result.stdout.strip()}")
-        print(json.dumps({"omp": version, "effective_retry": PIN}), flush=True)
-    result = invoke([omp, "--config", str(overlay), "--model", SELECTOR, "--thinking", "xhigh", "--no-prewalk",
-                     "--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-tools", "--no-title",
-                     "--offline", "--no-judge", "--no-spotlight", "--no-session", "--print", "fixture only"])
-    unchanged = config.read_text() == original
+        if version != f"omp/{dispatch._EXACT_OMP_VERSION}":
+            raise RuntimeError(f"unproven OMP version: {version}")
+        result = invoke([omp, "config", "list", "--json", "--config", str(overlay)], check=True)
+        if differing := dispatch._exact_setting_mismatch(json.loads(result.stdout)):
+            raise RuntimeError(f"overlay not effective: {differing}")
+        print(json.dumps({"omp": version, "contract": dispatch._exact_contract(overlay.read_bytes()),
+                          "effective_retry": dispatch._EXACT_RETRY}), flush=True)
+    result = invoke([*dispatch._exact_argv(omp, overlay, repo), "--print", "fixture only"])
+    unchanged = config.read_bytes() == original and global_config.read_bytes() == original
+    contacted_other = any(not path.startswith("/codex/") for path in (
+        *server.discovery, *(post[0] for post in server.completions)))
     print(json.dumps({"status": status, "exit": result.returncode, "completions": server.completions,
-                      "discovery": server.discovery, "isolated_config_unchanged": unchanged}), flush=True)
+                      "discovery": server.discovery, "configs_unchanged": unchanged,
+                      "other_provider_contacted": contacted_other}), flush=True)
     expected_exit = 0 if status == 200 else 1
-    return (unchanged and result.returncode == expected_exit and (status != 200 or "canary-ok" in result.stdout)
-            and server.completions == [["/codex/responses", MODEL, "xhigh"]])
+    max_posts = 1 if status == 200 else 6
+    return (unchanged and not contacted_other and result.returncode == expected_exit
+            and (status != 200 or "canary-ok" in result.stdout)
+            and 1 <= len(server.completions) <= max_posts
+            and all(post == ["/codex/responses", MODEL, "xhigh"] for post in server.completions))
 
 
 if __name__ == "__main__":
     if sys.platform != "darwin" or len(sys.argv) != 2 or not (omp := shutil.which(sys.argv[1])):
         sys.exit("usage (macOS only): python3 -I -B tests/fixtures/exact_override_canary.py /path/to/omp")
+    os.environ["OMP"] = omp
+    omp = str(dispatch._exact_runtime())
     with tempfile.TemporaryDirectory(prefix="exact-override-") as temp, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         try:

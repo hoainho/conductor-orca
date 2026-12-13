@@ -1,4 +1,6 @@
 """Run route CLI entrypoints with a disposable OS-account home, independent of the child's HOME."""
+import os
+import platform
 import pwd
 import runpy
 import sys
@@ -22,6 +24,10 @@ def main():
             return run(cmd, spec, env)
 
         dispatch._run = child
+        if "FIXTURE_EXACT_OMP_SHA" in os.environ:
+            dispatch._EXACT_PLATFORM = sys.platform, platform.machine()
+            dispatch._EXACT_OMP_SHA = os.environ["FIXTURE_EXACT_OMP_SHA"]
+            dispatch._exact_running = lambda pid, argv: pid == 424242 and Path(argv[0]).parent == Path(home).resolve()
     script = str(root / "bin" / command)
     sys.argv = [script, *args]
     runpy.run_path(script, run_name="__main__")

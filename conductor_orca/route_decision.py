@@ -55,8 +55,8 @@ def _exact_approval(task, binding, selector, owner_ref):
     if (repo != EXACT_REPO or not sep or str(Path(path)) != path or ".." in Path(path).parts
             or Path(path).name != EXACT_WORKTREE):
         raise DecisionError(f"exact override requires the stable existing {EXACT_WORKTREE} worktree ID")
-    if owner_ref == "e6532":
-        raise DecisionError("e6532 approves the gate change, not a worker launch; get a fresh owner event")
+    if owner_ref in ("e6532", "e6571"):
+        raise DecisionError(f"{owner_ref} approves a gate change, not a worker launch; get a fresh owner event")
     if model_route.repair_round(task) >= 2:
         raise DecisionError("exact override cannot replace the mandatory Opus repair route")
     if task.get("native_pool_available", True) is not True or model_route.REVIEW_WAIVER in (task.get("tags") or ()):
@@ -366,5 +366,5 @@ def main(argv=None):
         return exc.exit_code
     except (DecisionError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
-        return 2
+        return REFUSED if isinstance(exc, DecisionError) and is_exact_model(args.selector) else 2
     return 0
