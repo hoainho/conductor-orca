@@ -79,7 +79,7 @@ def _local(group, verb, *args):
             "--environment", "local", *args, "--json", *(["--full"] if group == "orchestration" else [])]
 
 
-def _orca_result(result, *, start=False):
+def _orca_result(result, *, start=False, envelope=False):
     # --full exits 1 even when Orca holds the task or hasn't observed its turn yet.
     if result.returncode and not (start and result.returncode == 1):
         if result.stdout:
@@ -93,7 +93,7 @@ def _orca_result(result, *, start=False):
         if result.stdout:
             print(result.stdout, end="", file=sys.stderr)
         raise DispatchError("Orca returned no confirmed result; do not retry blindly", 7)
-    return value["result"]
+    return value if envelope else value["result"]
 
 
 def _show(group, verb, *args):
@@ -1226,6 +1226,76 @@ def _handoff_hook_flags(old):
         return []
 
 
+def _release_after_stop_fence(completed, revoked):
+    if not isinstance(completed, str) or not isinstance(revoked, str):
+        return False
+    try:
+        fence = datetime.fromisoformat(revoked)
+        release = datetime.fromisoformat(completed)
+    except ValueError:
+        return False
+    if fence.tzinfo is None:
+        return False
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", completed):
+        # Orca stores release completion in SQLite UTC seconds. A release in the
+        # same second as revocation is ordered by the fenced stop transaction.
+        return release.replace(tzinfo=timezone.utc) >= fence.replace(microsecond=0)
+    return release.tzinfo is not None and release > fence
+
+
+def _released_worker_exited(shown, dispatch_id, task, worktree_id):
+    # Fleet liveness alone does not distinguish who owned the released terminal.
+    ctx, worker, projection, resource = (shown.get(k) for k in ("dispatch", "worker", "projection", "terminalResource"))
+    if not all(isinstance(record, dict) for record in (ctx, worker, projection, resource)):
+        return False
+    handle = worker.get("agentTerminalHandle")
+    resource_id = resource.get("id")
+    return (
+        (ctx.get("id"), ctx.get("taskId"), _field(ctx, "hostScope", "kind"), ctx.get("status"))
+        == (dispatch_id, task, "local", "failed")
+        and (worker.get("dispatchId"), worker.get("worktreeId"), worker.get("state"), worker.get("stage"))
+        == (dispatch_id, worktree_id, "stopped", "process_stopped")
+        and worker.get("residualResources") == []
+        and _field(shown, "observation", "status") == "exited"
+        and _field(shown, "observation", "exactWorker") is True
+        and isinstance(handle, str) and bool(handle)
+        and ("terminal" in shown and shown["terminal"] is None
+             or (_field(shown, "terminal", "handle") == handle and _field(shown, "terminal", "connected") is False))
+        and (resource.get("ownerDispatchId"), resource.get("originDispatchId"), resource.get("worktreeId"),
+             resource.get("terminalHandle"), resource.get("ownershipState"), resource.get("releaseState"))
+        == (dispatch_id, dispatch_id, worktree_id, handle, "released", "released")
+        and resource.get("retainedReason") is None and resource.get("releaseError") is None
+        and _release_after_stop_fence(resource.get("releaseCompletedAt"), ctx.get("capabilityRevokedAt"))
+        and (projection.get("dispatchId"), projection.get("taskId"), _field(projection, "workspace", "id"),
+             _field(projection, "stage", "dispatch"), _field(projection, "stage", "worker"),
+             _field(projection, "stage", "detail")) == (dispatch_id, task, worktree_id, "failed", "stopped", "process_stopped")
+        and isinstance(resource_id, str) and bool(resource_id)
+        and (_field(projection, "resource", "id"), _field(projection, "resource", "ownerDispatchId"),
+             _field(projection, "resource", "state"), _field(projection, "resource", "releaseState"),
+             _field(projection, "resource", "terminalState")) == (resource_id, dispatch_id, "released", "released", "released")
+    )
+
+
+def _clean_release_stop_receipt(executable, stop, helpers):
+    receipt = stop["result"]
+    settled, action = receipt.get("alreadySettled"), receipt.get("processAction")
+    if (type(settled) is not bool or not (action == "none" or (not settled and action == "closed_agent_terminal"))
+            or any(receipt.get(key) is not None for key in ("warning", "helperWarning", "helperStopError", "lastError"))
+            or any(helper.get("outcome") not in ("stopped", "already_finished") or helper.get("lastError") is not None
+                   or helper.get("keptOpenBy") is not None for helper in helpers)):
+        return False
+    # Only a provably helper-aware local host can treat an omitted list as
+    # empty. Bind the advertised capability to the runtime that issued the stop.
+    runtime_id = _field(stop, "_meta", "runtimeId")
+    if not isinstance(runtime_id, str) or not runtime_id:
+        return False
+    status = _orca_result(_run([executable, "status", "--environment", "local", "--json"]))
+    capabilities = _field(status, "runtime", "capabilities")
+    return (_field(status, "target", "kind") == "local" and _field(status, "runtime", "reachable") is True
+            and _field(status, "runtime", "runtimeId") == runtime_id and isinstance(capabilities, list)
+            and "orchestration.worker-stop-helpers.v1" in capabilities)
+
+
 def _handoff(args):
     if not args.checkpoint.is_file():
         raise DispatchError("checkpoint must be a regular file")
@@ -1264,10 +1334,10 @@ def _handoff(args):
     if weekly_error and recorded_id is not None and args.credential_id not in (None, recorded_id):
         raise DispatchError("credential id conflicts with the predecessor's quota signal")
     failed_id = recorded_id or args.credential_id
-    if weekly_error and (signal is None or failed_id != recorded_id):
+    if not args.dry_run and weekly_error and (signal is None or failed_id != recorded_id):
         _record_weekly_signal(old, failed_id)
     selected, reason, override = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
-                                        rate_limited=args.rate_limited and not weekly_error,
+                                        rate_limited=args.rate_limited and not weekly_error, dry_run=args.dry_run,
                                         weekly_error=weekly_error, failed_id=failed_id)
     key = routing.model_key(current, rules, family)
     if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
@@ -1277,28 +1347,41 @@ def _handoff(args):
     path = _checkpoint_path(old["checkpoint_id"])
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
-    receipt = _orca_result(_run(stop))
-    if (receipt.get("dispatchId") != args.dispatch or receipt.get("state") != "stopped" or
-            receipt.get("helperWarning") or receipt.get("helperStopError") or
-            any(helper.get("state") != "stopped" for helper in receipt.get("helpers", []))):
-        raise DispatchError("Orca did not confirm a clean worker stop; no replacement started", 7)
-    stopped = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
-    live = stopped["projection"]["liveness"]
-    if not stopped["dispatch"].get("capabilityRevokedAt") or (live.get("verdict"), live.get("source")) != ("exited", "execution_host"):
-        raise DispatchError("execution host did not prove the old writer exited; no replacement started", 7)
-    require_latest()
-    sha = _show("worktree", "show", "--worktree", "id:" + worktree_id)["worktree"]["head"]
-    brief = args.checkpoint.read_text(encoding="utf-8")
-    if not brief.strip():
-        raise DispatchError("stopped worker left an empty checkpoint; no replacement started", 7)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd, temp = common.exclusive_temp(path.parent, "resume-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(brief)
-        os.replace(temp, path)
-    finally:
-        Path(temp).unlink(missing_ok=True)
+    if args.dry_run:
+        print("dispatch: dry run only; replacement requires a confirmed worker and helper stop", file=sys.stderr)
+        sha = worktree["head"]
+    else:
+        stop_result = _orca_result(_run(stop), envelope=True)
+        receipt = stop_result["result"]
+        helpers = receipt.get("helpers", [])
+        clean_stop_error = "Orca did not confirm a clean worker stop; no replacement started"
+        if (receipt.get("dispatchId") != args.dispatch or receipt.get("state") != "stopped" or
+                receipt.get("helperWarning") or receipt.get("helperStopError") or not isinstance(helpers, list) or
+                any(not isinstance(helper, dict) or helper.get("state") != "stopped" for helper in helpers)):
+            raise DispatchError(clean_stop_error, 7)
+        stopped = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
+        verdict = _field(stopped, "projection", "liveness", "verdict")
+        source = _field(stopped, "projection", "liveness", "source")
+        if source == "resource_release" and verdict == "exited":
+            if not _released_worker_exited(stopped, args.dispatch, args.task, worktree_id):
+                raise DispatchError("Orca did not prove the old writer's terminal release; no replacement started", 7)
+            if not _clean_release_stop_receipt(stop[0], stop_result, helpers):
+                raise DispatchError(clean_stop_error, 7)
+        elif (verdict, source) != ("exited", "execution_host") or not _field(stopped, "dispatch", "capabilityRevokedAt"):
+            raise DispatchError("execution host did not prove the old writer exited; no replacement started", 7)
+        require_latest()
+        sha = _show("worktree", "show", "--worktree", "id:" + worktree_id)["worktree"]["head"]
+        brief = args.checkpoint.read_text(encoding="utf-8")
+        if not brief.strip():
+            raise DispatchError("stopped worker left an empty checkpoint; no replacement started", 7)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd, temp = common.exclusive_temp(path.parent, "resume-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(brief)
+            os.replace(temp, path)
+        finally:
+            Path(temp).unlink(missing_ok=True)
     row = dict(dispatch_event="handoff", company=old["company"], bot=profile["bot"], item=old["item"], task=args.task,
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                lineage=old.get("lineage", old["quota_task"]),
@@ -1314,7 +1397,7 @@ def _handoff(args):
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
                                 "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id)
+           existing_worktree=worktree_id, dry_run=args.dry_run)
 
 
 def main(argv=None):
@@ -1339,6 +1422,7 @@ def main(argv=None):
         parser.add_argument("--dispatch", required=True)
         parser.add_argument("--task", required=True)
         parser.add_argument("--checkpoint", required=True, type=Path)
+        parser.add_argument("--dry-run", action="store_true", help="preview without stopping or starting a worker or persisting state")
         errors = parser.add_mutually_exclusive_group()
         errors.add_argument("--rate-limited", action="store_true", help="the current provider returned HTTP 429")
         errors.add_argument("--weekly-exhausted", action="store_true",

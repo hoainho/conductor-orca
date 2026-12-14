@@ -47,6 +47,14 @@ ORCA = '''
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
+if args == ["status", "--environment", "local", "--json"]:
+    with open(os.environ["CALLS"], "a") as handle:
+        print(json.dumps(dict(args=args, spec=None)), file=handle)
+    capabilities = [] if os.environ.get("FAKE_NO_HELPER_CAPABILITY") else ["orchestration.worker-stop-helpers.v1"]
+    runtime_id = os.environ.get("FAKE_STATUS_RUNTIME", "fixture-runtime")
+    print(json.dumps({"ok": True, "result": {"target": {"kind": "local"}, "runtime": {
+        "runtimeId": runtime_id, "reachable": True, "capabilities": capabilities}}, "_meta": {"runtimeId": runtime_id}}))
+    sys.exit(0)
 if args[:3] == ["bot", "item", "show"]:
     assert args[4:] == ["--environment", "local", "--json"]
     mode = os.environ.get("FAKE_ITEM_EVENT", "owner")
@@ -134,6 +142,9 @@ if verb == "worker-start":
         sys.exit(0)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
+    if "--retry-of" in args and os.environ.get("FAKE_RETRY_RACE"):
+        print(json.dumps({"ok": False, "error": {"code": "task_not_startable", "effectsApplied": False}}))
+        sys.exit(1)
     if os.environ.get("FAKE_START_TIMEOUT"):
         print(json.dumps({"ok": False, "error": {"code": "agent_readiness_timeout"}}))
         sys.exit(1)
@@ -160,6 +171,9 @@ if verb == "worker-start":
     print(json.dumps({"ok": True, "result": receipt}))
     sys.exit(0 if state == "ready" else 1)
 elif verb == "worker-show":
+    if "FAKE_RELEASE_SHOW" in os.environ:
+        print(json.dumps({"ok": True, "result": json.loads(os.environ["FAKE_RELEASE_SHOW"])}))
+        sys.exit(0)
     if "FAKE_RECOVERY_SHOWS" in os.environ:
         shown = json.loads(os.environ["FAKE_RECOVERY_SHOWS"]).get(args[args.index("--dispatch") + 1])
         print(json.dumps({"ok": shown is not None, "result": shown}))
@@ -192,10 +206,12 @@ elif verb == "worker-stop":
         Path(os.environ["STOPPED"]).touch()
     if os.environ.get("FAKE_FINAL_CHECKPOINT"):
         Path(os.environ["CHECKPOINT"]).write_text(os.environ["FAKE_FINAL_CHECKPOINT"])
-    receipt = {"dispatchId": "ctx_old", "state": "stopped", "processAction": "closed_agent_terminal"}
+    receipt = json.loads(os.environ["FAKE_RELEASE_STOP"]) if "FAKE_RELEASE_STOP" in os.environ else {
+        "dispatchId": "ctx_old", "state": "stopped", "processAction": "closed_agent_terminal"}
     if os.environ.get("FAKE_STOP") == "helper_live":
         receipt["helpers"] = [{"dispatchId": "ctx_helper", "state": "outcome_unknown"}]
-    print(json.dumps({"ok": True, "result": receipt}))
+    stop_runtime = os.environ.get("FAKE_STOP_RUNTIME", "fixture-runtime")
+    print(json.dumps({"ok": True, "result": receipt, "_meta": {"runtimeId": stop_runtime}}))
 elif verb == "send":
     sys.exit(1)  # model an undelivered notice without contacting Orca
 '''
@@ -1601,6 +1617,143 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(retry["auto_default"])
         self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
         self.assertEqual(retry["jev_choice"], "claude-sonnet-5-5")
+
+    def release_fixture(self):
+        shown = json.loads((ROOT / "tests/fixtures/orca-stopped-resource-release.json").read_text())
+        shown["worker"]["worktreeId"] = shown["terminalResource"]["worktreeId"] = self.env["FAKE_NEW_WORKTREE"]
+        shown["projection"]["workspace"]["id"] = self.env["FAKE_NEW_WORKTREE"]
+        receipt = {"dispatchId": "ctx_old", "state": "stopped", "alreadySettled": True, "processAction": "none"}
+        self.set_release_fixture(shown, receipt)
+        return shown, receipt
+
+    def set_release_fixture(self, shown, receipt):
+        self.env.update(FAKE_RELEASE_SHOW=json.dumps(shown), FAKE_RELEASE_STOP=json.dumps(receipt))
+
+    def assert_release_refused(self, result):
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertNotIn("worker-start", result.stdout)
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
+        self.assertFalse((self.root / "checkpoints").exists())
+
+    def test_handoff_resource_release_accepts_exact_clean_stop(self):
+        self.prepare_retry()
+        self.release_fixture()
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [initial, retry] = self.records("ORCA_LEDGER")
+        self.assertEqual(retry["retry_of"], initial["dispatch"])
+        self.assertEqual(retry["dispatch"], "ctx_new")
+        self.assertEqual((self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")).read_text(),
+                         self.checkpoint.read_text())
+
+    def test_handoff_resource_release_accepts_explicit_clean_helper_stop(self):
+        self.prepare_retry()
+        shown, receipt = self.release_fixture()
+        receipt.update(alreadySettled=False, processAction="closed_agent_terminal", helpers=[
+            {"dispatchId": "ctx_helper", "creatorDispatchId": "ctx_old", "state": "stopped", "outcome": "stopped"}])
+        self.set_release_fixture(shown, receipt)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old", "ctx_new"])
+
+    def test_handoff_resource_release_refuses_inexact_or_conflicting_evidence(self):
+        self.prepare_retry()
+        for section, field, value in (
+            ("terminalResource", "ownerDispatchId", "ctx_other"),
+            ("terminalResource", "originDispatchId", "ctx_other"),
+            ("terminalResource", "worktreeId", "fixture::/other"),
+            ("terminalResource", "terminalHandle", "orca_session_id:other"),
+            ("terminalResource", "ownershipState", "transferred"),
+            ("terminalResource", "releaseState", "retained"),
+            ("terminalResource", "releaseCompletedAt", "2026-12-07 04:31:48"),
+            ("terminalResource", "releaseCompletedAt", None),
+            ("terminalResource", "releaseError", "unconfirmed"),
+            ("dispatch", "capabilityRevokedAt", None),
+            ("dispatch", "status", "dispatched"),
+            ("worker", "dispatchId", "ctx_other"),
+            ("worker", "stage", "stop_requested"),
+            ("worker", "residualResources", [{"kind": "terminal", "action": "created", "id": "term_other"}]),
+            ("worker", "residualResources", None),
+            ("observation", "status", "live"),
+            ("observation", "status", "unverifiable"),
+            ("observation", "exactWorker", False),
+            ("projection", "taskId", "task_other"),
+            ("projection", "liveness", {"verdict": "live", "source": "resource_release"}),
+        ):
+            with self.subTest(section=section, field=field, value=value):
+                shown, receipt = self.release_fixture()
+                shown[section][field] = value
+                self.set_release_fixture(shown, receipt)
+                self.assert_release_refused(self.retry())
+
+    def test_handoff_resource_release_refuses_handed_on_projection(self):
+        self.prepare_retry()
+        for terminal_state in ("retained", "released"):
+            with self.subTest(terminal_state=terminal_state):
+                shown, receipt = self.release_fixture()
+                shown["projection"]["resource"].update(state="transferred", terminalState=terminal_state)
+                self.set_release_fixture(shown, receipt)
+                self.assert_release_refused(self.retry())
+
+    def test_handoff_resource_release_refuses_unproven_helper_stop(self):
+        self.prepare_retry()
+        variants = (
+            {"alreadySettled": None},  # partial receipt, with no helper or warning information
+            {"warning": "helper stop was not confirmed"},
+            {"helperWarning": "helpers not supported"},
+            {"helperStopError": "unconfirmed"},
+            {"helpers": None},
+            {"helpers": [{"dispatchId": "ctx_helper", "state": "stopped"}]},
+            {"helpers": [{"dispatchId": "ctx_helper", "state": "starting", "outcome": "starting"}]},
+            {"helpers": [{"dispatchId": "ctx_helper", "state": "stopped", "outcome": "kept_open"}]},
+        )
+        for variant in variants:
+            with self.subTest(variant=variant):
+                shown, receipt = self.release_fixture()
+                receipt.update(variant)
+                self.set_release_fixture(shown, receipt)
+                self.assert_release_refused(self.retry())
+
+    def test_handoff_resource_release_refuses_unattested_empty_helper_list(self):
+        self.prepare_retry()
+        self.release_fixture()
+        for key, value in (("FAKE_NO_HELPER_CAPABILITY", "1"), ("FAKE_STATUS_RUNTIME", "restarted"),
+                           ("FAKE_STOP_RUNTIME", "")):
+            with self.subTest(key=key), patch.dict(self.env, {key: value}):
+                self.assert_release_refused(self.retry())
+
+    def test_handoff_resource_release_refuses_successor_during_stop(self):
+        self.prepare_retry()
+        self.release_fixture()
+        self.env["FAKE_LATEST_AFTER_STOP"] = "1"
+        result = self.retry()
+        self.assert_release_refused(result)
+        self.assertIn("no longer the latest attempt", result.stderr)
+
+    def test_handoff_resource_release_preserves_orcas_atomic_retry_guard(self):
+        self.prepare_retry()
+        self.release_fixture()
+        self.env["FAKE_RETRY_RACE"] = "1"
+        result = self.retry()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertIn("task_not_startable", result.stderr)
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
+        self.assertEqual(self.records("CALLS")[-1]["args"][1], "worker-start")
+
+    def test_handoff_resource_release_dry_run_never_stops_or_starts(self):
+        self.prepare_retry()
+        self.release_fixture()
+        before = self.records("CALLS")
+        state = Path(self.env["QUOTA_STATE"]).read_bytes()
+        result = self.retry("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("worker-stop", result.stdout)
+        self.assertIn("worker-start", result.stdout)
+        self.assertEqual([c["args"][1] for c in self.records("CALLS")[len(before):]],
+                         ["worker-show", "show", "dispatch-show"])
+        self.assertEqual(Path(self.env["QUOTA_STATE"]).read_bytes(), state)
+        self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
+        self.assertFalse((self.root / "checkpoints").exists())
 
     def test_handoff_folds_only_predecessor_hook_kinds(self):
         self.prepare_retry()
