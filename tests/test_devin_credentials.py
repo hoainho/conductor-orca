@@ -16,8 +16,13 @@ WEEK = "devin:quota:weekly"
 END = NOW + 4 * DAY
 
 
-def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK):
-    return {"provider": "devin", "fetchedAt": int(at * 1000), "metadata": {"credentialId": cid},
+def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK, account=None, aliases=None):
+    meta = {"credentialId": cid}
+    if account is not None:
+        meta["accountId"] = account
+    if aliases is not None:
+        meta["credentialIds"] = aliases
+    return {"provider": "devin", "fetchedAt": int(at * 1000), "metadata": meta,
             "limits": [{"id": limit, "window": {"id": "7d", "resetsAt": int(reset * 1000)},
                         "amount": {"remainingFraction": left}, "status": "ok" if left else "exhausted"}]}
 
@@ -34,9 +39,75 @@ class DevinGateTest(unittest.TestCase):
             ("hoainho.work@example.test", 0, 6 * DAY), ("hoangtam.le@example.test", 0, 6 * DAY)))
         self.raw["reports"].extend(weekly(cid, 0 if cid < 5 else 1) for cid in range(1, 6))
 
-    def decide(self, *, now=NOW):
+    def decide(self, *, now=NOW, **kwargs):
         return quota.run_gate("implement", "gpt", DEVIN, "T", self.raw, RULES, now=now,
-                              state_path=self.root / "state.json", dry_run=True, notify=False, with_detail=True)
+                              state_path=self.root / "state.json", dry_run=True, notify=False, with_detail=True,
+                              **kwargs)
+
+    def set_reports(self, *reports):
+        self.raw["reports"][-5:] = reports
+
+    def set_history(self, *rows):
+        with contextlib.closing(sqlite3.connect(self.root / "agent.db")) as db, db:
+            db.execute("CREATE TABLE usage_history (id INTEGER PRIMARY KEY, provider TEXT, account_key TEXT, "
+                       "account_id TEXT, limit_id TEXT, recorded_at INTEGER, used_fraction REAL, resets_at INTEGER)")
+            db.executemany("INSERT INTO usage_history VALUES (NULL, 'devin', ?, ?, ?, ?, ?, ?)",
+                           [(key, account, WEEK, int(at * 1000), 1 - left, int(END * 1000))
+                            for key, account, left, at in rows])
+
+    def test_duplicate_aliases_share_a_fresh_seat_reading_and_count_once(self):
+        self.set_reports(weekly(1, .70, account="seat-a", aliases=[1, 2, 3]),
+                         weekly(4, 1, account="seat-b", aliases=[4, 5]))
+        decision, detail = self.decide()
+        self.assertEqual((decision["action"], detail["credential_id"]), ("continue", 1))
+        self.assertNotIn("devin_stale_credentials", decision)
+        self.assertEqual(decision["pools"]["devin"]["left"], .85)
+
+    def test_account_id_disambiguates_history_rows_with_the_same_enterprise_key(self):
+        self.set_reports(weekly(1, .01, account="seat-a", aliases=[1, 2, 3], limit="devin:credits:flex"),
+                         weekly(4, .01, account="seat-b", aliases=[4, 5], limit="devin:credits:flex"))
+        self.set_history(("enterprise:https://fixture.invalid", "seat-a", .7, NOW - 3600),
+                         ("enterprise:https://fixture.invalid", "seat-b", 1, NOW - 3600))
+        decision, _ = self.decide()
+        self.assertEqual(decision["action"], "continue")
+        self.assertNotIn("devin_stale_credentials", decision)
+        self.assertEqual(decision["pools"]["devin"]["left"], .85)
+
+    def test_account_key_can_supply_fresh_quota_if_account_id_is_absent_from_the_row(self):
+        self.set_reports(weekly(1, .01, account="seat-a", aliases=[1, 2, 3, 4, 5],
+                                limit="devin:credits:flex"))
+        self.set_history(("account:seat-a", None, .9, NOW - 3600))
+        decision, _ = self.decide()
+        self.assertEqual(decision["action"], "continue")
+        self.assertNotIn("devin_stale_credentials", decision)
+        self.assertEqual(decision["pools"]["devin"]["left"], .9)
+
+    def test_unbound_conflicting_or_old_evidence_does_not_authorize_a_seat(self):
+        self.set_history(("account:seat-b", "seat-a", 1, NOW - 3600),
+                         ("account:other", "other", 1, NOW - 3600),
+                         ("account:seat-a", "seat-a", 1, NOW - 2 * 3600))
+        for reports in (
+            [weekly(1, 1, account="seat-a", aliases=[1, 2, 3, 4, 5], at=NOW - 2 * 3600)],
+            [weekly(1, 1, account="seat-a", aliases=[1, 2, 3, 4, 5], limit="devin:credits:flex")],
+            [weekly(1, 1, account="seat-a", aliases=[1, 2, 3, 4, 5]),
+             weekly(1, 1, account="seat-b", aliases=[1, 2, 3, 4, 5])],
+        ):
+            with self.subTest(reports=reports):
+                self.raw["reports"] = [r for r in self.raw["reports"] if r["provider"] != "devin"] + reports
+                decision, _ = self.decide()
+                self.assertEqual(decision["action"], "wait")
+                self.assertEqual(decision["devin_stale_credentials"], [1, 2, 3, 4, 5])
+
+    def test_weekly_failure_does_not_retry_while_an_alias_can_select_the_failed_seat(self):
+        self.set_reports(weekly(1, .9, account="seat-a", aliases=[1, 2]),
+                         weekly(3, 1, account="seat-b", aliases=[3, 4, 5]))
+        self.block(1)
+        decision, _ = self.decide(weekly_error=True, failed_id=1)
+        self.assertNotIn("devin_retry_safe", decision)
+        self.block(1, 2)
+        decision, detail = self.decide(weekly_error=True, failed_id=1)
+        self.assertTrue(decision.get("devin_retry_safe"))
+        self.assertEqual(detail.get("credential_id"), 3)
 
     def block(self, *ids):
         make_db(self.root, self.rows, [(cid, "devin:oauth", int(END * 1000)) for cid in ids])

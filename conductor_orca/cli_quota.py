@@ -31,6 +31,7 @@ def quota_gate_main(argv=None):
     p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
     p.add_argument("--task", required=True, help="task id (task boundary = first call for this id, or --boundary)")
     p.add_argument("--boundary", action="store_true", help="the step starts a new task")
+    p.add_argument("--no-devin-share", action="store_true", help="keep native-first pacing for a pinned route")
     errors = p.add_mutually_exclusive_group()
     errors.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
     errors.add_argument("--weekly-exhausted", action="store_true", help="the current Devin turn hit its weekly limit")
@@ -51,7 +52,8 @@ def quota_gate_main(argv=None):
         decision, detail = quota.run_gate(a.role, a.family, a.current, a.task, usage, rules, dry_run=a.dry_run,
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
                                           context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True,
-                                          weekly_error=a.weekly_exhausted, failed_id=a.credential_id)
+                                          weekly_error=a.weekly_exhausted, failed_id=a.credential_id,
+                                          allow_devin_share=not a.no_devin_share)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
     except (OSError, ValueError, KeyError) as exc:

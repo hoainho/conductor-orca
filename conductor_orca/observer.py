@@ -365,7 +365,9 @@ def _discover(args, start, end):
 
 
 def _devin_warnings(now):
-    inventory, weeks = devin.read_metadata(history_at=now)
+    inventory, history = devin.read_metadata(history_at=now)
+    # An observer without a live credential-to-seat binding may only use legacy credential-keyed history.
+    weeks = {cid: history[cid] for cid in inventory if cid in history}
     state = quota.load_state(quota.default_state_path()) or {}
     for cid, week in devin.observed_weeks(state.get("devin_weekly") or [], now).items():
         if cid not in weeks or week.at >= weeks[cid].at:

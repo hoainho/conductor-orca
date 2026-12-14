@@ -339,7 +339,7 @@ class RunGateTest(unittest.TestCase):
         with open(self.path) as f:
             state = json.load(f)
         self.assertEqual(state["schema"], quota.STATE_SCHEMA)
-        self.assertEqual(state["tasks"]["T1"]["pool"], "anthropic")
+        self.assertEqual(state["tasks"]["T1"]["pool"], "devin")
         self.assertNotIn("@", json.dumps(state))
 
     def test_rotation_sends_one_status_through_the_injected_sender(self):
@@ -362,7 +362,7 @@ class RunGateTest(unittest.TestCase):
         with open(self.path, "w") as f:
             f.write("{not json")
         d, _ = self.run_gate(usage())
-        self.assertEqual(d["action"], "continue")
+        self.assertEqual((d["action"], d["reason"]), ("handoff", "devin_share"))
         with open(self.path) as f:
             self.assertEqual(json.load(f)["schema"], quota.STATE_SCHEMA)
 

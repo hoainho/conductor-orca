@@ -197,12 +197,14 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           weekly_error=False, failed_id=None):
+           weekly_error=False, failed_id=None, allow_devin_share=True):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
     if boundary:
         cmd += ["--boundary"]
+    if not allow_devin_share:
+        cmd += ["--no-devin-share"]
     if rate_limited:
         cmd += ["--rate-limited"]
     if weekly_error:
@@ -250,16 +252,19 @@ def _harness(selector):
     raise DispatchError(f"unsupported subscription provider: {provider}")
 
 
-def _require_provider(profile, policy, role, selected, decision=None):
-    provider = common.provider_of(selected)
+def _provider_refusal(profile, policy, role, provider):
     if provider not in (profile.get("providers_allowed") or ()):
-        message = f"profile {profile['company']} does not allow {provider}"
-    else:
-        capability = (policy.get("providers") or {}).get(provider) or {}
-        allowed = capability.get("allowed_roles")
-        if isinstance(allowed, list) and role in allowed:
-            return
-        message = f"{provider} is not allowed for role {role}"
+        return f"profile {profile['company']} does not allow {provider}"
+    capability = (policy.get("providers") or {}).get(provider) or {}
+    allowed = capability.get("allowed_roles")
+    if not isinstance(allowed, list) or role not in allowed:
+        return f"{provider} is not allowed for role {role}"
+    return None
+
+
+def _require_provider(profile, policy, role, selected, decision=None):
+    if not (message := _provider_refusal(profile, policy, role, common.provider_of(selected))):
+        return
     if decision is not None:
         raise route_decision.DecisionError(message)
     raise DispatchError(f"{message}; correct the provider policy or requested route")
@@ -1104,11 +1109,13 @@ def _dispatch(args):
                repair_path=repair_path, placement=placement, exact_omp=exact_omp)
         return
     family = rules["models"][route["choice"]]["family"]
+    share = decision is None and _provider_refusal(profile, policy, role, "devin") is None
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                                            boundary=True, dry_run=args.dry_run or split is not None)
+                                            boundary=True, dry_run=args.dry_run or split is not None,
+                                            allow_devin_share=share)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
@@ -1124,7 +1131,7 @@ def _dispatch(args):
         _require_provider(profile, policy, role, requested)
         print(f"dispatch: GPT is out for the week; {role} runs on {requested} (auto_family_flip)", file=sys.stderr)
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
-                                            boundary=True, dry_run=args.dry_run)
+                                            boundary=True, dry_run=args.dry_run, allow_devin_share=share)
     else:
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split

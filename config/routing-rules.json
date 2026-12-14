@@ -20,6 +20,7 @@
   },
   "native_pool": {"claude": "anthropic", "gpt": "openai-codex", "minimax": "minimax-code"},
   "fallback_pool": "devin",
+  "devin_share": true,
   "default_level": "high",
   "models": {
     "claude-fable-5-2": {"family": "claude", "native": "anthropic/claude-fable-5-2", "devin": "devin/claude-fable-5-2", "context": 1000000, "bucket": "anthropic-fable"},

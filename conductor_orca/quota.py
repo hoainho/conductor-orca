@@ -130,6 +130,7 @@ class Pools(dict):
     unmeasured = None
     devin_weeks = None       # populated by _gate_pools; ordinary account reports are display-only for this pool
     devin_inventory = None
+    devin_seats = None
     devin_at = None
 
 
@@ -157,9 +158,9 @@ def parse_usage(raw, rules):
                 elif week is None or left < _left(week):
                     week = limit
         meta = entry.get("metadata") or {}
-        # Stable identity from the source (account id, email, credential id). A credential without any is "anon": one
-        # per provider is unambiguous; several make the pool ambiguous (never told apart by row order).
-        identity = meta.get("accountId") or meta.get("email") or (
+        # A credential without any identity is "anon": one per provider is unambiguous; several are not.
+        email = None if provider == "devin" else meta.get("email")
+        identity = meta.get("accountId") or email or (
             "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else None)
         unnamed = identity is None
         nameless[provider] = nameless.get(provider, 0) + unnamed
@@ -173,7 +174,7 @@ def parse_usage(raw, rules):
             anonymous[provider] = anonymous.get(provider, 0) + 1
             identity = "anon" if anonymous[provider] == 1 else "anon%d" % anonymous[provider]
         base = {"id": _account_id(provider, identity), "anonymous": unnamed,
-                "_email": meta.get("email"), "_identity": str(identity),
+                "_email": email, "_identity": str(identity),
                 "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
         # week_left is what the weekly window itself reports: `left` is also zeroed by a limit flag that a short window
         # can raise, which is no evidence that the week is used up.
@@ -218,16 +219,23 @@ def parse_usage(raw, rules):
 
 
 def _gate_pools(pools, raw, now, failed_id=None):
-    """Replace the display aggregate with fresh, selectable per-credential rows for routing and pacing."""
-    inventory, _ = devin.read_metadata()
-    weeks = devin.live_weeks(raw, inventory, now)
+    """Replace the display aggregate with one fresh weekly balance per selectable seat."""
+    inventory, history = devin.read_metadata(history_at=now)
+    weeks, seats = devin.live_weeks(raw, inventory, now, history)
     pools = copy.copy(pools)
-    pools.devin_inventory, pools.devin_weeks, pools.devin_at = inventory, weeks, now
+    pools.devin_inventory, pools.devin_weeks, pools.devin_seats, pools.devin_at = inventory, weeks, seats, now
     pools.pop("devin", None)
     pools.unmeasured = {name: accounts for name, accounts in pools.unmeasured.items() if name != "devin"}
-    rows = [dict(id=f"credential:{cid}", label=str(cid), credential_id=cid, anonymous=False,
-                 left=w.left, week_left=w.left, reset_at=w.reset, window_5h_used=w.window_5h_used)
-            for cid, w in sorted(weeks.items()) if cid != failed_id and devin.selectable(inventory, cid, now)]
+    rows, seen = [], set()
+    failed_seat = seats.get(failed_id, failed_id)
+    for cid, w in sorted(weeks.items()):
+        seat = seats[cid]
+        if seat == failed_seat or seat in seen or not devin.selectable(inventory, cid, now):
+            continue
+        seen.add(seat)
+        account = f"credential:{seat}" if isinstance(seat, int) else _account_id("devin", seat)
+        rows.append(dict(id=account, label=str(cid), credential_id=cid, anonymous=False, left=w.left,
+                         week_left=w.left, reset_at=w.reset, window_5h_used=w.window_5h_used))
     if rows:
         pools["devin"] = {"left": sum(row["left"] for row in rows) / len(rows), "accounts": rows,
                           "reset_at": min(row["reset_at"] for row in rows),
@@ -505,10 +513,15 @@ def _gpt_out(pools, state, rules):
         return None
     native = [{"account": a["label"], "week_left": round(a["week_left"], 4), "reset_at": iso(a["reset_at"])}
               for a in pools[codex]["accounts"]]
-    fallback = ([{"credential_id": cid, "week_left": round(w.left, 4), "reset_at": iso(w.reset)}
-                 for cid, w in sorted(pools.devin_weeks.items())] if pools.devin_weeks is not None else
-                [{"account": a["label"], "week_left": round(a["week_left"], 4), "reset_at": iso(a["reset_at"])}
-                 for a in pools[devin]["accounts"]])
+    if pools.devin_weeks is not None:
+        by_seat = {}
+        for cid, w in sorted(pools.devin_weeks.items()):
+            by_seat.setdefault(pools.devin_seats[cid],
+                               {"credential_id": cid, "week_left": round(w.left, 4), "reset_at": iso(w.reset)})
+        fallback = list(by_seat.values())
+    else:
+        fallback = [{"account": a["label"], "week_left": round(a["week_left"], 4), "reset_at": iso(a["reset_at"])}
+                    for a in pools[devin]["accounts"]]
     return {codex: native, devin: fallback, "reserve": reserve}
 
 
@@ -665,6 +678,22 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
     return {"known": True, "trigger": first_hard or "weekly_reserve", "hard": True, "account": None}
 
 
+def _headroom(cand, pools, state, rules):
+    """Unspent daily budget in seat-quota units, counting only usable seats and the tightest bucket per seat."""
+    total = 0.0
+    for _, rows in _account_rows(cand, pools, rules):
+        if rows is None or _hard_limits(rows, state, rules, {}):
+            continue
+        left = math.inf
+        for name, account in rows:
+            pace = state["accounts"][_key(name, account)]
+            if pace["budget"] is None or pace["consumed"] is None:
+                return None
+            left = min(left, pace["budget"] - pace["consumed"])
+        total += max(0.0, left)
+    return total
+
+
 def _rotation_due(cands, state, pools, rules, now):
     """Owner rule (07/12, after the PR #5 review): rotate when every pool that can serve the waiting request is spent
     for the day. Pools that cannot serve it do not count; incomplete telemetry of one that can is no evidence."""
@@ -780,6 +809,14 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     if boundary and sweep[0] and dev_c and not dev_st["hard"]:
         return dev_c, "devin_sweep", flags, sweep[1], dev_st["trigger"] is None
     if nat_ok:
+        if (ctx["share"] and boundary and ctx["family"] in ("gpt", "claude") and not state["exhaustion_mode"]
+                and pools.devin_weeks is not None and dev_c and dev_c["model"] == ctx["key"]
+                and nat_ok[1]["known"] and dev_st["known"] and dev_st["trigger"] is None
+                and not devin.stale_ids(pools.devin_inventory, pools.devin_weeks, pools.devin_at, _reserve(state, rules))):
+            native_headroom = _headroom(nat_ok[0], pools, state, rules)
+            devin_headroom = _headroom(dev_c, pools, state, rules)
+            if native_headroom is not None and devin_headroom is not None and devin_headroom > native_headroom + EPS:
+                return dev_c, "devin_share", flags, dev_st["account"], True
         return (nat_ok[0], "none" if nat_ok[0] is native_c[0] else (nat_trigger or "none"), flags,
                 nat_ok[1]["account"], nat_ok[1]["known"])
     if not native_c:
@@ -810,7 +847,8 @@ def _pool_view(name, pool, state):
 
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
-           context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None):
+           context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None,
+           allow_devin_share=True):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
@@ -829,7 +867,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
            "boundary": not weekly_error and (bool(boundary) or task is None), "rate_limited": bool(rate_limited),
            "model_error": bool(model_error), "weekly_error": weekly_error, "failed_id": failed_id,
-           "context_tokens": context_tokens}
+           "context_tokens": context_tokens, "share": allow_devin_share and rules.get("devin_share") is True}
     rotated = False
     if _rotation_due(cands, state, pools, rules, now):
         # Try the new virtual day with the waiting request itself (429, model error, boundary, context, sweep). Commit
@@ -877,7 +915,9 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         if cand["selector"].split(":")[0] != current.split(":")[0]:
             target = cand["selector"]
         if rotated:
-            action, reason = "rotate_day", "virtual_day"
+            action = "rotate_day"
+            if reason != "devin_share":
+                reason = "virtual_day"
         elif target is None or (on_devin and ctx["boundary"] and cand["lane"] == "native"):
             action = "continue"          # same selector, or a new task starting back on native
         else:
@@ -898,9 +938,11 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         if stale:
             decision["devin_stale_credentials"] = stale
             flags.append("devin_stale_credentials")
-        if (weekly_error and credential is not None and failed_id in inventory
+        if (weekly_error and credential is not None and failed_id in pools.devin_seats
                 and not devin.selectable(inventory, failed_id, now)
-                and all(cid in weeks and weeks[cid].left > floor + EPS for cid in inventory
+                and all(cid in weeks and weeks[cid].left > floor + EPS
+                        and pools.devin_seats[cid] != pools.devin_seats.get(failed_id)
+                        for cid in inventory
                         if devin.selectable(inventory, cid, now))):
             # OMP must actually skip the failed slot; excluding it only inside the gate is not enough for a retry.
             decision["devin_retry_safe"] = True
@@ -956,7 +998,7 @@ def _pool_lines(state, pools, now):
 def rotation_message(state, pools, now, rules=None):
     n = state["virtual_day"]
     body = ["Ngày ảo thứ %d (ngày lịch %s). Mọi pool, kể cả Devin, đã chạm ngưỡng ngày: mở ngày ảo mới, tính lại "
-            "ngưỡng ngày theo số ngày tới reset của từng pool, chạy lại luật (native trước, Devin sau)." % (
+            "ngưỡng ngày theo số ngày tới reset của từng pool, chạy lại luật phân tuyến." % (
                 n, state["day"]),
             "Chế độ cạn quota: %s." % ("có" if state.get("exhaustion_mode") else "không")]
     body += _pool_lines(state, pools, now)
@@ -1106,7 +1148,7 @@ def _pending(state, status="pending"):
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
-             weekly_error=False, failed_id=None):
+             weekly_error=False, failed_id=None, allow_devin_share=True):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
@@ -1126,7 +1168,7 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
         return decide(role, family, current, task_id, _gate_pools(pools, usage, at, failed_id), load_state(path),
                       rules, at, rate_limited=rate_limited, boundary=boundary, context_tokens=context_tokens,
                       model_error=model_error, notify=notify, weekly_error=weekly_error, failed_id=failed_id,
-                      grants=reserve_override.still_valid(verified, at, overrides))
+                      grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share)
     if dry_run:
         decision, state, events, detail = step()
     else:

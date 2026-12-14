@@ -239,7 +239,7 @@ class DispatchTest(unittest.TestCase):
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
         self.guard_worktree()
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S"})
-        self.write_json(self.env["USAGE"], usage())
+        self.write_json(self.env["USAGE"], self.native_usage())
 
     def script(self, name, source):
         path = self.root / name
@@ -314,6 +314,16 @@ class DispatchTest(unittest.TestCase):
                 self.assertIn("read `%s`" % run["checkpoint"], self.records("CALLS")[-1]["spec"])
                 self.assertEqual(Path(run["checkpoint"]).parent.parent, Path(self.env["ORCA_LEDGER"]).resolve().parent)
 
+    def test_review_co_primary_preserves_other_family_and_records_reason(self):
+        self.write_json(self.task, {"id": "T-share", "role": "review", "tier": "S", "writer_model": SOL})
+        self.write_json(self.env["USAGE"], usage(anthropic=(.89, 0.1, 6 * DAY),
+                                                 devin=(("one@example.test", 1, 6 * DAY),)))
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["selected"], row["reason"]), ("devin/claude-opus-5-5:high", "devin_share"))
+        self.assertNotIn("independence_waived_quota", row)
+
     def test_review_inside_the_devin_reserve_is_stamped_with_the_owner_override(self):
         self.write_json(self.task, {"id": "T-review", "role": "review", "tier": "S", "writer_model": SONNET})
         spent = (("hoainho.work@example.test", 0.0, 2 * DAY), ("hoangtam.le@example.test", 0.0, 2 * DAY))
@@ -334,6 +344,11 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["selected"], "devin/gpt-6-2-astra:high")
 
     CODEX = ("hoainho.work@example.test", "hoangtam.le@example.test")
+
+    @staticmethod
+    def native_usage():
+        # Native Claude has more daily headroom; keep measurable Devin fallback for 429 tests.
+        return usage(devin=(("one@example.test", .32, 6 * DAY), ("two@example.test", .34, 6 * DAY)))
 
     def gpt_usage(self, codex=0.0, devin=0.11, codex_5h=None, accounts=CODEX, devin_two=None):
         reading = usage(codex=tuple((email, codex, 2 * DAY) for email in accounts),
@@ -802,7 +817,7 @@ class DispatchTest(unittest.TestCase):
         wait = self.launch()
         self.assertEqual(wait.returncode, 5, wait.stderr)
         self.assertNotIn("needs-you", wait.stderr)
-        self.write_json(self.env["USAGE"], usage())
+        self.write_json(self.env["USAGE"], self.native_usage())
         for _ in range(2):
             preview = self.launch("--dry-run")
             self.assertEqual(preview.returncode, 0, preview.stderr)
@@ -1616,7 +1631,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_handoff_for_429_uses_devin_even_when_native_usage_is_healthy(self):
         self.prepare_retry()
-        self.write_json(self.env["USAGE"], usage())
+        self.write_json(self.env["USAGE"], self.native_usage())
         result = self.retry("--rate-limited")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
@@ -2144,6 +2159,7 @@ else:
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
     def test_jev_high_risk_requires_owner_and_event_and_survives_later_lower_score(self):
+        self.write_json(self.env["USAGE"], usage())
         self.env["FAKE_HIGH_RISK"] = "0.8"
         self.escalate()
         self.env["FAKE_HIGH_RISK"] = "0"
@@ -2159,6 +2175,7 @@ else:
         [row] = self.records("ORCA_LEDGER")
         self.assertIn("high_risk", row["risk_flags"])
         self.assertEqual(row["approver"], "owner")
+        self.assertEqual((row["selected"], row["reason"]), (SONNET, "none"))
         create, start = [call["args"] for call in self.records("CALLS")]
         self.assertEqual(create[:2], ["worktree", "create"])
         self.assertEqual(start[:2], ["orchestration", "worker-start"])
@@ -2458,7 +2475,7 @@ else:
         self.assertEqual(wait.returncode, 5, wait.stderr)
         self.assertEqual(self.records("CALLS"), [])
         self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
-        self.write_json(self.env["USAGE"], usage())
+        self.write_json(self.env["USAGE"], self.native_usage())
         launched = self.launch("--decision", decision)
         self.assertEqual(launched.returncode, 0, launched.stderr)
         _, call = self.records("CALLS")
@@ -2492,7 +2509,7 @@ else:
             with self.subTest(earlier=earlier, current=current):
                 shutil.rmtree(self.root / ".conductor", ignore_errors=True)
                 Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
-                self.write_json(self.env["USAGE"], usage())
+                self.write_json(self.env["USAGE"], self.native_usage())
                 self.launched_waiver(earlier)
                 history = Path(self.env["ROUTE_LOG"]).read_bytes()
                 self.review_task(current)

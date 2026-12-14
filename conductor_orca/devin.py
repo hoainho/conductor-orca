@@ -1,6 +1,6 @@
 """Read-only OMP credential metadata and included weekly Devin quota (no auth payloads)."""
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import os
 from pathlib import Path
@@ -47,10 +47,9 @@ def _store():
 
 
 def read_metadata(*, history_at=None):
-    """Return {id: (disabled, blocked_until_seconds)} and optional credential-keyed history.
+    """Return credential inventory and optional recent history keyed by seat or legacy credential id.
 
-    A stored block prevents selection, but is not evidence of weekly exhaustion. An unavailable store
-    gives no inventory and cannot prove depletion. Never join account/email/identity payloads.
+    A stored block prevents selection but does not prove weekly exhaustion. No auth payloads are read.
     """
     path = _store()
     if path is None or not path.is_file():
@@ -70,46 +69,91 @@ def read_metadata(*, history_at=None):
         return {}, {}
 
 
+def _seat(account_id, account_key):
+    """An enterprise key can cover several seats. Only account:<id> identifies one by itself."""
+    aid = account_id if isinstance(account_id, str) and account_id.strip() else None
+    key_id = account_key[8:] if isinstance(account_key, str) and account_key.startswith("account:") else None
+    if aid and key_id and aid != key_id:
+        return None, True
+    return aid or key_id or None, False
+
+
 def _history(db, now):
     try:
-        rows = db.execute("""
-            SELECT c.id, u.used_fraction, u.resets_at, u.recorded_at
-            FROM auth_credentials c JOIN usage_history u ON u.id = (
-              SELECT h.id FROM usage_history h
-              WHERE h.provider = 'devin' AND h.account_key = 'credential:' || c.id AND h.limit_id = ?
-                AND h.recorded_at BETWEEN ? AND ?
-              ORDER BY h.recorded_at DESC, h.id DESC LIMIT 1)
-            WHERE c.provider = 'devin' AND c.disabled_cause IS NULL
+        columns = {row[1] for row in db.execute("PRAGMA table_info(usage_history)")}
+        account = "account_id" if "account_id" in columns else "NULL"
+        rows = db.execute(f"""
+            SELECT account_key, {account}, used_fraction, resets_at, recorded_at
+            FROM usage_history WHERE provider = 'devin' AND limit_id = ?
+              AND recorded_at BETWEEN ? AND ?
+            ORDER BY recorded_at DESC, id DESC
         """, (WEEKLY, (now - HISTORY_MAX_AGE) * 1000, now * 1000))
-        return {cid: week for cid, used, reset, at in rows if _number(used)
-                and (week := _week(1 - used, reset, at, now, HISTORY_MAX_AGE))}
+        latest = {}
+        for key, account_id, used, reset, at in rows:
+            seat, conflict = _seat(account_id, key)
+            if conflict:
+                continue
+            if seat is None and isinstance(key, str) and re.fullmatch(r"credential:[1-9][0-9]{0,15}", key):
+                seat = credential_id(int(key[11:]))
+            if seat is not None and seat not in latest:
+                latest[seat] = _week(1 - used, reset, at, now, HISTORY_MAX_AGE) if _number(used) else None
+        return {seat: week for seat, week in latest.items() if week is not None}
     except sqlite3.Error:
         return {}
 
 
-def live_weeks(raw, inventory, now):
-    """Only the exact included weekly quota. Paid balance, daily quota and unattributed rows are not proof."""
-    weeks = {}
+def live_weeks(raw, inventory, now, history):
+    """Bind fresh, included weekly quota to all proven aliases, once per seat."""
+    reports, claims, conflicts = [], {}, set()
     for report in raw.get("reports") or ():
-        if report.get("provider") != "devin":
+        at = report.get("fetchedAt")
+        if report.get("provider") != "devin" or not _number(at) or not now - LIVE_MAX_AGE <= at / 1000 <= now:
             continue
-        cid = credential_id((report.get("metadata") or {}).get("credentialId"))
-        if cid not in inventory or inventory[cid][0]:
+        meta = report.get("metadata") or {}
+        cid = credential_id(meta.get("credentialId"))
+        seat, conflict = _seat(meta.get("accountId"), meta.get("accountKey"))
+        aliases = meta.get("credentialIds")
+        ids = {cid} if cid in inventory else set()
+        if (seat or conflict) and isinstance(aliases, list):
+            ids.update(alias for value in aliases if (alias := credential_id(value)) in inventory)
+        if conflict:
+            conflicts.update(ids)
             continue
-        h5 = max((1 - left for limit in report.get("limits") or ()
-                  if (limit.get("window") or {}).get("id") == "5h"
-                  and _number(left := (limit.get("amount") or {}).get("remainingFraction")) and 0 <= left <= 1),
-                 default=None)
-        for limit in report.get("limits") or ():
+        if seat:
+            for alias in ids:
+                if claims.setdefault(alias, seat) != seat:
+                    conflicts.add(alias)
+        if ids:
+            reports.append((cid, ids, at, report.get("limits") or ()))
+
+    bindings, weeks, short = {}, {}, {}
+    for cid, ids, at, limits in reports:
+        # A contradictory representative cannot prove quota for its aliases.
+        if cid in conflicts:
+            continue
+        ids.difference_update(conflicts)
+        if not ids:
+            continue
+        # Multiple IDs only come from a report with one explicit seat identity.
+        seat = claims.get(next(iter(ids)), cid)
+        for alias in ids:
+            bindings[alias] = seat
+        if seat not in weeks and isinstance(seat, str) and seat in history:
+            weeks[seat] = history[seat]
+        for limit in limits:
             window = limit.get("window") or {}
+            left = (limit.get("amount") or {}).get("remainingFraction")
+            if window.get("id") == "5h" and _number(left) and 0 <= left <= 1:
+                short[seat] = max(short.get(seat, 0), 1 - left)
             if limit.get("id") != WEEKLY or window.get("id") != "7d":
                 continue
-            left = (limit.get("amount") or {}).get("remainingFraction")
-            if week := _week(left, window.get("resetsAt"), report.get("fetchedAt"), now, LIVE_MAX_AGE, h5):
-                old = weeks.get(cid)
+            if week := _week(left, window.get("resetsAt"), at, now, LIVE_MAX_AGE):
+                old = weeks.get(seat)
                 if old is None or (week.at, -week.left, -week.reset) > (old.at, -old.left, -old.reset):
-                    weeks[cid] = week
-    return weeks
+                    weeks[seat] = week
+    for seat in weeks.keys() & short.keys():
+        weeks[seat] = replace(weeks[seat], window_5h_used=short[seat])
+    return ({cid: weeks[seat] for cid, seat in bindings.items() if not inventory[cid][0] and seat in weeks}, bindings)
 
 
 def selectable(inventory, cid, now):
