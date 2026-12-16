@@ -38,9 +38,19 @@ def is_exact_task(task, profile, item):
     return (task.get("id"), profile, item) == (EXACT_TASK, EXACT_PROFILE, EXACT_ITEM)
 
 
+def is_native_astra_plan(role, selector):
+    base, _, effort = selector.partition(":")
+    return (role == "plan" and base == EXACT_SELECTOR.partition(":")[0]
+            and effort in ("off", "minimal", "low", "medium", "high"))
+
+
+def requires_exact_lane(role, selector):
+    return is_exact_model(selector) and not is_native_astra_plan(role, selector)
+
+
 def _exact_approval(task, binding, selector, owner_ref):
     """Require the owner to approve this snapshot, not merely to have commented on the item."""
-    if not is_exact_model(selector):
+    if not requires_exact_lane(task.get("role"), selector):
         if is_exact_task(task, binding["profile"], binding["item"]):
             raise DecisionError(f"this task requires an exact owner receipt for {EXACT_SELECTOR}")
         return None
@@ -67,6 +77,8 @@ def _exact_approval(task, binding, selector, owner_ref):
 def _require_exact_approval(text, approval):
     if approval is not None and text.strip() != approval:
         raise DecisionError(f"owner launch comment must be exactly: {approval}")
+    if approval is None and text.strip().startswith("approve-exact-dispatch "):
+        raise DecisionError("an exact launch comment cannot authorize an ordinary route")
 
 
 def snapshot(task_path, spec_path, profile, item, repo, worktree):

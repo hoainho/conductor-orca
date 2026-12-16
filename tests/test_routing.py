@@ -30,7 +30,7 @@ class PlanTest(unittest.TestCase):
     def test_astra_for_scoped_s_and_m(self):
         for tier in ("S", "M"):
             got = route("plan", tier=tier, tags=["scoped"])
-            self.assertEqual(got["model"], "gpt-6.2-astra")
+            self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.3-astra:high"])
             self.assertNotIn("plan_reviewer", got)
 
 

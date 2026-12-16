@@ -134,6 +134,24 @@ class Pools(dict):
     devin_at = None
 
 
+def _fresh_codex_usage(raw, now):
+    """Provider-wide readings for ordinary plans, never #297 selector-scoped receipts."""
+    reports = []
+    for entry in (raw or {}).get("reports") or []:
+        if entry.get("provider") == "openai-codex":
+            fetched = _number(entry.get("fetchedAt"))
+            limits = []
+            if fetched is not None and 0 <= now - fetched / 1000 <= 300:
+                for limit in entry.get("limits") or []:
+                    left, reset = _left(limit), _reset(limit)
+                    if (not (limit.get("scope") or {}).get("selector") and left is not None and 0 <= left <= 1
+                            and reset is not None and reset > now):
+                        limits.append(limit)
+            entry = dict(entry, limits=limits)
+        reports.append(entry)
+    return {"reports": reports}
+
+
 def parse_usage(raw, rules):
     """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
     providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
@@ -650,6 +668,9 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
     if blocked_429:
         return {"known": True, "trigger": "rate_limit_429", "hard": True, "account": None}
     accounts = _account_rows(cand, pools, rules)
+    strict = rules["models"][cand["model"]].get("require_fresh_quota")
+    if strict and accounts is None:
+        return {"known": False, "trigger": "codex_quota_unknown", "hard": True, "account": None}
     if cand["pool"] == "devin" and pools.devin_weeks is not None and accounts is None:
         return {"known": False, "trigger": "devin_quota_unknown", "hard": True, "account": None}
     if accounts is None:
@@ -658,6 +679,14 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
     for label, rows in accounts:
         if rows is None:
             continue                     # a bucket of this account is not reported: it cannot be proven usable
+        if strict:
+            account = rows[0][1]
+            if account.get("week_left") is None or account["window_5h_used"] is None:
+                first_hard = first_hard or "codex_quota_unknown"
+                continue
+            if account["left"] < rules["pacing"]["reserve"] - EPS:
+                first_hard = first_hard or "weekly_reserve"
+                continue
         hard = _hard_limits(rows, state, rules, floors)
         if hard:
             first_hard = first_hard or hard
@@ -824,7 +853,7 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
     if dev_c and dev_st["known"] and dev_st["trigger"] is None:
         return dev_c, nat_trigger, flags, dev_st["account"], True
     soft = next(((c, st) for c, st in nat if not st["hard"]), None)
-    if soft and not devin_c:
+    if soft and not devin_c and not (ctx["pin_current"] or model.get("require_fresh_quota")):
         # too big for Devin: stay native (flagged) or split; this runs on no budget, so it never justifies a new day
         return soft[0], nat_trigger, flags, soft[1]["account"], False
     return None, nat_trigger or "none", flags, None, False
@@ -848,7 +877,7 @@ def _pool_view(name, pool, state):
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
            context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None,
-           allow_devin_share=True):
+           allow_devin_share=True, pin_current=False):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
@@ -861,11 +890,14 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                                  for cid, w in pools.devin_weeks.items()]
     level = routing.level_of(current, rules.get("default_level", "high"))
     cands = routing.candidates(key, rules, context_tokens or 0, level)
+    if pin_current:
+        cands = [c for c in cands if c["selector"] == current]
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
     task = state["tasks"].get(task_id)
     ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
-           "boundary": not weekly_error and (bool(boundary) or task is None), "rate_limited": bool(rate_limited),
+           "boundary": not (weekly_error or pin_current) and (bool(boundary) or task is None),
+           "pin_current": pin_current, "rate_limited": bool(rate_limited),
            "model_error": bool(model_error), "weekly_error": weekly_error, "failed_id": failed_id,
            "context_tokens": context_tokens, "share": allow_devin_share and rules.get("devin_share") is True}
     rotated = False
@@ -1148,12 +1180,12 @@ def _pending(state, status="pending"):
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
-             weekly_error=False, failed_id=None, allow_devin_share=True):
+             weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
-    _resolve(family, current, rules, role)               # refuse bad input before any lock, decision or state change
+    key = _resolve(family, current, rules, role)         # refuse bad input before any lock, decision or state change
     if weekly_error and (provider_of(current) != "devin" or rate_limited):
         raise GateError("weekly_exhausted requires a Devin selector, not a provider-wide rate limit")
     pools = parse_usage(usage, rules)
@@ -1165,10 +1197,13 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
 
     def step():
         at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
-        return decide(role, family, current, task_id, _gate_pools(pools, usage, at, failed_id), load_state(path),
+        reading = parse_usage(_fresh_codex_usage(usage, at), rules) if rules["models"][key].get(
+            "require_fresh_quota") else pools
+        return decide(role, family, current, task_id, _gate_pools(reading, usage, at, failed_id), load_state(path),
                       rules, at, rate_limited=rate_limited, boundary=boundary, context_tokens=context_tokens,
                       model_error=model_error, notify=notify, weekly_error=weekly_error, failed_id=failed_id,
-                      grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share)
+                      grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share,
+                      pin_current=pin_current)
     if dry_run:
         decision, state, events, detail = step()
     else:

@@ -26,10 +26,37 @@ SHA = "a" * 40
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 HAIKU = "devin/claude-haiku-5-5:high"
+ASTRA62 = "openai-codex/gpt-6.2-astra:high"
+ASTRA63 = "openai-codex/gpt-6.3-astra:high"
 EXACT = "openai-codex/gpt-6.3-astra:xhigh"
 EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 ROUTE_CLI = ROOT / "tests/route_cli_fixture.py"
+
+OMP = '''
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+home = Path(os.environ["HOME"])
+if args == ["usage", "--json"]:
+    print((home / "usage.json").read_text())
+elif args == ["--offline", "models", "openai-codex", "--no-extensions", "--json"]:
+    if (home / "FAKE_BAD_OMP_PROFILE").exists():
+        sys.exit(2)
+    ids = ["gpt-6.2-astra"]
+    if not (home / "FAKE_MISSING_ASTRA63").exists():
+        ids.append("gpt-6.3-astra")
+    print(json.dumps({"models": [{"provider": "openai-codex", "id": model} for model in ids]}))
+elif args[:3] == ["config", "list", "--json"]:
+    settings = json.loads(Path(args[-1]).read_text())
+    print(json.dumps({key: {"value": value} for key, value in {
+        "autoResume": settings["autoResume"],
+        **{f"{group}.{key}": value for group, values in settings.items() if isinstance(values, dict)
+           for key, value in values.items()}
+    }.items()}))
+else:
+    sys.exit(2)
+'''
 
 JUDGE = '''
 import json, os, sys
@@ -134,11 +161,21 @@ if verb == "worker-start":
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
     if "--terminal" in args:
-        assert opt("--terminal") == "term_fixture" and opt("--item") == "297"
+        assert opt("--terminal") == "term_fixture"
         assert all(flag not in args for flag in ("--agent", "--model", "--effort", "--worktree"))
-        assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
-        print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
-                                                "runId": "run_test", "state": "ready"}}))
+        if opt("--item") == "297":
+            assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
+            print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
+                                                    "runId": "run_test", "state": "ready"}}))
+            sys.exit(0)
+        assert opt("--item") == "12" and os.environ.get("FIXTURE_PLAN_OMP")
+        if os.environ.get("FAKE_START_TIMEOUT"):
+            print(json.dumps({"ok": False, "error": {"code": "agent_readiness_timeout"}}))
+            sys.exit(1)
+        receipt = {"dispatchId": "ctx_plan", "taskId": "task_plan", "runId": "run_test", "state": "ready"}
+        if "FAKE_START_MODEL" in os.environ:
+            receipt["launch"] = {"effective": {"agent": "omp", "model": os.environ["FAKE_START_MODEL"]}}
+        print(json.dumps({"ok": True, "result": receipt}))
         sys.exit(0)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
@@ -227,6 +264,9 @@ class DispatchTest(unittest.TestCase):
         providers = json.loads(self.providers.read_text())
         providers["roles"]["debug"] = "find a root cause"
         providers["providers"]["openai-codex"]["allowed_roles"].append("debug")
+        for provider in ("openai-codex", "devin", "anthropic"):
+            if "plan" not in providers["providers"][provider]["allowed_roles"]:
+                providers["providers"][provider]["allowed_roles"].append("plan")
         self.write_json(self.providers, dict(providers, jev={"decides": ["model_route"]}))
         self.profile = policy / "profiles" / "personal.json"
         profile = json.loads(self.profile.read_text())
@@ -382,6 +422,156 @@ class DispatchTest(unittest.TestCase):
 
     def starts(self):
         return [c["args"] for c in self.records("CALLS") if c["args"][1] == "worker-start"]
+
+    def plan_task(self, tier="S", **extra):
+        self.write_json(self.task, dict({"id": "T-plan", "role": "plan", "tier": tier}, **extra))
+        self.env.update(OMP=str(self.script("omp", OMP)), FIXTURE_PLAN_OMP="1")
+
+    def plan_usage(self, *, codex=0.8, devin=0.9, short=0.1, fetched=NOW, report_codex=True):
+        raw = usage(codex=tuple((email, codex, 3 * DAY) for email in self.CODEX) if report_codex else (),
+                    devin=(("one@example.test", devin, DAY),))
+        for report in raw["reports"]:
+            if report["provider"] != "openai-codex":
+                continue
+            if fetched is not None:
+                report["fetchedAt"] = int(fetched * 1000)
+            if short is not None:
+                report["limits"].append({"scope": {"windowId": "5h"},
+                                         "window": {"id": "5h", "resetsAt": int((NOW + HOUR) * 1000)},
+                                         "amount": {"remainingFraction": 1 - short}})
+        self.write_json(self.env["USAGE"], raw)
+
+    def test_scoped_plan_launches_native_astra63_despite_devin_sweep(self):
+        for tier in ("S", "M"):
+            with self.subTest(tier=tier):
+                self.plan_task(tier)
+                self.plan_usage()
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("gpt-6.3-astra", result.stdout)
+                self.assertNotIn("gpt-6.2-astra", result.stdout)
+                self.assertIn("reason=", result.stderr)
+                self.assertEqual(self.starts(), [])
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["model_requested"], row["model_launched"]), (ASTRA63, ASTRA63))
+        [create] = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]]
+        argv = shlex.split(create[create.index("--command") + 1])
+        self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.rsplit(":", 1)[0])
+        self.assertEqual(argv[argv.index("--thinking") + 1], "high")
+        settings = json.loads(Path(argv[argv.index("--config") + 1]).read_bytes())
+        self.assertIs(settings["retry"]["modelFallback"], False)
+
+    def test_plan_l_architecture_and_over_272k_stay_on_fable(self):
+        for tier, extra in (("L", {}), ("S", {"tags": ["architecture"]}),
+                            ("M", {"context_tokens": 272001})):
+            with self.subTest(tier=tier, extra=extra):
+                self.plan_task(tier, **extra)
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("--agent claude --model claude-fable-5-2", result.stdout)
+
+    def test_native_plan_waits_without_fresh_codex_quota(self):
+        self.plan_task()
+        cases = (({"codex": 0}, "weekly_reserve"), ({"codex": .14}, "weekly_reserve"),
+                 ({"short": .96}, "window_5h"), ({"fetched": NOW - HOUR}, "quota_unknown"),
+                 ({"report_codex": False}, "quota_unknown"), ({"short": None}, "quota_unknown"),
+                 ({"fetched": None}, "quota_unknown"))
+        for change, reason in cases:
+            with self.subTest(change=change):
+                self.plan_usage(**change)
+                result = self.launch()
+                self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(self.starts(), [])
+
+    def test_native_plan_preserves_owner_gpt_out_flip(self):
+        self.plan_task()
+        self.plan_usage(codex=0, devin=.11)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["flipped_from"], row["model_launched"]), (ASTRA63, SONNET))
+        self.assertTrue(row["auto_family_flip"])
+
+    def test_native_plan_catalog_failures_are_logged_without_launch(self):
+        self.plan_task()
+        self.plan_usage()
+        for flag, reason in (("FAKE_MISSING_ASTRA63", "model_missing"), ("FAKE_BAD_OMP_PROFILE", "catalog_unavailable")):
+            with self.subTest(flag=flag):
+                marker = self.root / flag
+                marker.touch()
+                result = self.launch()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(reason, result.stderr)
+                row = self.records("ORCA_LEDGER")[-1]
+                self.assertEqual((row["dispatch_event"], row["model_requested"], row["reason"]),
+                                 ("dispatch_refused", ASTRA63, reason))
+                marker.unlink()
+        self.assertEqual(self.starts(), [])
+
+    def test_native_plan_launch_failure_is_logged_and_never_retried_on_astra62(self):
+        self.plan_task()
+        self.plan_usage()
+        self.env["FAKE_START_TIMEOUT"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch_event"], row["model_requested"], row["reason"]),
+                         ("dispatch_refused", ASTRA63, "launch_unconfirmed"))
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_native_plan_mismatched_start_receipt_cannot_count_as_astra63(self):
+        self.plan_task()
+        self.plan_usage()
+        self.env["FAKE_START_MODEL"] = ASTRA62
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("did not confirm the selected launch model", result.stderr)
+        launch, blocked = self.records("ORCA_LEDGER")
+        self.assertIsNone(launch["model_launched"])
+        self.assertEqual((blocked["dispatch_event"], blocked["reason"]), ("dispatch_refused", "launch_unconfirmed"))
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_plan_owner_pin_does_not_share_the_exact_approval(self):
+        self.plan_task(tags=["prod"])
+        self.plan_usage()
+        self.assertEqual(self.launch().returncode, 4)
+        self.env["FAKE_OWNER_TEXT"] = "approve-exact-dispatch {}"
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot authorize an ordinary route", result.stderr)
+        self.env["FAKE_OWNER_TEXT"] = "Approve the scoped plan on native Astra."
+        decision = self.approved(selector=ASTRA63)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
+
+    def test_native_plan_xhigh_does_not_bypass_exact_receipt(self):
+        self.plan_task(level="xhigh")
+        self.plan_usage()
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("exact override requires a fresh owner receipt", result.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_existing_astra62_plan_lineage_keeps_its_recorded_selector(self):
+        self.plan_task(id="repair-plan", lineage="first-plan")
+        self.plan_usage()
+        for prior in (ASTRA62, self.ASTRA_DEVIN):
+            with self.subTest(prior=prior):
+                old = dict(dispatch_event="dispatch", company="personal", item=12, task="task_prior",
+                           quota_task="first-plan", lineage="first-plan", role="plan", dispatch="ctx_prior",
+                           model_requested=ASTRA62, model_launched=prior)
+                Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], prior)
+        self.plan_task(id="sibling")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
 
     def test_with_gpt_out_a_writer_runs_on_claude_with_the_quota_evidence(self):
         self.gpt_task()
@@ -1547,6 +1737,20 @@ class DispatchTest(unittest.TestCase):
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+
+    def test_in_flight_astra62_plan_handoff_keeps_astra62(self):
+        self.plan_task()
+        self.plan_usage(devin=.25)
+        self.audit_current_task()
+        decision = self.approved(selector=ASTRA62)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA62)
+        self.plan_usage(codex=0, devin=.85)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["from_model"], row["model_launched"]), (ASTRA62, self.ASTRA_DEVIN))
 
     def test_nonready_start_with_dispatch_receipt_is_logged_and_can_handoff(self):
         self.env["FAKE_START_STATE"] = "outcome_unknown"

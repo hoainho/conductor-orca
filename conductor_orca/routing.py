@@ -164,7 +164,7 @@ def default_route(task, rules):
 
     if role == "plan":
         why = _architecture_plan(task, rules)
-        key = "claude-fable-5-2" if why else "gpt-6.2-astra"
+        key = "claude-fable-5-2" if why else "gpt-6.3-astra"
         reasons.append("plan: %s" % (", ".join(why) if why else "scoped %s change" % tier))
         if key == "claude-fable-5-2" and tier == "L":
             extra["plan_reviewer"] = selector_for(roles["plan"]["l_tier_plan_reviewer"], rules, level=task.get("level"))
@@ -204,8 +204,8 @@ def default_route(task, rules):
         flags.append("context_over_devin_limit")
     if task.get("high_risk") or tags & set(rules.get("high_risk_tags", [])):
         flags.append("high_risk")
-    level = task.get("level")
-    selector = selector_for(key, rules, level=level)
+    selector = rules.get("forced_selector") or selector_for(key, rules, level=task.get("level"))
+    level = level_of(selector)
     chain = [c["selector"] for c in candidates(key, rules, context, level)]
     if role == "chore" and len(chain) < len(candidates(key, rules, 0, level)):
         flags.append("context_over_devin_limit")

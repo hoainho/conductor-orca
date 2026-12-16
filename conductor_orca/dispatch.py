@@ -58,6 +58,11 @@ _EXACT_FLAGS = ("--model", _EXACT_MODEL, "--thinking", _EXACT_EFFORT, "--models"
                 "--no-prewalk", "--no-extensions", "--no-tools", "--tools", "read,grep,glob,bash,edit,write",
                 "--no-title", "--offline", "--no-judge", "--no-spotlight")
 _EXACT_CONTRACT_SHA = "fe74999ec38220144f919904b2630ac7217a5d1cb19c76f5cd662572d43383d0"
+_PLAN_LANE = "plan-astra63"
+_PLAN_SETTINGS = {
+    "retry": {"modelFallback": False, "usageAwareFallback": False, "rateLimitWalksChain": False},
+    "autoResume": False, "update": {"auto": False},
+}
 
 
 class DispatchError(Exception):
@@ -125,9 +130,36 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _route(args, task_json, task):
-    if args.dry_run:
-        route = _preview_route(args, task)
+def _legacy_plan_rules(args, task, rules):
+    """Only confirmed launches on the same plan lineage can keep its old Astra model."""
+    if task.get("role") != "plan" or (lineage := model_route.task_lineage(task)) is None:
+        return None
+    role = rules["roles"]["plan"]
+    legacy = role.get("legacy_model")
+    if not legacy:
+        return None
+    try:
+        handle = open(common.ledger_path(), encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    prior = None
+    with handle:
+        for row in ledger.jsonl_records(handle):
+            if (row.get("dispatch_event") in ("dispatch", "handoff") and row.get("dispatch")
+                    and (row.get("company"), str(row.get("item")), row.get("role"),
+                         row.get("lineage", row.get("quota_task"))) == (args.profile, str(args.item), "plan", lineage)
+                    and row.get("model_launched")):
+                prior = row["model_launched"]
+    if prior is None or prior.partition(":")[0] not in (rules["models"][legacy]["native"], rules["models"][legacy]["devin"]):
+        return None
+    return dict(rules, forced_model=legacy, forced_selector=prior,
+                roles=dict(rules["roles"], plan=dict(role, options={legacy: "resume the recorded plan lineage"})))
+
+
+def _route(args, task_json, task, legacy_rules=None):
+    if args.dry_run or legacy_rules is not None:
+        route = (_preview_route(args, task, legacy_rules) if args.dry_run else
+                 model_route.route(task, legacy_rules, _route_policy(), profile=args.profile, item=str(args.item)))
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
@@ -197,7 +229,7 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           weekly_error=False, failed_id=None, allow_devin_share=True):
+           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -205,6 +237,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--boundary"]
     if not allow_devin_share:
         cmd += ["--no-devin-share"]
+    if pin_current:
+        cmd += ["--pin-current"]
     if rate_limited:
         cmd += ["--rate-limited"]
     if weekly_error:
@@ -319,12 +353,12 @@ def _approved_route(args, rules):
         decision = route_decision.load(args.decision, task, binding, args.selector)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
-        if route_decision.is_exact_model(selected):
+        if route_decision.requires_exact_lane(role, selected):
             if role in rules["independent_roles"]:
                 raise route_decision.DecisionError("exact override cannot waive writer independence")
-            if int(task.get("context_tokens") or 0) > routing.context_limit(selected, rules):
+            if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
                 raise route_decision.DecisionError("exact override exceeds the native pool context limit")
-            return spec, {"task": task, "role": role, "selector": selected}, decision
+            return spec, {"task": task, "role": role, "selector": selected, "exact_override": True}, decision
         key = routing.model_key(selected, rules)
         if not key or selected.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
             raise route_decision.DecisionError("selector is not served by the routing table")
@@ -335,7 +369,8 @@ def _approved_route(args, rules):
             waived = writer_family == family and model_route.review_waiver_requested(task)
             if not writer_family or (writer_family == family and not waived):
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
-        if key not in rules["roles"][role]["options"]:
+        role_rules = rules["roles"][role]
+        if key not in role_rules["options"] and key != role_rules.get("legacy_model"):
             raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
@@ -686,7 +721,7 @@ def _scope_bytes(task):
     return payload
 
 
-def _claude_worktree(placement, existing, row, dry_run):
+def _local_worktree(placement, existing, row, dry_run, lane="Claude"):
     if existing is not None:
         worktree = existing
     else:
@@ -700,10 +735,10 @@ def _claude_worktree(placement, existing, row, dry_run):
         worktree = created.get("id", "")
         if ("id:" + created.get("repoId", "") != repo or created.get("hostId") != "local"
                 or worktree != f"{created.get('repoId')}::{created.get('path')}"):
-            raise DispatchError("Orca did not confirm a local Claude worktree in the requested repo", 7)
+            raise DispatchError(f"Orca did not confirm a local {lane} worktree in the requested repo", 7)
     _, _, path = worktree.partition("::")
     if not Path(path).is_absolute():
-        raise DispatchError("Orca did not confirm the Claude worker's absolute worktree path", 7)
+        raise DispatchError(f"Orca did not confirm the {lane} worker's absolute worktree path", 7)
     return worktree, Path(path)
 
 
@@ -847,7 +882,7 @@ def _exact_runtime():
 
 
 @contextmanager
-def _exact_idle_worktree(worktree, path):
+def _pinned_idle_worktree(worktree, path, lane="exact"):
     locks = model_route.state_directory() / "exact-worktree-locks"
     locks.mkdir(mode=0o700, parents=True, exist_ok=True)
     with os.fdopen(os.open(locks / sha256(os.fsencode(path)).hexdigest(),
@@ -855,11 +890,11 @@ def _exact_idle_worktree(worktree, path):
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise DispatchError("another exact dispatch is preparing this worktree", 7) from exc
+            raise DispatchError(f"another {lane} dispatch is preparing this worktree", 7) from exc
         for group, key in (("agent", "agents"), ("terminal", "terminals")):
             listing = _show(group, "list", "--worktree", "id:" + worktree)
             if listing.get("truncated") is not False or listing.get(key) != []:
-                raise DispatchError(f"exact worktree has an open {group} or incomplete inventory", 7)
+                raise DispatchError(f"{lane} worktree has an open {group} or incomplete inventory", 7)
         yield
 
 
@@ -915,13 +950,62 @@ def _exact_overlay(path, omp, checkpoint_id, dry_run):
             directory.rmdir()
 
 
+def _plan_env():
+    return {key: os.environ[key] for key in ("HOME", "PATH", "TERM", "PI_CODING_AGENT_DIR", "OMP_PROFILE",
+                                            "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
+
+
+def _plan_omp(path, row, dry_run):
+    omp = shutil.which(os.environ.get("OMP", "omp"))
+    if not omp:
+        raise DispatchError("catalog_unavailable: OMP executable not found")
+    env = _plan_env()
+    selector = row["model_requested"]
+    provider, name = common.provider_of(selector), common.model_of(selector)
+    try:
+        result = subprocess.run([omp, "--offline", "models", provider, "--no-extensions", "--json"],
+                                cwd=path, env=env, capture_output=True, check=True, text=True, timeout=15)
+        models = json.loads(result.stdout)["models"]
+        if not isinstance(models, list):
+            raise ValueError("unrecognized catalog")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        raise DispatchError("catalog_unavailable: check the OMP profile and catalog") from exc
+    if not any(model.get("provider") == provider and model.get("id") == name
+               for model in models if isinstance(model, dict)):
+        raise DispatchError(f"model_missing: {provider}/{name} unavailable in the OMP profile")
+    overlay = Path("<run-private-directory>/omp-config.yml")
+    if not dry_run:
+        directory = model_route.state_directory() / _PLAN_LANE / row["checkpoint_id"]
+        directory.mkdir(mode=0o700, parents=True)
+        overlay = directory / "omp-config.yml"
+        with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:
+            json.dump(_PLAN_SETTINGS, handle)
+        try:
+            result = subprocess.run([omp, "config", "list", "--json", "--config", overlay],
+                                    cwd=path, env=env, capture_output=True, check=True, text=True, timeout=15)
+            actual = json.loads(result.stdout)
+            for group, values in _PLAN_SETTINGS.items():
+                pairs = ((f"{group}.{key}", value) for key, value in values.items()) if isinstance(
+                    values, dict) else ((group, values),)
+                if any(actual[key]["value"] is not value for key, value in pairs):
+                    raise ValueError("effective settings differ")
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+            overlay.unlink()
+            directory.rmdir()
+            raise DispatchError("fallback_unproven: OMP did not load the no-downgrade overlay") from exc
+    base, effort = selector.split(":")
+    return [str(Path(omp).resolve()), "--config", str(overlay), "--cwd", str(path), "--model", base,
+            "--thinking", effort, "--models", base, "--no-prewalk", "--no-extensions", "--offline"], env
+
+
 @contextmanager
-def _exact_terminal(worktree, argv, checkpoint_id, dry_run):
+def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact"):
     # Pin actual argv, not the Orca model defaults. The login shell cannot add
     # provider/auth overrides to the exact process via inherited environment.
-    command = shlex.join(["exec", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in _exact_env().items()), *argv])
+    env = _exact_env() if env is None else env
+    command = shlex.join(["exec", "/usr/bin/env", "-i", *(f"{key}={value}" for key, value in env.items()), *argv])
     cmd = _local("terminal", "create", "--worktree", "id:" + worktree,
-                 "--title", "conductor-exact-" + checkpoint_id, "--command", command)
+                 "--title", f"conductor-{lane}-{checkpoint_id}", "--command", command)
     print(shlex.join(cmd), flush=True)
     if dry_run:
         yield "<created-terminal-handle>"
@@ -931,22 +1015,24 @@ def _exact_terminal(worktree, argv, checkpoint_id, dry_run):
     if (not isinstance(handle, str) or not re.fullmatch(r"term_[a-zA-Z0-9-]+", handle)
             or terminal.get("worktreeId") != worktree or terminal.get("executionHostId") != "local"
             or not terminal.get("incarnationId") or type(pid) is not int or pid <= 1):
-        raise DispatchError("Orca did not confirm an owned exact terminal; inspect the create receipt", 7)
+        raise DispatchError(f"Orca did not confirm an owned {lane} terminal; inspect the create receipt", 7)
     try:
         wait = _show("terminal", "wait", "--terminal", handle, "--for", "tui-idle", "--timeout-ms", "30000").get("wait") or {}
         live = _show("terminal", "show", "--terminal", handle).get("terminal") or {}
         if (wait.get("handle") != handle or wait.get("satisfied") is not True or wait.get("status") != "running"
                 or not _same_exact_terminal(live, terminal) or live.get("agentIdentity") != "omp"):
-            raise DispatchError("Orca did not confirm the pinned OMP process in the exact terminal", 7)
+            raise DispatchError(f"Orca did not confirm the pinned OMP process in the {lane} terminal", 7)
         if not _exact_running(pid, argv):
-            raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
+            if lane == "exact":
+                raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
+            raise DispatchError("the terminal process did not match the planned OMP argv", 7)
     except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
         try:
             current = _show("terminal", "show", "--terminal", handle).get("terminal") or {}
             if _same_exact_terminal(current, terminal):
                 _show("terminal", "close", "--terminal", handle, "--tab")
         except (OSError, DispatchError) as cleanup:
-            raise DispatchError(f"{exc}; exact terminal cleanup unconfirmed: {cleanup}", 7) from exc
+            raise DispatchError(f"{exc}; {lane} terminal cleanup unconfirmed: {cleanup}", 7) from exc
         if isinstance(exc, route_decision.DecisionError):
             raise
         raise DispatchError(str(exc), 7) from exc
@@ -957,9 +1043,12 @@ def _exact_terminal(worktree, argv, checkpoint_id, dry_run):
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, exact_omp=None):
-    exact = route_decision.is_exact_model(selected)
+    exact = exact_omp is not None
+    native_plan = row.get("route_lane") == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
+    if route_decision.is_exact_model(selected) and not (exact or native_plan):
+        raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     if exact and (selected != route_decision.EXACT_SELECTOR or decision is None or
-                  decision["selector"] != selected or exact_omp is None or existing_worktree is None):
+                  decision["selector"] != selected or existing_worktree is None):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     agent, model = _harness(selected)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
@@ -967,17 +1056,22 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
-            worktree_id, path = _claude_worktree(placement, existing_worktree, row, dry_run)
+            worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run)
             placement = ["--worktree", "id:" + worktree_id]
             if existing_worktree is None:
                 placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
             else:
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
+        if native_plan:
+            worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=_PLAN_LANE)
+            argv, env = _plan_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, dry_run)
+            if not dry_run:
+                guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), _PLAN_LANE)
         if exact:
             path = Path(worktree_id.partition("::")[2]).resolve()
-            guard_worktree = nullcontext() if dry_run else _exact_idle_worktree(worktree_id, path)
+            guard_worktree = nullcontext() if dry_run else _pinned_idle_worktree(worktree_id, path)
         cmd = None
-        if not exact:
+        if not (exact or native_plan):
             cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
             # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
             if agent == "omp" or (agent == "claude" and (
@@ -989,20 +1083,26 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 _prepare_claude(path, row, claude_scope, dry_run)
             terminal = nullcontext()
             if exact:
-                terminal = _exact_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
-                                           row["checkpoint_id"], dry_run)
+                terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
+                                                row["checkpoint_id"], dry_run)
+            elif native_plan:
+                terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=_PLAN_LANE)
             else:
                 print(shlex.join(cmd), flush=True)
-            if decision is not None:
+            if decision is not None and not native_plan:
                 route_decision.consume(decision, dry_run=dry_run)
             if not dry_run:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
                 with terminal as handle:
-                    if exact:
+                    if exact or native_plan:
                         cmd = _local("orchestration", "worker-start", "--terminal", handle, "--item", str(row["item"]),
                                      "--spec-file", "-")
+                        if native_plan and existing_worktree is None:
+                            cmd += ["--keep-open"]
                         print(shlex.join(cmd), flush=True)
+                    if native_plan and decision is not None:
+                        route_decision.consume(decision, dry_run=dry_run)
                     if dry_run:
                         return
                     result = _run(cmd, spec)
@@ -1016,8 +1116,12 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
     effective = (receipt.get("launch") or {}).get("effective") or {}
-    # Exact launch provenance is the owned executable argv, not an inferred provider response.
-    model_launched = selected if exact or (effective.get("agent"), effective.get("model")) == (agent, model) else None
+    # Adopted terminals may omit effective launch fields. Argv proves the pin; a contradictory plan receipt is not proof.
+    receipt_matches = (effective.get("agent"), effective.get("model")) == (agent, model)
+    if native_plan:
+        receipt_matches = (effective.get("agent") in (None, agent)
+                           and effective.get("model") in (None, model, model.partition(":")[0]))
+    model_launched = selected if exact or receipt_matches else None
     if worktree_id is None and model_launched:
         worktree_id = next((effect.get("id") for effect in receipt.get("effects") or ()
                             if isinstance(effect, dict) and effect.get("kind") == "worktree"
@@ -1043,7 +1147,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = None
+    decision = split = legacy = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -1057,12 +1161,16 @@ def _dispatch(args):
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
+        legacy = _legacy_plan_rules(args, task_input, rules)
         try:
-            route = _route(args, task_json, task_input)
+            route = _route(args, task_json, task_input, legacy)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
+    native_plan_requested = route_decision.is_native_astra_plan(role, requested)
+    if native_plan_requested and existing is not None and existing.get("hostId") != "local":
+        raise common.ScopeError("native plan requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
         _require_provider(profile, policy, role, requested, decision)
@@ -1078,8 +1186,8 @@ def _dispatch(args):
     def flags(agent, model):
         return ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"]
 
-    if route_decision.is_exact_model(requested):
-        if decision is None:
+    if route_decision.is_exact_model(requested) and not native_plan_requested:
+        if decision is None or not route.get("exact_override"):
             raise route_decision.DecisionError("exact override requires a fresh owner receipt, not a normal route")
         if (existing is None or existing.get("hostId") != "local" or
                 f'{existing["repoId"]}::{existing.get("path")}' != existing_worktree):
@@ -1115,15 +1223,17 @@ def _dispatch(args):
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share)
+                                            allow_devin_share=share, pin_current=legacy is not None)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and legacy is None else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
+            if native_plan_requested and exc.code in (NO_USAGE, EXHAUSTED):
+                raise DispatchError(f"quota wait: {exc}; no alternate for {requested}", WAIT) from exc
             raise
         flip = {"auto_family_flip": True, "flipped_from": requested, "quota_evidence": exc.gpt_out}
         route = _flip_checked_route(args, task, rules)      # a pending owner approval stops here, exit 4
@@ -1136,6 +1246,8 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
+        if legacy is not None:
+            raise DispatchError("quota wait: replacement would change the recorded plan selector", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
@@ -1161,8 +1273,24 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
-    _start(flags, row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
-           dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
+    if route_decision.is_native_astra_plan(role, selected):
+        row["route_lane"] = _PLAN_LANE
+    try:
+        _start(flags, row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
+               dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
+    except (DispatchError, OSError) as exc:
+        if row.get("route_lane") == _PLAN_LANE and not args.dry_run:
+            reason = str(exc).split(":", 1)[0]
+            if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
+                reason = "launch_unconfirmed"
+            ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=None,
+                                      dispatch_event="dispatch_refused", provider=common.provider_of(selected),
+                                      ts=datetime.now(timezone.utc).isoformat(), reason=reason,
+                                      model_actual="unknown", outcome="failed"))
+        raise
+    if args.dry_run and row.get("route_lane") == _PLAN_LANE:
+        print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no alternate",
+              file=sys.stderr)
 
 
 def _predecessor_rows(dispatch, task):
@@ -1303,7 +1431,8 @@ def _handoff(args):
     if not brief.strip():
         raise DispatchError("checkpoint is empty")
     old, signal = _predecessor_rows(args.dispatch, args.task)
-    if route_decision.is_exact_model(old["model_launched"]):
+    if (route_decision.is_exact_model(old["model_launched"]) and
+            not (old.get("route_lane") == _PLAN_LANE and route_decision.is_native_astra_plan(old["role"], old["model_launched"]))):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
