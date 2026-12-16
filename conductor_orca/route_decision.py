@@ -13,7 +13,7 @@ import sys
 import time
 import uuid
 
-from . import common, model_route
+from . import common, model_route, quota, routing
 
 REFUSED = 9
 SELECTOR_PATTERN = r"[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+"
@@ -24,6 +24,7 @@ EXACT_PROFILE, EXACT_ITEM = "pixelforge", 297
 EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 EXACT_WORKTREE = "formula-creatures"
+OWNER_REVIEW_LANE = "review-astra63-owner"
 
 
 class DecisionError(Exception):
@@ -38,14 +39,27 @@ def is_exact_task(task, profile, item):
     return (task.get("id"), profile, item) == (EXACT_TASK, EXACT_PROFILE, EXACT_ITEM)
 
 
-def is_native_astra_plan(role, selector):
+def _native_astra_ordinary_effort(selector):
     base, _, effort = selector.partition(":")
-    return (role == "plan" and base == EXACT_SELECTOR.partition(":")[0]
-            and effort in ("off", "minimal", "low", "medium", "high"))
+    return base == EXACT_SELECTOR.partition(":")[0] and effort in ("off", "minimal", "low", "medium", "high")
+
+
+def is_native_astra_plan(role, selector):
+    return role == "plan" and _native_astra_ordinary_effort(selector)
+
+
+def _owner_review_binding(task, selector):
+    if task.get("role") != "review" or not _native_astra_ordinary_effort(selector):
+        return {}
+    task_id = task.get("id")
+    if not isinstance(task_id, str) or not task_id.strip():
+        raise DecisionError("owner-pinned Astra review requires a task ID")
+    return dict(route_lane=OWNER_REVIEW_LANE, role="review", task=task_id)
 
 
 def requires_exact_lane(role, selector):
-    return is_exact_model(selector) and not is_native_astra_plan(role, selector)
+    return (is_exact_model(selector) and not is_native_astra_plan(role, selector)
+            and not (role == "review" and _native_astra_ordinary_effort(selector)))
 
 
 def _exact_approval(task, binding, selector, owner_ref):
@@ -242,6 +256,10 @@ def _record(args):
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     approval = _exact_approval(task, binding, args.selector, args.owner_ref)
+    review = _owner_review_binding(task, args.selector)
+    if review and routing.family_of(task.get("writer_model"), quota.load_rules()) in (None, "gpt"):
+        raise DecisionError("owner-pinned Astra review requires another model family than the writer")
+    binding.update(review)
     escalated, flags = _audit(task, args.profile, args.item)
     _require_owner(args.approver, args.owner_ref, flags)
     binding.update(selector=args.selector, approver=args.approver, owner_ref=args.owner_ref)
@@ -301,8 +319,12 @@ def load(decision_id, task, binding, expected_selector):
     if sha256(encoded).hexdigest().encode("ascii") != indexed:
         raise DecisionError("route decision integrity hash does not match")
     _available(record, path.with_suffix(".used"))
+    review = _owner_review_binding(task, record["selector"])
+    if record.get("route_lane") != review.get("route_lane"):
+        raise DecisionError("route decision mismatch: route_lane")
+    binding = dict(binding, **review)
     if expected_selector is not None:
-        binding = dict(binding, selector=expected_selector)
+        binding["selector"] = expected_selector
     for key, value in binding.items():
         if record.get(key) != value or type(record[key]) is not type(value):
             raise DecisionError(f"route decision mismatch: {key}")

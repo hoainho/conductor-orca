@@ -98,6 +98,31 @@ The receipt in `~/.conductor/route-decisions/<id>.json` binds the repo, worktree
 
 New scoped S/M plans run `openai-codex/gpt-6.3-astra:high` by default. The normal `plan` lane checks a fresh Codex weekly balance and any reported 5h limit, checks the OMP profile's catalog, and turns off OMP model fallback for that run. A fresh weekly-only report can serve a plan; hitting the 5h limit or receiving HTTP 429 still blocks it. Wait or fix the reported block instead of substituting Astra 6.2. L/architecture/over-272K plans stay on Fable; the L-tier plan reviewer stays on Astra 6.2. A previously launched 6.2 plan keeps its recorded selector (`legacy_plan_pin` in stderr and the ledger); the weekly GPT-out exception (#238) still routes it to Claude at a dispatch boundary. Explicit owner pins remain valid.
 
+An owner can pin one cross-family `review` to native `openai-codex/gpt-6.3-astra` using `off`, `minimal`, `low`, `medium` or `high`. This is not a default review option and cannot waive GPT-writer independence. The receipt binds the task, role, profile, item, repo, worktree, selector and file hashes; neither it nor its owner comment can be reused for another launch. The worker gets only the `read`, `grep` and `glob` tools, and dispatch records `route_lane=review-astra63-owner`.
+
+Fresh Codex 7d quota (15% reserve) is required, with the 5h limit enforced when reported. A weekly-only reading is valid. Quota waits, HTTP 429 and a missing catalog model do not authorize any fallback or handoff. The no-fallback OMP overlay is per run; global settings are unchanged.
+
+For Nick's item 363, after the lane is deployed, use the unchanged review task JSON (`id: nick-363-superset-design-review`, `role: review`, `writer_model: anthropic/claude-fable-5-2:high`), its read-only spec, and the resolved Orca worktree ID. Run from the bot's workspace:
+
+```sh
+# Set TASK_JSON, SPEC and WORKTREE (id:<repo-id>::<absolute-worktree-path>) first.
+PROFILE=personal
+ITEM=363
+REPO=id:2aa3f7af-8050-45de-9233-d85b01a3f108
+SELECTOR=openai-codex/gpt-6.3-astra:high
+REASON='Owner approved one read-only cross-family design review for item 363'
+
+bin/model-route --task "$TASK_JSON" --profile "$PROFILE" --item "$ITEM"
+DECISION_ID=$(bin/route-decision record --task "$TASK_JSON" --spec-file "$SPEC" \
+  --profile "$PROFILE" --item "$ITEM" --repo "$REPO" --worktree "$WORKTREE" \
+  --selector "$SELECTOR" --approver owner --owner-ref e8640 --reason "$REASON" | jq -er .id)
+bin/dispatch --profile "$PROFILE" --item "$ITEM" --task-json "$TASK_JSON" --spec-file "$SPEC" \
+  --repo "$REPO" --worktree "$WORKTREE" --decision "$DECISION_ID" --selector "$SELECTOR" --dry-run
+# If the preview is correct, repeat the dispatch command without --dry-run.
+```
+
+A dry run does not consume the receipt. If the real launch is accepted or its outcome is unknown, inspect Orca; do not record another receipt to retry the review.
+
 The exact override applies only to PixelForge item 297: `pf-formula-creatures-p22` (`implement`), existing local `formula-creatures` worktree in repo `fc043228-cefc-47c3-86de-3db824d632d2`, and `openai-codex/gpt-6.3-astra:xhigh`. Each launch needs a fresh owner comment with the exact `approve-exact-dispatch …` line reported on a comment mismatch. It binds the full worktree ID and both file hashes. Neither `e6532` nor `e6571` is a launch receipt.
 
 Both dry-run and launch require fresh 5h and 7d quota for the exact selector, not just a shared Codex balance. They require the pinned macOS arm64 OMP 19.6.0 executable and the `pixelforge-exact-298` profile containing only native Codex OAuth. Provision that profile separately with `OMP_PROFILE=pixelforge-exact-298 omp login openai-codex`. Dispatch never signs in or changes OMP defaults. An unproven runtime, effective overlay, provider registry, or auth configuration refuses with exit 9.

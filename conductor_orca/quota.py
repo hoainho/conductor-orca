@@ -135,7 +135,7 @@ class Pools(dict):
 
 
 def _fresh_codex_usage(raw, now):
-    """Provider-wide readings for ordinary plans, never #297 selector-scoped receipts."""
+    """Provider-wide readings for native Astra plans and owner-pinned reviews, never #297 selector-scoped receipts."""
     reports = []
     for entry in (raw or {}).get("reports") or []:
         if entry.get("provider") == "openai-codex":
