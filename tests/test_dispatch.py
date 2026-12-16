@@ -482,6 +482,37 @@ class DispatchTest(unittest.TestCase):
         self.assertIn(audit.returncode, (0, 4), audit.stderr)
         return "id:" + self.env["FAKE_NEW_WORKTREE"]
 
+    def test_owner_review_uses_normal_review_tools(self):
+        worktree = self.astra63_review_task()
+        self.plan_usage(devin=.14)
+        normal = self.launch("--worktree", worktree, "--dry-run")
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        worker = shlex.split(normal.stdout)
+        self.assertEqual(worker[worker.index("--agent") + 1], "omp")
+        model = worker[worker.index("--model") + 1].partition(":")[0]
+        effort = worker[worker.index("--effort") + 1]
+
+        selector = ASTRA63.replace(":high", ":low")
+        receipt = self.approved(worktree=worktree, selector=selector)
+        pinned = self.launch("--worktree", worktree, "--decision", receipt, "--selector", selector, "--dry-run")
+        self.assertEqual(pinned.returncode, 0, pinned.stdout + pinned.stderr)
+        create = shlex.split(pinned.stdout.splitlines()[0])
+        command = shlex.split(create[create.index("--command") + 1])
+        omp = str(Path(self.env["OMP"]).resolve())
+        argv = command[command.index(omp) + 1:]
+        # Orca spawns the normal review; the pinned terminal supplies the shared native
+        # startup flags and fallback overlay directly, but adds no tool restrictions.
+        pinned_model, _, pinned_effort = selector.partition(":")
+        for flag, pinned_value, normal_value in (("--model", pinned_model, model), ("--models", pinned_model, model),
+                                                ("--thinking", pinned_effort, effort)):
+            index = argv.index(flag) + 1
+            self.assertEqual(argv[index], pinned_value)
+            argv[index] = normal_value
+        self.assertEqual(argv, [
+            "--config", "<run-private-directory>/omp-config.yml", "--cwd", worktree.partition("::")[2],
+            "--model", model, "--thinking", effort, "--models", model, "--no-prewalk", "--no-extensions", "--offline",
+        ])
+
     def test_owner_review_previews_and_consumes_only_at_pinned_launch(self):
         worktree = self.astra63_review_task()
         self.plan_usage(devin=1)
@@ -502,7 +533,6 @@ class DispatchTest(unittest.TestCase):
         argv = shlex.split(create[create.index("--command") + 1])
         self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.rsplit(":", 1)[0])
         self.assertEqual(argv[argv.index("--thinking") + 1], "high")
-        self.assertEqual(set(argv[argv.index("--tools") + 1].split(",")), {"read", "grep", "glob"})
         self.assertEqual(adopt[1:3], ["orchestration", "worker-start"])
         self.assert_exact_no_start(receipt)
 

@@ -996,11 +996,8 @@ def _native_omp(path, row, dry_run):
             directory.rmdir()
             raise DispatchError("fallback_unproven: OMP did not load the no-downgrade overlay") from exc
     base, effort = selector.split(":")
-    argv = [str(Path(omp).resolve()), "--config", str(overlay), "--cwd", str(path), "--model", base,
-            "--thinking", effort, "--models", base, "--no-prewalk", "--no-extensions", "--offline"]
-    if row["route_lane"] == route_decision.OWNER_REVIEW_LANE:
-        argv += ["--no-tools", "--tools", "read,grep,glob", "--no-judge", "--no-title"]
-    return argv, env
+    return [str(Path(omp).resolve()), "--config", str(overlay), "--cwd", str(path), "--model", base,
+            "--thinking", effort, "--models", base, "--no-prewalk", "--no-extensions", "--offline"], env
 
 
 @contextmanager
