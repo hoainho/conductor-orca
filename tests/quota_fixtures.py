@@ -49,6 +49,15 @@ def usage(anthropic=(0.97, 0.17, 6.5 * DAY), fable=(1.0, 6.5 * DAY),
     return {"reports": reports}
 
 
+def weekly_only_codex_usage():
+    """Codex's observed single-7d-window report: A empty, B has 32% left."""
+    raw = usage(codex=(("hoainho.work@example.test", 0.0, 3 * DAY), ("hoangtam.le@example.test", 0.32, 3 * DAY)))
+    for report in raw["reports"]:
+        if report["provider"] == "openai-codex":
+            report.update(fetchedAt=int(NOW * 1000), status="ok" if report["metadata"]["allowed"] else "warning")
+    return raw
+
+
 def pools(**kw):
     return quota.parse_usage(usage(**kw), RULES)
 

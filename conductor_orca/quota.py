@@ -143,9 +143,16 @@ def _fresh_codex_usage(raw, now):
             limits = []
             if fetched is not None and 0 <= now - fetched / 1000 <= 300:
                 for limit in entry.get("limits") or []:
+                    if (limit.get("scope") or {}).get("selector"):
+                        continue
                     left, reset = _left(limit), _reset(limit)
-                    if (not (limit.get("scope") or {}).get("selector") and left is not None and 0 <= left <= 1
-                            and reset is not None and reset > now):
+                    if _window(limit) == "5h":
+                        # Like the shared hard limit, use a reported 5h balance even without its reset time.
+                        if left is None or not 0 <= left <= 1 or (reset is not None and reset <= now):
+                            limits.clear()              # malformed is not the same as unreported
+                            break
+                        limits.append(limit)
+                    elif left is not None and 0 <= left <= 1 and reset is not None and reset > now:
                         limits.append(limit)
             entry = dict(entry, limits=limits)
         reports.append(entry)
@@ -675,19 +682,16 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
         return {"known": False, "trigger": "devin_quota_unknown", "hard": True, "account": None}
     if accounts is None:
         return {"known": False, "trigger": None, "hard": False, "account": None}
+    # The native-only lane keeps the nominal reserve even in exhaustion mode; verified floors use the usual hard gate.
+    hard_state = {} if strict and state["exhaustion_mode"] else state
     first_hard = soft_label = None
     for label, rows in accounts:
         if rows is None:
             continue                     # a bucket of this account is not reported: it cannot be proven usable
-        if strict:
-            account = rows[0][1]
-            if account.get("week_left") is None or account["window_5h_used"] is None:
-                first_hard = first_hard or "codex_quota_unknown"
-                continue
-            if account["left"] < rules["pacing"]["reserve"] - EPS:
-                first_hard = first_hard or "weekly_reserve"
-                continue
-        hard = _hard_limits(rows, state, rules, floors)
+        if strict and rows[0][1].get("week_left") is None:
+            first_hard = first_hard or "codex_quota_unknown"
+            continue
+        hard = _hard_limits(rows, hard_state, rules, floors)
         if hard:
             first_hard = first_hard or hard
             continue
@@ -697,7 +701,7 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
                    state["accounts"][_key(n, a)]["consumed"] is not None and
                    state["accounts"][_key(n, a)]["consumed"] >= state["accounts"][_key(n, a)]["budget"] - EPS
                    for n, a in rows
-                   if not (n in floors and a["left"] <= _reserve(state, rules) + EPS))
+                   if not (n in floors and a["left"] <= _reserve(hard_state, rules) + EPS))
         if soft:
             soft_label = soft_label or label
             continue

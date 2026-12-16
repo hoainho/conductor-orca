@@ -148,7 +148,8 @@ def _legacy_plan_rules(args, task, rules):
             if (row.get("dispatch_event") in ("dispatch", "handoff") and row.get("dispatch")
                     and (row.get("company"), str(row.get("item")), row.get("role"),
                          row.get("lineage", row.get("quota_task"))) == (args.profile, str(args.item), "plan", lineage)
-                    and row.get("model_launched")):
+                    and row.get("model_launched")
+                    and not (row.get("auto_family_flip") and row.get("legacy_plan_pin"))):
                 prior = row["model_launched"]
     if prior is None or prior.partition(":")[0] not in (rules["models"][legacy]["native"], rules["models"][legacy]["devin"]):
         return None
@@ -1168,6 +1169,10 @@ def _dispatch(args):
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
+    if role == "plan" and requested == route_decision.EXACT_SELECTOR:
+        raise route_decision.DecisionError(f"{requested} is reserved for the exact #297 lane; use ordinary plan effort")
+    if legacy is not None:
+        print(f"dispatch: legacy_plan_pin: {legacy['forced_selector']} (recorded lineage)", file=sys.stderr)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     if native_plan_requested and existing is not None and existing.get("hostId") != "local":
         raise common.ScopeError("native plan requires a local worktree")
@@ -1228,7 +1233,7 @@ def _dispatch(args):
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and legacy is None else None
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
@@ -1246,7 +1251,7 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
-        if legacy is not None:
+        if legacy is not None and not flip:
             raise DispatchError("quota wait: replacement would change the recorded plan selector", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -1263,6 +1268,8 @@ def _dispatch(args):
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override, **flip)
+    if legacy is not None:
+        row["legacy_plan_pin"] = legacy["forced_selector"]
     if round_number:
         row["repair_round"] = round_number
     if decision is not None:
@@ -1518,7 +1525,7 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence")
+              "quota_evidence", "legacy_plan_pin")
     row.update({key: old[key] for key in fields if key in old})
     if hook_flags := _handoff_hook_flags(old):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.

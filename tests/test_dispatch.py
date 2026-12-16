@@ -19,7 +19,7 @@ import unittest
 from unittest.mock import patch
 
 from conductor_orca import dispatch, observer, quota
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, fixture_gate, make_db, pools, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, fixture_gate, make_db, pools, usage, weekly_only_codex_usage
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
@@ -427,7 +427,8 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.task, dict({"id": "T-plan", "role": "plan", "tier": tier}, **extra))
         self.env.update(OMP=str(self.script("omp", OMP)), FIXTURE_PLAN_OMP="1")
 
-    def plan_usage(self, *, codex=0.8, devin=0.9, short=0.1, fetched=NOW, report_codex=True):
+    def plan_usage(self, *, codex=0.8, devin=0.9, short=0.1, fetched=NOW, report_codex=True,
+                   report_weekly=True, short_reset=True):
         raw = usage(codex=tuple((email, codex, 3 * DAY) for email in self.CODEX) if report_codex else (),
                     devin=(("one@example.test", devin, DAY),))
         for report in raw["reports"]:
@@ -435,9 +436,13 @@ class DispatchTest(unittest.TestCase):
                 continue
             if fetched is not None:
                 report["fetchedAt"] = int(fetched * 1000)
+            if not report_weekly:
+                report["limits"].clear()
             if short is not None:
-                report["limits"].append({"scope": {"windowId": "5h"},
-                                         "window": {"id": "5h", "resetsAt": int((NOW + HOUR) * 1000)},
+                window = {"id": "5h"}
+                if short_reset:
+                    window["resetsAt"] = int((NOW + HOUR) * 1000)
+                report["limits"].append({"scope": {"windowId": "5h"}, "window": window,
                                          "amount": {"remainingFraction": 1 - short}})
         self.write_json(self.env["USAGE"], raw)
 
@@ -472,11 +477,26 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("--agent claude --model claude-fable-5-2", result.stdout)
 
+    def test_scoped_plan_uses_codex_b_with_weekly_only_reports(self):
+        raw = weekly_only_codex_usage()
+        self.write_json(self.env["USAGE"], raw)
+        for tier in ("S", "M"):
+            with self.subTest(tier=tier):
+                self.plan_task(tier)
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn(f"{ASTRA63} reason=scoped_{tier}_plan; quota=none", preview.stderr)
+        decision, detail = fixture_gate("plan", "gpt", ASTRA63, "T-plan", raw, RULES, now=NOW,
+                                        state_path=self.env["QUOTA_STATE"], dry_run=True, with_detail=True)
+        self.assertEqual((decision["action"], decision["target"], detail["account"]), ("continue", None, "B"))
+        self.assertEqual(self.starts(), [])
+
     def test_native_plan_waits_without_fresh_codex_quota(self):
         self.plan_task()
         cases = (({"codex": 0}, "weekly_reserve"), ({"codex": .14}, "weekly_reserve"),
-                 ({"short": .96}, "window_5h"), ({"fetched": NOW - HOUR}, "quota_unknown"),
-                 ({"report_codex": False}, "quota_unknown"), ({"short": None}, "quota_unknown"),
+                 ({"short": .96}, "window_5h"), ({"short": .96, "short_reset": False}, "window_5h"),
+                 ({"fetched": NOW - HOUR}, "quota_unknown"), ({"report_codex": False}, "quota_unknown"),
+                 ({"report_weekly": False}, "quota_unknown"), ({"short": 1.01}, "quota_unknown"),
                  ({"fetched": None}, "quota_unknown"))
         for change, reason in cases:
             with self.subTest(change=change):
@@ -553,7 +573,7 @@ class DispatchTest(unittest.TestCase):
         self.plan_usage()
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
-        self.assertIn("exact override requires a fresh owner receipt", result.stderr)
+        self.assertIn(f"{EXACT} is reserved for the exact #297 lane", result.stderr)
         self.assertEqual(self.starts(), [])
 
     def test_existing_astra62_plan_lineage_keeps_its_recorded_selector(self):
@@ -568,10 +588,29 @@ class DispatchTest(unittest.TestCase):
                 result = self.launch()
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], prior)
+                self.assertEqual(self.records("ORCA_LEDGER")[-1]["legacy_plan_pin"], prior)
+                self.assertIn(f"legacy_plan_pin: {prior}", result.stderr)
         self.plan_task(id="sibling")
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
+
+    def test_legacy_plan_flips_for_gpt_out_and_restores_the_pin_after_recovery(self):
+        self.plan_task(id="repair-plan", lineage="first-plan")
+        old = dict(dispatch_event="dispatch", company="personal", item=12, task="task_prior",
+                   quota_task="first-plan", lineage="first-plan", role="plan", dispatch="ctx_prior",
+                   model_requested=ASTRA62, model_launched=ASTRA62)
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
+        self.plan_usage(codex=0, devin=.11, short=None)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["legacy_plan_pin"], row["flipped_from"], row["model_launched"]), (ASTRA62, ASTRA62, SONNET))
+        self.assertTrue(row["auto_family_flip"])
+        self.write_json(self.env["USAGE"], weekly_only_codex_usage())
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(f"--model {ASTRA62}", preview.stdout)
 
     def test_with_gpt_out_a_writer_runs_on_claude_with_the_quota_evidence(self):
         self.gpt_task()

@@ -9,6 +9,7 @@ from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, fixture_gate, poo
 
 SONNET = "anthropic/claude-sonnet-5-5:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
+ASTRA63 = "openai-codex/gpt-6.3-astra:high"
 
 
 LAST = {}
@@ -135,6 +136,26 @@ class TriggerTest(unittest.TestCase):
         self.assertEqual(d["action"], "continue")
         detail = LAST["detail"]
         self.assertEqual(detail["account"], "B")
+
+    def test_native_plan_uses_only_a_verified_floor_above_zero_and_below_reserve(self):
+        # Inject the already verified grant at the pure boundary. The current owner policy does not issue plan grants.
+        grant = {"openai-codex": {"floor": .05, "while_exhausted": "anthropic",
+                                 "owner_item": 201, "owner_event": "fixture"}}
+        for left, grants, rate_limited, expected in ((.08, None, False, "wait"),
+                                                     (.08, grant, False, "continue"),
+                                                     (.05, grant, False, "wait"),
+                                                     (.32, grant, True, "wait")):
+            with self.subTest(left=left, grant=bool(grants), rate_limited=rate_limited):
+                reading = pools(anthropic=(0, .1, 4 * DAY),
+                                codex=(("hoainho.work@x.test", 0, 3 * DAY), ("hoangtam.le@x.test", left, 3 * DAY)))
+                reading["openai-codex"]["accounts"][1]["window_5h_used"] = .1
+                d, _, _ = decide(current=ASTRA63, family="gpt", role="plan", p=reading,
+                                 grants=grants, rate_limited=rate_limited)
+                self.assertEqual((d["action"], d["target"]), (expected, None), d)
+                if expected == "continue":
+                    self.assertEqual(d["reserve_override"], "201/fixture")
+                elif rate_limited:
+                    self.assertEqual(d["reason"], "rate_limit_429")
 
     def test_rate_limit_429_hands_off(self):
         d, _, _ = decide(rate_limited=True)
