@@ -238,10 +238,10 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
                 capacity={"total": total, "per_provider": per_provider}, ledger_flags=[], tests_required=True)
 
 
-def _run_json(command, what):
+def _run_json(command, what, *, timeout=None):
     try:
-        result = subprocess.run(command, capture_output=True, text=True)
-    except OSError as exc:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
         raise NoChoiceError("%s failed: %s" % (what, exc))
     if result.returncode:
         raise NoChoiceError("%s failed: %s" % (what, (result.stderr or result.stdout).strip()[:300]))

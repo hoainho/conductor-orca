@@ -672,7 +672,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_review_without_decision_stays_on_astra62_for_fable_writer(self):
         self.astra63_review_task()
-        self.plan_usage(devin=.14, devin_reset=2 * DAY)
+        self.plan_usage(devin=.14, devin_reset=4 * DAY)
         preview = self.launch("--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
         self.assertIn(f"--model {ASTRA62}", preview.stdout)
@@ -719,7 +719,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_native_plan_preserves_owner_gpt_out_flip(self):
         self.plan_task()
-        self.plan_usage(codex=0, devin=.11, devin_reset=2 * DAY)
+        self.plan_usage(codex=0, devin=.11, devin_reset=4 * DAY)
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         [row] = self.records("ORCA_LEDGER")
@@ -812,7 +812,7 @@ class DispatchTest(unittest.TestCase):
                    quota_task="first-plan", lineage="first-plan", role="plan", dispatch="ctx_prior",
                    model_requested=ASTRA62, model_launched=ASTRA62)
         Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
-        self.plan_usage(codex=0, devin=.11, short=None, devin_reset=2 * DAY)
+        self.plan_usage(codex=0, devin=.11, short=None, devin_reset=4 * DAY)
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         row = self.records("ORCA_LEDGER")[-1]
@@ -1990,7 +1990,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_in_flight_astra62_plan_handoff_keeps_astra62(self):
         self.plan_task()
-        self.plan_usage(devin=.25, devin_reset=2 * DAY)
+        self.plan_usage(devin=.25, devin_reset=4 * DAY)
         self.audit_current_task()
         decision = self.approved(selector=ASTRA62)
         result = self.launch("--decision", decision)
@@ -2283,6 +2283,28 @@ class DispatchTest(unittest.TestCase):
                          ["worker-show", "dispatch-show", "show", "worker-start"])
         self.assertTrue(Path(self.env["STOPPED"]).exists())
 
+    def test_inflight_negative_overage_fences_before_handoff_to_healthy_native_lane(self):
+        self.gpt_task()
+        self.gpt_usage(devin=.8)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [initial] = self.records("ORCA_LEDGER")
+        self.assertEqual(initial["provider"], "devin")
+        raw = self.native_usage()
+        for report in raw["reports"]:
+            if report["provider"] == "devin":
+                report["metadata"]["overageBalanceUsd"] = -.2
+        self.write_json(self.env["USAGE"], raw)
+        result = self.retry("--running-credential", "101")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        original, signal, retry = self.records("ORCA_LEDGER")
+        self.assertEqual((signal["credential_id"], retry["retry_of"], retry["selected"]),
+                         (101, original["dispatch"], SOL))
+        calls = [c["args"][1] for c in self.records("CALLS")]
+        self.assertIn("worker-stop", calls)
+        self.assertLess(calls.index("worker-stop"), len(calls) - 1)
+        self.assertEqual(calls[-1], "worker-start")
+
     def test_launch_reports_stale_unblocked_slots_without_flipping_or_starting(self):
         self.gpt_task()
         self.write_json(self.env["USAGE"], usage(codex=tuple((name, 0, DAY) for name in self.CODEX),
@@ -2297,10 +2319,10 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
 
-    def test_launch_refuses_a_selectable_seat_at_the_sweep_floor(self):
+    def test_launch_refuses_a_selectable_seat_at_the_sweep_entry_margin(self):
         self.gpt_task()
         self.write_json(self.env["USAGE"], usage(
-            devin=(("floor@example.test", .02, DAY), ("sweep@example.test", .10, DAY))))
+            devin=(("floor@example.test", .01, DAY), ("sweep@example.test", .10, DAY))))
         result = self.launch()
         self.assertEqual(result.returncode, dispatch.WAIT, result.stderr)
         self.assertIn("dispatch: devin_stale_credentials: 101", result.stderr.splitlines())

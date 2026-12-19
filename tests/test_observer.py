@@ -7,8 +7,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from conductor_orca import ledger, ledger_span
+from conductor_orca import ledger, ledger_span, observer
 from tests.fakes import make_repo
+from tests.quota_fixtures import NOW, make_db, usage
 
 ROOT = Path(__file__).resolve().parents[1]
 RUN_ID = "21de2851-f65d-4be3-bb49-31a006381ba5"
@@ -90,6 +91,39 @@ class ObserverTest(unittest.TestCase):
         self.assertEqual((row.get("reason"), row.get("credential_id"), row["run_status"], row["outcome"]),
                          ("weekly_exhausted", 42, "quota", "pending"))
         self.assertNotIn("failed_precondition", self.ledger.read_text())
+
+    def test_wrapped_devin_attempt_is_interrupted_on_reported_overage(self):
+        raw = usage(devin=(("devin@example.test", .5, 86400),))
+        next(r for r in raw["reports"] if r["provider"] == "devin")["metadata"]["overageBalanceUsd"] = -.25
+        agent = self.root / "agent"
+        make_db(agent, raw=raw)
+        command = (
+            "#!" + sys.executable + "\n"
+            "import json, signal, sys\n"
+            "from pathlib import Path\n"
+            "a = sys.argv\n"
+            "rid = a[a.index('--session-id') + 1]\n"
+            "p = Path(a[a.index('--session-dir') + 1]) / ('time_' + rid + '.jsonl')\n"
+            "msg = dict(role='assistant', model='gpt-6-2-sol', provider='devin', credentialId=101)\n"
+            "p.write_text(json.dumps(dict(type='message', message=msg)) + '\\n')\n"
+            "signal.pause()\n"
+        )
+        fake = self.root / "omp"
+        fake.write_text(command)
+        fake.chmod(0o700)
+        args = ["--bot", "Nick", "--profile", "personal", "--item", "42", "--task", "task_42",
+                "--role", "implement", "--model-requested", "devin/gpt-6-2-sol", "--harness", "omp",
+                "--dispatch", "ctx_old", "--", str(fake), "--session-dir", str(self.root)]
+        with mock.patch.dict(os.environ, self.env | {"PI_CODING_AGENT_DIR": str(agent), "OMP_PROFILE": "",
+                                                   "QUOTA_STATE": str(self.root / "quota.json"), "QUOTA_NOW": str(NOW)}), \
+             mock.patch.object(observer, "DEVIN_POLL_SECONDS", .05), \
+             mock.patch.object(observer.quota, "read_live_usage", return_value=raw) as sample, \
+             mock.patch.object(observer.ledger_span, "emit_run", return_value=True):
+            self.assertEqual(observer.run_main(args), 143)
+        sample.assert_called_with("devin")
+        row = json.loads(self.ledger.read_text())
+        self.assertEqual((row["run_status"], row["reason"], row["credential_id"], row["dispatch"]),
+                         ("quota", "devin_seat_stopped", 101, "ctx_old"))
 
     def test_duplicate_run_key_and_metadata_in_replay(self):
         row = {"run_id": RUN_ID, "schema_version": 1, "ts": "2026-12-07T00:00:00+00:00",

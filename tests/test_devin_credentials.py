@@ -99,8 +99,46 @@ class DevinGateTest(unittest.TestCase):
                 self.assertEqual(decision["action"], "wait")
                 self.assertEqual(decision["devin_stale_credentials"], [1, 2, 3, 4, 5])
 
+    def test_sweep_window_and_entry_margin_use_strict_per_seat_boundaries(self):
+        for until, left, expected in (
+            (72 * HOUR + 1, .10, None),
+            (72 * HOUR, .10, DEVIN),
+            (20 * HOUR, .01, None),
+            (20 * HOUR, .0101, DEVIN),
+        ):
+            with self.subTest(until=until, left=left):
+                self.set_reports(weekly(1, left, reset=NOW + until, account="seat", aliases=[1, 2, 3, 4, 5]))
+                decision, _ = self.decide(current=SOL, boundary=True)
+                self.assertEqual(decision["target"], expected)
+
+    def test_negative_balance_refuses_admission_and_latches_until_weekly_reset(self):
+        raw = weekly(1, .50, reset=NOW + DAY, account="seat", aliases=[1, 2, 3, 4, 5])
+        raw["metadata"]["overageBalanceUsd"] = -.25
+        self.set_reports(raw)
+
+        def run(at):
+            return quota.run_gate("implement", "gpt", SOL, "T", self.raw, RULES,
+                                  now=at, boundary=True, notify=False)
+
+        self.assertEqual(run(NOW)["action"], "wait")
+        self.set_reports(weekly(1, .52, reset=NOW + DAY, at=NOW + 1, account="seat", aliases=[1, 2, 3, 4, 5]))
+        self.assertEqual(run(NOW + 1)["action"], "wait")
+        self.set_reports(weekly(1, .90, reset=NOW + 8 * DAY, at=NOW + DAY, account="seat", aliases=[1, 2, 3, 4, 5]))
+        self.assertEqual(run(NOW + DAY)["target"], DEVIN)
+
+    def test_decreased_purchased_balance_counts_as_overage_even_when_still_positive(self):
+        def reading(at, balance):
+            report = weekly(1, .5, reset=NOW + DAY, at=at, account="seat", aliases=[1, 2, 3, 4, 5])
+            report["metadata"]["overageBalanceUsd"] = balance
+            self.set_reports(report)
+            return quota.run_gate("implement", "gpt", SOL, "T", self.raw, RULES, now=at,
+                                  boundary=True, notify=False)
+
+        self.assertEqual(reading(NOW, 5.0)["target"], DEVIN)
+        self.assertEqual(reading(NOW + 1, 4.99)["action"], "wait")
+
     def test_sweep_uses_only_the_seat_with_its_own_eligible_reset_and_balance(self):
-        self.set_reports(weekly(1, .10, reset=NOW + 40 * HOUR, account="outside", aliases=[1, 2]),
+        self.set_reports(weekly(1, .10, reset=NOW + 73 * HOUR, account="outside", aliases=[1, 2]),
                          weekly(3, .10, reset=NOW + 20 * HOUR, account="inside", aliases=[3, 4, 5]))
         decision, detail = self.decide(current=SOL)
         self.assertEqual((decision["target"], decision["reason"], detail.get("credential_id")),
@@ -112,7 +150,7 @@ class DevinGateTest(unittest.TestCase):
         for reset, at in ((None, NOW), (NOW + 20 * HOUR, NOW - 2 * HOUR)):
             with self.subTest(reset=reset, at=at):
                 self.set_reports(weekly(1, .40, reset=reset, at=at, account="unknown", aliases=[1, 2]),
-                                 weekly(3, .10, reset=NOW + 40 * HOUR, account="outside", aliases=[3, 4, 5]))
+                                 weekly(3, .10, reset=NOW + 73 * HOUR, account="outside", aliases=[3, 4, 5]))
                 decision, detail = self.decide(current=SOL)
                 self.assertEqual(decision["action"], "wait")
                 self.assertFalse(detail["sweep"])

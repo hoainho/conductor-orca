@@ -11,6 +11,7 @@ WEEKLY = "devin:quota:weekly"
 LIVE_MAX_AGE = 15 * 60  # OMP 19.4.7 defaults to a 5 minute refresh
 HISTORY_MAX_AGE = 90 * 60  # OMP history samples hourly
 WEEKLY_EXHAUSTED = "weekly_exhausted"
+SEAT_STOPPED = "devin_seat_stopped"
 
 
 def credential_id(value):
@@ -27,6 +28,7 @@ class Week:
     reset: float
     at: float
     window_5h_used: float | None = None
+    overage_balance: float | None = None
 
 
 def _week(left, reset_ms, at_ms, now, max_age, h5=None):
@@ -130,10 +132,13 @@ def live_weeks(raw, inventory, now, history):
                 if claims.setdefault(alias, seat) != seat:
                     conflicts.add(alias)
         if ids:
-            reports.append((cid, ids, at, report.get("status"), report.get("limits") or ()))
+            # The OMP seat-management adapter omits the signed balance at zero.
+            balance = meta.get("overageBalanceUsd", 0 if meta.get("source") == "seat-management" else None)
+            reports.append((cid, ids, at, report.get("status"), report.get("limits") or (),
+                            balance if _number(balance) else None))
 
     bindings, weeks, short, blocked = {}, {}, {}, {}
-    for cid, ids, at, status, limits in reports:
+    for cid, ids, at, status, limits, balance in reports:
         # A contradictory representative cannot prove quota for its aliases.
         if cid in conflicts:
             continue
@@ -146,7 +151,7 @@ def live_weeks(raw, inventory, now, history):
             bindings[alias] = seat
         if seat not in weeks and isinstance(seat, str) and seat in history:
             weeks[seat] = history[seat]
-        if _exhausted(status, None):
+        if _exhausted(status, None) or (balance is not None and balance < 0):
             blocked[seat] = max(blocked.get(seat, 0), at / 1000)
         for limit in limits:
             window = limit.get("window") or {}
@@ -154,21 +159,25 @@ def live_weeks(raw, inventory, now, history):
             left = amount.get("remainingFraction")
             if window.get("id") == "5h" and _number(left) and 0 <= left <= 1:
                 short[seat] = max(short.get(seat, 0), 1 - left)
+            stopped = _exhausted(limit.get("status"), amount.get("usedFraction")) or (_number(left) and left <= 0)
+            # A funded Pro seat can start paying after its daily inclusion runs out too.
+            if limit.get("id") == "devin:quota:daily" and stopped and balance is not None and balance > 0:
+                blocked[seat] = max(blocked.get(seat, 0), at / 1000)
             if limit.get("id") != WEEKLY or window.get("id") != "7d":
                 continue
-            if _exhausted(limit.get("status"), amount.get("usedFraction")):
+            if stopped:
                 blocked[seat] = max(blocked.get(seat, 0), at / 1000)
                 left = 0
             if week := _week(left, window.get("resetsAt"), at, now, LIVE_MAX_AGE):
                 old = weeks.get(seat)
                 if old is None or (week.at, -week.left, -week.reset) > (old.at, -old.left, -old.reset):
-                    weeks[seat] = week
+                    weeks[seat] = replace(week, overage_balance=balance)
     for seat in weeks.keys() & blocked.keys():
-        if weeks[seat].at <= blocked[seat]:
-            weeks[seat] = replace(weeks[seat], left=0)
+        weeks[seat] = replace(weeks[seat], left=0)
     for seat in weeks.keys() & short.keys():
         weeks[seat] = replace(weeks[seat], window_5h_used=short[seat])
-    return ({cid: weeks[seat] for cid, seat in bindings.items() if not inventory[cid][0] and seat in weeks}, bindings)
+    return ({cid: weeks[seat] for cid, seat in bindings.items() if seat in weeks}, bindings,
+            {cid: blocked[seat] for cid, seat in bindings.items() if seat in blocked})
 
 
 def selectable(inventory, cid, now):

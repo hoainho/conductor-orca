@@ -192,7 +192,7 @@ class TriggerTest(unittest.TestCase):
 
     def test_handoff_never_changes_family(self):
         d, _, _ = decide(current=SOL, family="gpt",
-                         p=pools(codex=(("a@x", 0.0, 3 * DAY),), devin=(("d@x", 0.05, 3 * DAY),)))
+                         p=pools(codex=(("a@x", 0.0, 3 * DAY),), devin=(("d@x", 0.05, 4 * DAY),)))
         self.assertEqual(d["action"], "wait")
         self.assertIsNone(d["target"])
 
@@ -216,21 +216,23 @@ class DevinSweepTest(unittest.TestCase):
                                  ("handoff", "devin_sweep", "devin/claude-sonnet-5-5:high"))
 
     def test_outside_window_retains_the_normal_reserve(self):
-        d, _, _ = decide(p=pools(devin=(("a@x", 0.10, 40 * HOUR),)), rate_limited=True)
+        d, _, _ = decide(p=pools(devin=(("a@x", 0.10, 72 * HOUR + 1),)), rate_limited=True)
         self.assertEqual((d["action"], d["reason"], d["target"]), ("wait", "rate_limit_429", None))
 
-    def test_running_sweep_waits_at_the_floor_even_in_exhaustion_mode(self):
-        d, state, _ = decide(p=pools(devin=(("a@x", 0.40, 20 * HOUR),)))
+    def test_running_sweep_uses_included_quota_below_entry_margin_but_stops_at_zero(self):
+        def reading(left):
+            return pools(anthropic=(0.10, 0.1, 4 * DAY),
+                         codex=(("hoainho.work@example.test", 0.10, 4 * DAY),
+                                ("hoangtam.le@example.test", 0.10, 4 * DAY)),
+                         devin=(("a@x", left, 20 * HOUR),))
+        d, state, _ = decide(p=reading(.40))
         current = d["target"]
-        for left in (0.02, 0.019, 0):
+        for left, expected in ((.01, ("continue", "devin_sweep")), (.001, ("continue", "devin_sweep")),
+                               (0, ("wait", "weekly_reserve"))):
             with self.subTest(left=left):
-                d, _, _ = decide(current=current, state=state, p=pools(
-                    anthropic=(0.10, 0.1, 4 * DAY),
-                    codex=(("hoainho.work@example.test", 0.10, 4 * DAY),
-                           ("hoangtam.le@example.test", 0.10, 4 * DAY)),
-                    devin=(("a@x", left, 20 * HOUR),)))
+                d, _, _ = decide(current=current, state=state, p=reading(left))
                 self.assertTrue(LAST["detail"]["exhaustion_mode"])
-                self.assertEqual((d["action"], d["reason"]), ("wait", "weekly_reserve"))
+                self.assertEqual((d["action"], d["reason"]), expected)
 
     def test_sweep_preserves_the_selected_family_for_independent_roles(self):
         p = pools(devin=(("a@x", 0.10, 20 * HOUR),))
@@ -304,7 +306,7 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(sum(s.startswith("Xoay ngày ảo") for s in subjects), len(rotations))
 
     def test_exhaustion_mode_drops_reserve_and_waives_independence(self):
-        p = pools(anthropic=(0.1, 0.1, 3 * DAY), codex=(("a@x", 0.12, 3 * DAY),), devin=(("d@x", 0.14, 3 * DAY),))
+        p = pools(anthropic=(0.1, 0.1, 3 * DAY), codex=(("a@x", 0.12, 3 * DAY),), devin=(("d@x", 0.14, 4 * DAY),))
         d, state, events = decide(p=p)
         self.assertTrue(state["exhaustion_mode"])
         self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
@@ -317,7 +319,7 @@ class RotationTest(unittest.TestCase):
         self.assertEqual([e["subject"] for e in events], ["Chế độ cạn quota"])
 
     def test_exhaustion_mode_needs_all_three_pools_low(self):
-        p = pools(anthropic=(0.1, 0.1, 3 * DAY), codex=(("a@x", 0.12, 3 * DAY),), devin=(("d@x", 0.5, 3 * DAY),))
+        p = pools(anthropic=(0.1, 0.1, 3 * DAY), codex=(("a@x", 0.12, 3 * DAY),), devin=(("d@x", 0.5, 4 * DAY),))
         d, state, _ = decide(p=p)
         self.assertFalse(state["exhaustion_mode"])
         self.assertEqual((d["action"], d["reason"]), ("handoff", "weekly_reserve"))

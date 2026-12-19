@@ -108,7 +108,7 @@ class SweepTest(unittest.TestCase):                  # review item 3
         self.assertEqual((d["action"], d["reason"]), ("handoff", "devin_sweep"))
 
     def test_left_and_reset_come_from_the_same_account(self):
-        d, _, _, _ = go(pools(devin=(("a@x", .02, 12 * HOUR), ("b@x", .9, 144 * HOUR))))
+        d, _, _, _ = go(pools(devin=(("a@x", .01, 12 * HOUR), ("b@x", .9, 144 * HOUR))))
         self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
 
 

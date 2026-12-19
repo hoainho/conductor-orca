@@ -37,6 +37,7 @@ def quota_gate_main(argv=None):
     errors.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
     errors.add_argument("--weekly-exhausted", action="store_true", help="the current Devin turn hit its weekly limit")
     p.add_argument("--credential-id", type=int, help="known credential of the failed Devin turn")
+    p.add_argument("--running-credential", type=int, help="inspect this exact running Devin credential for a hard stop")
     p.add_argument("--model-error", action="store_true",
                    help="only the current model is unavailable (chore: MiniMax-M4 -> M3.1 Flash in the same pool)")
     p.add_argument("--context-tokens", type=int)
@@ -54,7 +55,8 @@ def quota_gate_main(argv=None):
                                           rate_limited=a.rate_limited, model_error=a.model_error, boundary=a.boundary,
                                           context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True,
                                           weekly_error=a.weekly_exhausted, failed_id=a.credential_id,
-                                          allow_devin_share=not a.no_devin_share, pin_current=a.pin_current)
+                                          allow_devin_share=not a.no_devin_share, pin_current=a.pin_current,
+                                          running_id=a.running_credential)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)
     except (OSError, ValueError, KeyError) as exc:
