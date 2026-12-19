@@ -184,7 +184,7 @@ def _poll_devin(transcripts):
             return None
         if signal or quota.observe_devin_stops(quota.read_live_usage("devin"), credential):
             return credential
-    except (OSError, ValueError, quota.UsageError) as exc:
+    except (OSError, ValueError, quota.GateError) as exc:
         print(f"observer-run: Devin quota sample unavailable: {type(exc).__name__}", file=sys.stderr)
     return None
 

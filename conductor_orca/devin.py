@@ -134,7 +134,7 @@ def live_weeks(raw, inventory, now, history):
         if ids:
             reports.append((cid, ids, at, report.get("status"), report.get("limits") or (), overage_balance(meta)))
 
-    bindings, weeks, short, blocked = {}, {}, {}, {}
+    bindings, weeks, short, blocked, balances = {}, {}, {}, {}, {}
     for cid, ids, at, status, limits, balance in reports:
         # A contradictory representative cannot prove quota for its aliases.
         if cid in conflicts:
@@ -146,9 +146,12 @@ def live_weeks(raw, inventory, now, history):
         seat = claims.get(next(iter(ids)), cid)
         for alias in ids:
             bindings[alias] = seat
-        if seat not in weeks and isinstance(seat, str) and seat in history:
-            weeks[seat] = history[seat]
-        if _exhausted(status, None) or (balance is not None and balance < 0):
+        if balance is not None:
+            observed = at / 1000, balance
+            prior = balances.get(seat)
+            if prior is None or (observed[0], -balance) > (prior[0], -prior[1]):
+                balances[seat] = observed
+        if _exhausted(status, None):
             blocked[seat] = max(blocked.get(seat, 0), at / 1000)
         for limit in limits:
             window = limit.get("window") or {}
@@ -169,12 +172,15 @@ def live_weeks(raw, inventory, now, history):
                 old = weeks.get(seat)
                 if old is None or (week.at, -week.left, -week.reset) > (old.at, -old.left, -old.reset):
                     weeks[seat] = replace(week, overage_balance=balance)
+    for seat in set(bindings.values()) & history.keys():
+        if seat not in weeks or history[seat].at > weeks[seat].at:
+            weeks[seat] = history[seat]
     for seat in weeks.keys() & blocked.keys():
         weeks[seat] = replace(weeks[seat], left=0)
     for seat in weeks.keys() & short.keys():
         weeks[seat] = replace(weeks[seat], window_5h_used=short[seat])
     return ({cid: weeks[seat] for cid, seat in bindings.items() if seat in weeks}, bindings,
-            {cid: blocked[seat] for cid, seat in bindings.items() if seat in blocked})
+            {cid: blocked[seat] for cid, seat in bindings.items() if seat in blocked}, balances)
 
 
 def overage_balance(meta):
@@ -184,8 +190,7 @@ def overage_balance(meta):
 
 
 def unfunded(balance):
-    """Owner rule: never bill overage. Only a balance proven exactly 0 may use included quota below the reserve; a
-    funded, negative or unknown balance could be spent once the included quota runs out inside a turn."""
+    """Ordinary sweep admission requires a proven zero balance; explicit owner exemptions are handled by the gate."""
     return balance is not None and balance == 0
 
 

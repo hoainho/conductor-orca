@@ -123,8 +123,11 @@ if args[0] == "terminal":
     elif verb == "create":
         assert opt("--worktree") == "id:" + wt
         command = shlex.split(opt("--command"))
-        conf = Path(command[command.index("--config") + 1])
-        assert conf.is_file() and conf.stat().st_mode & 0o777 == 0o400
+        if "FIXTURE_SWEEP_OMP" in os.environ:
+            assert any(Path(arg).name == "observer-run" for arg in command)
+        else:
+            conf = Path(command[command.index("--config") + 1])
+            assert conf.is_file() and conf.stat().st_mode & 0o777 == 0o400
         result = {"terminal": terminal}
     else:
         assert opt("--terminal") == handle
@@ -165,6 +168,10 @@ if verb == "worker-start":
     if "--terminal" in args:
         assert opt("--terminal") == "term_fixture"
         assert all(flag not in args for flag in ("--agent", "--model", "--effort", "--worktree"))
+        if os.environ.get("FIXTURE_SWEEP_OMP"):
+            print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_sweep", "taskId": "task_sweep",
+                                                    "runId": "run_test", "state": "ready"}}))
+            sys.exit(0)
         if opt("--item") == "297":
             assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
             print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
@@ -484,7 +491,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_owner_review_uses_normal_review_tools(self):
         worktree = self.astra63_review_task()
-        self.plan_usage(devin=.14)
+        self.plan_usage(devin=.14, devin_reset=4 * DAY)
         normal = self.launch("--worktree", worktree, "--dry-run")
         self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
         worker = shlex.split(normal.stdout)
@@ -1011,6 +1018,41 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("no open Claude agent", result.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "list"])
         self.assertFalse((worktree / ".claude").exists())
+
+    def test_dispatch_funded_sweep_adopts_an_observed_terminal_and_binds_its_signal(self):
+        raw = usage(anthropic=(.9, .91, 6 * DAY), devin=(("18@example.test", .11, DAY),), devin_balance=1337)
+        report = next(row for row in raw["reports"] if row["provider"] == "devin")
+        report["metadata"].update(credentialId=18, accountId="funded")
+        self.write_json(self.env["USAGE"], raw)
+        rules = json.loads(json.dumps(RULES))
+        rules["pacing"]["devin_sweep"]["funded_balance_exempt"] = [
+            {"seat": "18", "owner_ref": "item138:e9617", "expires": quota.iso(NOW + HOUR)}
+        ]
+        self.env["ROUTING_RULES"] = str(self.root / "rules.json")
+        self.write_json(self.env["ROUTING_RULES"], rules)
+        self.env["FIXTURE_SWEEP_OMP"] = "1"
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("observer-run", preview.stdout)
+        self.assertIn("--terminal", preview.stdout)
+        self.assertEqual(self.starts(), [])
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [start] = self.starts()
+        self.assertEqual(start[start.index("--terminal") + 1], "term_fixture")
+        [launch] = self.records("ORCA_LEDGER")
+        [created] = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]]
+        command = shlex.split(created[created.index("--command") + 1])
+        self.assertEqual(launch["observer_run_id"], command[command.index("--run-id") + 1])
+        self.assertEqual(launch["model_launched"], "devin/claude-sonnet-5-5:high")
+        signal = dict(run_id=launch["observer_run_id"], schema_version=1, provider="devin", dispatch=None,
+                      model_requested=launch["model_launched"], run_status="quota", reason="devin_seat_stopped",
+                      credential_id=18, **{k: launch[k] for k in ("company", "bot", "role", "attempt")})
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(signal), file=handle)
+            print(json.dumps(dict(signal, run_id="unrelated", credential_id=99)), file=handle)
+        with patch.dict(os.environ, ORCA_LEDGER=self.env["ORCA_LEDGER"]):
+            self.assertEqual(dispatch._predecessor_rows("ctx_sweep", "task_sweep")[1]["credential_id"], 18)
 
     def test_omp_dispatch_does_not_require_scope_or_prepare_hooks(self):
         worktree = self.guard_worktree()
@@ -1883,7 +1925,12 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], usage(devin=(("d@x", .9, 30 * HOUR),)))
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        _, create, adopt = map(shlex.split, result.stdout.splitlines())
+        wrapper = shlex.split(create[create.index("--command") + 1])
+        self.assertIn(str(ROOT / "bin/observer-run"), wrapper)
+        self.assertEqual(wrapper[wrapper.index("--model-requested") + 1], "devin/claude-sonnet-5-5:high")
+        self.assertEqual(adopt[1:3], ["orchestration", "worker-start"])
+        self.assertIn("--terminal", adopt)
 
     def test_new_dispatch_rejects_worktree_in_another_repo(self):
         profile = json.loads(self.profile.read_text())
@@ -2305,6 +2352,14 @@ class DispatchTest(unittest.TestCase):
         self.assertLess(calls.index("worker-stop"), len(calls) - 1)
         self.assertEqual(calls[-1], "worker-start")
 
+    def assert_observed_gpt_sweep_launches(self):
+        self.env["FIXTURE_SWEEP_OMP"] = "1"
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [start] = self.starts()
+        self.assertEqual(start[start.index("--terminal") + 1], "term_fixture")
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
+
     def test_launch_reports_stale_unblocked_slots_without_flipping_or_starting(self):
         self.gpt_task()
         self.write_json(self.env["USAGE"], usage(codex=tuple((name, 0, DAY) for name in self.CODEX),
@@ -2315,9 +2370,7 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(self.starts())
         make_db(Path(self.env["PI_CODING_AGENT_DIR"]), [(101, "oauth", None), (102, "api_key", None)],
                 [(101, "devin:oauth", int((NOW + DAY) * 1000))])
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
+        self.assert_observed_gpt_sweep_launches()
 
     def test_launch_refuses_a_selectable_seat_at_the_sweep_entry_margin(self):
         self.gpt_task()
@@ -2330,9 +2383,7 @@ class DispatchTest(unittest.TestCase):
 
         make_db(Path(self.env["PI_CODING_AGENT_DIR"]), [(101, "oauth", None), (102, "api_key", None)],
                 [(101, "devin:oauth", int((NOW + DAY) * 1000))])
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
+        self.assert_observed_gpt_sweep_launches()
 
     def test_launch_waits_for_selectable_devin_seat_without_a_reading(self):
         self.gpt_task()
@@ -2349,9 +2400,7 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(self.starts())
 
         make_db(agent_dir, credentials, [(10, "devin:oauth", int((NOW + DAY) * 1000))])
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["selected"], "devin/gpt-6-2-sol:high")
+        self.assert_observed_gpt_sweep_launches()
 
     def test_handoff_does_not_start_after_failed_or_unproven_stop(self):
         self.prepare_retry()

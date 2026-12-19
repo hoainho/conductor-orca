@@ -29,6 +29,8 @@ def main():
             dispatch._EXACT_OMP_SHA = os.environ["FIXTURE_EXACT_OMP_SHA"]
         if "FIXTURE_EXACT_OMP_SHA" in os.environ or "FIXTURE_PLAN_OMP" in os.environ:
             dispatch._exact_running = lambda pid, argv: pid == 424242 and Path(argv[0]).parent == Path(home).resolve()
+        if "FIXTURE_SWEEP_OMP" in os.environ:
+            dispatch._exact_running = lambda pid, argv: pid == 424242 and str(root / "bin/observer-run") in argv
     script = str(root / "bin" / command)
     sys.argv = [script, *args]
     runpy.run_path(script, run_name="__main__")

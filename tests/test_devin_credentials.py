@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from conductor_orca import observer, quota
-from tests.quota_fixtures import DAY, HOUR, NOW, RULES, make_db, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, make_db, usage
 
 SOL = "openai-codex/gpt-6.2-sol:high"
 DEVIN = "devin/gpt-6-2-sol:high"
@@ -43,10 +43,18 @@ class DevinGateTest(unittest.TestCase):
             ("hoainho.work@example.test", 0, 6 * DAY), ("hoangtam.le@example.test", 0, 6 * DAY)))
         self.raw["reports"].extend(weekly(cid, 0 if cid < 5 else 1) for cid in range(1, 6))
 
-    def decide(self, *, now=NOW, current=DEVIN, **kwargs):
-        return quota.run_gate("implement", "gpt", current, "T", self.raw, RULES, now=now,
-                              state_path=self.root / "state.json", dry_run=True, notify=False, with_detail=True,
+    def decide(self, *, now=NOW, current=DEVIN, rules=RULES, dry_run=True, **kwargs):
+        return quota.run_gate("implement", "gpt", current, "T", self.raw, rules, now=now,
+                              state_path=str(self.root / "state.json"), dry_run=dry_run, notify=False, with_detail=True,
                               **kwargs)
+
+    def funded_sweep_rules(self, *ids):
+        rules = clone(RULES)
+        rules["pacing"]["devin_sweep"]["funded_balance_exempt"] = [
+            {"seat": str(cid), "owner_ref": "item138:e9617", "expires": quota.iso(NOW + HOUR)}
+            for cid in ids or (18,)
+        ]
+        return rules
 
     def set_reports(self, *reports):
         self.raw["reports"] = [r for r in self.raw["reports"] if r["provider"] != "devin"] + list(reports)
@@ -126,6 +134,90 @@ class DevinGateTest(unittest.TestCase):
                 if expected is None:
                     self.assertEqual(decision["action"], "wait")
                     self.assertNotEqual(decision["reason"], "devin_sweep")
+
+    def test_owner_funded_sweep_admission_requires_exact_seat_fresh_balance_and_active_window(self):
+        rules = self.funded_sweep_rules()
+        for cid, seat, left, balance, until, at, allowed in (
+            (18, "funded", .02, 1337, 72 * HOUR, NOW, True),
+            (18, "funded", .01, 1337, 20 * HOUR, NOW, False),
+            (18, "funded", .02, 1337, 72 * HOUR + 1, NOW, False),
+            (18, "funded", .02, 1337, 20 * HOUR, NOW + HOUR - 1, True),
+            (18, "funded", .02, 1337, 20 * HOUR, NOW + HOUR, False),
+            (18, "funded", .02, None, 20 * HOUR, NOW, False),
+            (18, "funded", .02, -1, 20 * HOUR, NOW, True),
+            (18, "funded", .02, -1, 20 * HOUR, NOW + HOUR, False),
+            (19, "funded", .02, -1, 20 * HOUR, NOW, False),
+            (18, None, .02, 1337, 20 * HOUR, NOW, False),
+            (19, "funded", .02, 1337, 20 * HOUR, NOW, False),
+        ):
+            with self.subTest(cid=cid, seat=seat, left=left, balance=balance, until=until, at=at):
+                make_db(self.root, [(cid, "oauth", None)])
+                self.set_reports(weekly(cid, left, reset=at + until, at=at, account=seat, balance=balance))
+                decision, detail = self.decide(now=at, current=SOL, rules=rules)
+                self.assertEqual((decision["action"], decision["target"], detail.get("credential_id")),
+                                 ("handoff", DEVIN, cid) if allowed else ("wait", None, None))
+
+    def test_funded_sweep_uses_fresh_signed_balances_when_history_disagrees_by_rounding(self):
+        make_db(self.root, [(10, "oauth", None), (15, "oauth", None), (16, "oauth", None), (18, "oauth", None)])
+        self.set_history(("account:seat18", "seat18", .11, NOW))
+        reset = NOW + DAY
+        self.set_reports(weekly(10, .10, reset=reset, account="seat15", aliases=[10, 15], balance=-2.57),
+                         weekly(16, .10, reset=reset, account="seat16", balance=-1.63),
+                         weekly(18, .11, reset=reset, account="seat18", balance=1337.0))
+        decision, detail = self.decide(current=SOL, rules=self.funded_sweep_rules(15, 16, 18))
+        self.assertEqual((decision["reason"], detail.get("credential_id")), ("devin_sweep", 10))
+        self.assertNotIn("devin_stale_credentials", decision)
+
+    def test_funded_sweep_never_clears_an_existing_ambiguous_weekly_stop(self):
+        make_db(self.root, [(15, "oauth", None), (18, "oauth", None)])
+        reset = NOW + DAY
+        state = quota.new_state()
+        state["devin_meter"] = {quota._devin_key("seat15"): dict(at=NOW - 1, reset=reset, balance=None, stopped=True)}
+        quota.write_state(str(self.root / "state.json"), state)
+        self.set_reports(weekly(15, .10, reset=reset, account="seat15", balance=-2.57),
+                         weekly(18, .11, reset=reset, account="seat18", balance=1337.0))
+        decision, detail = self.decide(current=SOL, rules=self.funded_sweep_rules(15, 18))
+        self.assertEqual((decision["reason"], detail.get("credential_id")), ("devin_sweep", 18))
+        self.assertEqual(decision.get("devin_stale_credentials"), [15])
+
+    def test_funded_sweep_still_refuses_other_selectable_seats_under_the_reserve(self):
+        make_db(self.root, [(15, "oauth", None), (16, "oauth", None), (18, "oauth", None)])
+        reset = NOW + DAY
+        self.set_reports(weekly(15, .12, reset=reset, account="negative", balance=-1),
+                         weekly(16, .12, reset=reset, account="different-funded", balance=50),
+                         weekly(18, .11, reset=reset, account="funded", balance=1337))
+        decision, detail = self.decide(current=SOL, rules=self.funded_sweep_rules())
+        self.assertEqual((decision["reason"], detail.get("credential_id")), ("devin_sweep", 18))
+        self.assertEqual(decision.get("devin_stale_credentials"), [15, 16])
+
+    def test_funded_sweep_running_floor_and_stops_are_bound_to_admitted_balance(self):
+        make_db(self.root, [(18, "oauth", None)])
+        rules = self.funded_sweep_rules()
+        for stop in ("zero", "exhausted", "billed", "billed_negative", "billed_without_week"):
+            with self.subTest(stop=stop):
+                (self.root / "state.json").unlink(missing_ok=True)
+                reset = NOW + DAY
+
+                baseline = -2.57 if stop == "billed_negative" else 1337
+
+                def sample(n, left, balance=baseline, status=None, limit=WEEK):
+                    self.set_reports(weekly(18, left, reset=reset, at=NOW + n, account="funded",
+                                            balance=balance, status=status, limit=limit))
+
+                sample(0, .10)
+                decision, _ = self.decide(current=SOL, rules=rules, dry_run=False)
+                self.assertEqual(decision["reason"], "devin_sweep")
+                sample(1, .001)
+                decision, _ = self.decide(now=NOW + 1, running_id=18, rules=rules, dry_run=False)
+                self.assertEqual((decision["action"], decision["reason"]), ("continue", "devin_sweep"))
+                sample(2, 0 if stop == "zero" else .001, balance=baseline - .01 if stop.startswith("billed") else baseline,
+                       status="exhausted" if stop == "exhausted" else None,
+                       limit="devin:credits:flex" if stop == "billed_without_week" else WEEK)
+                with patch.object(quota, "now_ts", return_value=NOW + 2), patch.object(quota, "load_rules", return_value=rules):
+                    self.assertTrue(quota.observe_devin_stops(self.raw, 18))
+                sample(3, .12)
+                decision, _ = self.decide(now=NOW + 3, running_id=18, rules=rules)
+                self.assertEqual((decision["action"], decision.get("devin_stop")), ("wait", 18))
 
     def test_running_funded_or_unknown_seat_keeps_the_reserve_inside_the_window(self):
         for balance, expected in ((50.0, "wait"), (None, "wait"), (0.0, "continue")):

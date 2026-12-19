@@ -208,6 +208,23 @@ class TriggerTest(unittest.TestCase):
 
 
 class SweepRulesTest(unittest.TestCase):
+    def test_item_138_home_chat_approves_three_seats_until_the_same_reset(self):
+        entries = RULES["pacing"]["devin_sweep"]["funded_balance_exempt"]
+        self.assertEqual({entry["seat"] for entry in entries}, {"15", "16", "18"})
+        self.assertEqual({entry["owner_ref"] for entry in entries}, {"item138:home-chat:2026-12-19"})
+        self.assertEqual({entry["expires"] for entry in entries}, {"2026-12-20T08:00:00Z"})
+
+    def test_funded_exemptions_require_unique_credentials_owner_reference_and_utc_expiry(self):
+        entry = {"seat": "18", "owner_ref": "item138:e9617", "expires": "2026-12-20T08:00:00Z"}
+        self.assertEqual(self.load(funded_balance_exempt=[entry])["pacing"]["devin_sweep"]["funded_balance_exempt"],
+                         [entry])
+        for invalid in (None, entry, [None], [entry, entry], [dict(entry, seat="018")],
+                        [dict(entry, seat="0")], [dict(entry, seat=18)], [dict(entry, seat="9007199254740992")],
+                        [dict(entry, owner_ref="item138")], [dict(entry, expires="2026-12-20")],
+                        [dict(entry, expires="2026-02-30T08:00:00Z")], [dict(entry, until=entry["expires"])]):
+            with self.subTest(invalid=invalid), self.assertRaises(quota.GateError):
+                self.load(funded_balance_exempt=invalid)
+
     def load(self, **sweep):
         rules = clone(RULES)
         rules["pacing"]["devin_sweep"].update(sweep)

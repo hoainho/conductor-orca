@@ -13,6 +13,7 @@ plus "reserve_override":"<item>/<event>" only when a review step runs on a weekl
 and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every enabled
 Devin credential is proven under the writer's reserve. Selectable Devin credentials without fresh weekly readings
 appear by id only in "devin_stale_credentials", along with seats that could violate the applicable floor at launch.
+"devin_sweep":true identifies a new sweep attempt, including one admitted by a virtual-day rotation.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception). Normal pacing does not
 return to native mid-task. A confirmed included-quota or overage stop on the running Devin credential is a hard
@@ -24,6 +25,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -69,6 +71,33 @@ def _check_sweep_rules(rules):
     if _number(floor) is None or not 0 <= floor <= margin:
         raise GateError("pacing.devin_sweep.floor_left must be a number from 0 up to entry_margin %r, not %r"
                         % (margin, floor))
+    exemptions = cfg.get("funded_balance_exempt", [])
+    if not isinstance(exemptions, list):
+        raise GateError("pacing.devin_sweep.funded_balance_exempt must be a list")
+    seats = set()
+    for i, entry in enumerate(exemptions):
+        field = f"pacing.devin_sweep.funded_balance_exempt[{i}]"
+        if not isinstance(entry, dict) or entry.keys() != {"seat", "owner_ref", "expires"}:
+            raise GateError(f"{field} must contain seat, owner_ref and expires")
+        seat, owner, expires = entry["seat"], entry["owner_ref"], entry["expires"]
+        if (not isinstance(seat, str) or not re.fullmatch(r"[1-9][0-9]{0,15}", seat)
+                or not devin.credential_id(int(seat)) or seat in seats):
+            raise GateError(f"{field}.seat must be a unique OMP credential ID string")
+        if not isinstance(owner, str) or not re.fullmatch(
+                r"item[1-9][0-9]*:(?:e[1-9][0-9]*|home-chat:[0-9]{4}-[0-9]{2}-[0-9]{2})", owner):
+            raise GateError(f"{field}.owner_ref must identify an owner item and event or dated Home chat")
+        if ":home-chat:" in owner:
+            try:
+                datetime.fromisoformat(owner.rsplit(":", 1)[1])
+            except ValueError:
+                raise GateError(f"{field}.owner_ref Home chat date is invalid") from None
+        try:
+            if not isinstance(expires, str) or not re.fullmatch(r"[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}Z", expires):
+                raise ValueError
+            datetime.fromisoformat(expires)
+        except ValueError:
+            raise GateError(f"{field}.expires must be a UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)") from None
+        seats.add(seat)
 
 
 def default_state_path():
@@ -267,48 +296,47 @@ def _devin_key(seat):
     return f"credential:{seat}" if isinstance(seat, int) else _account_id("devin", seat)
 
 
-def _measure_devin(raw, now, meter, failed_id=None):
+def _measure_devin(raw, now, meter, failed_id=None, sweep_cfg=None):
     """Latch stops by seat until its observed weekly reset. Never persist vendor identities or auth data."""
     inventory, history = devin.read_metadata(history_at=now)
-    readings, seats, blocked = devin.live_weeks(raw, inventory, now, history)
+    readings, seats, blocked, balances = devin.live_weeks(raw, inventory, now, history)
+    exempt = _funded_sweep_credentials(sweep_cfg or {}, seats, now)
     meter = {k: v for k, v in (meter or {}).items() if v["reset"] is None or v["reset"] > now}
-    by_seat = {}
-    weeks = {}
-    stopped = set(blocked)
-    for cid, at in blocked.items():
-        if cid not in readings:
-            key = _devin_key(seats[cid])
-            old = meter.get(key)
-            meter[key] = dict(at=max(at, old["at"]) if old else at, reset=old["reset"] if old else None,
-                              balance=old["balance"] if old else None, stopped=True)
-    for cid, week in readings.items():
-        seat = seats[cid]
+    by_seat, weeks, stopped = {}, {}, []
+    for cid, seat in seats.items():
         if seat not in by_seat:
+            week = readings.get(cid)
             key = _devin_key(seat)
-            old = meter.get(key)
-            balance = week.overage_balance
-            stop = seat == seats.get(failed_id) or week.left <= EPS or (old and (old["stopped"] or (
-                balance is not None and old["balance"] is not None and week.at >= old["at"] and balance < old["balance"])))
-            if old is None or week.at > old["at"]:
-                # Preserve the most recent real balance across history-only samples.
-                meter[key] = dict(at=week.at, reset=(old["reset"] or week.reset) if old and old["stopped"] else week.reset,
-                                  balance=balance if balance is not None else old["balance"] if old else None,
-                                  stopped=bool(stop))
-            elif stop:
-                old = dict(old, stopped=True)
-                meter[key] = old
-            by_seat[seat] = replace(week, left=0) if stop else week
-        week = by_seat[seat]
-        if week.left <= EPS:
-            stopped.add(cid)
-        if not inventory[cid][0]:
+            old = meter.get(key, {})
+            observed_at, observed = balances.get(seat, (None, None))
+            balance, balance_at = old.get("balance"), old.get("balance_at", old.get("at"))
+            billed = False
+            if observed_at is not None and (balance_at is None or observed_at >= balance_at):
+                billed = balance is not None and observed < balance
+                balance, balance_at = observed, observed_at
+            reset = (old.get("reset") if old.get("stopped") else None) or (week.reset if week else old.get("reset"))
+            hard = (cid in blocked or seat == seats.get(failed_id) or (week is not None and week.left <= EPS)
+                    or billed or (old.get("stopped") and not old.get("negative_only")))
+            # Allow a documented opening deficit, not new billing or a legacy stop of unknown cause.
+            negative = (old.get("negative_only") or (balance is not None and balance < 0)) and not (
+                cid in exempt and _in_sweep_window(reset, now, sweep_cfg))
+            stop = bool(hard or negative)
+            at = max(old.get("at", 0), blocked.get(cid, 0), week.at if week else 0, observed_at or 0)
+            if at:
+                meter[key] = dict(at=at, reset=reset, balance=balance, balance_at=balance_at, stopped=stop,
+                                  negative_only=bool(negative and not hard))
+            by_seat[seat] = (replace(week, left=0) if stop and week else week), stop
+        week, stop = by_seat[seat]
+        if stop:
+            stopped.append(cid)
+        if week is not None and not inventory[cid][0]:
             weeks[cid] = week
     return inventory, weeks, seats, meter, tuple(sorted(stopped))
 
 
-def _gate_pools(pools, raw, now, failed_id=None, meter=None):
+def _gate_pools(pools, raw, now, failed_id=None, meter=None, sweep_cfg=None):
     """Replace the display aggregate with a fresh, metered weekly balance per selectable seat."""
-    inventory, weeks, seats, meter, stopped = _measure_devin(raw, now, meter, failed_id)
+    inventory, weeks, seats, meter, stopped = _measure_devin(raw, now, meter, failed_id, sweep_cfg)
     pools = copy.copy(pools)
     pools.devin_inventory, pools.devin_weeks, pools.devin_seats, pools.devin_at = inventory, weeks, seats, now
     pools.devin_meter, pools.devin_stopped = meter, stopped
@@ -846,7 +874,20 @@ def _in_sweep_window(reset, now, cfg):
     return reset is not None and 0 < reset - now <= cfg["hours_before_reset"] * 3600.0
 
 
-def _sweep(state, pools, rules, now, role, family, admission, running_id=None):
+def _funded_sweep_credentials(cfg, bindings, now):
+    """Map the approved local credential to its freshly identified vendor seat, never to a legacy unbound row."""
+    seats = {seat for entry in cfg.get("funded_balance_exempt", ())
+             if isinstance(seat := bindings.get(int(entry["seat"])), str)
+             and now < datetime.fromisoformat(entry["expires"]).timestamp()}
+    return {cid for cid, seat in bindings.items() if seat in seats} if seats else set()
+
+
+def _sweep_eligible(reset, balance, cfg, now, funded):
+    return _in_sweep_window(reset, now, cfg) and (
+        devin.unfunded(balance) or (funded and balance is not None))
+
+
+def _sweep(state, pools, rules, now, role, family, admission, funded, running_id=None):
     """Return the preferred seat and per-seat minimums; only a continuing turn can use the running floor."""
     cfg = rules["pacing"]["devin_sweep"]
     if role == "chore" or family not in cfg["families"]:
@@ -859,10 +900,8 @@ def _sweep(state, pools, rules, now, role, family, admission, running_id=None):
     first = preferred = None
     for acc in (pools.get(fallback) or {}).get("accounts", []):
         reset = acc["reset_at"]
-        # Below the reserve only a seat whose overage balance is proven 0 can sweep: no in-flight stop exists for a
-        # plain Orca worker, so a funded or unknown balance could be billed before any later check sees it.
-        if (acc.get("aggregate") or not _in_sweep_window(reset, now, cfg)
-                or not devin.unfunded(acc.get("overage_balance"))):
+        if (acc.get("aggregate") or not _sweep_eligible(reset, acc.get("overage_balance"), cfg, now,
+                                                       acc.get("credential_id") in funded)):
             continue
         minimums[acc["id"]] = minimum
         if ((running_id is not None and acc["credential_id"] != running_id)
@@ -1007,6 +1046,9 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         running_seat = next((a["credential_id"] for a in (pools.get(fallback) or {}).get("accounts", ())
                              if bindings[a["credential_id"]] == bindings.get(running_id)), running_id)
     ctx["running_account"] = str(running_seat) if running_seat is not None else None
+    cfg = rules["pacing"]["devin_sweep"]
+    funded = (_funded_sweep_credentials(cfg, pools.devin_seats or {}, now)
+              if admission or running_seat is not None else set())
     rotated = False
     if _rotation_due(cands, state, pools, rules, now):
         # Try the new virtual day with the waiting request itself (429, model error, boundary, context, sweep). Commit
@@ -1014,14 +1056,14 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         # A new day must grant budget the waiting request can really use: an empty day (budget 0 at the reserve, or a
         # run that would only happen on the stay-native-unfunded path) changes nothing and sends nothing.
         trial = _rotated(state, rules, now)
-        trial_sweep, trial_minimums = _sweep(trial, pools, rules, now, role, family, admission, running_seat)
+        trial_sweep, trial_minimums = _sweep(trial, pools, rules, now, role, family, admission, funded, running_seat)
         trial_route = _route(ctx, trial, pools, rules, trial_sweep, trial_minimums, cands)
         if trial_route[0] is not None and trial_route[4]:
             state, rotated = trial, True
             if notify:
                 subject, body = rotation_message(state, pools, now, rules)
                 _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
-    sweep, minimums = _sweep(state, pools, rules, now, role, family, admission, running_seat)
+    sweep, minimums = _sweep(state, pools, rules, now, role, family, admission, funded, running_seat)
     cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, minimums, cands)
     swept = reason == "devin_sweep"
     override = None
@@ -1074,20 +1116,26 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         decision["reserve_override"] = override
     if running_stopped:
         decision["devin_stop"] = running_id
+    if swept and admission:
+        decision["devin_sweep"] = True  # includes a sweep reported as a virtual-day rotation
     credential = int(account) if cand and cand["pool"] == "devin" and pools.devin_weeks is not None else None
     if pools.devin_weeks is not None:
         inventory, weeks = pools.devin_inventory, pools.devin_weeks
         stale = devin.stale_ids(inventory, weeks, now, floor)
         if credential is not None and minimums:
-            cfg = rules["pacing"]["devin_sweep"]
-            # OMP chooses the credential at launch: the preferred seat is not a pin. Every selectable seat must
-            # satisfy its own floor, including the stricter entry margin for in-window seats on a new attempt.
-            stale = sorted(set(stale) | {
-                cid for cid, week in weeks.items() if devin.selectable(inventory, cid, now)
-                and (week.left <= max(cfg["floor_left"], cfg.get("entry_margin", .01) if admission else 0) + EPS
-                     if _in_sweep_window(week.reset, now, cfg) and devin.unfunded(week.overage_balance)
-                     else swept and week.left <= floor + EPS)
-            })
+            # OMP chooses the credential: apply the same eligibility predicate to every selectable alias.
+            minimum = max(cfg["floor_left"], cfg.get("entry_margin", .01) if admission else 0)
+            flagged = set(stale)
+            for cid, week in weeks.items():
+                if not devin.selectable(inventory, cid, now):
+                    continue
+                exempt = cid in funded
+                if _sweep_eligible(week.reset, week.overage_balance, cfg, now, exempt):
+                    if week.left <= minimum + EPS:
+                        flagged.add(cid)
+                elif swept and week.left <= floor + EPS:
+                    flagged.add(cid)
+            stale = sorted(flagged)
         if stale:
             decision["devin_stale_credentials"] = stale
             flags.append("devin_stale_credentials")
@@ -1324,7 +1372,11 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
         reading = parse_usage(_fresh_codex_usage(usage, at), rules) if rules["models"][key].get(
             "require_fresh_quota") else pools
         state = load_state(path)
-        measured = _gate_pools(reading, usage, at, failed_id, (state or {}).get("devin_meter"))
+        cfg = rules["pacing"]["devin_sweep"]
+        admitted = (running_id is not None or weekly_error or provider_of(current) != "devin" or
+                    (not pin_current and (boundary or task_id not in (state or {}).get("tasks", {}))))
+        sweep_cfg = cfg if admitted and role != "chore" and family in cfg["families"] else None
+        measured = _gate_pools(reading, usage, at, failed_id, (state or {}).get("devin_meter"), sweep_cfg)
         return decide(role, family, current, task_id, measured, state, rules, at, rate_limited=rate_limited,
                       boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
                       weekly_error=weekly_error, failed_id=failed_id, running_id=running_id,
@@ -1349,7 +1401,8 @@ def observe_devin_stops(usage, credential):
     with _Locked(path):
         now = now_ts()
         state = load_state(path) or new_state()
-        _, _, _, meter, stopped = _measure_devin(usage, now, state.get("devin_meter"))
+        cfg = load_rules()["pacing"]["devin_sweep"]
+        _, _, _, meter, stopped = _measure_devin(usage, now, state.get("devin_meter"), sweep_cfg=cfg)
         if meter != state.get("devin_meter", {}):
             state["devin_meter"] = meter
             write_state(path, state)

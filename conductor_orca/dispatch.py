@@ -270,7 +270,7 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
                 stale or decision.get("devin_retry_safe") is not True)):
             return None, devin.SEAT_STOPPED, {}
         return selected, devin.SEAT_STOPPED, {
-            key: decision[key] for key in ("reserve_override",) if key in decision
+            key: decision[key] for key in ("reserve_override", "devin_sweep") if key in decision
         }
     if action in ("wait", "exhausted"):
         resets = ", ".join(f"{name}={pool['reset_at'] or 'unknown'}" for name, pool in decision["pools"].items())
@@ -284,7 +284,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     if stale and common.provider_of(decision["target"] or current) == "devin":
         raise DispatchError("quota wait: OMP can still select an unmeasured or ineligible Devin credential; see devin_stale_credentials",
                             WAIT)
-    evidence = {key: decision[key] for key in ("reserve_override", "devin_stale_credentials") if key in decision}
+    evidence = {key: decision[key] for key in ("reserve_override", "devin_stale_credentials", "devin_sweep")
+                if key in decision}
     return decision["target"] or current, devin.WEEKLY_EXHAUSTED if weekly_error else decision["reason"], evidence
 
 
@@ -1013,6 +1014,28 @@ def _native_omp(path, row, dry_run):
             "--thinking", effort, "--models", base, "--no-prewalk", "--no-extensions", "--offline"], env
 
 
+def _observed_devin(row, selector, path, dry_run):
+    omp = shutil.which(os.environ.get("OMP") or "omp")
+    store = devin._store()
+    if not omp or store is None:
+        raise DispatchError("cannot start observed Devin sweep without the local OMP executable and credential profile")
+    run_id = row["observer_run_id"] = str(uuid.uuid4())
+    base, effort = selector.split(":")
+    env = {key: os.environ[key] for key in (
+        "PI_CODING_AGENT_DIR", "OMP_PROFILE", "ORCA_LEDGER", "POLICY_DIR",
+        "OMP_CONFIG", "QUOTA_STATE", "QUOTA_NOW", "ROUTING_RULES", "CONDUCTOR_OBSERVER_SEEN",
+    ) if key in os.environ}
+    omp = str(Path(omp).resolve())
+    env.update(HOME=common.HOME, PATH=os.environ.get("PATH", os.defpath), TERM="xterm-256color", OMP=omp)
+    argv = [sys.executable, "-B", str(BIN / "observer-run"), "--harness", "omp", "--run-id", run_id,
+            "--task", run_id, "--bot", row["bot"], "--profile", row["company"], "--item", str(row["item"]),
+            "--role", row["role"], "--model-requested", selector, "--attempt", str(row["attempt"]),
+            "--", omp, "--cwd", str(Path.cwd() if dry_run else path), "--model", base, "--thinking", effort,
+            "--models", base, "--no-prewalk", "--no-extensions", "--offline",
+            "--session-dir", str(store.parent / "sessions" / "conductor-sweep")]
+    return argv, env
+
+
 @contextmanager
 def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact"):
     # Pin actual argv, not the Orca model defaults. The login shell cannot add
@@ -1059,6 +1082,7 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, exact_omp=None):
     exact = exact_omp is not None
+    observed = row.get("devin_sweep") is True and common.provider_of(selected) == "devin"
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
     owner_review = (lane == route_decision.OWNER_REVIEW_LANE and decision is not None
@@ -1081,6 +1105,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 placement += ["--keep-open"]  # Orca new-worktree worker-start keeps its agent open by default.
             else:
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
+        if observed:
+            worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane="Devin sweep")
+            argv, env = _observed_devin(row, selected, path, dry_run and existing_worktree is None)
+            if not dry_run:
+                guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), "Devin sweep")
         if native_omp:
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
             argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, dry_run)
@@ -1090,7 +1119,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             path = Path(worktree_id.partition("::")[2]).resolve()
             guard_worktree = nullcontext() if dry_run else _pinned_idle_worktree(worktree_id, path)
         cmd = None
-        if not (exact or native_omp):
+        if not (exact or native_omp or observed):
             cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
             # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
             if agent == "omp" or (agent == "claude" and (
@@ -1106,9 +1135,12 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                                 row["checkpoint_id"], dry_run)
             elif native_omp:
                 terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane)
+            elif observed:
+                terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env,
+                                                lane="devin-sweep")
             else:
                 print(shlex.join(cmd), flush=True)
-            if decision is not None and not native_omp:
+            if decision is not None and not (native_omp or observed):
                 route_decision.consume(decision, dry_run=dry_run)
             if not dry_run:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
@@ -1120,7 +1152,15 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         if native_omp and existing_worktree is None:
                             cmd += ["--keep-open"]
                         print(shlex.join(cmd), flush=True)
-                    if native_omp and decision is not None:
+                    if observed:
+                        args = flags(agent, model)
+                        adopted = [arg for i in range(0, len(args), 2) if args[i] not in ("--worktree", "--agent", "--model")
+                                   for arg in args[i:i + 2]]
+                        cmd = _local("orchestration", "worker-start", "--terminal", handle, *adopted)
+                        if existing_worktree is None:
+                            cmd += ["--keep-open"]
+                        print(shlex.join(cmd), flush=True)
+                    if (native_omp or observed) and decision is not None:
                         route_decision.consume(decision, dry_run=dry_run)
                     if dry_run:
                         return
@@ -1137,7 +1177,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     effective = (receipt.get("launch") or {}).get("effective") or {}
     # Adopted terminals may omit effective launch fields. Argv proves the pin unless the receipt contradicts it.
     receipt_matches = (effective.get("agent"), effective.get("model")) == (agent, model)
-    if native_omp:
+    if native_omp or observed:
         receipt_matches = (effective.get("agent") in (None, agent)
                            and effective.get("model") in (None, model, model.partition(":")[0]))
     model_launched = selected if exact or receipt_matches else None
@@ -1346,8 +1386,17 @@ def _predecessor_rows(dispatch, task):
                     and row.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED)
                     and (row.get("run_status") == "quota" or row.get("dispatch_event") == "quota_signal")):
                 signal = row
-    if launch is None or not launch.get("model_launched"):
-        raise DispatchError("no verified dispatch gate ledger row for the predecessor")
+        if launch is None or not launch.get("model_launched"):
+            raise DispatchError("no verified dispatch gate ledger row for the predecessor")
+        if signal is None and launch.get("task") == task and (observer_id := launch.get("observer_run_id")):
+            # The wrapper exists before Orca issues dispatch/task IDs; either record may arrive first.
+            handle.seek(0)
+            signal = next((row for row in ledger.jsonl_records(handle) if row.get("run_id") == observer_id
+                           and row.get("dispatch") is None and row.get("schema_version") == 1
+                           and row.get("provider") == "devin" and row.get("run_status") == "quota"
+                           and row.get("model_requested") == launch["model_launched"]
+                           and row.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED)
+                           and all(row.get(k) == launch.get(k) for k in ("company", "bot", "role", "attempt"))), None)
     return launch, signal
 
 
