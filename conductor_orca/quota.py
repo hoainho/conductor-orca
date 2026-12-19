@@ -12,7 +12,7 @@ Decision JSON (shared contract, schema 1):
 plus "reserve_override":"<item>/<event>" only when a review step runs on a weekly reserve the owner released,
 and "gpt_out":{evidence} only when a GPT writer step waits because Codex A and B have an empty week and every enabled
 Devin credential is proven under the writer's reserve. Selectable Devin credentials without fresh weekly readings
-appear by id only in "devin_stale_credentials", along with depleted seats when another can meet the effective reserve.
+appear by id only in "devin_stale_credentials", along with seats that could violate the applicable floor at launch.
 `target` is the selector the next step must run on, or null to stay on `current`. A handoff never changes the model
 family (the chore chain end, MiniMax -> devin Claude Haiku 5.5, is the owner's one exception) and a task never returns
 to its native pool mid-task: that happens only at a task boundary.
@@ -669,11 +669,9 @@ def _hard_limits(rows, state, rules, floors):
     return None
 
 
-def _cand_status(cand, pools, state, rules, blocked_429, floors):
+def _cand_status(cand, pools, state, rules, floors, minimums, only_account=None):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
     daily budget left serves."""
-    if blocked_429:
-        return {"known": True, "trigger": "rate_limit_429", "hard": True, "account": None}
     accounts = _account_rows(cand, pools, rules)
     strict = rules["models"][cand["model"]].get("require_fresh_quota")
     if strict and accounts is None:
@@ -686,9 +684,14 @@ def _cand_status(cand, pools, state, rules, blocked_429, floors):
     hard_state = {} if strict and state["exhaustion_mode"] else state
     first_hard = soft_label = None
     for label, rows in accounts:
-        if rows is None:
+        if rows is None or (only_account is not None and label != only_account):
             continue                     # a bucket of this account is not reported: it cannot be proven usable
-        if strict and rows[0][1].get("week_left") is None:
+        account = rows[0][1]
+        minimum = minimums.get(account["id"])
+        if minimum is not None and account["left"] <= minimum + EPS:
+            first_hard = first_hard or "weekly_reserve"
+            continue
+        if strict and account.get("week_left") is None:
             first_hard = first_hard or "codex_quota_unknown"
             continue
         hard = _hard_limits(rows, hard_state, rules, floors)
@@ -772,34 +775,37 @@ def _resolve(family, current, rules, role=None):
     return key
 
 
-def _sweep(state, pools, rules, now, family):
-    """Devin sweep: a Devin account with 0 < reset - now <= 36 h and > 30% left latches the sweep for that account and
-    that reset (it stays through 30% in the same period). If the latched account starts a new period or cannot serve,
-    the other accounts are considered again. -> (active, account label)."""
+def _in_sweep_window(reset, now, cfg):
+    return reset is not None and 0 < reset - now <= cfg["hours_before_reset"] * 3600.0
+
+
+def _sweep(state, pools, rules, now, role, family):
+    """Return the preferred sweep account and absolute floors for Devin seats in their own reset window."""
     cfg = rules["pacing"]["devin_sweep"]
+    if role == "chore" or family not in cfg["families"]:
+        return None, {}
     fallback = rules["fallback_pool"]
-    accounts = (pools.get(fallback) or {}).get("accounts", [])
+    floor = cfg["floor_left"]
     latch = state.get("sweep")
-    if latch:
-        acc = next((a for a in accounts if _key(fallback, a) == latch["key"]), None)
-        same_period = acc is not None and acc["reset_at"] is not None and \
-            abs(acc["reset_at"] - latch["until"]) <= NEW_PERIOD_RESET_SHIFT
-        if now >= latch["until"] or not same_period or _acc_hard(acc, state, rules):
-            latch = None
-    if latch is None:
-        for acc in accounts:
-            reset = acc["reset_at"]
-            if reset is not None and 0 < reset - now <= cfg["hours_before_reset"] * 3600.0 \
-                    and acc["left"] > cfg["min_left"] + EPS and not _acc_hard(acc, state, rules):
-                latch = {"key": _key(fallback, acc), "until": reset}
-                break
-    state["sweep"] = latch
-    if latch is None or family not in cfg["families"]:
-        return False, None
-    return True, next(a["label"] for a in accounts if _key(fallback, a) == latch["key"])
+    minimums = {}
+    first = preferred = None
+    for acc in (pools.get(fallback) or {}).get("accounts", []):
+        reset = acc["reset_at"]
+        if acc.get("aggregate") or not _in_sweep_window(reset, now, cfg):
+            continue
+        minimums[acc["id"]] = floor
+        if acc["left"] <= floor + EPS or _acc_hard(acc, {}, rules, floor):
+            continue
+        first = first or acc
+        if latch and _key(fallback, acc) == latch["key"] and now < latch["until"] \
+                and abs(reset - latch["until"]) <= NEW_PERIOD_RESET_SHIFT:
+            preferred = acc
+    account = preferred or first
+    state["sweep"] = {"key": _key(fallback, account), "until": account["reset_at"]} if account else None
+    return account["label"] if account else None, minimums
 
 
-def _route(ctx, state, pools, rules, sweep, cands, floors=None):
+def _route(ctx, state, pools, rules, sweep, minimums, cands, floors=None):
     """-> (candidate or None, reason, flags, account, funded). `None` means the step cannot run now (wait). `funded`:
     the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day.
     floors: {pool: floor} of verified reserve overrides, for the retry only."""
@@ -814,33 +820,42 @@ def _route(ctx, state, pools, rules, sweep, cands, floors=None):
         flags.extend(["context_over_model_limit", "needs_split"])
     current_base = ctx["current"].split(":")[0]
 
-    def status(c):
+    def external_trigger(c):
         if ctx["weekly_error"] and ctx["failed_id"] is None and c["lane"] == "devin":
-            return {"known": False, "trigger": devin.WEEKLY_EXHAUSTED, "hard": True, "account": None}
-        pool_429 = ctx["rate_limited"] and c["pool"] == provider_of(ctx["current"])
-        model_429 = ctx["model_error"] and c["selector"].split(":")[0] == current_base
-        return _cand_status(c, pools, state, rules, pool_429 or model_429, floors or {})
+            return devin.WEEKLY_EXHAUSTED
+        if ((ctx["rate_limited"] and c["pool"] == provider_of(ctx["current"]))
+                or (ctx["model_error"] and c["selector"].split(":")[0] == current_base)):
+            return "rate_limit_429"
+        return None
+
+    def status(c, only_account=None):
+        if blocked := external_trigger(c):
+            return {"known": blocked == "rate_limit_429", "trigger": blocked, "hard": True, "account": None}
+        return _cand_status(c, pools, state, rules, floors or {}, minimums if c["lane"] == "devin" else {},
+                            only_account)
+
     nat = [(c, status(c)) for c in native_c]
-    dev = [(c, status(c)) for c in devin_c]
     nat_trigger = nat[0][1]["trigger"] if nat else None
     nat_ok = next(((c, st) for c, st in nat if st["known"] and st["trigger"] is None), None)
     if nat_ok is None:
         nat_ok = next(((c, st) for c, st in nat if not st["known"] and st["trigger"] is None), None)
         if nat_ok:
             flags.append("native_quota_unknown")
-    dev_c, dev_st = dev[0] if dev else (None, None)
+    dev_c = devin_c[0] if devin_c else None
+    if sweep is not None and dev_c and (boundary or on_devin) and not external_trigger(dev_c):
+        # The selected seat bypasses daily pacing inside the sweep, but only real budget funds a day rotation.
+        return dev_c, "devin_sweep", flags, sweep, status(dev_c, sweep)["trigger"] is None
+
+    dev_st = status(dev_c) if dev_c else None
     if on_devin and not boundary:            # mid-task on Devin: stay, or wait; never back to native mid-task
         if dev_c is None:
             flags.append("needs_split")
             return None, "none", flags, None, False
         if dev_st["hard"] or not dev_st["known"]:
             return None, dev_st["trigger"] or "none", flags, None, False
-        if dev_st["trigger"] and not sweep[0]:
+        if dev_st["trigger"]:
             return None, dev_st["trigger"], flags, None, False   # Devin over its own daily threshold: checkpoint, wait
-        return (dev_c, "devin_sweep" if sweep[0] else "none", flags, sweep[1] or dev_st["account"],
-                dev_st["trigger"] is None)
-    if boundary and sweep[0] and dev_c and not dev_st["hard"]:
-        return dev_c, "devin_sweep", flags, sweep[1], dev_st["trigger"] is None
+        return dev_c, "none", flags, dev_st["account"], True
     if nat_ok:
         if (ctx["share"] and boundary and ctx["family"] in ("gpt", "claude") and not state["exhaustion_mode"]
                 and pools.devin_weeks is not None and dev_c and dev_c["model"] == ctx["key"]
@@ -911,14 +926,16 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         # A new day must grant budget the waiting request can really use: an empty day (budget 0 at the reserve, or a
         # run that would only happen on the stay-native-unfunded path) changes nothing and sends nothing.
         trial = _rotated(state, rules, now)
-        trial_route = _route(ctx, trial, pools, rules, _sweep(trial, pools, rules, now, family), cands)
+        trial_sweep, trial_minimums = _sweep(trial, pools, rules, now, role, family)
+        trial_route = _route(ctx, trial, pools, rules, trial_sweep, trial_minimums, cands)
         if trial_route[0] is not None and trial_route[4]:
             state, rotated = trial, True
             if notify:
                 subject, body = rotation_message(state, pools, now, rules)
                 _notice(state, events, "rotate:%s:%d" % (state["day"], state["virtual_day"]), subject, body, now)
-    sweep = _sweep(state, pools, rules, now, family)
-    cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, cands)
+    sweep, minimums = _sweep(state, pools, rules, now, role, family)
+    cand, reason, flags, account, _ = _route(ctx, state, pools, rules, sweep, minimums, cands)
+    swept = reason == "devin_sweep"
     override = None
     floor = _reserve(state, rules)
     # The reserve is touched only when the step could not run otherwise: normal pacing decides first, and every account
@@ -928,7 +945,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
               and _all_measured(name, pools, state)}
     if cand is None and grants:
         floors = {name: float(entry["floor"]) for name, entry in grants.items()}
-        retry = _route(ctx, state, pools, rules, sweep, cands, floors)
+        retry = _route(ctx, state, pools, rules, sweep, minimums, cands, floors)
         if retry[0] is not None and retry[0]["pool"] in grants:
             if retry[0]["pool"] == "devin":
                 floor = min(floor, floors[retry[0]["pool"]])
@@ -971,6 +988,15 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     if pools.devin_weeks is not None:
         inventory, weeks = pools.devin_inventory, pools.devin_weeks
         stale = devin.stale_ids(inventory, weeks, now, floor)
+        if credential is not None and minimums:
+            cfg = rules["pacing"]["devin_sweep"]
+            # OMP chooses the credential at launch. Block dispatch if it could pick a different seat whose floor would
+            # reject it. On a sweep, seats outside the window still need to pass their normal reserve.
+            stale = sorted(set(stale) | {
+                cid for cid, week in weeks.items() if devin.selectable(inventory, cid, now)
+                and (week.left <= cfg["floor_left"] + EPS if _in_sweep_window(week.reset, now, cfg)
+                     else swept and week.left <= floor + EPS)
+            })
         if stale:
             decision["devin_stale_credentials"] = stale
             flags.append("devin_stale_credentials")
@@ -979,7 +1005,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
                 and all(cid in weeks and weeks[cid].left > floor + EPS
                         and pools.devin_seats[cid] != pools.devin_seats.get(failed_id)
                         for cid in inventory
-                        if devin.selectable(inventory, cid, now))):
+                        if devin.selectable(inventory, cid, now)) and not stale):
             # OMP must actually skip the failed slot; excluding it only inside the gate is not enough for a retry.
             decision["devin_retry_safe"] = True
     # The gate never changes the family itself: `dispatch` may, at a task boundary, on this evidence.
@@ -989,7 +1015,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     detail ={"reserve": _reserve(state, rules), "exhaustion_mode": state["exhaustion_mode"],
               "ledger_flags": [],               # never a self-granted independence waiver (owner, round 4)
               "tests_required": True, "flags": list(dict.fromkeys(flags)), "boundary": ctx["boundary"],
-              "sweep": sweep[0], "candidates": [c["selector"] for c in cands],
+              "sweep": sweep is not None, "candidates": [c["selector"] for c in cands],
               "pool": cand["pool"] if cand else None, "account": account if cand and account != "?" else None}
     if credential is not None:
         detail["credential_id"] = credential

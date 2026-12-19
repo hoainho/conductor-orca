@@ -7,7 +7,7 @@
     "day_utc_offset_hours": 7,
     "_rotation": "virtual day: rotate when every pool that can serve the waiting request (its candidates) is spent for the day; computed per request, see quota._rotation_due",
     "exhaustion_pools": ["anthropic", "openai-codex", "devin"],
-    "devin_sweep": {"hours_before_reset": 36, "min_left": 0.30, "families": ["claude", "gpt"]}
+    "devin_sweep": {"hours_before_reset": 36, "floor_left": 0.02, "families": ["claude", "gpt"]}
   },
   "pools": {
     "anthropic": {"families": ["claude"], "harness": "claude-code", "context_limit": 1000000},

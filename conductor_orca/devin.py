@@ -82,24 +82,30 @@ def _history(db, now):
     try:
         columns = {row[1] for row in db.execute("PRAGMA table_info(usage_history)")}
         account = "account_id" if "account_id" in columns else "NULL"
+        status = "status" if "status" in columns else "NULL"
         rows = db.execute(f"""
-            SELECT account_key, {account}, used_fraction, resets_at, recorded_at
+            SELECT account_key, {account}, used_fraction, resets_at, recorded_at, {status}
             FROM usage_history WHERE provider = 'devin' AND limit_id = ?
               AND recorded_at BETWEEN ? AND ?
             ORDER BY recorded_at DESC, id DESC
         """, (WEEKLY, (now - HISTORY_MAX_AGE) * 1000, now * 1000))
         latest = {}
-        for key, account_id, used, reset, at in rows:
+        for key, account_id, used, reset, at, status in rows:
             seat, conflict = _seat(account_id, key)
             if conflict:
                 continue
             if seat is None and isinstance(key, str) and re.fullmatch(r"credential:[1-9][0-9]{0,15}", key):
                 seat = credential_id(int(key[11:]))
             if seat is not None and seat not in latest:
-                latest[seat] = _week(1 - used, reset, at, now, HISTORY_MAX_AGE) if _number(used) else None
+                left = 0 if _exhausted(status, used) else 1 - used if _number(used) else None
+                latest[seat] = _week(left, reset, at, now, HISTORY_MAX_AGE)
         return {seat: week for seat, week in latest.items() if week is not None}
     except sqlite3.Error:
         return {}
+
+
+def _exhausted(status, used):
+    return status in ("exhausted", "overage") or (_number(used) and used >= 1)
 
 
 def live_weeks(raw, inventory, now, history):
@@ -124,10 +130,10 @@ def live_weeks(raw, inventory, now, history):
                 if claims.setdefault(alias, seat) != seat:
                     conflicts.add(alias)
         if ids:
-            reports.append((cid, ids, at, report.get("limits") or ()))
+            reports.append((cid, ids, at, report.get("status"), report.get("limits") or ()))
 
-    bindings, weeks, short = {}, {}, {}
-    for cid, ids, at, limits in reports:
+    bindings, weeks, short, blocked = {}, {}, {}, {}
+    for cid, ids, at, status, limits in reports:
         # A contradictory representative cannot prove quota for its aliases.
         if cid in conflicts:
             continue
@@ -140,17 +146,26 @@ def live_weeks(raw, inventory, now, history):
             bindings[alias] = seat
         if seat not in weeks and isinstance(seat, str) and seat in history:
             weeks[seat] = history[seat]
+        if _exhausted(status, None):
+            blocked[seat] = max(blocked.get(seat, 0), at / 1000)
         for limit in limits:
             window = limit.get("window") or {}
-            left = (limit.get("amount") or {}).get("remainingFraction")
+            amount = limit.get("amount") or {}
+            left = amount.get("remainingFraction")
             if window.get("id") == "5h" and _number(left) and 0 <= left <= 1:
                 short[seat] = max(short.get(seat, 0), 1 - left)
             if limit.get("id") != WEEKLY or window.get("id") != "7d":
                 continue
+            if _exhausted(limit.get("status"), amount.get("usedFraction")):
+                blocked[seat] = max(blocked.get(seat, 0), at / 1000)
+                left = 0
             if week := _week(left, window.get("resetsAt"), at, now, LIVE_MAX_AGE):
                 old = weeks.get(seat)
                 if old is None or (week.at, -week.left, -week.reset) > (old.at, -old.left, -old.reset):
                     weeks[seat] = week
+    for seat in weeks.keys() & blocked.keys():
+        if weeks[seat].at <= blocked[seat]:
+            weeks[seat] = replace(weeks[seat], left=0)
     for seat in weeks.keys() & short.keys():
         weeks[seat] = replace(weeks[seat], window_5h_used=short[seat])
     return ({cid: weeks[seat] for cid, seat in bindings.items() if not inventory[cid][0] and seat in weeks}, bindings)

@@ -208,16 +208,38 @@ class TriggerTest(unittest.TestCase):
 
 
 class DevinSweepTest(unittest.TestCase):
-    def test_last_36_hours_with_over_30_percent_makes_devin_primary_for_new_tasks(self):
-        p = pools(devin=(("a@x", 0.5, 30 * HOUR), ("b@x", 0.5, 30 * HOUR)))
-        d, _, _ = decide(p=p)
-        self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "devin_sweep", "devin/claude-sonnet-5-5:high"))
+    def test_reset_window_makes_devin_primary_without_a_30_percent_entry_minimum(self):
+        for left, hours in ((0.021, 20), (0.10, 20), (0.30, 20), (0.40, 36)):
+            with self.subTest(left=left, hours=hours):
+                d, _, _ = decide(p=pools(devin=(("a@x", left, hours * HOUR),)))
+                self.assertEqual((d["action"], d["reason"], d["target"]),
+                                 ("handoff", "devin_sweep", "devin/claude-sonnet-5-5:high"))
 
-    def test_outside_window_or_too_little_left_keeps_native(self):
-        for devin in ((("a@x", 0.5, 37 * HOUR),), (("a@x", 0.3, 30 * HOUR),)):
-            with self.subTest(devin=devin):
-                d, _, _ = decide(p=pools(devin=devin))
-                self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
+    def test_outside_window_retains_the_normal_reserve(self):
+        d, _, _ = decide(p=pools(devin=(("a@x", 0.10, 40 * HOUR),)), rate_limited=True)
+        self.assertEqual((d["action"], d["reason"], d["target"]), ("wait", "rate_limit_429", None))
+
+    def test_running_sweep_waits_at_the_floor_even_in_exhaustion_mode(self):
+        d, state, _ = decide(p=pools(devin=(("a@x", 0.40, 20 * HOUR),)))
+        current = d["target"]
+        for left in (0.02, 0.019, 0):
+            with self.subTest(left=left):
+                d, _, _ = decide(current=current, state=state, p=pools(
+                    anthropic=(0.10, 0.1, 4 * DAY),
+                    codex=(("hoainho.work@example.test", 0.10, 4 * DAY),
+                           ("hoangtam.le@example.test", 0.10, 4 * DAY)),
+                    devin=(("a@x", left, 20 * HOUR),)))
+                self.assertTrue(LAST["detail"]["exhaustion_mode"])
+                self.assertEqual((d["action"], d["reason"]), ("wait", "weekly_reserve"))
+
+    def test_sweep_preserves_the_selected_family_for_independent_roles(self):
+        p = pools(devin=(("a@x", 0.10, 20 * HOUR),))
+        for role in ("review", "verify", "security"):
+            for current, family, target in ((SOL, "gpt", "devin/gpt-6-2-sol:high"),
+                                            (SONNET, "claude", "devin/claude-sonnet-5-5:high")):
+                with self.subTest(role=role, family=family):
+                    d, _, _ = decide(current=current, family=family, role=role, p=p)
+                    self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "devin_sweep", target))
 
     def test_sweep_never_moves_a_task_already_running_natively(self):
         _, state, _ = decide()
