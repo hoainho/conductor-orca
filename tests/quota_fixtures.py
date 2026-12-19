@@ -24,8 +24,9 @@ def _limit(lid, window, left, reset, tier=None):
 def usage(anthropic=(0.97, 0.17, 6.5 * DAY), fable=(1.0, 6.5 * DAY),
           codex=(("hoainho.work@example.test", 0.8, 3.9 * DAY), ("hoangtam.le@example.test", 0.8, 3.1 * DAY)),
           devin=(("one@example.test", 0.98, 6.0 * DAY), ("two@example.test", 1.0, 6.0 * DAY)),
-          minimax=(0.44, 0.0, 6.2 * DAY), now=NOW, xai=True):
-    """Each tuple is (weekly left, [5h used,] seconds until the weekly reset)."""
+          minimax=(0.44, 0.0, 6.2 * DAY), now=NOW, xai=True, devin_balance=0.0):
+    """Each tuple is (weekly left, [5h used,] seconds until the weekly reset). devin_balance: every Devin seat's signed
+    overage balance in USD (0.0, an unfunded seat, by default); None omits the field (unknown)."""
     reports = []
     for email, left, reset in codex:
         reports.append({"provider": "openai-codex", "limits": [_limit("openai-codex:primary", "7d", left, now + reset)],
@@ -41,9 +42,11 @@ def usage(anthropic=(0.97, 0.17, 6.5 * DAY), fable=(1.0, 6.5 * DAY),
         _limit("general:5h", "5h", 1 - m_5h, now + 3 * HOUR), _limit("general:7d", "7d", m_left, now + m_reset)],
         "metadata": {}})
     for cid, (email, left, reset) in enumerate(devin, 101):
+        meta = {"email": email, "credentialId": cid}
+        if devin_balance is not None:
+            meta["overageBalanceUsd"] = devin_balance
         reports.append({"provider": "devin", "fetchedAt": int(now * 1000),
-                        "limits": [_limit("devin:quota:weekly", "7d", left, now + reset)],
-                        "metadata": {"email": email, "credentialId": cid}})
+                        "limits": [_limit("devin:quota:weekly", "7d", left, now + reset)], "metadata": meta})
     if xai:
         reports.append({"provider": "xai-oauth", "limits": [_limit("xai:1w", "1w", 0.36, now + DAY)], "metadata": {}})
     return {"reports": reports}

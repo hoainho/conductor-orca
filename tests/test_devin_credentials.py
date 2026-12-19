@@ -17,8 +17,11 @@ WEEK = "devin:quota:weekly"
 END = NOW + 4 * DAY
 
 
-def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK, account=None, aliases=None, status=None):
+def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK, account=None, aliases=None, status=None, balance=0.0):
+    """balance: the signed overage balance in USD (0.0, an unfunded seat, by default); None omits it (unknown)."""
     meta = {"credentialId": cid}
+    if balance is not None:
+        meta["overageBalanceUsd"] = balance
     if account is not None:
         meta["accountId"] = account
     if aliases is not None:
@@ -110,6 +113,36 @@ class DevinGateTest(unittest.TestCase):
                 self.set_reports(weekly(1, left, reset=NOW + until, account="seat", aliases=[1, 2, 3, 4, 5]))
                 decision, _ = self.decide(current=SOL, boundary=True)
                 self.assertEqual(decision["target"], expected)
+
+    def test_sweep_below_the_reserve_needs_a_proven_zero_overage_balance(self):
+        # Owner rule: never bill overage. A funded, unknown or negative balance keeps the normal 15% reserve.
+        for balance, expected in ((50.0, None), (None, None), (-.25, None), (.01, None), (0.0, DEVIN), (0, DEVIN)):
+            with self.subTest(balance=balance):
+                self.set_reports(weekly(1, .02, reset=NOW + 20 * HOUR, account="seat", aliases=[1, 2, 3, 4, 5],
+                                        balance=balance))
+                decision, detail = self.decide(current=SOL, boundary=True)
+                self.assertEqual(decision["target"], expected)
+                self.assertEqual(detail["sweep"], expected is not None)
+                if expected is None:
+                    self.assertEqual(decision["action"], "wait")
+                    self.assertNotEqual(decision["reason"], "devin_sweep")
+
+    def test_running_funded_or_unknown_seat_keeps_the_reserve_inside_the_window(self):
+        for balance, expected in ((50.0, "wait"), (None, "wait"), (0.0, "continue")):
+            with self.subTest(balance=balance):
+                self.set_reports(weekly(1, .05, reset=NOW + 20 * HOUR, account="seat", aliases=[1, 2, 3, 4, 5],
+                                        balance=balance))
+                decision, detail = self.decide(current=DEVIN, running_id=1)
+                self.assertEqual(decision["action"], expected)
+                self.assertEqual(detail["sweep"], expected == "continue")
+
+    def test_funded_selectable_seat_in_the_window_is_stale_while_another_seat_sweeps(self):
+        # OMP picks the login: a funded in-window seat under the reserve must not be reachable through the sweep.
+        self.set_reports(weekly(1, .02, reset=NOW + 20 * HOUR, account="funded", aliases=[1, 2], balance=50.0),
+                         weekly(3, .10, reset=NOW + 20 * HOUR, account="unfunded", aliases=[3, 4, 5]))
+        decision, detail = self.decide(current=SOL)
+        self.assertEqual((decision["reason"], detail.get("credential_id")), ("devin_sweep", 3))
+        self.assertEqual(decision.get("devin_stale_credentials"), [1, 2])
 
     def test_negative_balance_refuses_admission_and_latches_until_weekly_reset(self):
         raw = weekly(1, .50, reset=NOW + DAY, account="seat", aliases=[1, 2, 3, 4, 5])

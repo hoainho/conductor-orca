@@ -54,7 +54,21 @@ class UsageError(GateError):
 
 def load_rules(path=None):
     with open(path or os.environ.get("ROUTING_RULES") or RULES_PATH) as f:
-        return json.load(f)
+        rules = json.load(f)
+    _check_sweep_rules(rules)
+    return rules
+
+
+def _check_sweep_rules(rules):
+    """An invalid sweep margin or floor would silently change Devin admission: refuse it when the rules load."""
+    cfg = rules["pacing"]["devin_sweep"]
+    margin, floor = cfg.get("entry_margin", .01), cfg.get("floor_left")
+    if _number(margin) is None or not 0 <= margin < 1:
+        raise GateError("pacing.devin_sweep.entry_margin must be a number from 0 up to but not including 1, not %r"
+                        % (margin,))
+    if _number(floor) is None or not 0 <= floor <= margin:
+        raise GateError("pacing.devin_sweep.floor_left must be a number from 0 up to entry_margin %r, not %r"
+                        % (margin, floor))
 
 
 def default_state_path():
@@ -209,6 +223,8 @@ def parse_usage(raw, rules):
         # can raise, which is no evidence that the week is used up.
         accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None,
                                        week_left=None if week is None else _left(week)))
+        if provider == "devin":
+            accounts[provider][-1]["overage_balance"] = devin.overage_balance(meta)
         if week is not None:
             measured.setdefault(provider, set()).add(base["id"])
         for name, value in cfg.items():
@@ -307,7 +323,8 @@ def _gate_pools(pools, raw, now, failed_id=None, meter=None):
         seen.add(seat)
         account = _devin_key(seat)
         rows.append(dict(id=account, label=str(cid), credential_id=cid, anonymous=False, left=w.left,
-                         week_left=w.left, reset_at=w.reset, window_5h_used=w.window_5h_used))
+                         week_left=w.left, reset_at=w.reset, window_5h_used=w.window_5h_used,
+                         overage_balance=w.overage_balance))
     if rows:
         pools["devin"] = {"left": sum(row["left"] for row in rows) / len(rows), "accounts": rows,
                           "reset_at": min(row["reset_at"] for row in rows),
@@ -842,7 +859,10 @@ def _sweep(state, pools, rules, now, role, family, admission, running_id=None):
     first = preferred = None
     for acc in (pools.get(fallback) or {}).get("accounts", []):
         reset = acc["reset_at"]
-        if acc.get("aggregate") or not _in_sweep_window(reset, now, cfg):
+        # Below the reserve only a seat whose overage balance is proven 0 can sweep: no in-flight stop exists for a
+        # plain Orca worker, so a funded or unknown balance could be billed before any later check sees it.
+        if (acc.get("aggregate") or not _in_sweep_window(reset, now, cfg)
+                or not devin.unfunded(acc.get("overage_balance"))):
             continue
         minimums[acc["id"]] = minimum
         if ((running_id is not None and acc["credential_id"] != running_id)
@@ -1065,7 +1085,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
             stale = sorted(set(stale) | {
                 cid for cid, week in weeks.items() if devin.selectable(inventory, cid, now)
                 and (week.left <= max(cfg["floor_left"], cfg.get("entry_margin", .01) if admission else 0) + EPS
-                     if _in_sweep_window(week.reset, now, cfg) else swept and week.left <= floor + EPS)
+                     if _in_sweep_window(week.reset, now, cfg) and devin.unfunded(week.overage_balance)
+                     else swept and week.left <= floor + EPS)
             })
         if stale:
             decision["devin_stale_credentials"] = stale

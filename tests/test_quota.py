@@ -207,6 +207,27 @@ class TriggerTest(unittest.TestCase):
         self.assertIn("context_over_devin_limit", LAST["detail"]["flags"])
 
 
+class SweepRulesTest(unittest.TestCase):
+    def load(self, **sweep):
+        rules = clone(RULES)
+        rules["pacing"]["devin_sweep"].update(sweep)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "rules.json")
+            with open(path, "w") as f:
+                json.dump(rules, f)
+            return quota.load_rules(path)
+
+    def test_entry_margin_and_floor_are_validated_when_rules_load(self):
+        for margin in (0, 0.01, 0.5, 0.999):
+            with self.subTest(margin=margin):
+                self.assertEqual(self.load(entry_margin=margin)["pacing"]["devin_sweep"]["entry_margin"], margin)
+        for bad in ({"entry_margin": -0.01}, {"entry_margin": 1}, {"entry_margin": 1.5}, {"entry_margin": "0.01"},
+                    {"entry_margin": True}, {"entry_margin": None}, {"entry_margin": float("nan")},
+                    {"floor_left": -0.01}, {"floor_left": "0"}, {"floor_left": 0.02, "entry_margin": 0.01}):
+            with self.subTest(bad=bad), self.assertRaises(quota.GateError):
+                self.load(**bad)
+
+
 class DevinSweepTest(unittest.TestCase):
     def test_reset_window_makes_devin_primary_without_a_30_percent_entry_minimum(self):
         for left, hours in ((0.021, 20), (0.10, 20), (0.30, 20), (0.40, 36)):
@@ -214,6 +235,15 @@ class DevinSweepTest(unittest.TestCase):
                 d, _, _ = decide(p=pools(devin=(("a@x", left, hours * HOUR),)))
                 self.assertEqual((d["action"], d["reason"], d["target"]),
                                  ("handoff", "devin_sweep", "devin/claude-sonnet-5-5:high"))
+
+    def test_reset_window_refuses_a_funded_or_unknown_balance_below_the_reserve(self):
+        for balance in (50.0, None, -.25):
+            with self.subTest(balance=balance):
+                d, _, _ = decide(p=pools(devin=(("a@x", .02, 20 * HOUR),), devin_balance=balance))
+                self.assertNotEqual(d["reason"], "devin_sweep")
+                self.assertFalse(LAST["detail"]["sweep"])
+        d, _, _ = decide(p=pools(devin=(("a@x", .02, 20 * HOUR),), devin_balance=0.0))
+        self.assertEqual((d["action"], d["reason"]), ("handoff", "devin_sweep"))
 
     def test_outside_window_retains_the_normal_reserve(self):
         d, _, _ = decide(p=pools(devin=(("a@x", 0.10, 72 * HOUR + 1),)), rate_limited=True)

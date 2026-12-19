@@ -132,10 +132,7 @@ def live_weeks(raw, inventory, now, history):
                 if claims.setdefault(alias, seat) != seat:
                     conflicts.add(alias)
         if ids:
-            # The OMP seat-management adapter omits the signed balance at zero.
-            balance = meta.get("overageBalanceUsd", 0 if meta.get("source") == "seat-management" else None)
-            reports.append((cid, ids, at, report.get("status"), report.get("limits") or (),
-                            balance if _number(balance) else None))
+            reports.append((cid, ids, at, report.get("status"), report.get("limits") or (), overage_balance(meta)))
 
     bindings, weeks, short, blocked = {}, {}, {}, {}
     for cid, ids, at, status, limits, balance in reports:
@@ -178,6 +175,18 @@ def live_weeks(raw, inventory, now, history):
         weeks[seat] = replace(weeks[seat], window_5h_used=short[seat])
     return ({cid: weeks[seat] for cid, seat in bindings.items() if seat in weeks}, bindings,
             {cid: blocked[seat] for cid, seat in bindings.items() if seat in blocked})
+
+
+def overage_balance(meta):
+    """A report's signed overage balance in USD, or None when unknown. The OMP seat-management adapter omits it at 0."""
+    balance = meta.get("overageBalanceUsd", 0 if meta.get("source") == "seat-management" else None)
+    return balance if _number(balance) else None
+
+
+def unfunded(balance):
+    """Owner rule: never bill overage. Only a balance proven exactly 0 may use included quota below the reserve; a
+    funded, negative or unknown balance could be spent once the included quota runs out inside a turn."""
+    return balance is not None and balance == 0
 
 
 def selectable(inventory, cid, now):
