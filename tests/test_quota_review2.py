@@ -129,7 +129,7 @@ class SweepTest(unittest.TestCase):                  # item 3
     def test_latch_moves_to_another_account_when_its_account_cannot_serve(self):
         d, s, _, _ = go(pools(devin=(("a@x", .5, 30 * HOUR), ("b@x", .8, 37 * HOUR))))
         self.assertEqual(d["reason"], "devin_sweep")
-        d, _, _, x = go(pools(devin=(("a@x", .05, 30 * HOUR), ("b@x", .8, 37 * HOUR))), s, NOW + 2 * HOUR, t="n")
+        d, _, _, x = go(pools(devin=(("a@x", .01, 30 * HOUR), ("b@x", .8, 37 * HOUR))), s, NOW + 2 * HOUR, t="n")
         self.assertEqual((d["reason"], x["account"]), ("devin_sweep", "B"))
 
     def test_latch_ends_when_its_account_starts_a_new_period(self):

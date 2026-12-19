@@ -101,14 +101,14 @@ class SweepTest(unittest.TestCase):                  # review item 3
         d, _, _, _ = go(pools(devin=(("d@x", .5, -HOUR),)))
         self.assertNotEqual(d["reason"], "devin_sweep")
 
-    def test_sweep_stays_latched_until_that_reset(self):
+    def test_sweep_continues_below_the_old_entry_minimum(self):
         d, s, _, _ = go(pools(devin=(("d@x", .39, 20 * HOUR),)))
         self.assertEqual(d["reason"], "devin_sweep")
         d, _, _, _ = go(pools(devin=(("d@x", .29, 19 * HOUR),)), s, NOW + HOUR, t="next")
         self.assertEqual((d["action"], d["reason"]), ("handoff", "devin_sweep"))
 
     def test_left_and_reset_come_from_the_same_account(self):
-        d, _, _, _ = go(pools(devin=(("a@x", .05, 12 * HOUR), ("b@x", .9, 144 * HOUR))))
+        d, _, _, _ = go(pools(devin=(("a@x", .01, 12 * HOUR), ("b@x", .9, 144 * HOUR))))
         self.assertEqual((d["action"], d["reason"]), ("continue", "none"))
 
 

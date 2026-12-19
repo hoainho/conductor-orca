@@ -43,7 +43,7 @@ class DevinShareTest(unittest.TestCase):
         self.assertEqual((decision["target"], decision["reason"]), (None, "none"))
 
     def test_devin_below_reserve_or_above_short_window_is_not_co_primary(self):
-        raw = usage(anthropic=(.16, 0, 6 * DAY), devin=(("devin@example.test", .15, 2 * DAY),))
+        raw = usage(anthropic=(.16, 0, 6 * DAY), devin=(("devin@example.test", .15, 4 * DAY),))
         decision = self.decide(raw, current=SONNET, family="claude", dry_run=True)
         self.assertIsNone(decision["target"])
         raw["reports"][-2] = weekly(101, 1)

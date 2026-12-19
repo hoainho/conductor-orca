@@ -19,6 +19,7 @@ DEFAULT_SEEN = Path.home() / ".conductor/observer-seen.jsonl"
 OMP_CONFIG = Path(__file__).resolve().parents[1] / "ops/observability/omp-telemetry-on.yml"
 PHOENIX = "http://127.0.0.1:6006/v1/"
 DAY_NS = 86_400_000_000_000
+DEVIN_POLL_SECONDS = 30
 TOKEN = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,63}"
 MODEL = r"@?[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}"
 COUNTS = {
@@ -139,7 +140,7 @@ def _child_env(run, env):
     return env
 
 
-def _execute(command, env):
+def _execute(command, env, check=None):
     signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
     with subprocess.Popen(command, env=env) as child:
         def forward(signum, frame):
@@ -147,10 +148,45 @@ def _execute(command, env):
 
         previous = {sig: signal.signal(sig, forward) for sig in signals}
         try:
-            return child.wait()
+            while True:
+                try:
+                    return child.wait(timeout=DEVIN_POLL_SECONDS if check is not None else None), None
+                except subprocess.TimeoutExpired:
+                    stopped = check()
+                    if stopped is None:
+                        continue
+                    # Stop requesting work immediately. Orca still has to prove its dispatch and helpers exited.
+                    child.terminate()
+                    try:
+                        return child.wait(timeout=5), stopped
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        return child.wait(), stopped
         finally:
             for sig, handler in previous.items():
                 signal.signal(sig, handler)
+
+
+def _poll_devin(transcripts):
+    """Use only the newest message of this exact observer-run UUID, never the preferred gate credential."""
+    try:
+        last = None
+        for path in transcripts:
+            for last in _usage_rows("omp", path, None):
+                pass
+        if last is None:
+            return None
+        (_, provider, account), _, signal = last
+        if provider != "devin" or not isinstance(account, str):
+            return None
+        credential = devin.credential_id(int(account))
+        if credential is None:
+            return None
+        if signal or quota.observe_devin_stops(quota.read_live_usage("devin"), credential):
+            return credential
+    except (OSError, ValueError, quota.UsageError) as exc:
+        print(f"observer-run: Devin quota sample unavailable: {type(exc).__name__}", file=sys.stderr)
+    return None
 
 
 def _iso(ns):
@@ -213,11 +249,15 @@ def run_main(argv=None):
     options = ["--session-id", run_id]
     if args.harness == "omp":
         options += ["--config", str(OMP_CONFIG)]
+    check = None
+    if args.harness == "omp" and args.model_requested.startswith("devin/"):
+        def check():
+            return _poll_devin(_transcripts(args.harness, command, env, run_id))
     try:
-        code = _execute([command[0], *options, *command[1:]], env)
+        code, stopped = _execute([command[0], *options, *command[1:]], env, check)
     except OSError as error:
         print(f"observer-run: could not launch {args.harness}: {error.strerror}", file=sys.stderr)
-        code = 127
+        code, stopped = 127, None
     duration_ns = time.monotonic_ns() - start_monotonic_ns
     end_ns = start_ns + duration_ns
     transcripts = _transcripts(args.harness, command, env, run_id)
@@ -226,8 +266,10 @@ def run_main(argv=None):
     except (OSError, UnicodeError) as error:
         print(f"observer-run: cannot read transcript metadata: {type(error).__name__}", file=sys.stderr)
         summary = usage_summary(args.harness, (), None)
-    status = "aborted" if code < 0 else "quota" if summary.get("reason") == devin.WEEKLY_EXHAUSTED else (
-        "failed" if code else "succeeded")
+    if stopped is not None:
+        summary.update(reason=devin.SEAT_STOPPED, credential_id=stopped, provider="devin")
+    status = ("quota" if summary.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED) else
+              "aborted" if code < 0 else "failed" if code else "succeeded")
     row = dict(start, ts=_iso(end_ns), end_ns=end_ns, duration_s=duration_ns / 1e9,
                harness=args.harness, task=args.task, item=args.item, role=args.role,
                dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,

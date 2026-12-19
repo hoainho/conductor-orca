@@ -230,7 +230,7 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False):
+           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -246,6 +246,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--weekly-exhausted"]
         if failed_id is not None:
             cmd += ["--credential-id", str(failed_id)]
+    if running_id is not None:
+        cmd += ["--running-credential", str(running_id)]
     if dry_run:
         cmd += ["--dry-run"]
     result = _run(cmd, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1") if dry_run else None)
@@ -260,6 +262,16 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     if stale and all(devin.credential_id(cid) is not None for cid in stale):
         print("dispatch: devin_stale_credentials: " + ", ".join(map(str, stale)), file=sys.stderr)
     action = decision["action"]
+    if running_id is not None:
+        if decision.get("devin_stop") != running_id:
+            raise DispatchError("running Devin credential did not report a hard stop; worker was not stopped", WAIT)
+        selected = decision["target"] or current
+        if action in ("wait", "exhausted") or (common.provider_of(selected) == "devin" and (
+                stale or decision.get("devin_retry_safe") is not True)):
+            return None, devin.SEAT_STOPPED, {}
+        return selected, devin.SEAT_STOPPED, {
+            key: decision[key] for key in ("reserve_override",) if key in decision
+        }
     if action in ("wait", "exhausted"):
         resets = ", ".join(f"{name}={pool['reset_at'] or 'unknown'}" for name, pool in decision["pools"].items())
         raise DispatchError(f"quota {action}: {decision['reason']}; weekly reset: {resets or 'unknown'}",
@@ -270,7 +282,7 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         raise DispatchError("quota wait: weekly_exhausted; OMP could still select an exhausted or unproven credential",
                             WAIT)
     if stale and common.provider_of(decision["target"] or current) == "devin":
-        raise DispatchError("quota wait: OMP can still select an unmeasured or depleted Devin credential; see devin_stale_credentials",
+        raise DispatchError("quota wait: OMP can still select an unmeasured or ineligible Devin credential; see devin_stale_credentials",
                             WAIT)
     evidence = {key: decision[key] for key in ("reserve_override", "devin_stale_credentials") if key in decision}
     return decision["target"] or current, devin.WEEKLY_EXHAUSTED if weekly_error else decision["reason"], evidence
@@ -745,7 +757,8 @@ def _local_worktree(placement, existing, row, dry_run, lane="Claude"):
 
 
 def _prepare_claude(path, row, scope, dry_run):
-    directory = model_route.state_directory().resolve() / "claude-dispatch" / row["checkpoint_id"]
+    hook_id = str(uuid.uuid4()) if row.get("retry_of") else row["checkpoint_id"]
+    directory = model_route.state_directory().resolve() / "claude-dispatch" / hook_id
     if directory.is_relative_to(path.resolve()):
         raise DispatchError("Claude scope and scratch must be outside the worker worktree")
     scope_file, scratch, run_file = directory / "scope.json", directory / "scratch", directory / "run.json"
@@ -755,7 +768,7 @@ def _prepare_claude(path, row, scope, dry_run):
         raise DispatchError("the checkpoint must be outside the worker worktree; point ORCA_LEDGER elsewhere")
     flags_path = Path(common.HOME) / ".conductor" / "hook-flags.jsonl"
     env = dict(CONDUCTOR_SCRATCH_DIR=str(scratch), CONDUCTOR_TASK_ID=row["quota_task"],
-               CONDUCTOR_DISPATCH_ID=row["checkpoint_id"], CONDUCTOR_SCOPE_MODE="exact", CONDUCTOR_SCOPE_REQUIRED="1",
+               CONDUCTOR_DISPATCH_ID=hook_id, CONDUCTOR_SCOPE_MODE="exact", CONDUCTOR_SCOPE_REQUIRED="1",
                CONDUCTOR_RUN_FILE=str(run_file))
     install = [sys.executable, "-I", "-B", str(BIN / "install-claude-hooks"), str(path), "--apply",
                "--scope-file", str(scope_file), "--flags-path", str(flags_path),
@@ -770,11 +783,11 @@ def _prepare_claude(path, row, scope, dry_run):
         raise DispatchError("install-claude-hooks failed; no Claude worker started")
     directory.mkdir(mode=0o700, parents=True)
     scratch.mkdir(mode=0o700)
-    run = json.dumps({"schema_version": 1, "dispatch_id": row["checkpoint_id"], "checkpoint": str(checkpoint)})
+    run = json.dumps({"schema_version": 1, "dispatch_id": hook_id, "checkpoint": str(checkpoint)})
     for target, payload in ((scope_file, scope), (run_file, run.encode("utf-8") + b"\n")):
         with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
             handle.write(payload)
-    row["hook_context_id"] = row["checkpoint_id"]
+    row["hook_context_id"] = hook_id
 
 
 @contextmanager
@@ -1279,6 +1292,11 @@ def _dispatch(args):
     row = dict(dispatch_event="dispatch", company=args.profile, item=args.item, task=task_key, bot=profile["bot"], role=role,
                model_requested=requested, quota_task=task_key, lineage=lineage, context_tokens=task.get("context_tokens"),
                checkpoint_id=checkpoint_id, attempt=1, reason=reason, **override, **flip)
+    if claude_scope is not None:
+        row["claude_handoff_scope"] = json.loads(claude_scope)["files_in_scope"]
+    elif requested.startswith("anthropic/") and (task_input.get("scope") or role not in CLAUDE_WRITERS):
+        # Keep the original validated scope so an emergency return to Claude cannot bypass its hook setup.
+        row["claude_handoff_scope"] = json.loads(_scope_bytes(task_input))["files_in_scope"]
     if legacy is not None:
         row["legacy_plan_pin"] = legacy["forced_selector"]
     if round_number:
@@ -1325,7 +1343,7 @@ def _predecessor_rows(dispatch, task):
             if row.get("dispatch_event") in ("dispatch", "handoff"):
                 launch = row
             if (row.get("task") == task and row.get("schema_version") == 1 and row.get("provider") == "devin"
-                    and row.get("reason") == devin.WEEKLY_EXHAUSTED
+                    and row.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED)
                     and (row.get("run_status") == "quota" or row.get("dispatch_event") == "quota_signal")):
                 signal = row
     if launch is None or not launch.get("model_launched"):
@@ -1333,14 +1351,14 @@ def _predecessor_rows(dispatch, task):
     return launch, signal
 
 
-def _record_weekly_signal(old, failed_id):
+def _record_weekly_signal(old, failed_id, reason=devin.WEEKLY_EXHAUSTED):
     fields = ("company", "bot", "item", "dispatch", "task", "role", "model_requested", "attempt")
     row = {field: old[field] for field in fields}
     # Repeating a handoff after a wait must not duplicate the predecessor's signal.
-    key = uuid.uuid5(uuid.NAMESPACE_OID, f"{old['dispatch']}:{devin.WEEKLY_EXHAUSTED}:{failed_id}")
+    key = uuid.uuid5(uuid.NAMESPACE_OID, f"{old['dispatch']}:{reason}:{failed_id}")
     row.update(run_id=str(key), ts=datetime.now(timezone.utc).isoformat(), event_type="update",
                dispatch_event="quota_signal", provider="devin", model_actual=old["model_launched"],
-               reason=devin.WEEKLY_EXHAUSTED, outcome="pending")
+               reason=reason, outcome="pending")
     if failed_id is not None:
         row["credential_id"] = failed_id
     try:
@@ -1448,12 +1466,13 @@ def _clean_release_stop_receipt(executable, stop, helpers):
 
 
 def _handoff(args):
-    if not args.checkpoint.is_file():
-        raise DispatchError("checkpoint must be a regular file")
-    brief = args.checkpoint.read_text(encoding="utf-8")
-    if not brief.strip():
-        raise DispatchError("checkpoint is empty")
     old, signal = _predecessor_rows(args.dispatch, args.task)
+    runtime_check = args.running_credential is not None or (signal and signal["reason"] == devin.SEAT_STOPPED)
+    if not runtime_check:
+        if not args.checkpoint.is_file():
+            raise DispatchError("checkpoint must be a regular file")
+        if not args.checkpoint.read_text(encoding="utf-8").strip():
+            raise DispatchError("checkpoint is empty")
     if old.get("route_lane") == route_decision.OWNER_REVIEW_LANE:
         reason = "rate_limit_429" if args.rate_limited else "owner-pinned review prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
@@ -1479,26 +1498,58 @@ def _handoff(args):
     require_latest()
     current = old["model_launched"]
     rules = quota.load_rules()
-    family = routing.family_of(current, rules)
     is_devin = common.provider_of(current) == "devin"
-    if args.weekly_exhausted and not is_devin:
-        raise DispatchError("weekly_exhausted requires a Devin predecessor")
+    family = "minimax" if old["role"] == "chore" and is_devin else routing.family_of(current, rules)
+    if (args.weekly_exhausted or args.running_credential is not None) and not is_devin:
+        raise DispatchError("weekly_exhausted and running credential checks require a Devin predecessor")
     weekly_error = is_devin and (signal is not None or args.weekly_exhausted or
                                   devin.is_weekly_error(ctx.get("lastFailure")))
     recorded_id = devin.credential_id(signal.get("credential_id")) if signal else None
     if weekly_error and recorded_id is not None and args.credential_id not in (None, recorded_id):
         raise DispatchError("credential id conflicts with the predecessor's quota signal")
     failed_id = recorded_id or args.credential_id
-    if not args.dry_run and weekly_error and (signal is None or failed_id != recorded_id):
+    running_id = args.running_credential
+    if signal and signal["reason"] == devin.SEAT_STOPPED:
+        if running_id is not None and running_id != recorded_id:
+            raise DispatchError("running credential conflicts with the predecessor's telemetry")
+        running_id = recorded_id
+    if running_id is not None and weekly_error:
+        if failed_id not in (None, running_id):
+            raise DispatchError("running credential conflicts with the predecessor's quota signal")
+        failed_id = running_id
+    if not args.dry_run and weekly_error and running_id is None and (signal is None or failed_id != recorded_id):
         _record_weekly_signal(old, failed_id)
-    selected, reason, override = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
-                                        rate_limited=args.rate_limited and not weekly_error, dry_run=args.dry_run,
-                                        weekly_error=weekly_error, failed_id=failed_id)
+    try:
+        selected, reason, override = _quota(old["role"], family, current, old["quota_task"], old["context_tokens"],
+                                            rate_limited=args.rate_limited and not weekly_error, dry_run=args.dry_run,
+                                            weekly_error=weekly_error, failed_id=failed_id, running_id=running_id)
+    except DispatchError as exc:
+        if exc.code != NO_USAGE or not (running_id is not None and weekly_error):
+            raise
+        selected, reason, override = None, devin.SEAT_STOPPED, {}  # fence a known stop even if no route can be proved
     key = routing.model_key(current, rules, family)
-    if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
-            selected != routing.selector_for(key, rules, "devin", routing.level_of(current))):
-        raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
-    _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
+    same_devin = key and routing.selector_for(key, rules, "devin", routing.level_of(current))
+    claude_scope = None
+    if running_id is None:
+        if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
+                selected != same_devin):
+            raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
+        _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
+    else:
+        if not args.dry_run:
+            _record_weekly_signal(old, running_id, devin.SEAT_STOPPED)
+        if selected:
+            approved = {c["selector"] for c in routing.candidates(key, rules, old["context_tokens"] or 0,
+                                                                  routing.level_of(current))}
+            policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+            if (selected not in approved or _provider_refusal(profile, policy, old["role"], common.provider_of(selected))):
+                selected = None
+            elif selected.startswith("anthropic/"):
+                scope = old.get("claude_handoff_scope")
+                if scope is not None:
+                    claude_scope = _scope_bytes(dict({"scope": scope} if scope else {}, role=old["role"]))
+                else:
+                    selected = None  # an existing OMP attempt does not authorize an unscoped Claude launch
     path = _checkpoint_path(old["checkpoint_id"])
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
@@ -1526,9 +1577,9 @@ def _handoff(args):
             raise DispatchError("execution host did not prove the old writer exited; no replacement started", 7)
         require_latest()
         sha = _show("worktree", "show", "--worktree", "id:" + worktree_id)["worktree"]["head"]
-        brief = args.checkpoint.read_text(encoding="utf-8")
+        brief = args.checkpoint.read_text(encoding="utf-8") if args.checkpoint.is_file() else ""
         if not brief.strip():
-            raise DispatchError("stopped worker left an empty checkpoint; no replacement started", 7)
+            raise DispatchError("worker stopped without a valid checkpoint; no replacement started", 7)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd, temp = common.exclusive_temp(path.parent, "resume-")
         try:
@@ -1537,6 +1588,8 @@ def _handoff(args):
             os.replace(temp, path)
         finally:
             Path(temp).unlink(missing_ok=True)
+    if selected is None:
+        raise DispatchError("stopped Devin seat; no authorized replacement is available; resume from the checkpoint", WAIT)
     row = dict(dispatch_event="handoff", company=old["company"], bot=profile["bot"], item=old["item"], task=args.task,
                role=old["role"], model_requested=current, quota_task=old["quota_task"],
                lineage=old.get("lineage", old["quota_task"]),
@@ -1544,15 +1597,17 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence", "legacy_plan_pin")
+              "quota_evidence", "legacy_plan_pin", "claude_handoff_scope")
     row.update({key: old[key] for key in fields if key in old})
+    if route_decision.is_native_astra_plan(old["role"], selected):
+        row["route_lane"] = _PLAN_LANE
     if hook_flags := _handoff_hook_flags(old):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
                                 "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id, dry_run=args.dry_run)
+           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope)
 
 
 def main(argv=None):
@@ -1582,6 +1637,8 @@ def main(argv=None):
         errors.add_argument("--rate-limited", action="store_true", help="the current provider returned HTTP 429")
         errors.add_argument("--weekly-exhausted", action="store_true",
                             help="the exact Devin predecessor ended on failed_precondition: weekly usage quota exhausted")
+        errors.add_argument("--running-credential", type=int,
+                            help="check the exact running Devin credential for exhaustion or overage before fencing")
         parser.add_argument("--credential-id", type=int, help="known credential of that failed turn (optional)")
     else:
         parser.add_argument("--profile", required=True)
@@ -1600,6 +1657,8 @@ def main(argv=None):
     if handoff and args.credential_id is not None and not (args.weekly_exhausted and
                                                             devin.credential_id(args.credential_id)):
         parser.error("--credential-id requires --weekly-exhausted and a positive credential id")
+    if handoff and args.running_credential is not None and not devin.credential_id(args.running_credential):
+        parser.error("--running-credential requires a positive credential id")
     if mode is None and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
     try:

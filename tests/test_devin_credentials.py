@@ -9,22 +9,26 @@ import unittest
 from unittest.mock import patch
 
 from conductor_orca import observer, quota
-from tests.quota_fixtures import DAY, NOW, RULES, make_db, usage
+from tests.quota_fixtures import DAY, HOUR, NOW, RULES, make_db, usage
 
+SOL = "openai-codex/gpt-6.2-sol:high"
 DEVIN = "devin/gpt-6-2-sol:high"
 WEEK = "devin:quota:weekly"
 END = NOW + 4 * DAY
 
 
-def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK, account=None, aliases=None):
+def weekly(cid, left, *, reset=END, at=NOW, limit=WEEK, account=None, aliases=None, status=None, balance=0.0):
+    """balance: the signed overage balance in USD (0.0, an unfunded seat, by default); None omits it (unknown)."""
     meta = {"credentialId": cid}
+    if balance is not None:
+        meta["overageBalanceUsd"] = balance
     if account is not None:
         meta["accountId"] = account
     if aliases is not None:
         meta["credentialIds"] = aliases
     return {"provider": "devin", "fetchedAt": int(at * 1000), "metadata": meta,
-            "limits": [{"id": limit, "window": {"id": "7d", "resetsAt": int(reset * 1000)},
-                        "amount": {"remainingFraction": left}, "status": "ok" if left else "exhausted"}]}
+            "limits": [{"id": limit, "window": {"id": "7d", "resetsAt": None if reset is None else int(reset * 1000)},
+                        "amount": {"remainingFraction": left}, "status": status or ("ok" if left else "exhausted")}]}
 
 
 class DevinGateTest(unittest.TestCase):
@@ -39,13 +43,13 @@ class DevinGateTest(unittest.TestCase):
             ("hoainho.work@example.test", 0, 6 * DAY), ("hoangtam.le@example.test", 0, 6 * DAY)))
         self.raw["reports"].extend(weekly(cid, 0 if cid < 5 else 1) for cid in range(1, 6))
 
-    def decide(self, *, now=NOW, **kwargs):
-        return quota.run_gate("implement", "gpt", DEVIN, "T", self.raw, RULES, now=now,
+    def decide(self, *, now=NOW, current=DEVIN, **kwargs):
+        return quota.run_gate("implement", "gpt", current, "T", self.raw, RULES, now=now,
                               state_path=self.root / "state.json", dry_run=True, notify=False, with_detail=True,
                               **kwargs)
 
     def set_reports(self, *reports):
-        self.raw["reports"][-5:] = reports
+        self.raw["reports"] = [r for r in self.raw["reports"] if r["provider"] != "devin"] + list(reports)
 
     def set_history(self, *rows):
         with contextlib.closing(sqlite3.connect(self.root / "agent.db")) as db, db:
@@ -93,10 +97,107 @@ class DevinGateTest(unittest.TestCase):
              weekly(1, 1, account="seat-b", aliases=[1, 2, 3, 4, 5])],
         ):
             with self.subTest(reports=reports):
-                self.raw["reports"] = [r for r in self.raw["reports"] if r["provider"] != "devin"] + reports
+                self.set_reports(*reports)
                 decision, _ = self.decide()
                 self.assertEqual(decision["action"], "wait")
                 self.assertEqual(decision["devin_stale_credentials"], [1, 2, 3, 4, 5])
+
+    def test_sweep_window_and_entry_margin_use_strict_per_seat_boundaries(self):
+        for until, left, expected in (
+            (72 * HOUR + 1, .10, None),
+            (72 * HOUR, .10, DEVIN),
+            (20 * HOUR, .01, None),
+            (20 * HOUR, .0101, DEVIN),
+        ):
+            with self.subTest(until=until, left=left):
+                self.set_reports(weekly(1, left, reset=NOW + until, account="seat", aliases=[1, 2, 3, 4, 5]))
+                decision, _ = self.decide(current=SOL, boundary=True)
+                self.assertEqual(decision["target"], expected)
+
+    def test_sweep_below_the_reserve_needs_a_proven_zero_overage_balance(self):
+        # Owner rule: never bill overage. A funded, unknown or negative balance keeps the normal 15% reserve.
+        for balance, expected in ((50.0, None), (None, None), (-.25, None), (.01, None), (0.0, DEVIN), (0, DEVIN)):
+            with self.subTest(balance=balance):
+                self.set_reports(weekly(1, .02, reset=NOW + 20 * HOUR, account="seat", aliases=[1, 2, 3, 4, 5],
+                                        balance=balance))
+                decision, detail = self.decide(current=SOL, boundary=True)
+                self.assertEqual(decision["target"], expected)
+                self.assertEqual(detail["sweep"], expected is not None)
+                if expected is None:
+                    self.assertEqual(decision["action"], "wait")
+                    self.assertNotEqual(decision["reason"], "devin_sweep")
+
+    def test_running_funded_or_unknown_seat_keeps_the_reserve_inside_the_window(self):
+        for balance, expected in ((50.0, "wait"), (None, "wait"), (0.0, "continue")):
+            with self.subTest(balance=balance):
+                self.set_reports(weekly(1, .05, reset=NOW + 20 * HOUR, account="seat", aliases=[1, 2, 3, 4, 5],
+                                        balance=balance))
+                decision, detail = self.decide(current=DEVIN, running_id=1)
+                self.assertEqual(decision["action"], expected)
+                self.assertEqual(detail["sweep"], expected == "continue")
+
+    def test_funded_selectable_seat_in_the_window_is_stale_while_another_seat_sweeps(self):
+        # OMP picks the login: a funded in-window seat under the reserve must not be reachable through the sweep.
+        self.set_reports(weekly(1, .02, reset=NOW + 20 * HOUR, account="funded", aliases=[1, 2], balance=50.0),
+                         weekly(3, .10, reset=NOW + 20 * HOUR, account="unfunded", aliases=[3, 4, 5]))
+        decision, detail = self.decide(current=SOL)
+        self.assertEqual((decision["reason"], detail.get("credential_id")), ("devin_sweep", 3))
+        self.assertEqual(decision.get("devin_stale_credentials"), [1, 2])
+
+    def test_negative_balance_refuses_admission_and_latches_until_weekly_reset(self):
+        raw = weekly(1, .50, reset=NOW + DAY, account="seat", aliases=[1, 2, 3, 4, 5])
+        raw["metadata"]["overageBalanceUsd"] = -.25
+        self.set_reports(raw)
+
+        def run(at):
+            return quota.run_gate("implement", "gpt", SOL, "T", self.raw, RULES,
+                                  now=at, boundary=True, notify=False)
+
+        self.assertEqual(run(NOW)["action"], "wait")
+        self.set_reports(weekly(1, .52, reset=NOW + DAY, at=NOW + 1, account="seat", aliases=[1, 2, 3, 4, 5]))
+        self.assertEqual(run(NOW + 1)["action"], "wait")
+        self.set_reports(weekly(1, .90, reset=NOW + 8 * DAY, at=NOW + DAY, account="seat", aliases=[1, 2, 3, 4, 5]))
+        self.assertEqual(run(NOW + DAY)["target"], DEVIN)
+
+    def test_decreased_purchased_balance_counts_as_overage_even_when_still_positive(self):
+        def reading(at, balance):
+            report = weekly(1, .5, reset=NOW + DAY, at=at, account="seat", aliases=[1, 2, 3, 4, 5])
+            report["metadata"]["overageBalanceUsd"] = balance
+            self.set_reports(report)
+            return quota.run_gate("implement", "gpt", SOL, "T", self.raw, RULES, now=at,
+                                  boundary=True, notify=False)
+
+        self.assertEqual(reading(NOW, 5.0)["target"], DEVIN)
+        self.assertEqual(reading(NOW + 1, 4.99)["action"], "wait")
+
+    def test_sweep_uses_only_the_seat_with_its_own_eligible_reset_and_balance(self):
+        self.set_reports(weekly(1, .10, reset=NOW + 73 * HOUR, account="outside", aliases=[1, 2]),
+                         weekly(3, .10, reset=NOW + 20 * HOUR, account="inside", aliases=[3, 4, 5]))
+        decision, detail = self.decide(current=SOL)
+        self.assertEqual((decision["target"], decision["reason"], detail.get("credential_id")),
+                         (DEVIN, "devin_sweep", 3))
+        # Dispatch can't bind the chosen seat: fail closed if OMP could still select an ineligible seat.
+        self.assertEqual(decision.get("devin_stale_credentials"), [1, 2])
+
+    def test_unknown_or_stale_weekly_evidence_cannot_join_the_sweep(self):
+        for reset, at in ((None, NOW), (NOW + 20 * HOUR, NOW - 2 * HOUR)):
+            with self.subTest(reset=reset, at=at):
+                self.set_reports(weekly(1, .40, reset=reset, at=at, account="unknown", aliases=[1, 2]),
+                                 weekly(3, .10, reset=NOW + 73 * HOUR, account="outside", aliases=[3, 4, 5]))
+                decision, detail = self.decide(current=SOL)
+                self.assertEqual(decision["action"], "wait")
+                self.assertFalse(detail["sweep"])
+                self.assertEqual(decision.get("devin_stale_credentials"), [1, 2])
+
+    def test_explicit_overage_or_exhaustion_cannot_be_rescued_by_paid_balance(self):
+        for status, left in (("exhausted", 0), ("exhausted", .40), ("overage", .40)):
+            with self.subTest(status=status, left=left):
+                report = weekly(1, left, reset=NOW + 20 * HOUR, account="seat", aliases=[1, 2, 3, 4, 5],
+                                status=status)
+                report["limits"].extend(weekly(1, 1, limit="devin:credits:flex")["limits"])
+                self.set_reports(report)
+                decision, detail = self.decide(current=SOL)
+                self.assertEqual((decision["action"], decision["target"], detail["sweep"]), ("wait", None, False))
 
     def test_weekly_failure_does_not_retry_while_an_alias_can_select_the_failed_seat(self):
         self.set_reports(weekly(1, .9, account="seat-a", aliases=[1, 2]),
