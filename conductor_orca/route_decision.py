@@ -61,9 +61,11 @@ def served_model(selector, rules):
 
 
 def _owner_review_binding(task, selector):
-    if (task.get("role") != "review" or not _native_astra_ordinary_effort(selector)
-            or model_route.review_waiver_requested(task)):      # a waived review is an ordinary receipt, not this lane
+    if task.get("role") != "review" or not _native_astra_ordinary_effort(selector):
         return {}
+    if (model_route.review_waiver_requested(task)
+            and routing.family_of(task.get("writer_model"), quota.load_rules()) == "gpt"):
+        return {}       # the waiver is really used: an ordinary receipt, because this lane never reviews a GPT writer
     task_id = task.get("id")
     if not isinstance(task_id, str) or not task_id.strip():
         raise DecisionError("owner-pinned Astra review requires a task ID")
