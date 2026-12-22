@@ -52,6 +52,14 @@ def is_native_astra_plan(role, selector):
     return role == "plan" and _native_astra_ordinary_effort(selector)
 
 
+def served_model(selector, rules):
+    """The routing-table key of a selector whose provider really serves that spelling of the model."""
+    key = routing.model_key(selector, rules)
+    if not key or selector.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
+        raise DecisionError("selector is not served by the routing table")
+    return key
+
+
 def _owner_review_binding(task, selector):
     if (task.get("role") != "review" or not _native_astra_ordinary_effort(selector)
             or model_route.review_waiver_requested(task)):      # a waived review is an ordinary receipt, not this lane
@@ -261,8 +269,8 @@ def _record(args):
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     approval = _exact_approval(task, binding, args.selector, args.owner_ref)
     rules = quota.load_rules()
-    if approval is None and routing.model_key(args.selector, rules) is None:      # before the owner event is claimed
-        raise DecisionError("selector is not served by the routing table")
+    if approval is None:
+        served_model(args.selector, rules)      # before the owner event is claimed
     review = _owner_review_binding(task, args.selector)
     if review and routing.family_of(task.get("writer_model"), rules) in (None, "gpt"):
         raise DecisionError("owner-pinned Astra review requires another model family than the writer")
@@ -405,7 +413,7 @@ def main(argv=None):
     except common.ScopeError as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return exc.exit_code
-    except (DecisionError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (DecisionError, quota.GateError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return REFUSED if isinstance(exc, DecisionError) and is_exact_model(args.selector) else 2
     return 0

@@ -344,9 +344,7 @@ def _approved_route(args, rules):
             if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
                 raise route_decision.DecisionError("exact override exceeds the native pool context limit")
             return spec, {"task": task, "role": role, "selector": selected, "exact_override": True}, decision
-        key = routing.model_key(selected, rules)
-        if not key or selected.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
-            raise route_decision.DecisionError("selector is not served by the routing table")
+        key = route_decision.served_model(selected, rules)
         family = rules["models"][key]["family"]
         owner_review = decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
         waived = False
@@ -961,9 +959,8 @@ def _native_omp(path, row, selector, dry_run):
         raise DispatchError(f"model_missing: {provider}/{name} unavailable in the OMP profile")
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
-        # A retry keeps the checkpoint ID, and the overlay of an earlier native attempt is never removed.
-        attempt = f"-{row['attempt']}" if row["attempt"] > 1 else ""
-        directory = model_route.state_directory() / row["route_lane"] / (row["checkpoint_id"] + attempt)
+        # Retries share the checkpoint ID, and an earlier preparation may have left its overlay: never reuse a directory.
+        directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
         directory.mkdir(mode=0o700, parents=True)
         overlay = directory / "omp-config.yml"
         with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:

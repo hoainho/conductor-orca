@@ -711,11 +711,17 @@ class DispatchTest(unittest.TestCase):
     def test_astra62_is_refused_as_an_owner_selector(self):
         worktree = self.astra63_review_task()
         self.plan_usage()
-        refused = self.record_decision("--owner-ref", "event_42", worktree=worktree, selector=ASTRA62)
-        self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertIn("not served by the routing table", refused.stderr)
-        # A receipt recorded while the table still had 6.2; the refusal above left its owner event free.
+        for selector in (ASTRA62, "devin/gpt-6.3-astra:high", "openai-codex/gpt-6-3-astra:high"):
+            refused = self.record_decision("--owner-ref", "event_42", worktree=worktree, selector=selector)
+            self.assertNotEqual(refused.returncode, 0, selector)
+            self.assertIn("not served by the routing table", refused.stderr)
+        # A receipt recorded while the table still had 6.2; the refusals above left its owner event free.
         rules = json.loads((ROOT / "config/routing-rules.json").read_text())
+        self.write_json(self.root / "bad-rules.json", dict(rules, pacing=dict(rules["pacing"], devin_sweep={"floor_left": 2})))
+        self.env["ROUTING_RULES"] = str(self.root / "bad-rules.json")
+        invalid = self.record_decision("--owner-ref", "event_42", worktree=worktree, selector=ASTRA63)
+        self.assertEqual(invalid.returncode, 2, invalid.stderr)
+        self.assertNotIn("Traceback", invalid.stderr)
         rules["models"]["gpt-6.2-astra"] = dict(rules["models"]["gpt-6.3-astra"], native="openai-codex/gpt-6.2-astra",
                                                 devin="devin/gpt-6-2-astra")
         self.write_json(self.root / "old-rules.json", rules)
@@ -2064,6 +2070,12 @@ class DispatchTest(unittest.TestCase):
                     if report["provider"] == "devin":
                         report["metadata"]["overageBalanceUsd"] = -.2
                 self.write_json(self.env["USAGE"], raw)
+                if earlier_native:          # a terminal left open refuses the launch after the overlay is prepared
+                    self.env["FAKE_EXACT_TERMINAL"] = "busy"
+                    busy = self.retry("--running-credential", "101")
+                    self.assertEqual(busy.returncode, 7, busy.stdout + busy.stderr)
+                    self.assertIn("open terminal", busy.stderr)
+                    del self.env["FAKE_EXACT_TERMINAL"]
                 result = self.retry("--running-credential", "101")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 row = self.records("ORCA_LEDGER")[-1]
@@ -2078,15 +2090,22 @@ class DispatchTest(unittest.TestCase):
                 Path(self.env["STOPPED"]).unlink()
 
     def test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker(self):
-        for launched, extra in ((ASTRA62, ()), ("devin/gpt-6-2-astra:high", ("--running-credential", "101"))):
-            with self.subTest(launched=launched):
+        retired = "devin/gpt-6-2-astra:high"
+        for launched, extra, recorded in ((ASTRA62, (), 0), (retired, ("--running-credential", "101"), 0), (retired, (), 1)):
+            with self.subTest(launched=launched, recorded=recorded):
                 self.running_plan(model_launched=launched, route_lane=None)
+                if recorded:        # the stop was already in the ledger before the upgrade
+                    [old] = self.records("ORCA_LEDGER")
+                    stop = dict(old, dispatch_event="quota_signal", provider="devin", reason="devin_seat_stopped",
+                                credential_id=101, schema_version=1)
+                    with open(self.env["ORCA_LEDGER"], "a") as handle:
+                        handle.write(json.dumps(stop) + "\n")
                 Path(self.env["USAGE"]).write_text("not json")      # a known seat stop must not stop the worker either
                 result = self.retry(*extra)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("not in the routing model table", result.stderr)
                 self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
-                self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
+                self.assertEqual(len(self.records("ORCA_LEDGER")), 1 + recorded)
                 Path(self.env["ORCA_LEDGER"]).unlink()
 
     def test_nonready_start_with_dispatch_receipt_is_logged_and_can_handoff(self):
