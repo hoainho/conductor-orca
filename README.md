@@ -104,7 +104,7 @@ New scoped S/M plans run `openai-codex/gpt-6.3-astra:high` by default. A native 
 
 Astra 6.3 is also the default `review` and `security` model for a non-GPT writer, with the same Devin fallback and the usual quota rules. Ordinary Astra 6.3 routes accept efforts up to `high`; `xhigh` and `max` are refused (exit 9) because they belong to the exact #297 lane.
 
-GPT-6.2 Astra is no longer in the routing table. A new dispatch on an old 6.2 plan lineage runs on 6.3. A worker still running on 6.2 cannot be handed off: `dispatch handoff` refuses without stopping it. Let those workers finish before upgrading. Unused owner receipts that name 6.2 are refused; record a new one.
+GPT-6.2 Astra is no longer in the routing table. A new dispatch on an old 6.2 plan lineage runs on 6.3. A worker still running on 6.2 cannot be handed off: `dispatch handoff` refuses without stopping it. Let those workers finish before upgrading. `route-decision record` refuses a selector outside the routing table before it claims the owner event; an unused receipt that already names 6.2 is refused at dispatch, so record a new one.
 
 An owner can pin one cross-family `review` to native `openai-codex/gpt-6.3-astra` using `off`, `minimal`, `low`, `medium` or `high`. Without a receipt, the same model is an ordinary review route that may fall back to Devin; the receipt pins it to native Codex. The pinned lane cannot waive GPT-writer independence: a receipt for a task tagged `waive_review` is an ordinary one, with no pin. The receipt binds the task, role, profile, item, repo, worktree, selector and file hashes; neither it nor its owner comment can be reused for another launch. Dispatch records `route_lane=review-astra63-owner`.
 

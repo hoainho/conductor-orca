@@ -942,12 +942,11 @@ def _native_omp_env():
                                             "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
 
 
-def _native_omp(path, row, dry_run):
+def _native_omp(path, row, selector, dry_run):
     omp = shutil.which(os.environ.get("OMP", "omp"))
     if not omp:
         raise DispatchError("catalog_unavailable: OMP executable not found")
     env = _native_omp_env()
-    selector = row["model_requested"]
     provider, name = common.provider_of(selector), common.model_of(selector)
     try:
         result = subprocess.run([omp, "--offline", "models", provider, "--no-extensions", "--json"],
@@ -962,7 +961,9 @@ def _native_omp(path, row, dry_run):
         raise DispatchError(f"model_missing: {provider}/{name} unavailable in the OMP profile")
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
-        directory = model_route.state_directory() / row["route_lane"] / row["checkpoint_id"]
+        # A retry keeps the checkpoint ID, and the overlay of an earlier native attempt is never removed.
+        attempt = f"-{row['attempt']}" if row["attempt"] > 1 else ""
+        directory = model_route.state_directory() / row["route_lane"] / (row["checkpoint_id"] + attempt)
         directory.mkdir(mode=0o700, parents=True)
         overlay = directory / "omp-config.yml"
         with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:
@@ -1029,7 +1030,7 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None, exact_omp=None):
+           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
     exact = exact_omp is not None
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
@@ -1056,7 +1057,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
         if native_omp:
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
-            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, dry_run)
+            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, selected, dry_run)
             if not dry_run:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
@@ -1088,8 +1089,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             try:
                 with terminal as handle:
                     if exact or native_omp:
-                        cmd = _local("orchestration", "worker-start", "--terminal", handle, "--item", str(row["item"]),
-                                     "--spec-file", "-")
+                        cmd = _local("orchestration", "worker-start", "--terminal", handle,
+                                     *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
                         if native_omp and existing_worktree is None:
                             cmd += ["--keep-open"]
                         print(shlex.join(cmd), flush=True)
@@ -1465,6 +1466,9 @@ def _handoff(args):
     rules = quota.load_rules()
     is_devin = common.provider_of(current) == "devin"
     family = "minimax" if old["role"] == "chore" and is_devin else routing.family_of(current, rules)
+    key = routing.model_key(current, rules, family)
+    if key is None:         # before any quota signal: a known seat stop would otherwise stop a worker nobody can replace
+        raise DispatchError(f"{current} is not in the routing model table; the old worker was not stopped")
     if (args.weekly_exhausted or args.running_credential is not None) and not is_devin:
         raise DispatchError("weekly_exhausted and running credential checks require a Devin predecessor")
     weekly_error = is_devin and (signal is not None or args.weekly_exhausted or
@@ -1492,11 +1496,10 @@ def _handoff(args):
         if exc.code != NO_USAGE or not (running_id is not None and weekly_error):
             raise
         selected, reason, override = None, devin.SEAT_STOPPED, {}  # fence a known stop even if no route can be proved
-    key = routing.model_key(current, rules, family)
-    same_devin = key and routing.selector_for(key, rules, "devin", routing.level_of(current))
+    same_devin = routing.selector_for(key, rules, "devin", routing.level_of(current))
     claude_scope = None
     if running_id is None:
-        if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
+        if (family not in ("claude", "gpt") or (selected == current and not weekly_error) or
                 selected != same_devin):
             raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
         _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
@@ -1570,9 +1573,9 @@ def _handoff(args):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
-    _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
-                                "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope)
+    retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]
+    _start(lambda agent, model: [*retry, "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
+           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope, retry=retry)
 
 
 def main(argv=None):

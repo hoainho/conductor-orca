@@ -260,8 +260,11 @@ def _record(args):
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     approval = _exact_approval(task, binding, args.selector, args.owner_ref)
+    rules = quota.load_rules()
+    if approval is None and routing.model_key(args.selector, rules) is None:      # before the owner event is claimed
+        raise DecisionError("selector is not served by the routing table")
     review = _owner_review_binding(task, args.selector)
-    if review and routing.family_of(task.get("writer_model"), quota.load_rules()) in (None, "gpt"):
+    if review and routing.family_of(task.get("writer_model"), rules) in (None, "gpt"):
         raise DecisionError("owner-pinned Astra review requires another model family than the writer")
     binding.update(review)
     escalated, flags = _audit(task, args.profile, args.item)

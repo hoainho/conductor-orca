@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 from unittest.mock import patch
 
 from conductor_orca import dispatch, observer, quota
@@ -165,6 +166,12 @@ if verb == "worker-start":
     if "--terminal" in args:
         assert opt("--terminal") == "term_fixture"
         assert all(flag not in args for flag in ("--agent", "--model", "--effort", "--worktree"))
+        if "--retry-of" in args:
+            assert "--spec-file" not in args and "--item" not in args
+            assert (opt("--task"), opt("--run")) == ("task_orca", "run_test")
+            print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_native", "taskId": "task_orca",
+                                                    "runId": "run_test", "state": "ready"}}))
+            sys.exit(0)
         if opt("--item") == "297":
             assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
             print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
@@ -704,7 +711,17 @@ class DispatchTest(unittest.TestCase):
     def test_astra62_is_refused_as_an_owner_selector(self):
         worktree = self.astra63_review_task()
         self.plan_usage()
+        refused = self.record_decision("--owner-ref", "event_42", worktree=worktree, selector=ASTRA62)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("not served by the routing table", refused.stderr)
+        # A receipt recorded while the table still had 6.2; the refusal above left its owner event free.
+        rules = json.loads((ROOT / "config/routing-rules.json").read_text())
+        rules["models"]["gpt-6.2-astra"] = dict(rules["models"]["gpt-6.3-astra"], native="openai-codex/gpt-6.2-astra",
+                                                devin="devin/gpt-6-2-astra")
+        self.write_json(self.root / "old-rules.json", rules)
+        self.env["ROUTING_RULES"] = str(self.root / "old-rules.json")
         receipt = self.approved(worktree=worktree, selector=ASTRA62)
+        del self.env["ROUTING_RULES"]
         result = self.launch("--worktree", worktree, "--decision", receipt, "--selector", ASTRA62)
         self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
         self.assertIn("not served by the routing table", result.stderr)
@@ -2031,13 +2048,46 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((row["from_model"], row["model_launched"]), (ASTRA63, self.ASTRA_DEVIN))
         self.assertNotIn("route_lane", row)
 
+    def test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry(self):
+        # A first native attempt leaves its overlay behind: the later native attempt must not collide with it.
+        for earlier_native in (False, True):
+            with self.subTest(earlier_native=earlier_native):
+                self.running_plan(model_launched=self.ASTRA_DEVIN, model_requested=self.ASTRA_DEVIN,
+                                  route_lane=None, attempt=2 if earlier_native else 1)
+                [old] = self.records("ORCA_LEDGER")
+                if not earlier_native:
+                    old["checkpoint_id"] = str(uuid.uuid4())
+                    Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
+                self.native_plan_usage()
+                raw = json.loads(Path(self.env["USAGE"]).read_text())
+                for report in raw["reports"]:
+                    if report["provider"] == "devin":
+                        report["metadata"]["overageBalanceUsd"] = -.2
+                self.write_json(self.env["USAGE"], raw)
+                result = self.retry("--running-credential", "101")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                row = self.records("ORCA_LEDGER")[-1]
+                self.assertEqual((row["from_model"], row["model_launched"], row["route_lane"], row["retry_of"]),
+                                 (self.ASTRA_DEVIN, ASTRA63, "plan-astra63", "ctx_old"))
+                create = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]][-1]
+                argv = shlex.split(create[create.index("--command") + 1])
+                self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.partition(":")[0])
+                start = self.starts()[-1]
+                self.assertEqual(start[start.index("--retry-of") + 1], "ctx_old")
+                Path(self.env["ORCA_LEDGER"]).unlink()
+                Path(self.env["STOPPED"]).unlink()
+
     def test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker(self):
-        self.running_plan(model_launched=ASTRA62, route_lane=None)
-        result = self.retry()
-        self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("not in the routing model table", result.stderr)
-        self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
-        self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
+        for launched, extra in ((ASTRA62, ()), ("devin/gpt-6-2-astra:high", ("--running-credential", "101"))):
+            with self.subTest(launched=launched):
+                self.running_plan(model_launched=launched, route_lane=None)
+                Path(self.env["USAGE"]).write_text("not json")      # a known seat stop must not stop the worker either
+                result = self.retry(*extra)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("not in the routing model table", result.stderr)
+                self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
+                self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
+                Path(self.env["ORCA_LEDGER"]).unlink()
 
     def test_nonready_start_with_dispatch_receipt_is_logged_and_can_handoff(self):
         self.env["FAKE_START_STATE"] = "outcome_unknown"
