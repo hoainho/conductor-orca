@@ -45,7 +45,7 @@ if args == ["usage", "--json"]:
 elif args == ["--offline", "models", "openai-codex", "--no-extensions", "--json"]:
     if (home / "FAKE_BAD_OMP_PROFILE").exists():
         sys.exit(2)
-    ids = ["gpt-6.2-astra"]
+    ids = ["gpt-6.2-sol"]
     if not (home / "FAKE_MISSING_ASTRA63").exists():
         ids.append("gpt-6.3-astra")
     print(json.dumps({"models": [{"provider": "openai-codex", "id": model} for model in ids]}))
@@ -401,7 +401,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         row = self.records("ORCA_LEDGER")[-1]
         self.assertEqual(row["reserve_override"], "201/event_42")
-        self.assertEqual(row["selected"], "devin/gpt-6-2-astra:high")
+        self.assertEqual(row["selected"], self.ASTRA_DEVIN)
 
     CODEX = ("hoainho.work@example.test", "hoangtam.le@example.test")
 
@@ -450,11 +450,15 @@ class DispatchTest(unittest.TestCase):
                                          "amount": {"remainingFraction": 1 - short}})
         self.write_json(self.env["USAGE"], raw)
 
-    def test_scoped_plan_launches_native_astra63_despite_devin_sweep(self):
+    def native_plan_usage(self, **change):
+        """Devin sits under its weekly reserve, outside a sweep: only native Codex can serve the plan."""
+        self.plan_usage(**dict({"devin": .14, "devin_reset": 4 * DAY}, **change))
+
+    def test_scoped_plan_launches_native_astra63(self):
         for tier in ("S", "M"):
             with self.subTest(tier=tier):
                 self.plan_task(tier)
-                self.plan_usage()
+                self.native_plan_usage()
                 result = self.launch("--dry-run")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("gpt-6.3-astra", result.stdout)
@@ -592,7 +596,7 @@ class DispatchTest(unittest.TestCase):
                 recorded = self.record_decision("--owner-ref", "e3641", "--dry-run",
                                                 selector=ASTRA63.replace("high", effort))
                 self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        for selector in (EXACT, "devin/gpt-6-3-astra:high", ASTRA63.replace("high", "max")):
+        for selector in (EXACT, "devin/gpt-6-3-astra:xhigh", ASTRA63.replace("high", "max")):
             with self.subTest(selector=selector):
                 self.assertEqual(self.record_decision("--owner-ref", "e3641", selector=selector).returncode, 9)
         for result in (self.record_decision(selector=ASTRA63),
@@ -608,12 +612,19 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("cannot authorize an ordinary route", result.stderr)
         self.assert_exact_no_start()
 
-    def test_owner_review_refuses_gpt_writer_even_with_waiver(self):
-        self.astra63_review_task(writer_model=SOL, tags=["waive_review"])
+    def test_owner_review_lane_refuses_gpt_writer_and_a_waiver_uses_the_ordinary_receipt(self):
+        self.astra63_review_task(writer_model=SOL)
         result = self.record_decision("--owner-ref", "e3641", selector=ASTRA63)
         self.assertEqual(result.returncode, 9, result.stderr)
         self.assertIn("another model family", result.stderr)
-        self.assert_exact_no_start()
+        self.astra63_review_task(writer_model=SOL, tags=["waive_review"])
+        self.native_plan_usage()
+        receipt = self.approved(selector=ASTRA63)
+        self.assertNotIn("route_lane", self.receipt(receipt))
+        preview = self.launch("--decision", receipt, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(f"--agent omp --model {ASTRA63}", preview.stdout)
+        self.assert_exact_no_start(receipt)
 
     def test_owner_review_and_exact_receipts_are_not_interchangeable(self):
         scope = self.exact_fixture()
@@ -670,14 +681,34 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
         self.assertEqual(self.starts(), [])
 
-    def test_review_without_decision_stays_on_astra62_for_fable_writer(self):
-        self.astra63_review_task()
-        self.plan_usage(devin=.14, devin_reset=4 * DAY)
-        preview = self.launch("--dry-run")
-        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-        self.assertIn(f"--model {ASTRA62}", preview.stdout)
-        self.assertNotIn("gpt-6.3-astra", preview.stdout)
+    def test_review_and_security_without_decision_run_astra63_for_a_claude_writer(self):
+        providers = json.loads(self.providers.read_text())
+        for provider in ("openai-codex", "devin"):              # as in the owner's policy
+            allowed = providers["providers"][provider]["allowed_roles"]
+            allowed.extend({"review", "security"} - set(allowed))
+        self.write_json(self.providers, providers)
+        for role in ("review", "security"):
+            with self.subTest(role=role):
+                self.astra63_review_task(role=role)
+                self.native_plan_usage()
+                native = self.launch("--dry-run")
+                self.assertEqual(native.returncode, 0, native.stdout + native.stderr)
+                self.assertIn(f"--agent omp --model {ASTRA63}", native.stdout)
+                self.plan_usage(codex=0, devin_reset=4 * DAY)
+                fallback = self.launch("--dry-run")
+                self.assertEqual(fallback.returncode, 0, fallback.stdout + fallback.stderr)
+                self.assertIn(f"--agent omp --model {self.ASTRA_DEVIN}", fallback.stdout)
+                self.assertNotIn("6.2-astra", native.stdout + fallback.stdout)
         self.assertEqual(self.starts(), [])
+
+    def test_astra62_is_refused_as_an_owner_selector(self):
+        worktree = self.astra63_review_task()
+        self.plan_usage()
+        receipt = self.approved(worktree=worktree, selector=ASTRA62)
+        result = self.launch("--worktree", worktree, "--decision", receipt, "--selector", ASTRA62)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("not served by the routing table", result.stderr)
+        self.assert_exact_no_start(receipt)
 
     def test_plan_l_architecture_and_over_272k_stay_on_fable(self):
         for tier, extra in (("L", {}), ("S", {"tags": ["architecture"]}),
@@ -690,6 +721,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_scoped_plan_uses_codex_b_with_weekly_only_reports(self):
         raw = weekly_only_codex_usage()
+        raw["reports"] = [r for r in raw["reports"] if r["provider"] != "devin"]
         self.write_json(self.env["USAGE"], raw)
         for tier in ("S", "M"):
             with self.subTest(tier=tier):
@@ -702,20 +734,34 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((decision["action"], decision["target"], detail["account"]), ("continue", None, "B"))
         self.assertEqual(self.starts(), [])
 
-    def test_native_plan_waits_without_fresh_codex_quota(self):
+    def test_plan_without_usable_codex_quota_runs_astra63_on_devin_or_waits(self):
         self.plan_task()
-        cases = (({"codex": 0}, "weekly_reserve"), ({"codex": .14}, "weekly_reserve"),
+        cases = (({"codex": 0}, None), ({"codex": .14}, None),      # weekly out on both pools is the GPT-out flip
                  ({"short": .96}, "window_5h"), ({"short": .96, "short_reset": False}, "window_5h"),
                  ({"fetched": NOW - HOUR}, "quota_unknown"), ({"report_codex": False}, "quota_unknown"),
                  ({"report_weekly": False}, "quota_unknown"), ({"short": 1.01}, "quota_unknown"),
                  ({"fetched": None}, "quota_unknown"))
         for change, reason in cases:
             with self.subTest(change=change):
-                self.plan_usage(**change)
-                result = self.launch()
-                self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
-                self.assertIn(reason, result.stderr)
+                self.plan_usage(devin_reset=4 * DAY, **change)
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn(f"--agent omp --model {self.ASTRA_DEVIN}", preview.stdout)
+                if reason:
+                    self.native_plan_usage(**change)
+                    result = self.launch()
+                    self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+                    self.assertIn(reason, result.stderr)
                 self.assertEqual(self.starts(), [])
+
+    def test_plan_on_devin_launches_as_an_ordinary_route(self):
+        self.plan_task()
+        self.plan_usage()                                           # Devin sweep
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["model_requested"], row["model_launched"]), (ASTRA63, self.ASTRA_DEVIN))
+        self.assertNotIn("route_lane", row)
 
     def test_native_plan_preserves_owner_gpt_out_flip(self):
         self.plan_task()
@@ -728,7 +774,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_native_plan_catalog_failures_are_logged_without_launch(self):
         self.plan_task()
-        self.plan_usage()
+        self.native_plan_usage()
         for flag, reason in (("FAKE_MISSING_ASTRA63", "model_missing"), ("FAKE_BAD_OMP_PROFILE", "catalog_unavailable")):
             with self.subTest(flag=flag):
                 marker = self.root / flag
@@ -742,9 +788,9 @@ class DispatchTest(unittest.TestCase):
                 marker.unlink()
         self.assertEqual(self.starts(), [])
 
-    def test_native_plan_launch_failure_is_logged_and_never_retried_on_astra62(self):
+    def test_native_plan_launch_failure_is_logged_and_never_retried(self):
         self.plan_task()
-        self.plan_usage()
+        self.native_plan_usage()
         self.env["FAKE_START_TIMEOUT"] = "1"
         result = self.launch()
         self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
@@ -755,7 +801,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_native_plan_mismatched_start_receipt_cannot_count_as_astra63(self):
         self.plan_task()
-        self.plan_usage()
+        self.native_plan_usage()
         self.env["FAKE_START_MODEL"] = ASTRA62
         result = self.launch()
         self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
@@ -767,7 +813,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_plan_owner_pin_does_not_share_the_exact_approval(self):
         self.plan_task(tags=["prod"])
-        self.plan_usage()
+        self.native_plan_usage()
         self.assertEqual(self.launch().returncode, 4)
         self.env["FAKE_OWNER_TEXT"] = "approve-exact-dispatch {}"
         result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63)
@@ -787,10 +833,10 @@ class DispatchTest(unittest.TestCase):
         self.assertIn(f"{EXACT} is reserved for the exact #297 lane", result.stderr)
         self.assertEqual(self.starts(), [])
 
-    def test_existing_astra62_plan_lineage_keeps_its_recorded_selector(self):
+    def test_astra62_plan_lineage_continues_on_astra63(self):
         self.plan_task(id="repair-plan", lineage="first-plan")
-        self.plan_usage()
-        for prior in (ASTRA62, self.ASTRA_DEVIN):
+        self.native_plan_usage()
+        for prior in (ASTRA62, "devin/gpt-6-2-astra:high"):
             with self.subTest(prior=prior):
                 old = dict(dispatch_event="dispatch", company="personal", item=12, task="task_prior",
                            quota_task="first-plan", lineage="first-plan", role="plan", dispatch="ctx_prior",
@@ -798,30 +844,7 @@ class DispatchTest(unittest.TestCase):
                 Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
                 result = self.launch()
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], prior)
-                self.assertEqual(self.records("ORCA_LEDGER")[-1]["legacy_plan_pin"], prior)
-                self.assertIn(f"legacy_plan_pin: {prior}", result.stderr)
-        self.plan_task(id="sibling")
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
-
-    def test_legacy_plan_flips_for_gpt_out_and_restores_the_pin_after_recovery(self):
-        self.plan_task(id="repair-plan", lineage="first-plan")
-        old = dict(dispatch_event="dispatch", company="personal", item=12, task="task_prior",
-                   quota_task="first-plan", lineage="first-plan", role="plan", dispatch="ctx_prior",
-                   model_requested=ASTRA62, model_launched=ASTRA62)
-        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(old) + "\n")
-        self.plan_usage(codex=0, devin=.11, short=None, devin_reset=4 * DAY)
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        row = self.records("ORCA_LEDGER")[-1]
-        self.assertEqual((row["legacy_plan_pin"], row["flipped_from"], row["model_launched"]), (ASTRA62, ASTRA62, SONNET))
-        self.assertTrue(row["auto_family_flip"])
-        self.write_json(self.env["USAGE"], weekly_only_codex_usage())
-        preview = self.launch("--dry-run")
-        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-        self.assertIn(f"--model {ASTRA62}", preview.stdout)
+                self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
 
     def test_with_gpt_out_a_writer_runs_on_claude_with_the_quota_evidence(self):
         self.gpt_task()
@@ -1988,19 +2011,33 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
 
-    def test_in_flight_astra62_plan_handoff_keeps_astra62(self):
+    def running_plan(self, **change):
+        """A native plan worker in the ledger, under the ids the fake Orca reports for a running worker."""
         self.plan_task()
-        self.plan_usage(devin=.25, devin_reset=4 * DAY)
-        self.audit_current_task()
-        decision = self.approved(selector=ASTRA62)
-        result = self.launch("--decision", decision)
+        self.native_plan_usage()
+        result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA62)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["model_launched"], row["route_lane"]), (ASTRA63, "plan-astra63"))
+        row = dict(row, dispatch="ctx_old", task="task_orca", **change)
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(row) + "\n")
         self.plan_usage(codex=0, devin=.85)
+
+    def test_native_astra63_plan_hands_off_to_devin(self):
+        self.running_plan()
         result = self.retry()
         self.assertEqual(result.returncode, 0, result.stderr)
         row = self.records("ORCA_LEDGER")[-1]
-        self.assertEqual((row["from_model"], row["model_launched"]), (ASTRA62, self.ASTRA_DEVIN))
+        self.assertEqual((row["from_model"], row["model_launched"]), (ASTRA63, self.ASTRA_DEVIN))
+        self.assertNotIn("route_lane", row)
+
+    def test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker(self):
+        self.running_plan(model_launched=ASTRA62, route_lane=None)
+        result = self.retry()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("not in the routing model table", result.stderr)
+        self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
+        self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
 
     def test_nonready_start_with_dispatch_receipt_is_logged_and_can_handoff(self):
         self.env["FAKE_START_STATE"] = "outcome_unknown"
@@ -3131,7 +3168,7 @@ else:
                          ("review", selector, True))
 
     OPUS = "anthropic/claude-opus-5-6:high"
-    ASTRA_DEVIN = "devin/gpt-6-2-astra:high"
+    ASTRA_DEVIN = "devin/gpt-6-3-astra:high"
 
     def review_task(self, task="T-review", writer=SONNET, **extra):
         value = dict({"id": task, "role": "review", "tier": "S"}, **extra)

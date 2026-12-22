@@ -130,37 +130,9 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _legacy_plan_rules(args, task, rules):
-    """Only confirmed launches on the same plan lineage can keep its old Astra model."""
-    if task.get("role") != "plan" or (lineage := model_route.task_lineage(task)) is None:
-        return None
-    role = rules["roles"]["plan"]
-    legacy = role.get("legacy_model")
-    if not legacy:
-        return None
-    try:
-        handle = open(common.ledger_path(), encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    prior = None
-    with handle:
-        for row in ledger.jsonl_records(handle):
-            if (row.get("dispatch_event") in ("dispatch", "handoff") and row.get("dispatch")
-                    and (row.get("company"), str(row.get("item")), row.get("role"),
-                         row.get("lineage", row.get("quota_task"))) == (args.profile, str(args.item), "plan", lineage)
-                    and row.get("model_launched")
-                    and not (row.get("auto_family_flip") and row.get("legacy_plan_pin"))):
-                prior = row["model_launched"]
-    if prior is None or prior.partition(":")[0] not in (rules["models"][legacy]["native"], rules["models"][legacy]["devin"]):
-        return None
-    return dict(rules, forced_model=legacy, forced_selector=prior,
-                roles=dict(rules["roles"], plan=dict(role, options={legacy: "resume the recorded plan lineage"})))
-
-
-def _route(args, task_json, task, legacy_rules=None):
-    if args.dry_run or legacy_rules is not None:
-        route = (_preview_route(args, task, legacy_rules) if args.dry_run else
-                 model_route.route(task, legacy_rules, _route_policy(), profile=args.profile, item=str(args.item)))
+def _route(args, task_json, task):
+    if args.dry_run:
+        route = _preview_route(args, task)
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
@@ -384,7 +356,7 @@ def _approved_route(args, rules):
             if not writer_family or (writer_family == family and not waived):
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
         role_rules = rules["roles"][role]
-        if not owner_review and key not in role_rules["options"] and key != role_rules.get("legacy_model"):
+        if not owner_review and key not in role_rules["options"]:
             raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
@@ -1064,7 +1036,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     owner_review = (lane == route_decision.OWNER_REVIEW_LANE and decision is not None
                     and (decision.get("route_lane"), decision.get("role"), decision["selector"]) == (lane, row["role"], selected))
     native_omp = native_plan or owner_review
-    if route_decision.is_exact_model(selected) and not (exact or native_omp):
+    if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
+                                      or route_decision.requires_exact_lane(row["role"], selected)):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     if exact and (selected != route_decision.EXACT_SELECTOR or decision is None or
                   decision["selector"] != selected or existing_worktree is None):
@@ -1166,7 +1139,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = legacy = None
+    decision = split = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -1180,17 +1153,14 @@ def _dispatch(args):
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
-        legacy = _legacy_plan_rules(args, task_input, rules)
         try:
-            route = _route(args, task_json, task_input, legacy)
+            route = _route(args, task_json, task_input)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
     if role == "plan" and requested == route_decision.EXACT_SELECTOR:
         raise route_decision.DecisionError(f"{requested} is reserved for the exact #297 lane; use ordinary plan effort")
-    if legacy is not None:
-        print(f"dispatch: legacy_plan_pin: {legacy['forced_selector']} (recorded lineage)", file=sys.stderr)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
     if existing is not None and existing.get("hostId") != "local":
@@ -1213,7 +1183,7 @@ def _dispatch(args):
     def flags(agent, model):
         return ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"]
 
-    if route_decision.is_exact_model(requested) and not (native_plan_requested or owner_review):
+    if route_decision.requires_exact_lane(role, requested):
         if decision is None or not route.get("exact_override"):
             raise route_decision.DecisionError("exact override requires a fresh owner receipt, not a normal route")
         if (existing is None or existing.get("hostId") != "local" or
@@ -1250,7 +1220,7 @@ def _dispatch(args):
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=legacy is not None or owner_review)
+                                            allow_devin_share=share, pin_current=owner_review)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
@@ -1275,8 +1245,6 @@ def _dispatch(args):
     if selected != requested:
         if owner_review:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
-        if legacy is not None and not flip:
-            raise DispatchError("quota wait: replacement would change the recorded plan selector", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
@@ -1297,8 +1265,6 @@ def _dispatch(args):
     elif requested.startswith("anthropic/") and (task_input.get("scope") or role not in CLAUDE_WRITERS):
         # Keep the original validated scope so an emergency return to Claude cannot bypass its hook setup.
         row["claude_handoff_scope"] = json.loads(_scope_bytes(task_input))["files_in_scope"]
-    if legacy is not None:
-        row["legacy_plan_pin"] = legacy["forced_selector"]
     if round_number:
         row["repair_round"] = round_number
     if decision is not None:
@@ -1327,7 +1293,7 @@ def _dispatch(args):
                                       model_actual="unknown", outcome="failed"))
         raise
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
-        print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no alternate",
+        print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
     elif args.dry_run and owner_review:
         print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate",
@@ -1476,8 +1442,7 @@ def _handoff(args):
     if old.get("route_lane") == route_decision.OWNER_REVIEW_LANE:
         reason = "rate_limit_429" if args.rate_limited else "owner-pinned review prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
-    if (route_decision.is_exact_model(old["model_launched"]) and
-            not (old.get("route_lane") == _PLAN_LANE and route_decision.is_native_astra_plan(old["role"], old["model_launched"]))):
+    if route_decision.requires_exact_lane(old["role"], old["model_launched"]):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
@@ -1597,7 +1562,7 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence", "legacy_plan_pin", "claude_handoff_scope")
+              "quota_evidence", "claude_handoff_scope")
     row.update({key: old[key] for key in fields if key in old})
     if route_decision.is_native_astra_plan(old["role"], selected):
         row["route_lane"] = _PLAN_LANE

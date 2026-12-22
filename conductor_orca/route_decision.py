@@ -25,6 +25,7 @@ EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 EXACT_WORKTREE = "formula-creatures"
 OWNER_REVIEW_LANE = "review-astra63-owner"
+ASTRA_ROLES = ("plan", "review", "security")     # the routing table serves these on Astra 6.3 without an exact receipt
 
 
 class DecisionError(Exception):
@@ -39,9 +40,12 @@ def is_exact_task(task, profile, item):
     return (task.get("id"), profile, item) == (EXACT_TASK, EXACT_PROFILE, EXACT_ITEM)
 
 
+def _ordinary_effort(selector):
+    return selector.partition(":")[2] in ("off", "minimal", "low", "medium", "high")
+
+
 def _native_astra_ordinary_effort(selector):
-    base, _, effort = selector.partition(":")
-    return base == EXACT_SELECTOR.partition(":")[0] and effort in ("off", "minimal", "low", "medium", "high")
+    return selector.partition(":")[0] == EXACT_SELECTOR.partition(":")[0] and _ordinary_effort(selector)
 
 
 def is_native_astra_plan(role, selector):
@@ -49,7 +53,8 @@ def is_native_astra_plan(role, selector):
 
 
 def _owner_review_binding(task, selector):
-    if task.get("role") != "review" or not _native_astra_ordinary_effort(selector):
+    if (task.get("role") != "review" or not _native_astra_ordinary_effort(selector)
+            or model_route.review_waiver_requested(task)):      # a waived review is an ordinary receipt, not this lane
         return {}
     task_id = task.get("id")
     if not isinstance(task_id, str) or not task_id.strip():
@@ -58,8 +63,7 @@ def _owner_review_binding(task, selector):
 
 
 def requires_exact_lane(role, selector):
-    return (is_exact_model(selector) and not is_native_astra_plan(role, selector)
-            and not (role == "review" and _native_astra_ordinary_effort(selector)))
+    return is_exact_model(selector) and not (role in ASTRA_ROLES and _ordinary_effort(selector))
 
 
 def _exact_approval(task, binding, selector, owner_ref):

@@ -147,7 +147,8 @@ class TriggerTest(unittest.TestCase):
                                                      (.32, grant, True, "wait")):
             with self.subTest(left=left, grant=bool(grants), rate_limited=rate_limited):
                 reading = pools(anthropic=(0, .1, 4 * DAY),
-                                codex=(("hoainho.work@x.test", 0, 3 * DAY), ("hoangtam.le@x.test", left, 3 * DAY)))
+                                codex=(("hoainho.work@x.test", 0, 3 * DAY), ("hoangtam.le@x.test", left, 3 * DAY)),
+                                devin=(("one@x.test", 0, 5 * DAY),))
                 reading["openai-codex"]["accounts"][1]["window_5h_used"] = .1
                 d, _, _ = decide(current=ASTRA63, family="gpt", role="plan", p=reading,
                                  grants=grants, rate_limited=rate_limited)
@@ -156,6 +157,17 @@ class TriggerTest(unittest.TestCase):
                     self.assertEqual(d["reserve_override"], "201/fixture")
                 elif rate_limited:
                     self.assertEqual(d["reason"], "rate_limit_429")
+
+    def test_only_plans_and_owner_pins_need_a_fresh_codex_reading(self):
+        # Codex is not reported and Devin is spent: a review keeps the usual "unknown stays native" rule.
+        for role, pinned, action, reason in (("review", False, "continue", "none"), ("security", False, "continue", "none"),
+                                             ("review", True, "wait", "codex_quota_unknown"),
+                                             ("plan", False, "wait", "codex_quota_unknown")):
+            with self.subTest(role=role, pinned=pinned):
+                reading = pools(devin=(("one@x.test", 0, 5 * DAY),))
+                del reading["openai-codex"]
+                d, _, _ = decide(current=ASTRA63, family="gpt", role=role, p=reading, pin_current=pinned)
+                self.assertEqual((d["action"], d["reason"]), (action, reason), d)
 
     def test_rate_limit_429_hands_off(self):
         d, _, _ = decide(rate_limited=True)

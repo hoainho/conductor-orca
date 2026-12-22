@@ -15,8 +15,8 @@ from conductor_orca import quota
 from tests.quota_fixtures import DAY, NOW, RULES, make_db, usage
 
 ROOT = Path(__file__).resolve().parents[1]
-ASTRA = "devin/gpt-6-2-astra:high"
-CODEX_ASTRA = "openai-codex/gpt-6.2-astra:high"
+ASTRA = "devin/gpt-6-3-astra:high"
+CODEX_ASTRA = "openai-codex/gpt-6.3-astra:high"
 CODEX_OUT = (("hoainho.work@example.test", 0.0, 1.7 * DAY), ("hoangtam.le@example.test", 0.0, 2.5 * DAY))
 
 ORCA = '''

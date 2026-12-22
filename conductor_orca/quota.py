@@ -736,18 +736,29 @@ def _hard_limits(rows, state, rules, floors):
     return None
 
 
+def _freshness_rules(rules, key, role, pin_current):
+    """`require_fresh_quota` lists the roles whose native lane needs a fresh Codex reading; an owner-pinned step always
+    does. For any other step the model follows the usual quota rules."""
+    model = rules["models"][key]
+    roles = model.get("require_fresh_quota")
+    if not roles:
+        return rules
+    model = dict(model, require_fresh_quota=roles is True or pin_current or role in roles)
+    return dict(rules, models=dict(rules["models"], **{key: model}))
+
+
 def _cand_status(cand, pools, state, rules, floors, minimums, only_account=None):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
     daily budget left serves."""
     accounts = _account_rows(cand, pools, rules)
-    strict = rules["models"][cand["model"]].get("require_fresh_quota")
+    strict = cand["lane"] == "native" and rules["models"][cand["model"]].get("require_fresh_quota")
     if strict and accounts is None:
         return {"known": False, "trigger": "codex_quota_unknown", "hard": True, "account": None}
     if cand["pool"] == "devin" and pools.devin_weeks is not None and accounts is None:
         return {"known": False, "trigger": "devin_quota_unknown", "hard": True, "account": None}
     if accounts is None:
         return {"known": False, "trigger": None, "hard": False, "account": None}
-    # The native-only lane keeps the nominal reserve even in exhaustion mode; verified floors use the usual hard gate.
+    # A strict native lane keeps the nominal reserve even in exhaustion mode; verified floors use the usual hard gate.
     hard_state = {} if strict and state["exhaustion_mode"] else state
     first_hard = soft_label = None
     for label, rows in accounts:
@@ -977,6 +988,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
     not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
     key = _resolve(family, current, rules, role)
+    rules = _freshness_rules(rules, key, role, pin_current)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
     if pools.devin_weeks is not None:
@@ -1307,6 +1319,7 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
     key = _resolve(family, current, rules, role)         # refuse bad input before any lock, decision or state change
+    rules = _freshness_rules(rules, key, role, pin_current)
     if running_id is not None and (not devin.credential_id(running_id) or provider_of(current) != "devin"
                                    or (weekly_error and running_id != failed_id) or rate_limited):
         raise GateError("running credential requires a Devin selector and must match any recorded weekly stop")

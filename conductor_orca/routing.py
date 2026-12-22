@@ -204,7 +204,7 @@ def default_route(task, rules):
         flags.append("context_over_devin_limit")
     if task.get("high_risk") or tags & set(rules.get("high_risk_tags", [])):
         flags.append("high_risk")
-    selector = rules.get("forced_selector") or selector_for(key, rules, level=task.get("level"))
+    selector = selector_for(key, rules, level=task.get("level"))
     level = level_of(selector)
     chain = [c["selector"] for c in candidates(key, rules, context, level)]
     if role == "chore" and len(chain) < len(candidates(key, rules, 0, level)):

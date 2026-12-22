@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from conductor_orca import quota, routing
@@ -20,7 +21,18 @@ class PlanTest(unittest.TestCase):
     def test_fable_for_l_tier_with_astra_reviewing_the_plan(self):
         got = route("plan", tier="L")
         self.assertEqual(got["model"], "claude-fable-5-2")
-        self.assertEqual(got["plan_reviewer"], "openai-codex/gpt-6.2-astra:high")
+        self.assertEqual(got["plan_reviewer"], "openai-codex/gpt-6.3-astra:high")
+
+    def test_astra_resolves_to_63_and_62_is_no_longer_offered(self):
+        astra = [key for key in RULES["models"] if key.endswith("-astra")]
+        self.assertEqual(astra, ["gpt-6.3-astra"])
+        self.assertEqual((RULES["models"]["gpt-6.3-astra"]["native"], RULES["models"]["gpt-6.3-astra"]["devin"]),
+                         ("openai-codex/gpt-6.3-astra", "devin/gpt-6-3-astra"))
+        for role in ("plan", "review", "security"):
+            self.assertIn("gpt-6.3-astra", RULES["roles"][role]["options"])
+        self.assertNotRegex(json.dumps(RULES), r"6[.-]2-astra")
+        for selector in ("openai-codex/gpt-6.2-astra:high", "devin/gpt-6-2-astra:high"):
+            self.assertIsNone(routing.model_key(selector, RULES))
 
     def test_fable_when_context_is_over_272k(self):
         got = route("plan", tier="S", context_tokens=300000)
@@ -30,7 +42,7 @@ class PlanTest(unittest.TestCase):
     def test_astra_for_scoped_s_and_m(self):
         for tier in ("S", "M"):
             got = route("plan", tier=tier, tags=["scoped"])
-            self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.3-astra:high"])
+            self.assertEqual(got["fallback_chain"], ["openai-codex/gpt-6.3-astra:high", "devin/gpt-6-3-astra:high"])
             self.assertNotIn("plan_reviewer", got)
 
 
@@ -113,12 +125,12 @@ class OtherRolesTest(unittest.TestCase):
 
 class IndependenceTest(unittest.TestCase):
     def test_review_and_verify_are_always_the_other_family(self):
-        cases = [("review", "anthropic/claude-sonnet-5-6:high", "gpt-6.2-astra"),
+        cases = [("review", "anthropic/claude-sonnet-5-6:high", "gpt-6.3-astra"),
                  ("review", "devin/gpt-6-2-sol:high", "claude-opus-5-6"),
                  ("review", "openai-codex/gpt-6.2-sol:high", "claude-opus-5-6"),
                  ("verify", "devin/claude-opus-5-6:high", "gpt-6.2-sol"),
                  ("verify", "gpt-6.2-sol", "claude-sonnet-5-6"),
-                 ("security", "anthropic/claude-opus-5-6:high", "gpt-6.2-astra")]
+                 ("security", "anthropic/claude-opus-5-6:high", "gpt-6.3-astra")]
         for role, writer, expected in cases:
             with self.subTest(role=role, writer=writer):
                 got = route(role, writer_model=writer)
@@ -132,7 +144,7 @@ class IndependenceTest(unittest.TestCase):
 
     def test_cross_family_impossible_is_flagged(self):
         rules = clone(RULES)
-        rules["roles"]["review"]["options"] = {"gpt-6.2-astra": "only GPT available"}
+        rules["roles"]["review"]["options"] = {"gpt-6.3-astra": "only GPT available"}
         got = routing.default_route({"role": "review", "writer_model": "openai-codex/gpt-6.2-sol"}, rules)
         self.assertIn("cross_family_impossible", got["flags"])
 

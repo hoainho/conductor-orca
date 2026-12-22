@@ -28,7 +28,7 @@ class OmpProposalTest(unittest.TestCase):
         merged, _ = merge_mod.merge(self.config, fragment())
         roles = merged["modelRoles"]
         self.assertEqual(roles["implement"], "openai-codex/gpt-6.2-sol:high")
-        self.assertEqual(roles["review"], "openai-codex/gpt-6.2-astra:high")
+        self.assertEqual(roles["review"], "openai-codex/gpt-6.3-astra:high")
         self.assertEqual(roles["mechanical"], "openai-codex/gpt-6.1-terra:xhigh")
         self.assertEqual(roles["chore"], "minimax-code/MiniMax-M4:high")
         self.assertEqual(roles["judge"], "typesafe/jev-latest")  # untouched keys stay

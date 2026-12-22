@@ -5,15 +5,15 @@ modelRoles:
   default: openai-codex/gpt-6.2-sol:high
   task: openai-codex/gpt-6.2-sol:high
   web: openai-codex/gpt-6.2-sol:high
-  plan: openai-codex/gpt-6.2-astra:high          # scoped S/M plans; Fable plans run natively (anthropic/claude-fable-5-2)
-  slow: openai-codex/gpt-6.2-astra:high
-  advisor: openai-codex/gpt-6.2-astra:medium
+  plan: openai-codex/gpt-6.3-astra:high          # scoped S/M plans; Fable plans run natively (anthropic/claude-fable-5-2)
+  slow: openai-codex/gpt-6.3-astra:high
+  advisor: openai-codex/gpt-6.3-astra:medium
   implement: openai-codex/gpt-6.2-sol:high       # Sonnet/Opus implement lanes run natively in Claude Code
   debug: openai-codex/gpt-6.2-sol:high
   research: openai-codex/gpt-6.2-sol:high
   verify: openai-codex/gpt-6.2-sol:high
-  review: openai-codex/gpt-6.2-astra:high
-  security: openai-codex/gpt-6.2-astra:high
+  review: openai-codex/gpt-6.3-astra:high
+  security: openai-codex/gpt-6.3-astra:high
   mechanical: openai-codex/gpt-6.1-terra:xhigh
   vision: openai-codex/gpt-6.1-terra:high
   commit: openai-codex/gpt-6.1-terra:high
@@ -28,7 +28,7 @@ modelRoles:
 retry:
   fallbackChains:
     openai-codex/gpt-6.2-sol: [devin/gpt-6-2-sol:high]
-    openai-codex/gpt-6.2-astra: [devin/gpt-6-2-astra:high]
+    openai-codex/gpt-6.3-astra: [devin/gpt-6-3-astra:high]
     openai-codex/gpt-6.1-terra: [devin/gpt-6-1-terra:high]
     openai-codex/gpt-6-luna: [devin/gpt-6-luna:high]
     anthropic/claude-fable-5-2: [devin/claude-fable-5-2:high]
