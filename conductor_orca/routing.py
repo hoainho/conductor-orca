@@ -167,9 +167,7 @@ def default_route(task, rules):
         key = "claude-fable-5-2" if why else "gpt-6.3-astra"
         reasons.append("plan: %s" % (", ".join(why) if why else "scoped %s change" % tier))
         if key == "claude-fable-5-2" and tier == "L":
-            level = task.get("level")       # Astra 6.3 reviews run up to high (route_decision.requires_exact_lane)
-            extra["plan_reviewer"] = selector_for(roles["plan"]["l_tier_plan_reviewer"], rules,
-                                                  level=None if level in ("xhigh", "max") else level)
+            extra["plan_reviewer"] = selector_for(roles["plan"]["l_tier_plan_reviewer"], rules, level=task.get("level"))
     elif role == "implement":
         if send_backs >= 2 or "cross_module_refactor" in tags or (tier == "L" and tags & IMPLEMENT_OPUS_TAGS):
             key = "claude-opus-5-6"

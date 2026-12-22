@@ -22,8 +22,8 @@ class PlanTest(unittest.TestCase):
         got = route("plan", tier="L")
         self.assertEqual(got["model"], "claude-fable-5-2")
         self.assertEqual(got["plan_reviewer"], "openai-codex/gpt-6.3-astra:high")
-        for level, reviewer in (("xhigh", "high"), ("max", "high"), ("low", "low")):
-            self.assertEqual(route("plan", tier="L", level=level)["plan_reviewer"], "openai-codex/gpt-6.3-astra:" + reviewer)
+        for level in ("low", "xhigh", "max"):
+            self.assertEqual(route("plan", tier="L", level=level)["plan_reviewer"], "openai-codex/gpt-6.3-astra:" + level)
 
     def test_astra_resolves_to_63_and_62_is_no_longer_offered(self):
         astra = [key for key in RULES["models"] if key.endswith("-astra")]

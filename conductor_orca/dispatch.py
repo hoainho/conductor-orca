@@ -1160,8 +1160,6 @@ def _dispatch(args):
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
-    if role == "plan" and requested == route_decision.EXACT_SELECTOR:
-        raise route_decision.DecisionError(f"{requested} is reserved for the exact #297 lane; use ordinary plan effort")
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
     if existing is not None and existing.get("hostId") != "local":

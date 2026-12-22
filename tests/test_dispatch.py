@@ -19,7 +19,7 @@ import unittest
 import uuid
 from unittest.mock import patch
 
-from conductor_orca import dispatch, observer, quota
+from conductor_orca import dispatch, observer, quota, route_decision
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, fixture_gate, make_db, pools, usage, weekly_only_codex_usage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -598,12 +598,12 @@ class DispatchTest(unittest.TestCase):
 
     def test_owner_review_selector_accepts_only_native_ordinary_efforts_and_owner(self):
         self.astra63_review_task()
-        for effort in ("off", "minimal", "low", "medium", "high"):
+        for effort in ("off", "minimal", "low", "medium", "high", "xhigh", "max"):
             with self.subTest(effort=effort):
                 recorded = self.record_decision("--owner-ref", "e3641", "--dry-run",
                                                 selector=ASTRA63.replace("high", effort))
                 self.assertEqual(recorded.returncode, 0, recorded.stderr)
-        for selector in (EXACT, "devin/gpt-6-3-astra:xhigh", ASTRA63.replace("high", "max")):
+        for selector in (ASTRA63.replace("high", "persistent"), "devin/gpt-6-3-astra:persistent"):
             with self.subTest(selector=selector):
                 self.assertEqual(self.record_decision("--owner-ref", "e3641", selector=selector).returncode, 9)
         for result in (self.record_decision(selector=ASTRA63),
@@ -696,11 +696,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.starts(), [])
 
     def test_review_and_security_without_decision_run_astra63_for_a_claude_writer(self):
-        providers = json.loads(self.providers.read_text())
-        for provider in ("openai-codex", "devin"):              # as in the owner's policy
-            allowed = providers["providers"][provider]["allowed_roles"]
-            allowed.extend({"review", "security"} - set(allowed))
-        self.write_json(self.providers, providers)
+        self.allow_astra_roles()
         for role in ("review", "security"):
             with self.subTest(role=role):
                 self.astra63_review_task(role=role)
@@ -877,13 +873,54 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], ASTRA63)
 
-    def test_native_plan_xhigh_does_not_bypass_exact_receipt(self):
-        self.plan_task(level="xhigh")
-        self.plan_usage()
-        result = self.launch("--dry-run")
-        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
-        self.assertIn(f"{EXACT} is reserved for the exact #297 lane", result.stderr)
+    def allow_astra_roles(self):
+        """The owner's policy lets both providers take review and security; the fixture lists only some roles."""
+        providers = json.loads(self.providers.read_text())
+        for provider in ("openai-codex", "devin"):
+            allowed = providers["providers"][provider]["allowed_roles"]
+            allowed.extend({"review", "security"} - set(allowed))
+        self.write_json(self.providers, providers)
+
+    def test_astra63_accepts_xhigh_and_max_for_plan_review_and_security_on_both_providers(self):
+        self.allow_astra_roles()
+        for role in ("plan", "review", "security"):
+            for effort in ("xhigh", "max"):
+                with self.subTest(role=role, effort=effort):
+                    native, on_devin = (base.replace(":high", ":" + effort) for base in (ASTRA63, self.ASTRA_DEVIN))
+                    if role == "plan":
+                        self.plan_task(level=effort)
+                    else:
+                        self.astra63_review_task(role=role, level=effort)
+                    self.native_plan_usage()
+                    preview = self.launch("--dry-run")
+                    self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                    if role == "plan":                              # the pinned native terminal
+                        self.assertIn(f"--model {native.partition(':')[0]} --thinking {effort}", preview.stdout)
+                    else:
+                        self.assertIn(f"--agent omp --model {native}", preview.stdout)
+                        self.assertIn(f"--effort {effort}", preview.stdout)
+                    self.plan_usage(codex=0, devin_reset=4 * DAY)
+                    preview = self.launch("--dry-run")
+                    self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                    self.assertIn(f"--agent omp --model {on_devin}", preview.stdout)
+                    self.assertIn(f"--effort {effort}", preview.stdout)
         self.assertEqual(self.starts(), [])
+
+    def test_astra63_xhigh_plan_launches_and_records_its_effort(self):
+        self.plan_task(level="xhigh")
+        for usage_of, selector in ((self.native_plan_usage, EXACT),
+                                   (self.plan_usage, self.ASTRA_DEVIN.replace("high", "xhigh"))):
+            with self.subTest(selector=selector):
+                usage_of()
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], selector)
+
+    def test_astra63_effort_never_opens_other_roles(self):
+        for role in ("implement", "debug", "research", "mechanical", "verify"):
+            for base in (ASTRA63, self.ASTRA_DEVIN):
+                for effort in ("high", "xhigh", "max"):
+                    self.assertTrue(route_decision.requires_exact_lane(role, base.replace(":high", ":" + effort)))
 
     def test_astra62_plan_lineage_continues_on_astra63(self):
         self.plan_task(id="repair-plan", lineage="first-plan")
@@ -2770,7 +2807,7 @@ else:
         cases = (
             ({"profile": "other"}, "profile"), ({"repo": "id:other"}, "repo"),
             ({"item": 298}, "item"), ({"worktree": "other"}, "worktree"),
-            ({"task": "other"}, "task"), ({"role": "review", "writer_model": SOL}, "role"),
+            ({"task": "other"}, "task"), ({"role": "review", "writer_model": SOL}, "exact owner receipt"),
             ({"level": "high"}, "effort"), ({"selector": EXACT.replace("xhigh", "max")}, "effort"),
             ({"selector": SOL}, "exact owner receipt"), ({"send_backs": 2}, "mandatory Opus"),
             ({"native_pool_available": False}, "native lane"), ({"tags": ["waive_review"]}, "writer independence"),
