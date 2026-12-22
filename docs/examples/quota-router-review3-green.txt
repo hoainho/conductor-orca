@@ -17,8 +17,8 @@ OK
 # Reviewer probe /private/tmp/conductor-pr5-r2.E2J6RZ/routing-probes.py after the fix (M4 outside chore now raises GateError, so the role loop is wrapped in try/except)
 anonymous [0.9, 0.17] -> [0.17, 0.9] ambiguous True used_today 0.0 action continue selected minimax-code None
 anonymous [0.9, 0.7] -> [0.5, 0.7] ambiguous True used_today 0.2 action handoff selected devin A
-pick: B omitted after reset -> devin/claude-sonnet-5-6:high [] pool mean 0.12 old state True
-pick: B reported after reset -> devin/claude-sonnet-5-6:high [] pool mean 0.485 old state True
+pick: B omitted after reset -> devin/claude-sonnet-5-5:high [] pool mean 0.12 old state True
+pick: B reported after reset -> devin/claude-sonnet-5-5:high [] pool mean 0.485 old state True
 confirmed exhaustion gate continue 0.0
 confirmed exhaustion pick openai-codex/gpt-6.2-sol:high
 300K+429 wait rate_limit_429 virtual_day 0 events [] post-rotation used_today 0.2

@@ -2,7 +2,7 @@
 # 2026-12-07T05:48:03Z, toolkit 4646697 + working tree (review round 3 fixes)
 # state file before: ls: /Users/hoainho/.conductor/quota-pacing.json: No such file or directory
 
-$ bin/quota-gate --role implement --family claude --current anthropic/claude-sonnet-5-6:high --task dry-1 --dry-run
+$ bin/quota-gate --role implement --family claude --current anthropic/claude-sonnet-5-5:high --task dry-1 --dry-run
 {"action": "continue", "target": null, "reason": "none", "virtual_day": 0}
 exit=0
 

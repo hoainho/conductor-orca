@@ -52,7 +52,7 @@ same task Devin 429: ('wait', 'rate_limit_429', None)
 A=0,B=.20: ('continue', 'none', None, 'B', [])
 B only: ('continue', 'none', None, 'B', [])
 A 5h-used=.9 / B=.1: ('continue', 'none', None, 'B', [])
-missing native plus explicit 429: ('handoff', 'rate_limit_429', 'devin/claude-sonnet-5-6:high', 'A', ['native_quota_unknown'])
+missing native plus explicit 429: ('handoff', 'rate_limit_429', 'devin/claude-sonnet-5-5:high', 'A', ['native_quota_unknown'])
 sweep hours/left 36 0.31 ('handoff', 'devin_sweep')
 sweep hours/left 36.01 0.31 ('continue', 'none')
 sweep hours/left 35 0.3 ('continue', 'none')
@@ -72,10 +72,10 @@ failed rotation delivery then retry: ('rotate_day', True) ('continue', False) [(
 table plan {'tier': 'L'} claude-fable-5-2 openai-codex/gpt-6.2-astra:high
 table plan {'tier': 'S'} gpt-6.2-astra 
 table implement {'tier': 'L', 'tags': ['backend']} gpt-6.2-sol 
-table implement {'tier': 'S', 'tags': ['ui']} claude-sonnet-5-6 
-table implement {'send_backs': 2} claude-opus-5-6 
-table verify {'writer_model': 'openai-codex/gpt-6.2-sol:high'} claude-sonnet-5-6 
-table review {'writer_model': 'anthropic/claude-sonnet-5-6:high'} gpt-6.2-astra 
+table implement {'tier': 'S', 'tags': ['ui']} claude-sonnet-5-5 
+table implement {'send_backs': 2} claude-opus-5-5 
+table verify {'writer_model': 'openai-codex/gpt-6.2-sol:high'} claude-sonnet-5-5 
+table review {'writer_model': 'anthropic/claude-sonnet-5-5:high'} gpt-6.2-astra 
 table debug {} gpt-6.2-sol 
 table research {} gpt-6.2-sol 
 table mechanical {} gpt-6.1-terra 

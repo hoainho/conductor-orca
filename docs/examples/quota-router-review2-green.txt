@@ -38,7 +38,7 @@ mid-task Devin soft hit; native/brake: wait daily_threshold {'left': 0.6, 'reset
 sweep A blocked, B .80 at 35h: devin_sweep handoff devin_sweep True
 sweep latch after account advances to fresh week: none False
 pooled three [('openai-codex', 0.1), ('anthropic', 0.1), ('devin', 0.1)] exhaustion= True
-picker recovered live (.95,.30,.40) but old mode: devin/claude-sonnet-5-6:high [] ['model vendor anthropic is independent from openai']
+picker recovered live (.95,.30,.40) but old mode: devin/claude-sonnet-5-5:high [] ['model vendor anthropic is independent from openai']
 previously healthy B missing, remaining rows hit: wait 0
 chore context/native 180000 False table ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] Jev ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] exit 4 reasons ['context_over_pool_limit']
 chore context/native 272001 True table ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] Jev ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] exit 0 reasons []

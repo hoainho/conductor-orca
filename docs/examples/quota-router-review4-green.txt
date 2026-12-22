@@ -27,7 +27,7 @@ CLI wrong role implement rc 2 state/lock exists False False
 CLI wrong role review rc 2 state/lock exists False False
 CLI restart child 78 rc 5 notify_unconfirmed ['Xoay ngày ảo 1'] cli sender called False local receipts ['rotate:2026-12-07:1']
 repeat poll at 15%, persisted gate [('continue', 0), ('continue', 0), ('continue', 0)] delivered to local stub []
-Devin midtask versus boundary [('wait', 0, None, 0), ('rotate_day', 1, 'anthropic/claude-sonnet-5-6:high', 1)]
+Devin midtask versus boundary [('wait', 0, None, 0), ('rotate_day', 1, 'anthropic/claude-sonnet-5-5:high', 1)]
 anonymous rows (0.98, 0.4, 0.4) no spend: used_today 0.0 action continue none
 anonymous rows (0.4, 0.4) no spend: used_today None action continue none
 
