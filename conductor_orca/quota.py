@@ -844,6 +844,8 @@ def _resolve(family, current, rules, role=None):
     model = rules["models"][key]
     if model["family"] != family:
         raise GateError("current selector %r is family %s, not family %s" % (current, model["family"], family))
+    if role is not None and role not in model.get("roles", [role]):
+        raise GateError("%s serves only %s, not %s" % (key, ", ".join(model["roles"]), role))
     provider = provider_of(current)
     served = {provider_of(model["native"]): model["native"]}
     if model.get("devin"):

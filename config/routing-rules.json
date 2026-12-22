@@ -28,7 +28,7 @@
     "claude-sonnet-5-6": {"family": "claude", "native": "anthropic/claude-sonnet-5-6", "devin": "devin/claude-sonnet-5-6", "context": 1000000},
     "claude-haiku-5-5": {"family": "claude", "native": "anthropic/claude-haiku-5-5", "devin": "devin/claude-haiku-5-5", "context": 100000},
     "gpt-6.2-sol": {"family": "gpt", "native": "openai-codex/gpt-6.2-sol", "devin": "devin/gpt-6-2-sol", "context": 500000},
-    "gpt-6.3-astra": {"family": "gpt", "native": "openai-codex/gpt-6.3-astra", "devin": "devin/gpt-6-3-astra", "context": 272000, "require_fresh_quota": ["plan"]},
+    "gpt-6.3-astra": {"family": "gpt", "native": "openai-codex/gpt-6.3-astra", "devin": "devin/gpt-6-3-astra", "context": 272000, "roles": ["plan", "review", "security"], "require_fresh_quota": ["plan"]},
     "gpt-6.1-terra": {"family": "gpt", "native": "openai-codex/gpt-6.1-terra", "devin": "devin/gpt-6-1-terra", "context": 500000},
     "MiniMax-M4": {"family": "minimax", "native": "minimax-code/MiniMax-M4", "devin": "devin/claude-haiku-5-5", "context": 1000000,
       "alternates": ["MiniMax-M3.1-Flash"],

@@ -4,7 +4,7 @@ import stat
 import tempfile
 import unittest
 
-from conductor_orca import quota
+from conductor_orca import quota, route_decision
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, fixture_gate, pools, usage
 
 SONNET = "anthropic/claude-sonnet-5-6:high"
@@ -157,6 +157,18 @@ class TriggerTest(unittest.TestCase):
                     self.assertEqual(d["reserve_override"], "201/fixture")
                 elif rate_limited:
                     self.assertEqual(d["reason"], "rate_limit_429")
+
+    def test_astra63_quota_is_answered_only_for_its_roles(self):
+        # The exact #297 lane (role implement) has its own check and no Devin target.
+        self.assertEqual(tuple(RULES["models"]["gpt-6.3-astra"]["roles"]), route_decision.ASTRA_ROLES)
+        for effort in ("high", "xhigh", "max"):
+            current = "openai-codex/gpt-6.3-astra:" + effort
+            for role in route_decision.ASTRA_ROLES:
+                d, _, _ = decide(current=current, family="gpt", role=role, rate_limited=True)
+                self.assertEqual(d["target"], "devin/gpt-6-3-astra:" + effort)
+            for role in ("implement", "debug", "research", "mechanical", "verify"):
+                with self.subTest(role=role, effort=effort), self.assertRaisesRegex(quota.GateError, "serves only"):
+                    decide(current=current, family="gpt", role=role, rate_limited=True)
 
     def test_only_plans_and_owner_pins_need_a_fresh_codex_reading(self):
         # Codex is not reported and Devin is spent: a review keeps the usual "unknown stays native" rule.

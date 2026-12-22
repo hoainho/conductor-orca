@@ -916,6 +916,19 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], selector)
 
+    def test_devin_astra63_receipts_accept_xhigh_and_max(self):
+        self.allow_astra_roles()
+        events = iter(("event_42", "event_43", "e3641", "e6532"))
+        for role, effort in (("review", "xhigh"), ("review", "max"), ("security", "xhigh"), ("security", "max")):
+            with self.subTest(role=role, effort=effort):
+                self.astra63_review_task(id=f"T-{role}-{effort}", role=role)
+                self.plan_usage(codex=0, devin_reset=4 * DAY)
+                selector = self.ASTRA_DEVIN.replace("high", effort)
+                receipt = self.approved("--owner-ref", next(events), selector=selector)
+                preview = self.launch("--decision", receipt, "--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn(f"--agent omp --model {selector}", preview.stdout)
+
     def test_astra63_effort_never_opens_other_roles(self):
         for role in ("implement", "debug", "research", "mechanical", "verify"):
             for base in (ASTRA63, self.ASTRA_DEVIN):
