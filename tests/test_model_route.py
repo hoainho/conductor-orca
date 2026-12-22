@@ -42,7 +42,7 @@ class ModelRouteTest(unittest.TestCase):
         q = seen[0]["questions"]
         self.assertEqual(set(q), {"model_route", "high_risk"})
         self.assertEqual(q["model_route"]["type"], "choice")
-        self.assertEqual(set(q["model_route"]["criteria"]), {"gpt-6.2-sol", "claude-sonnet-5-5", "claude-opus-5-5"})
+        self.assertEqual(set(q["model_route"]["criteria"]), {"gpt-6.2-sol", "claude-sonnet-5-6", "claude-opus-5-6"})
         self.assertEqual(q["high_risk"]["type"], "noul")
         self.assertEqual(seen[0]["purpose"], "model_route")
         self.assertEqual(seen[0]["state"]["default"], "gpt-6.2-sol")
@@ -90,8 +90,8 @@ class ModelRouteTest(unittest.TestCase):
         self.assertRefused(got, "cross_family_impossible")
 
     def test_same_family_recommendation_uses_independent_table_default(self):
-        got = self.route(task={"role": "review", "tags": [], "writer_model": "anthropic/claude-sonnet-5-5:high"},
-                         choice="claude-opus-5-5")  # Jev picked the writer's own family
+        got = self.route(task={"role": "review", "tags": [], "writer_model": "anthropic/claude-sonnet-5-6:high"},
+                         choice="claude-opus-5-6")  # Jev picked the writer's own family
         self.assertEqual(model_route.exit_code(got), 0)
         self.assertEqual(got["choice"], "gpt-6.2-astra")
         self.assertTrue(got["auto_default"])
@@ -118,7 +118,7 @@ class ModelRouteTest(unittest.TestCase):
                 self.assertFalse(got.get("auto_default", False))
 
     def test_history_keeps_owner_risk_flags_but_never_a_review_waiver(self):
-        old = {"id": "T-old", "role": "review", "writer_model": "anthropic/claude-sonnet-5-5:high",
+        old = {"id": "T-old", "role": "review", "writer_model": "anthropic/claude-sonnet-5-6:high",
                "tags": ["waive_review", "prod", "new_permission", "security"]}
         model_route.route(old, RULES, POLICY, ask=fake_ask(), log_path=self.log, profile="p", item=1)
         for task in ({}, {"id": "T-new", "role": "review"}, {"id": "T-old", "role": "review"}):
@@ -132,18 +132,18 @@ class ModelRouteTest(unittest.TestCase):
                 self.assertEqual(model_route.audit_history(old, profile, item, self.log)[:2], (None, {"waive_review"}))
 
     def test_auto_default_on_deviation_from_rule_table(self):
-        got = self.route(choice="claude-sonnet-5-5")
+        got = self.route(choice="claude-sonnet-5-6")
         self.assertEqual(model_route.exit_code(got), 0)
         self.assertTrue(got["auto_default"])
         self.assertEqual(got["auto_default_reasons"], ["deviates_from_table"])
-        self.assertEqual((got["choice"], got["jev_choice"]), ("gpt-6.2-sol", "claude-sonnet-5-5"))
+        self.assertEqual((got["choice"], got["jev_choice"]), ("gpt-6.2-sol", "claude-sonnet-5-6"))
 
     def test_auto_default_uses_opus_after_two_send_backs(self):
         got = self.route(task={"send_backs": 2}, choice="gpt-6.2-sol")
         self.assertEqual(model_route.exit_code(got), 0)
         self.assertTrue(got["auto_default"])
         self.assertIn("sent_back_twice", got["auto_default_reasons"])
-        self.assertEqual((got["selector"], got["jev_choice"]), ("anthropic/claude-opus-5-5:high", "gpt-6.2-sol"))
+        self.assertEqual((got["selector"], got["jev_choice"]), ("anthropic/claude-opus-5-6:high", "gpt-6.2-sol"))
 
     def test_jev_failure_refuses_instead_of_requesting_owner_approval(self):
         got = self.route(error="System One HTTP 500")

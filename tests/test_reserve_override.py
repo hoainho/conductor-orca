@@ -189,7 +189,7 @@ class GateOverrideTest(OverrideCase):
             del os.environ["RESERVE_OVERRIDES"]
             self.assertEqual(self.gate()["reserve_override"], "201/e4962")
 
-    CLAUDE = dict(current="devin/claude-opus-5-5:high", family="claude")
+    CLAUDE = dict(current="devin/claude-opus-5-6:high", family="claude")
     SPENT_ANTHROPIC = {"anthropic": (0.6, 0.95, 5 * DAY)}   # blocked by its 5h window, so no exhaustion mode
 
     def codex_reading(self, codex, five_hour=None, meta=None, weekly=True):
@@ -409,7 +409,7 @@ class GateOverrideTest(OverrideCase):
 
     def test_daily_pacing_above_the_reserve_is_unchanged(self):
         self.write(entry())
-        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        claude = dict(current="devin/claude-opus-5-6:high", family="claude")
         self.gate(reading={"devin": devin(0.9)}, **claude)
         # Mid-task on Devin, over today's threshold but still above the weekly reserve (Codex out, so the grant is
         # live): the reserve is not what blocks, so the override must not lift anything.
@@ -419,14 +419,14 @@ class GateOverrideTest(OverrideCase):
 
     def test_while_exhausted_needs_that_pool_proven_unable_to_serve(self):
         self.write(entry(while_exhausted="openai-codex"))
-        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        claude = dict(current="devin/claude-opus-5-6:high", family="claude")
         spent = {"anthropic": (0.6, 0.95, 5 * DAY)}   # blocked by its 5h window, so no exhaustion mode
         healthy = (("hoainho.work@example.test", 0.8, 3 * DAY),)
         self.assert_waits(self.gate(task="codex-ok", reading=dict(spent, codex=healthy), **claude))
         self.assertEqual(self.gate(task="codex-out", reading=spent, **claude)["reserve_override"], "201/e4962")
 
     def test_the_codex_condition_is_mandatory(self):
-        claude = dict(current="devin/claude-opus-5-5:high", family="claude")
+        claude = dict(current="devin/claude-opus-5-6:high", family="claude")
         spent = {"anthropic": (0.6, 0.95, 5 * DAY)}
         cases = {"no condition": {k: v for k, v in entry().items() if k != "while_exhausted"},
                  "another pool": entry(while_exhausted="anthropic"),

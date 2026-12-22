@@ -24,8 +24,8 @@
   "default_level": "high",
   "models": {
     "claude-fable-5-2": {"family": "claude", "native": "anthropic/claude-fable-5-2", "devin": "devin/claude-fable-5-2", "context": 1000000, "bucket": "anthropic-fable"},
-    "claude-opus-5-5": {"family": "claude", "native": "anthropic/claude-opus-5-5", "devin": "devin/claude-opus-5-5", "context": 1000000},
-    "claude-sonnet-5-5": {"family": "claude", "native": "anthropic/claude-sonnet-5-5", "devin": "devin/claude-sonnet-5-5", "context": 1000000},
+    "claude-opus-5-6": {"family": "claude", "native": "anthropic/claude-opus-5-6", "devin": "devin/claude-opus-5-6", "context": 1000000},
+    "claude-sonnet-5-6": {"family": "claude", "native": "anthropic/claude-sonnet-5-6", "devin": "devin/claude-sonnet-5-6", "context": 1000000},
     "claude-haiku-5-5": {"family": "claude", "native": "anthropic/claude-haiku-5-5", "devin": "devin/claude-haiku-5-5", "context": 100000},
     "gpt-6.2-sol": {"family": "gpt", "native": "openai-codex/gpt-6.2-sol", "devin": "devin/gpt-6-2-sol", "context": 500000},
     "gpt-6.2-astra": {"family": "gpt", "native": "openai-codex/gpt-6.2-astra", "devin": "devin/gpt-6-2-astra", "context": 272000},
@@ -44,20 +44,20 @@
       "legacy_model": "gpt-6.2-astra", "l_tier_plan_reviewer": "gpt-6.2-astra"},
     "implement": {"options": {
       "gpt-6.2-sol": "clear spec with tests as the oracle; backend, algorithm or bugfix; M/L tier; large context",
-      "claude-sonnet-5-5": "routine S/M work, UI, docs, many small file edits",
-      "claude-opus-5-5": "hard or ambiguous L tier, cross-module refactor, or the task was already sent back twice"}},
+      "claude-sonnet-5-6": "routine S/M work, UI, docs, many small file edits",
+      "claude-opus-5-6": "hard or ambiguous L tier, cross-module refactor, or the task was already sent back twice"}},
     "debug": {"options": {"gpt-6.2-sol": "find a root cause"}},
     "research": {"options": {"gpt-6.2-sol": "read code or docs and analyse"}},
-    "verify": {"options": {"gpt-6.2-sol": "writer is not GPT", "claude-sonnet-5-5": "writer is GPT"}},
-    "review": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
-    "security": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-5": "writer is GPT"}},
+    "verify": {"options": {"gpt-6.2-sol": "writer is not GPT", "claude-sonnet-5-6": "writer is GPT"}},
+    "review": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-6": "writer is GPT"}},
+    "security": {"options": {"gpt-6.2-astra": "writer is not GPT", "claude-opus-5-6": "writer is GPT"}},
     "mechanical": {"options": {"gpt-6.1-terra": "large rule-based edits"}},
     "chore": {"options": {"MiniMax-M4": "chore and report glue; M4-specific error -> MiniMax-M3.1-Flash, pool blocked -> devin Claude Haiku 5.5, never Codex"}}
   },
   "gpt_out_flip": {
     "_comment": "Owner rule (item 238, event e5028): while GPT is out (Codex A and B out for the week AND every Devin account under the writer's weekly reserve), dispatch moves implement, plan, debug, research and mechanical to Claude at a task boundary, without an owner route decision. The roles are fixed in conductor_orca.routing; only the models are data.",
-    "plan": {"architecture": "claude-fable-5-2", "default": "claude-sonnet-5-5"},
-    "other": {"hard": "claude-opus-5-5", "default": "claude-sonnet-5-5"}
+    "plan": {"architecture": "claude-fable-5-2", "default": "claude-sonnet-5-6"},
+    "other": {"hard": "claude-opus-5-6", "default": "claude-sonnet-5-6"}
   },
   "independent_roles": ["review", "verify", "security"],
   "high_risk_tags": ["auth", "authz", "security", "data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"]
