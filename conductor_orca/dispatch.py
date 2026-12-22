@@ -130,37 +130,9 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _legacy_plan_rules(args, task, rules):
-    """Only confirmed launches on the same plan lineage can keep its old Astra model."""
-    if task.get("role") != "plan" or (lineage := model_route.task_lineage(task)) is None:
-        return None
-    role = rules["roles"]["plan"]
-    legacy = role.get("legacy_model")
-    if not legacy:
-        return None
-    try:
-        handle = open(common.ledger_path(), encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    prior = None
-    with handle:
-        for row in ledger.jsonl_records(handle):
-            if (row.get("dispatch_event") in ("dispatch", "handoff") and row.get("dispatch")
-                    and (row.get("company"), str(row.get("item")), row.get("role"),
-                         row.get("lineage", row.get("quota_task"))) == (args.profile, str(args.item), "plan", lineage)
-                    and row.get("model_launched")
-                    and not (row.get("auto_family_flip") and row.get("legacy_plan_pin"))):
-                prior = row["model_launched"]
-    if prior is None or prior.partition(":")[0] not in (rules["models"][legacy]["native"], rules["models"][legacy]["devin"]):
-        return None
-    return dict(rules, forced_model=legacy, forced_selector=prior,
-                roles=dict(rules["roles"], plan=dict(role, options={legacy: "resume the recorded plan lineage"})))
-
-
-def _route(args, task_json, task, legacy_rules=None):
-    if args.dry_run or legacy_rules is not None:
-        route = (_preview_route(args, task, legacy_rules) if args.dry_run else
-                 model_route.route(task, legacy_rules, _route_policy(), profile=args.profile, item=str(args.item)))
+def _route(args, task_json, task):
+    if args.dry_run:
+        route = _preview_route(args, task)
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
@@ -230,7 +202,8 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None):
+           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None,
+           native_only=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -238,6 +211,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--boundary"]
     if not allow_devin_share:
         cmd += ["--no-devin-share"]
+    if native_only:
+        cmd += ["--native-only"]
     if pin_current:
         cmd += ["--pin-current"]
     if rate_limited:
@@ -372,9 +347,7 @@ def _approved_route(args, rules):
             if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
                 raise route_decision.DecisionError("exact override exceeds the native pool context limit")
             return spec, {"task": task, "role": role, "selector": selected, "exact_override": True}, decision
-        key = routing.model_key(selected, rules)
-        if not key or selected.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
-            raise route_decision.DecisionError("selector is not served by the routing table")
+        key = route_decision.served_model(selected, rules)
         family = rules["models"][key]["family"]
         owner_review = decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
         waived = False
@@ -384,7 +357,7 @@ def _approved_route(args, rules):
             if not writer_family or (writer_family == family and not waived):
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
         role_rules = rules["roles"][role]
-        if not owner_review and key not in role_rules["options"] and key != role_rules.get("legacy_model"):
+        if not owner_review and key not in role_rules["options"]:
             raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
@@ -970,12 +943,11 @@ def _native_omp_env():
                                             "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
 
 
-def _native_omp(path, row, dry_run):
+def _native_omp(path, row, selector, dry_run):
     omp = shutil.which(os.environ.get("OMP", "omp"))
     if not omp:
         raise DispatchError("catalog_unavailable: OMP executable not found")
     env = _native_omp_env()
-    selector = row["model_requested"]
     provider, name = common.provider_of(selector), common.model_of(selector)
     try:
         result = subprocess.run([omp, "--offline", "models", provider, "--no-extensions", "--json"],
@@ -990,7 +962,8 @@ def _native_omp(path, row, dry_run):
         raise DispatchError(f"model_missing: {provider}/{name} unavailable in the OMP profile")
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
-        directory = model_route.state_directory() / row["route_lane"] / row["checkpoint_id"]
+        # Retries share the checkpoint ID, and an earlier preparation may have left its overlay: never reuse a directory.
+        directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
         directory.mkdir(mode=0o700, parents=True)
         overlay = directory / "omp-config.yml"
         with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:
@@ -1057,14 +1030,15 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None, exact_omp=None):
+           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
     exact = exact_omp is not None
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
     owner_review = (lane == route_decision.OWNER_REVIEW_LANE and decision is not None
                     and (decision.get("route_lane"), decision.get("role"), decision["selector"]) == (lane, row["role"], selected))
     native_omp = native_plan or owner_review
-    if route_decision.is_exact_model(selected) and not (exact or native_omp):
+    if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
+                                      or route_decision.requires_exact_lane(row["role"], selected)):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     if exact and (selected != route_decision.EXACT_SELECTOR or decision is None or
                   decision["selector"] != selected or existing_worktree is None):
@@ -1083,7 +1057,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
         if native_omp:
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
-            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, dry_run)
+            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, selected, dry_run)
             if not dry_run:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
@@ -1115,8 +1089,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             try:
                 with terminal as handle:
                     if exact or native_omp:
-                        cmd = _local("orchestration", "worker-start", "--terminal", handle, "--item", str(row["item"]),
-                                     "--spec-file", "-")
+                        cmd = _local("orchestration", "worker-start", "--terminal", handle,
+                                     *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
                         if native_omp and existing_worktree is None:
                             cmd += ["--keep-open"]
                         print(shlex.join(cmd), flush=True)
@@ -1166,7 +1140,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = legacy = None
+    decision = split = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -1180,17 +1154,12 @@ def _dispatch(args):
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
-        legacy = _legacy_plan_rules(args, task_input, rules)
         try:
-            route = _route(args, task_json, task_input, legacy)
+            route = _route(args, task_json, task_input)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
-    if role == "plan" and requested == route_decision.EXACT_SELECTOR:
-        raise route_decision.DecisionError(f"{requested} is reserved for the exact #297 lane; use ordinary plan effort")
-    if legacy is not None:
-        print(f"dispatch: legacy_plan_pin: {legacy['forced_selector']} (recorded lineage)", file=sys.stderr)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
     if existing is not None and existing.get("hostId") != "local":
@@ -1213,7 +1182,7 @@ def _dispatch(args):
     def flags(agent, model):
         return ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"]
 
-    if route_decision.is_exact_model(requested) and not (native_plan_requested or owner_review):
+    if route_decision.requires_exact_lane(role, requested):
         if decision is None or not route.get("exact_override"):
             raise route_decision.DecisionError("exact override requires a fresh owner receipt, not a normal route")
         if (existing is None or existing.get("hostId") != "local" or
@@ -1244,13 +1213,15 @@ def _dispatch(args):
                repair_path=repair_path, placement=placement, exact_omp=exact_omp)
         return
     family = rules["models"][route["choice"]]["family"]
-    share = decision is None and _provider_refusal(profile, policy, role, "devin") is None
+    devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
+    share = decision is None and devin_allowed
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=legacy is not None or owner_review)
+                                            allow_devin_share=share, pin_current=owner_review,
+                                            native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
@@ -1275,8 +1246,6 @@ def _dispatch(args):
     if selected != requested:
         if owner_review:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
-        if legacy is not None and not flip:
-            raise DispatchError("quota wait: replacement would change the recorded plan selector", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
             if selected != fallback or routing.family_of(selected, rules) != family:
@@ -1297,8 +1266,6 @@ def _dispatch(args):
     elif requested.startswith("anthropic/") and (task_input.get("scope") or role not in CLAUDE_WRITERS):
         # Keep the original validated scope so an emergency return to Claude cannot bypass its hook setup.
         row["claude_handoff_scope"] = json.loads(_scope_bytes(task_input))["files_in_scope"]
-    if legacy is not None:
-        row["legacy_plan_pin"] = legacy["forced_selector"]
     if round_number:
         row["repair_round"] = round_number
     if decision is not None:
@@ -1327,7 +1294,7 @@ def _dispatch(args):
                                       model_actual="unknown", outcome="failed"))
         raise
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
-        print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no alternate",
+        print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
     elif args.dry_run and owner_review:
         print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate",
@@ -1476,8 +1443,7 @@ def _handoff(args):
     if old.get("route_lane") == route_decision.OWNER_REVIEW_LANE:
         reason = "rate_limit_429" if args.rate_limited else "owner-pinned review prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
-    if (route_decision.is_exact_model(old["model_launched"]) and
-            not (old.get("route_lane") == _PLAN_LANE and route_decision.is_native_astra_plan(old["role"], old["model_launched"]))):
+    if route_decision.requires_exact_lane(old["role"], old["model_launched"]):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
@@ -1500,6 +1466,9 @@ def _handoff(args):
     rules = quota.load_rules()
     is_devin = common.provider_of(current) == "devin"
     family = "minimax" if old["role"] == "chore" and is_devin else routing.family_of(current, rules)
+    key = routing.model_key(current, rules, family)
+    if key is None:         # before any quota signal: a known seat stop would otherwise stop a worker nobody can replace
+        raise DispatchError(f"{current} is not in the routing model table; the old worker was not stopped")
     if (args.weekly_exhausted or args.running_credential is not None) and not is_devin:
         raise DispatchError("weekly_exhausted and running credential checks require a Devin predecessor")
     weekly_error = is_devin and (signal is not None or args.weekly_exhausted or
@@ -1527,11 +1496,10 @@ def _handoff(args):
         if exc.code != NO_USAGE or not (running_id is not None and weekly_error):
             raise
         selected, reason, override = None, devin.SEAT_STOPPED, {}  # fence a known stop even if no route can be proved
-    key = routing.model_key(current, rules, family)
-    same_devin = key and routing.selector_for(key, rules, "devin", routing.level_of(current))
+    same_devin = routing.selector_for(key, rules, "devin", routing.level_of(current))
     claude_scope = None
     if running_id is None:
-        if (not key or family not in ("claude", "gpt") or (selected == current and not weekly_error) or
+        if (family not in ("claude", "gpt") or (selected == current and not weekly_error) or
                 selected != same_devin):
             raise DispatchError("no same-model Devin handoff authorized by quota; old worker was not stopped", WAIT)
         _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), old["role"], selected)
@@ -1597,7 +1565,7 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence", "legacy_plan_pin", "claude_handoff_scope")
+              "quota_evidence", "claude_handoff_scope")
     row.update({key: old[key] for key in fields if key in old})
     if route_decision.is_native_astra_plan(old["role"], selected):
         row["route_lane"] = _PLAN_LANE
@@ -1605,9 +1573,9 @@ def _handoff(args):
         row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
-    _start(lambda agent, model: ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch,
-                                "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope)
+    retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]
+    _start(lambda agent, model: [*retry, "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
+           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope, retry=retry)
 
 
 def main(argv=None):

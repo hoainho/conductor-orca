@@ -736,18 +736,29 @@ def _hard_limits(rows, state, rules, floors):
     return None
 
 
+def _freshness_rules(rules, key, role, pin_current):
+    """`require_fresh_quota` lists the roles whose native lane needs a fresh Codex reading; an owner-pinned step always
+    does. For any other step the model follows the usual quota rules."""
+    model = rules["models"][key]
+    roles = model.get("require_fresh_quota")
+    if not roles:
+        return rules
+    model = dict(model, require_fresh_quota=roles is True or pin_current or role in roles)
+    return dict(rules, models=dict(rules["models"], **{key: model}))
+
+
 def _cand_status(cand, pools, state, rules, floors, minimums, only_account=None):
     """{known, trigger, hard, account}: the first account (A, then B) whose every bucket is free of hard limits and has
     daily budget left serves."""
     accounts = _account_rows(cand, pools, rules)
-    strict = rules["models"][cand["model"]].get("require_fresh_quota")
+    strict = cand["lane"] == "native" and rules["models"][cand["model"]].get("require_fresh_quota")
     if strict and accounts is None:
         return {"known": False, "trigger": "codex_quota_unknown", "hard": True, "account": None}
     if cand["pool"] == "devin" and pools.devin_weeks is not None and accounts is None:
         return {"known": False, "trigger": "devin_quota_unknown", "hard": True, "account": None}
     if accounts is None:
         return {"known": False, "trigger": None, "hard": False, "account": None}
-    # The native-only lane keeps the nominal reserve even in exhaustion mode; verified floors use the usual hard gate.
+    # A strict native lane keeps the nominal reserve even in exhaustion mode; verified floors use the usual hard gate.
     hard_state = {} if strict and state["exhaustion_mode"] else state
     first_hard = soft_label = None
     for label, rows in accounts:
@@ -833,6 +844,8 @@ def _resolve(family, current, rules, role=None):
     model = rules["models"][key]
     if model["family"] != family:
         raise GateError("current selector %r is family %s, not family %s" % (current, model["family"], family))
+    if role is not None and role not in model.get("roles", [role]):
+        raise GateError("%s serves only %s, not %s" % (key, ", ".join(model["roles"]), role))
     provider = provider_of(current)
     served = {provider_of(model["native"]): model["native"]}
     if model.get("devin"):
@@ -971,12 +984,14 @@ def _pool_view(name, pool, state):
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
            context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None,
-           allow_devin_share=True, pin_current=False, running_id=None):
+           allow_devin_share=True, pin_current=False, running_id=None,
+           native_only=False):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
     not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
     key = _resolve(family, current, rules, role)
+    rules = _freshness_rules(rules, key, role, pin_current)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
     if pools.devin_weeks is not None:
@@ -987,6 +1002,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     cands = routing.candidates(key, rules, context_tokens or 0, level)
     if pin_current:
         cands = [c for c in cands if c["selector"] == current]
+    if native_only:
+        cands = [c for c in cands if c["lane"] == "native"]
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
     task = state["tasks"].get(task_id)
@@ -1301,12 +1318,14 @@ def _pending(state, status="pending"):
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
-             weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None):
+             weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None,
+             native_only=False):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
     key = _resolve(family, current, rules, role)         # refuse bad input before any lock, decision or state change
+    rules = _freshness_rules(rules, key, role, pin_current)
     if running_id is not None and (not devin.credential_id(running_id) or provider_of(current) != "devin"
                                    or (weekly_error and running_id != failed_id) or rate_limited):
         raise GateError("running credential requires a Devin selector and must match any recorded weekly stop")
@@ -1329,7 +1348,7 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
                       boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
                       weekly_error=weekly_error, failed_id=failed_id, running_id=running_id,
                       grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share,
-                      pin_current=pin_current)
+                      pin_current=pin_current, native_only=native_only)
     if dry_run:
         decision, state, events, detail = step()
     else:

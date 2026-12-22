@@ -86,14 +86,14 @@ class ModelRouteTest(unittest.TestCase):
         self.assertFalse(got.get("auto_default", False))
 
     def test_cross_family_review_impossible(self):
-        got = self.route(task={"role": "review", "tags": [], "writer_model": None}, choice="gpt-6.2-astra")
+        got = self.route(task={"role": "review", "tags": [], "writer_model": None}, choice="gpt-6.3-astra")
         self.assertRefused(got, "cross_family_impossible")
 
     def test_same_family_recommendation_uses_independent_table_default(self):
         got = self.route(task={"role": "review", "tags": [], "writer_model": "anthropic/claude-sonnet-5-6:high"},
                          choice="claude-opus-5-6")  # Jev picked the writer's own family
         self.assertEqual(model_route.exit_code(got), 0)
-        self.assertEqual(got["choice"], "gpt-6.2-astra")
+        self.assertEqual(got["choice"], "gpt-6.3-astra")
         self.assertTrue(got["auto_default"])
 
     def test_context_over_pool_limit(self):

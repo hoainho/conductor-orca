@@ -15,8 +15,9 @@ from conductor_orca import quota
 from tests.quota_fixtures import DAY, NOW, RULES, make_db, usage
 
 ROOT = Path(__file__).resolve().parents[1]
-ASTRA = "devin/gpt-6-2-astra:high"
-CODEX_ASTRA = "openai-codex/gpt-6.2-astra:high"
+ASTRA = "devin/gpt-6-3-astra:high"
+CODEX_ASTRA = "openai-codex/gpt-6.3-astra:high"
+SOL, DEVIN_SOL = "openai-codex/gpt-6.2-sol:high", "devin/gpt-6-2-sol:high"
 CODEX_OUT = (("hoainho.work@example.test", 0.0, 1.7 * DAY), ("hoangtam.le@example.test", 0.0, 2.5 * DAY))
 
 ORCA = '''
@@ -85,7 +86,8 @@ class OverrideCase(unittest.TestCase):
     def owner_calls(self):
         return self.calls.read_text().splitlines() if self.calls.exists() else []
 
-    def gate(self, role="review", current=CODEX_ASTRA, family="gpt", task="T-1", **kw):
+    def gate(self, role="review", current=None, family="gpt", task="T-1", **kw):
+        current = current or (CODEX_ASTRA if role in ("plan", "review", "security") else SOL)
         reading = {"codex": CODEX_OUT, "devin": devin(0.14)}
         reading.update(kw.pop("reading", {}))
         self.stderr = io.StringIO()
@@ -107,7 +109,8 @@ class GateOverrideTest(OverrideCase):
         for role in ("review", "verify", "security"):
             with self.subTest(role=role):
                 decision = self.gate(role=role, task="T-" + role)
-                self.assertEqual((decision["action"], decision["target"]), ("handoff", ASTRA), decision)
+                self.assertEqual((decision["action"], decision["target"]),
+                                 ("handoff", DEVIN_SOL if role == "verify" else ASTRA), decision)
                 self.assertEqual(decision["reserve_override"], "201/e4962")
         self.assertEqual(self.owner_calls()[0], "bot item show 201 --environment local --json")
 

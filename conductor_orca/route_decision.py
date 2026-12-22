@@ -25,6 +25,9 @@ EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 EXACT_WORKTREE = "formula-creatures"
 OWNER_REVIEW_LANE = "review-astra63-owner"
+# The routing table serves these roles on Astra 6.3 at these efforts without an exact receipt; #297 is role implement.
+ASTRA_ROLES = ("plan", "review", "security")
+ASTRA_EFFORTS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
 class DecisionError(Exception):
@@ -39,18 +42,32 @@ def is_exact_task(task, profile, item):
     return (task.get("id"), profile, item) == (EXACT_TASK, EXACT_PROFILE, EXACT_ITEM)
 
 
+def _ordinary_effort(selector):
+    return selector.partition(":")[2] in ASTRA_EFFORTS
+
+
 def _native_astra_ordinary_effort(selector):
-    base, _, effort = selector.partition(":")
-    return base == EXACT_SELECTOR.partition(":")[0] and effort in ("off", "minimal", "low", "medium", "high")
+    return selector.partition(":")[0] == EXACT_SELECTOR.partition(":")[0] and _ordinary_effort(selector)
 
 
 def is_native_astra_plan(role, selector):
     return role == "plan" and _native_astra_ordinary_effort(selector)
 
 
+def served_model(selector, rules):
+    """The routing-table key of a selector whose provider really serves that spelling of the model."""
+    key = routing.model_key(selector, rules)
+    if not key or selector.partition(":")[0] not in (rules["models"][key]["native"], rules["models"][key].get("devin")):
+        raise DecisionError("selector is not served by the routing table")
+    return key
+
+
 def _owner_review_binding(task, selector):
     if task.get("role") != "review" or not _native_astra_ordinary_effort(selector):
         return {}
+    if (model_route.review_waiver_requested(task)
+            and routing.family_of(task.get("writer_model"), quota.load_rules()) == "gpt"):
+        return {}       # the waiver is really used: an ordinary receipt, because this lane never reviews a GPT writer
     task_id = task.get("id")
     if not isinstance(task_id, str) or not task_id.strip():
         raise DecisionError("owner-pinned Astra review requires a task ID")
@@ -58,8 +75,7 @@ def _owner_review_binding(task, selector):
 
 
 def requires_exact_lane(role, selector):
-    return (is_exact_model(selector) and not is_native_astra_plan(role, selector)
-            and not (role == "review" and _native_astra_ordinary_effort(selector)))
+    return is_exact_model(selector) and not (role in ASTRA_ROLES and _ordinary_effort(selector))
 
 
 def _exact_approval(task, binding, selector, owner_ref):
@@ -256,8 +272,11 @@ def _record(args):
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     approval = _exact_approval(task, binding, args.selector, args.owner_ref)
+    rules = quota.load_rules()
+    if approval is None:
+        served_model(args.selector, rules)      # before the owner event is claimed
     review = _owner_review_binding(task, args.selector)
-    if review and routing.family_of(task.get("writer_model"), quota.load_rules()) in (None, "gpt"):
+    if review and routing.family_of(task.get("writer_model"), rules) in (None, "gpt"):
         raise DecisionError("owner-pinned Astra review requires another model family than the writer")
     binding.update(review)
     escalated, flags = _audit(task, args.profile, args.item)
@@ -398,7 +417,7 @@ def main(argv=None):
     except common.ScopeError as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return exc.exit_code
-    except (DecisionError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (DecisionError, quota.GateError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"route-decision: {exc}", file=sys.stderr)
         return REFUSED if isinstance(exc, DecisionError) and is_exact_model(args.selector) else 2
     return 0

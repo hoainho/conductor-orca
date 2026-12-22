@@ -4,7 +4,7 @@ import stat
 import tempfile
 import unittest
 
-from conductor_orca import quota
+from conductor_orca import quota, route_decision
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, fixture_gate, pools, usage
 
 SONNET = "anthropic/claude-sonnet-5-6:high"
@@ -147,7 +147,8 @@ class TriggerTest(unittest.TestCase):
                                                      (.32, grant, True, "wait")):
             with self.subTest(left=left, grant=bool(grants), rate_limited=rate_limited):
                 reading = pools(anthropic=(0, .1, 4 * DAY),
-                                codex=(("hoainho.work@x.test", 0, 3 * DAY), ("hoangtam.le@x.test", left, 3 * DAY)))
+                                codex=(("hoainho.work@x.test", 0, 3 * DAY), ("hoangtam.le@x.test", left, 3 * DAY)),
+                                devin=(("one@x.test", 0, 5 * DAY),))
                 reading["openai-codex"]["accounts"][1]["window_5h_used"] = .1
                 d, _, _ = decide(current=ASTRA63, family="gpt", role="plan", p=reading,
                                  grants=grants, rate_limited=rate_limited)
@@ -156,6 +157,29 @@ class TriggerTest(unittest.TestCase):
                     self.assertEqual(d["reserve_override"], "201/fixture")
                 elif rate_limited:
                     self.assertEqual(d["reason"], "rate_limit_429")
+
+    def test_astra63_quota_is_answered_only_for_its_roles(self):
+        # The exact #297 lane (role implement) has its own check and no Devin target.
+        self.assertEqual(tuple(RULES["models"]["gpt-6.3-astra"]["roles"]), route_decision.ASTRA_ROLES)
+        for effort in ("high", "xhigh", "max"):
+            current = "openai-codex/gpt-6.3-astra:" + effort
+            for role in route_decision.ASTRA_ROLES:
+                d, _, _ = decide(current=current, family="gpt", role=role, rate_limited=True)
+                self.assertEqual(d["target"], "devin/gpt-6-3-astra:" + effort)
+            for role in ("implement", "debug", "research", "mechanical", "verify"):
+                with self.subTest(role=role, effort=effort), self.assertRaisesRegex(quota.GateError, "serves only"):
+                    decide(current=current, family="gpt", role=role, rate_limited=True)
+
+    def test_only_plans_and_owner_pins_need_a_fresh_codex_reading(self):
+        # Codex is not reported and Devin is spent: a review keeps the usual "unknown stays native" rule.
+        for role, pinned, action, reason in (("review", False, "continue", "none"), ("security", False, "continue", "none"),
+                                             ("review", True, "wait", "codex_quota_unknown"),
+                                             ("plan", False, "wait", "codex_quota_unknown")):
+            with self.subTest(role=role, pinned=pinned):
+                reading = pools(devin=(("one@x.test", 0, 5 * DAY),))
+                del reading["openai-codex"]
+                d, _, _ = decide(current=ASTRA63, family="gpt", role=role, p=reading, pin_current=pinned)
+                self.assertEqual((d["action"], d["reason"]), (action, reason), d)
 
     def test_rate_limit_429_hands_off(self):
         d, _, _ = decide(rate_limited=True)
