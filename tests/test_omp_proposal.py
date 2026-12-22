@@ -37,7 +37,7 @@ class OmpProposalTest(unittest.TestCase):
         merged, _ = merge_mod.merge(self.config, fragment())
         chains = merged["retry"]["fallbackChains"]
         self.assertEqual(chains["openai-codex/gpt-6.2-sol"], ["devin/gpt-6-2-sol:high"])
-        self.assertEqual(chains["anthropic/claude-sonnet-5-5"], ["devin/claude-sonnet-5-5:high"])
+        self.assertEqual(chains["anthropic/claude-sonnet-5-6"], ["devin/claude-sonnet-5-6:high"])
         self.assertEqual(chains["minimax-code/MiniMax-M4"], ["devin/claude-haiku-5-5:high"])  # MiniMax never a target
         self.assertNotIn("minimax-code/*", chains)
         self.assertEqual(merged["retry"]["usageReservePct"], 15)
@@ -67,7 +67,7 @@ class OmpProposalTest(unittest.TestCase):
 
     def test_check_catches_codex_chore_fallback_and_family_change(self):
         bad = {"retry": {"fallbackChains": {"minimax-code/MiniMax-M4": ["openai-codex/gpt-6.1-sol:high"],
-                                            "anthropic/claude-opus-5-5": ["devin/gpt-6-2-sol:high"]}},
+                                            "anthropic/claude-opus-5-6": ["devin/gpt-6-2-sol:high"]}},
                "update": {"auto": True}}
         problems = merge_mod.check(bad)
         self.assertEqual(len(problems), 3)

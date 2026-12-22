@@ -23,7 +23,7 @@ from tests.quota_fixtures import DAY, HOUR, NOW, RULES, fixture_gate, make_db, p
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
-SONNET = "anthropic/claude-sonnet-5-5:high"
+SONNET = "anthropic/claude-sonnet-5-6:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 HAIKU = "devin/claude-haiku-5-5:high"
 ASTRA62 = "openai-codex/gpt-6.2-astra:high"
@@ -381,7 +381,7 @@ class DispatchTest(unittest.TestCase):
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
         [row] = self.records("ORCA_LEDGER")
-        self.assertEqual((row["selected"], row["reason"]), ("devin/claude-opus-5-5:high", "devin_share"))
+        self.assertEqual((row["selected"], row["reason"]), ("devin/claude-opus-5-6:high", "devin_share"))
         self.assertNotIn("independence_waived_quota", row)
 
     def test_review_inside_the_devin_reserve_is_stamped_with_the_owner_override(self):
@@ -830,7 +830,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         start = self.starts()[-1]
         self.assertEqual(start[start.index("--agent") + 1], "claude")
-        self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-5")
+        self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-6")
         self.assertEqual(start[start.index("--effort") + 1], "high")
         row = self.records("ORCA_LEDGER")[-1]
         self.assertIs(row["auto_family_flip"], True)
@@ -884,10 +884,10 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertNotIn("needs_split", result.stderr)
                 if dry:
-                    self.assertIn("--agent claude --model claude-sonnet-5-5", result.stdout)
+                    self.assertIn("--agent claude --model claude-sonnet-5-6", result.stdout)
                     continue
                 start = self.starts()[-1]
-                self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-5")
+                self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-6")
                 row = self.records("ORCA_LEDGER")[-1]
                 self.assertIs(row["auto_family_flip"], True)
                 self.assertEqual((row["flipped_from"], row["selected"], row["context_tokens"]), (SOL, SONNET, 550000))
@@ -1023,7 +1023,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(args[:2], ["orchestration", "worker-start"])
         self.assertEqual(args[args.index("--worktree") + 1], "new-child")
         self.assertEqual(args[args.index("--agent") + 1], "omp")
-        self.assertEqual(args[args.index("--model") + 1], "devin/claude-sonnet-5-5:high")
+        self.assertEqual(args[args.index("--model") + 1], "devin/claude-sonnet-5-6:high")
         self.assertFalse((worktree / ".claude").exists())
 
     def test_claude_dry_run_prints_prepare_then_start_without_side_effects(self):
@@ -1045,7 +1045,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(create["args"][:2], ["worktree", "create"])
         self.assertEqual(call["args"], ["orchestration", "worker-start", "--environment", "local",
             "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--keep-open", "--agent", "claude", "--model",
-            "claude-sonnet-5-5", "--item", "12", "--spec-file", "-", "--json", "--full"])
+            "claude-sonnet-5-6", "--item", "12", "--spec-file", "-", "--json", "--full"])
         self.assertIn("Original assignment.\n", call["spec"])
         self.assertIn("after every commit or test run", call["spec"])
         self.assertIn("which model wrote which files", call["spec"])
@@ -1114,7 +1114,7 @@ class DispatchTest(unittest.TestCase):
 
     def test_unexpected_upstream_exits_do_not_take_on_dispatch_meanings(self):
         route = subprocess.CompletedProcess([], 0, json.dumps({"task": {"id": "T-quota"}, "role": "implement",
-                                                               "selector": SONNET, "choice": "claude-sonnet-5-5"}))
+                                                               "selector": SONNET, "choice": "claude-sonnet-5-6"}))
         for results in ((subprocess.CompletedProcess([], 5, ""),),
                         (route, subprocess.CompletedProcess([], 4, ""))):
             with self.subTest(results=results):
@@ -1148,7 +1148,7 @@ class DispatchTest(unittest.TestCase):
         [row] = self.records("ORCA_LEDGER")
         self.assertTrue(row["auto_default"])
         self.assertEqual(row["auto_default_reasons"], ["low_confidence"])
-        self.assertEqual(row["jev_choice"], "claude-sonnet-5-5")
+        self.assertEqual(row["jev_choice"], "claude-sonnet-5-6")
         self.assertEqual(row["model_launched"], SONNET)
 
     def test_low_confidence_with_high_risk_stops_and_points_to_owner(self):
@@ -1229,9 +1229,9 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
         result = self.launch("--worktree", "name:some worktree")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-6:high", result.stdout)
         [row] = self.records("ORCA_LEDGER")
-        self.assertEqual(row["model_launched"], "devin/claude-sonnet-5-5:high")
+        self.assertEqual(row["model_launched"], "devin/claude-sonnet-5-6:high")
         self.assertTrue(row["auto_default"])
         self.assertEqual(self.records("CALLS")[-1]["args"][-2:], ["--effort", "high"])
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["show", "worker-start"])
@@ -1246,7 +1246,7 @@ class DispatchTest(unittest.TestCase):
                                                 minimax=(.6, .1, 4 * DAY)))
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-6:high", result.stdout)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["worker-start"])
         state = json.loads(Path(self.env["QUOTA_STATE"]).read_text())
         self.assertEqual(state["virtual_day"], 1)
@@ -1261,7 +1261,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(call["args"][1], "worker-start")
         self.assertEqual(call["args"][-2:], ["--effort", "high"])
         [row] = self.records("ORCA_LEDGER")
-        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-5:high")
+        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-6:high")
         self.assertTrue(row["auto_default"])
         self.assertEqual(row["auto_default_reasons"], ["deviates_from_table", "sent_back_twice"])
         self.assertEqual(row["jev_choice"], "gpt-6.2-sol")
@@ -1285,7 +1285,7 @@ class DispatchTest(unittest.TestCase):
         self.assertNotIn("needs-you", duplicate.stderr)
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual(row["repair_round"], 3)
-        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-5:high")
+        self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-6:high")
         for count, code in ((4, 4), (0, 2)):
             with self.subTest(count=count):
                 self.write_json(self.task, dict(task, send_backs=count))
@@ -1883,7 +1883,7 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], usage(devin=(("d@x", .9, 30 * HOUR),)))
         result = self.launch("--dry-run")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-6:high", result.stdout)
 
     def test_new_dispatch_rejects_worktree_in_another_repo(self):
         profile = json.loads(self.profile.read_text())
@@ -2037,7 +2037,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((row["dispatch"], row["outcome"]), ("ctx_old", "pending"))
 
     def test_start_with_wrong_model_is_logged_but_not_authorized_for_handoff(self):
-        self.env["FAKE_START_MODEL"] = "claude-opus-5-5"
+        self.env["FAKE_START_MODEL"] = "claude-opus-5-6"
         result = self.launch()
         self.assertEqual(result.returncode, 7, result.stderr)
         self.assertIn("did not confirm the selected launch model", result.stderr)
@@ -2061,7 +2061,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(calls[-1]["args"], ["orchestration", "worker-start", "--environment", "local",
             "--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old", "--worktree",
             "id:" + self.env["FAKE_NEW_WORKTREE"],
-            "--agent", "omp", "--model", "devin/claude-sonnet-5-5:high", "--json", "--full", "--effort", "high"])
+            "--agent", "omp", "--model", "devin/claude-sonnet-5-6:high", "--json", "--full", "--effort", "high"])
         [initial, retry] = self.records("ORCA_LEDGER")
         resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
         self.assertIn(str(resume), calls[1]["spec"])
@@ -2070,7 +2070,7 @@ class DispatchTest(unittest.TestCase):
                          ("ctx_new", "ctx_old", "window_5h", SHA, 2))
         self.assertTrue(retry["auto_default"])
         self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
-        self.assertEqual(retry["jev_choice"], "claude-sonnet-5-5")
+        self.assertEqual(retry["jev_choice"], "claude-sonnet-5-6")
 
     def release_fixture(self):
         shown = json.loads((ROOT / "tests/fixtures/orca-stopped-resource-release.json").read_text())
@@ -2241,13 +2241,13 @@ class DispatchTest(unittest.TestCase):
         self.write_json(self.env["USAGE"], self.native_usage())
         result = self.retry("--rate-limited")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--agent omp --model devin/claude-sonnet-5-5:high", result.stdout)
+        self.assertIn("--agent omp --model devin/claude-sonnet-5-6:high", result.stdout)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["reason"], "rate_limit_429")
 
     def test_weekly_exhausted_without_attribution_is_ledgered_without_a_blind_retry(self):
         self.prepare_retry()
         [initial] = self.records("ORCA_LEDGER")
-        initial.update(model_launched="devin/claude-sonnet-5-5:high", provider="devin")
+        initial.update(model_launched="devin/claude-sonnet-5-6:high", provider="devin")
         Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(initial) + "\n", encoding="utf-8")
         result = self.retry("--weekly-exhausted")
         self.assertEqual(result.returncode, 5, result.stderr)
@@ -2869,8 +2869,8 @@ else:
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_decision_refuses_same_family_review_and_verify_even_through_devin(self):
-        for role, tags, ref, model in (("review", [], "event_42", "claude-opus-5-5"),
-                                        ("verify", ["waive_review"], "event_43", "claude-sonnet-5-5")):
+        for role, tags, ref, model in (("review", [], "event_42", "claude-opus-5-6"),
+                                        ("verify", ["waive_review"], "event_43", "claude-sonnet-5-6")):
             with self.subTest(role=role):
                 self.write_json(self.task, {"role": role, "writer_model": SONNET, "tags": tags})
                 self.escalate()
@@ -2899,7 +2899,7 @@ else:
         self.assertEqual(result.returncode, 0, result.stderr)
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual((row["model_requested"], row["model_launched"], row["decision_id"]),
-                         (SONNET, "devin/claude-sonnet-5-5:high", decision))
+                         (SONNET, "devin/claude-sonnet-5-6:high", decision))
 
     def test_decision_rejects_quota_handoff_to_provider_that_lost_role_permission(self):
         self.escalate()
@@ -3087,7 +3087,7 @@ else:
         self.write_json(self.task, {"role": "implement", "context_tokens": 600000})
         native = self.launch("--dry-run")
         self.assertEqual(native.returncode, 0, native.stderr)
-        self.assertIn("--agent claude --model claude-sonnet-5-5", native.stdout)
+        self.assertIn("--agent claude --model claude-sonnet-5-6", native.stdout)
         self.write_json(self.env["USAGE"], usage(anthropic=(.9, .91, 6 * DAY)))
         wait = self.launch()
         self.assertEqual(wait.returncode, 5, wait.stderr)
@@ -3104,7 +3104,7 @@ else:
         self.assertFalse(Path(self.env["QUOTA_STATE"]).exists())
 
     def test_review_waiver_requires_owner_and_launches_a_fresh_review_after_quota(self):
-        selector = "anthropic/claude-opus-5-5:high"
+        selector = "anthropic/claude-opus-5-6:high"
         self.write_json(self.task, {"role": "review", "writer_model": SONNET, "tags": ["waive_review"],
                                     "context_tokens": 300000})
         stopped = self.launch()
@@ -3130,7 +3130,7 @@ else:
         self.assertEqual((row["role"], row["model_launched"], row["independence_waived_quota"]),
                          ("review", selector, True))
 
-    OPUS = "anthropic/claude-opus-5-5:high"
+    OPUS = "anthropic/claude-opus-5-6:high"
     ASTRA_DEVIN = "devin/gpt-6-2-astra:high"
 
     def review_task(self, task="T-review", writer=SONNET, **extra):
@@ -3197,7 +3197,7 @@ else:
         self.review_task()
         self.assertEqual(self.launch("--decision", used).returncode, 9)
         self.audit_current_task()
-        decision = self.approved("--owner-ref", "event_43", selector="devin/claude-opus-5-5:high")
+        decision = self.approved("--owner-ref", "event_43", selector="devin/claude-opus-5-6:high")
         refused = self.launch("--decision", decision)
         self.assertEqual(refused.returncode, 9, refused.stderr)
         self.assertIn("another model family", refused.stderr)

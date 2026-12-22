@@ -18,10 +18,10 @@ from tests.o2_fixtures import OMP_CONFIG, PROFILE, PROVIDERS, usage as pick_usag
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, make_db, pools, usage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S = "anthropic/claude-sonnet-5-5:high"
+S = "anthropic/claude-sonnet-5-6:high"
 G = "openai-codex/gpt-6.2-sol:high"
 M = "minimax-code/MiniMax-M4:high"
-V = "devin/claude-sonnet-5-5:high"
+V = "devin/claude-sonnet-5-6:high"
 A = "hoainho.work@example.test"
 B = "hoangtam.le@example.test"
 

@@ -17,7 +17,7 @@ from tests.o2_fixtures import PROFILE, PROVIDERS, usage as pick_usage
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, _limit, fixture_gate, pools, usage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-S = "anthropic/claude-sonnet-5-5:high"
+S = "anthropic/claude-sonnet-5-6:high"
 G = "openai-codex/gpt-6.2-sol:high"
 F = "anthropic/claude-fable-5-2:high"
 M = "minimax-code/MiniMax-M4:high"
@@ -245,7 +245,7 @@ class ProposalTest(unittest.TestCase):               # item 8
                   "retry": {"fallbackChains": {"openai-codex/gpt-6-luna": ["devin/gpt-6-luna:high"],
                                                "default": ["devin/gpt-6-2-sol:high"],
                                                "anthropic/private-model": ["devin/private-model:high"],
-                                               "openai-codex/*": ["anthropic/claude-sonnet-5-5:high"]}}}
+                                               "openai-codex/*": ["anthropic/claude-sonnet-5-6:high"]}}}
         merged, _ = mod.merge(config, frag)
         chains = merged["retry"]["fallbackChains"]
         self.assertIn("openai-codex/gpt-6-luna", chains)

@@ -170,13 +170,13 @@ def default_route(task, rules):
             extra["plan_reviewer"] = selector_for(roles["plan"]["l_tier_plan_reviewer"], rules, level=task.get("level"))
     elif role == "implement":
         if send_backs >= 2 or "cross_module_refactor" in tags or (tier == "L" and tags & IMPLEMENT_OPUS_TAGS):
-            key = "claude-opus-5-5"
+            key = "claude-opus-5-6"
             reasons.append("implement: hard/ambiguous L, cross-module refactor or sent back twice")
         elif context > devin_limit or tags & IMPLEMENT_SOL_TAGS:
             key = "gpt-6.2-sol"
             reasons.append("implement: clear spec/tests/backend/algorithm/bugfix or large context")
         elif tags & IMPLEMENT_SONNET_TAGS or tier == "S":
-            key = "claude-sonnet-5-5"
+            key = "claude-sonnet-5-6"
             reasons.append("implement: routine %s, UI or docs" % tier)
         else:
             key = "gpt-6.2-sol"

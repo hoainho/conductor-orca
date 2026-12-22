@@ -7,7 +7,7 @@ import unittest
 from conductor_orca import quota
 from tests.quota_fixtures import DAY, HOUR, NOW, RULES, clone, fixture_gate, pools, usage
 
-SONNET = "anthropic/claude-sonnet-5-5:high"
+SONNET = "anthropic/claude-sonnet-5-6:high"
 SOL = "openai-codex/gpt-6.2-sol:high"
 ASTRA63 = "openai-codex/gpt-6.3-astra:high"
 
@@ -107,7 +107,7 @@ class TriggerTest(unittest.TestCase):
 
     def test_window_5h_at_85_percent_hands_off_to_devin_same_model(self):
         d, _, _ = decide(p=pools(anthropic=(0.9, 0.85, 6 * DAY)))
-        self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "window_5h", "devin/claude-sonnet-5-5:high"))
+        self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "window_5h", "devin/claude-sonnet-5-6:high"))
         d, _, _ = decide(p=pools(anthropic=(0.9, 0.84, 6 * DAY)))
         self.assertEqual(d["action"], "continue")
 
@@ -159,7 +159,7 @@ class TriggerTest(unittest.TestCase):
 
     def test_rate_limit_429_hands_off(self):
         d, _, _ = decide(rate_limited=True)
-        self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "rate_limit_429", "devin/claude-sonnet-5-5:high"))
+        self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "rate_limit_429", "devin/claude-sonnet-5-6:high"))
 
     def test_fable_uses_its_own_weekly_bucket(self):
         fable = "anthropic/claude-fable-5-2:high"
@@ -234,7 +234,7 @@ class DevinSweepTest(unittest.TestCase):
             with self.subTest(left=left, hours=hours):
                 d, _, _ = decide(p=pools(devin=(("a@x", left, hours * HOUR),)))
                 self.assertEqual((d["action"], d["reason"], d["target"]),
-                                 ("handoff", "devin_sweep", "devin/claude-sonnet-5-5:high"))
+                                 ("handoff", "devin_sweep", "devin/claude-sonnet-5-6:high"))
 
     def test_reset_window_refuses_a_funded_or_unknown_balance_below_the_reserve(self):
         for balance in (50.0, None, -.25):
@@ -268,7 +268,7 @@ class DevinSweepTest(unittest.TestCase):
         p = pools(devin=(("a@x", 0.10, 20 * HOUR),))
         for role in ("review", "verify", "security"):
             for current, family, target in ((SOL, "gpt", "devin/gpt-6-2-sol:high"),
-                                            (SONNET, "claude", "devin/claude-sonnet-5-5:high")):
+                                            (SONNET, "claude", "devin/claude-sonnet-5-6:high")):
                 with self.subTest(role=role, family=family):
                     d, _, _ = decide(current=current, family=family, role=role, p=p)
                     self.assertEqual((d["action"], d["reason"], d["target"]), ("handoff", "devin_sweep", target))

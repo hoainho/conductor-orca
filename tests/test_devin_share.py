@@ -7,7 +7,7 @@ from tests.test_devin_credentials import weekly
 
 SOL = "openai-codex/gpt-6.2-sol:high"
 DEVIN_SOL = "devin/gpt-6-2-sol:high"
-SONNET = "anthropic/claude-sonnet-5-5:high"
+SONNET = "anthropic/claude-sonnet-5-6:high"
 
 
 class DevinShareTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class DevinShareTest(unittest.TestCase):
         self.assertEqual((start["target"], start["reason"]), (None, "none"))  # equal budgets choose native
         raw["reports"][-2] = weekly(101, .70)
         raw["reports"][2]["limits"][1]["amount"]["remainingFraction"] = .65
-        for task, expected in (("T", (None, "none")), ("T2", ("devin/claude-sonnet-5-5:high", "devin_share"))):
+        for task, expected in (("T", (None, "none")), ("T2", ("devin/claude-sonnet-5-6:high", "devin_share"))):
             decision = self.decide(raw, current=SONNET, family="claude", task=task, dry_run=True)
             self.assertEqual((decision["target"], decision["reason"]), expected)
         raw["reports"][-2] = weekly(101, .62)

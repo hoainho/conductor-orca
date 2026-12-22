@@ -49,7 +49,7 @@ class CliTest(unittest.TestCase):
 
     def gate(self, *extra):
         return self.run_bin("quota-gate", "--role", "implement", "--family", "claude",
-                            "--current", "anthropic/claude-sonnet-5-5:high", "--task", "T1",
+                            "--current", "anthropic/claude-sonnet-5-6:high", "--task", "T1",
                             "--usage-file", self.usage, *extra)
 
 
@@ -59,7 +59,7 @@ class QuotaGateCliTest(CliTest):
         self.assertEqual(r.returncode, 0, r.stderr)
         d = json.loads(r.stdout)
         self.assertEqual((d["schema"], d["action"], d["role"], d["family"]), (1, "handoff", "implement", "claude"))
-        self.assertEqual((d["target"], d["reason"]), ("devin/claude-sonnet-5-5:high", "devin_share"))
+        self.assertEqual((d["target"], d["reason"]), ("devin/claude-sonnet-5-6:high", "devin_share"))
         self.assertTrue(os.path.exists(self.env["QUOTA_STATE"]))
 
     def test_dry_run_is_read_only(self):
@@ -99,7 +99,7 @@ class QuotaGateCliTest(CliTest):
 
     def test_unreadable_usage_is_exit_3(self):
         r = self.run_bin("quota-gate", "--role", "implement", "--family", "claude",
-                         "--current", "anthropic/claude-sonnet-5-5:high", "--task", "T")
+                         "--current", "anthropic/claude-sonnet-5-6:high", "--task", "T")
         self.assertEqual(r.returncode, 3)
 
 
