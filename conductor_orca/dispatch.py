@@ -1385,13 +1385,13 @@ def _released_worker_exited(shown, dispatch_id, task, worktree_id):
     if not all(isinstance(record, dict) for record in (ctx, worker, projection, resource)):
         return False
     handle = worker.get("agentTerminalHandle")
+    residuals = worker.get("residualResources")
     resource_id = resource.get("id")
     return (
         (ctx.get("id"), ctx.get("taskId"), _field(ctx, "hostScope", "kind"), ctx.get("status"))
         == (dispatch_id, task, "local", "failed")
         and (worker.get("dispatchId"), worker.get("worktreeId"), worker.get("state"), worker.get("stage"))
         == (dispatch_id, worktree_id, "stopped", "process_stopped")
-        and worker.get("residualResources") == []
         and _field(shown, "observation", "status") == "exited"
         and _field(shown, "observation", "exactWorker") is True
         and isinstance(handle, str) and bool(handle)
@@ -1400,6 +1400,10 @@ def _released_worker_exited(shown, dispatch_id, task, worktree_id):
         and (resource.get("ownerDispatchId"), resource.get("originDispatchId"), resource.get("worktreeId"),
              resource.get("terminalHandle"), resource.get("ownershipState"), resource.get("releaseState"))
         == (dispatch_id, dispatch_id, worktree_id, handle, "released", "released")
+        # Orca can still list the exact agent terminal after its resource is released.
+        and isinstance(residuals, list)
+        and all(isinstance(entry, dict) and (entry.get("kind"), entry.get("role"), entry.get("id"))
+                == ("terminal", "agent", handle) for entry in residuals)
         and resource.get("retainedReason") is None and resource.get("releaseError") is None
         and _release_after_stop_fence(resource.get("releaseCompletedAt"), ctx.get("capabilityRevokedAt"))
         and (projection.get("dispatchId"), projection.get("taskId"), _field(projection, "workspace", "id"),

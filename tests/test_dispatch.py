@@ -2285,6 +2285,42 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")).read_text(),
                          self.checkpoint.read_text())
 
+    def test_handoff_resource_release_accepts_matching_agent_terminal_residual(self):
+        self.prepare_retry()
+        shown, receipt = self.release_fixture()
+        shown["worker"]["residualResources"] = [{
+            "kind": "terminal", "role": "agent", "action": "created", "surface": "background",
+            "id": shown["worker"]["agentTerminalHandle"],
+        }]
+        self.set_release_fixture(shown, receipt)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [initial, retry] = self.records("ORCA_LEDGER")
+        self.assertEqual((retry["retry_of"], retry["dispatch"]), (initial["dispatch"], "ctx_new"))
+
+    def test_handoff_resource_release_refuses_unproven_terminal_residuals(self):
+        self.prepare_retry()
+        shown, _ = self.release_fixture()
+        agent = {"kind": "terminal", "role": "agent", "id": shown["worker"]["agentTerminalHandle"]}
+        other = dict(agent, id="orca_session_id:other")
+        for name, residuals, resource in (
+            ("unreleased ownership", [agent], {"ownershipState": "retained"}),
+            ("unreleased resource", [agent], {"releaseState": "retained"}),
+            ("unrelated released resource", [agent], {"terminalHandle": other["id"]}),
+            ("different handle", [other], {}),
+            ("different kind", [dict(agent, kind="worktree")], {}),
+            ("different role", [dict(agent, role="helper")], {}),
+            ("two terminal handles", [agent, other], {}),
+        ):
+            with self.subTest(name=name):
+                shown, receipt = self.release_fixture()
+                shown["worker"]["residualResources"] = residuals
+                shown["terminalResource"].update(resource)
+                self.set_release_fixture(shown, receipt)
+                result = self.retry()
+                self.assert_release_refused(result)
+                self.assertIn("did not prove the old writer's terminal release", result.stderr)
+
     def test_handoff_resource_release_accepts_explicit_clean_helper_stop(self):
         self.prepare_retry()
         shown, receipt = self.release_fixture()
@@ -2311,7 +2347,6 @@ class DispatchTest(unittest.TestCase):
             ("dispatch", "status", "dispatched"),
             ("worker", "dispatchId", "ctx_other"),
             ("worker", "stage", "stop_requested"),
-            ("worker", "residualResources", [{"kind": "terminal", "action": "created", "id": "term_other"}]),
             ("worker", "residualResources", None),
             ("observation", "status", "live"),
             ("observation", "status", "unverifiable"),
