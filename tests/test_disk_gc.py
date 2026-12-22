@@ -14,7 +14,8 @@ FAKE_ORCA = '''
 import json, os, pathlib, subprocess, sys
 
 argv = sys.argv[1:]
-assert argv[2:4] == ["--environment", "local"] and "--json" in argv
+offset = 3 if argv[:3] == ["bot", "item", "show"] else 2
+assert argv[offset:offset+2] == ["--environment", "local"] and "--json" in argv
 assert "ORCA_TERMINAL_HANDLE" not in os.environ and "ORCA_AGENT_SESSION_ID" not in os.environ
 assert os.environ["GIT_ALLOW_PROTOCOL"] == "none"
 home = pathlib.Path.home()
@@ -39,6 +40,22 @@ elif argv[:2] == ["orchestration", "worker-show"]:
     if dispatch not in state["dispatches"]:
         sys.exit(1)
     value = state["dispatches"][dispatch]
+    matches = [args for line in (home / "orca.calls").read_text().splitlines()
+               if (args := json.loads(line))[:2] == argv[:2] and dispatch in args]
+    if len(matches) == 2 and (path := state.get("replace_at_apply")):
+        path = pathlib.Path(path)
+        assert path.is_relative_to(home / ".conductor" / "claude-dispatch")
+        path.with_suffix(".new").write_bytes(b"\\0other")
+        path.with_suffix(".new").replace(path)
+elif argv[:3] == ["bot", "item", "show"]:
+    number = int(argv[5])
+    key = str(number)
+    status = state["items"].get(key)
+    if not status:
+        sys.exit(1)
+    if sum(json.loads(line)[:6] == argv[:6] for line in (home / "orca.calls").read_text().splitlines()) > 1:
+        status = state.get("late_items", {}).get(key, status)
+    value = {"item": {"number": number, "status": status}}
 elif argv[:2] == ["worktree", "rm"]:
     assert "--delete-branch" not in argv and "--run-hooks" not in argv
     wt_id = argv[argv.index("--worktree") + 1].removeprefix("id:")
@@ -81,7 +98,7 @@ class DiskGcTests(unittest.TestCase):
         self.origin = self.home / "origin"
         self.ledger = self.home / ".conductor" / "orca-ledger.jsonl"
         self.allowlist = self.put(".conductor/protected-worktrees.txt", "# fixture\n")
-        self.state = {"worktrees": [], "dispatches": {}}
+        self.state = {"worktrees": [], "dispatches": {}, "items": {"101": "done"}}
         self.old_ms = int((time.time() - 5 * 86400) * 1000)
         fake_orca = self.put("fake-bin/orca", f"#!{sys.executable}\n" + FAKE_ORCA)
         fake_docker = self.put("fake-bin/docker", f"#!{sys.executable}\n" + FAKE_DOCKER)
@@ -134,7 +151,7 @@ class DiskGcTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         return payload, [json.loads(l) for l in (self.home / "orca.calls").read_text().splitlines()]
 
-    def scratch(self, name, *dispatches, hook=True):
+    def scratch(self, name, *dispatches, hook=True, item=101):
         context = str(uuid.uuid5(uuid.NAMESPACE_OID, name))
         folder = self.home / ".conductor" / "claude-dispatch" / context
         for rel in ("run.json", "scope.json", "scratch/scope.json", "scratch/run.json"):
@@ -142,11 +159,29 @@ class DiskGcTests(unittest.TestCase):
         self.put(folder / "scratch/media", b"\0media")
         with self.ledger.open("a") as handle:
             for i, dispatch in enumerate(dispatches):
-                row = dict(checkpoint_id=context, dispatch=dispatch, dispatch_event="handoff" if i else "dispatch")
+                row = dict(checkpoint_id=context, dispatch=dispatch, dispatch_event="handoff" if i else "dispatch",
+                           item=item, bot="nho", company="fixture", ts="2026-10-01T00:00:00Z")
                 if not i and hook:
                     row["hook_context_id"] = context
                 handle.write(json.dumps(row) + "\n")
         return folder / "scratch"
+
+    def report_scratch(self):
+        data, _ = self.run_gc("scratch")
+        return {Path(row["path"]): row for row in data["items"]}
+
+    def approve(self, *rows):
+        return self.put("approved.tsv", "".join(f"{row['path']}\t{row['sha256']}\n" for row in rows))
+
+    def assert_apply_refused(self, reason, *kept, approval=None):
+        args = ("--approve-file", approval) if approval is not None else ()
+        result, _ = self.run_gc("scratch", "--apply", *args, status=1)
+        self.assertTrue(any(reason in error for error in result["errors"]), result)
+        self.assertEqual(result["summary"]["removed"], 0)
+        self.assertEqual(result["summary"]["removed_files"], 0)
+        self.assertEqual(result["summary"]["removed_bytes"], 0)
+        for path in kept:
+            self.assertTrue((path / "media").is_file(), path)
 
     def dispatch(self, dispatch, *, days=5, state="succeeded", status="completed", liveness="exited"):
         self.state["dispatches"][dispatch] = {
@@ -162,7 +197,8 @@ class DiskGcTests(unittest.TestCase):
 
     def test_scratch_report_and_apply_only_reclaim_old_confirmed_scratch(self):
         old = self.scratch("old", "ctx_ended")
-        live = self.scratch("retry-live", "ctx_ended", "ctx_running")
+        also_eligible = self.scratch("not-approved", "ctx_not_approved")
+        live = self.scratch("retry-live", "ctx_retry_predecessor", "ctx_running")
         recent = self.scratch("recent", "ctx_recent")
         lost = self.scratch("lost", "ctx_lost")
         unknown = self.scratch("unknown", "ctx_unknown")
@@ -173,6 +209,8 @@ class DiskGcTests(unittest.TestCase):
         outside = self.put("outside/keep", b"\0outside scratch")
         (old / "external").symlink_to(outside.parent, target_is_directory=True)
         self.dispatch("ctx_ended")
+        self.dispatch("ctx_not_approved")
+        self.dispatch("ctx_retry_predecessor")
         self.dispatch("ctx_running", state="ready", status="dispatched", liveness="live")
         self.dispatch("ctx_recent", days=1.5)
         self.dispatch("ctx_unknown", liveness="unverifiable")
@@ -183,21 +221,139 @@ class DiskGcTests(unittest.TestCase):
         self.assertEqual(rows[str(unproven)]["reason"], "dispatch-mapping-unverified")
         self.assertEqual(rows[str(live)]["reason"], "dispatch-not-proven-exited")
         self.assertEqual(rows[str(unknown)]["reason"], "dispatch-not-proven-exited")
-        self.assertEqual(rows[str(lost)]["files"], 0)
+        self.assertEqual(rows[str(lost)]["files"], 1)
         self.assertTrue((old / "media").exists())
         self.assertEqual(self.audit_rows(), [])
         younger, _ = self.run_gc("scratch", "--days", "1")
-        self.assertEqual(younger["summary"]["eligible"], 2)
-        applied, _ = self.run_gc("scratch", "--apply")
-        self.assertEqual((applied["summary"]["files"], applied["summary"]["removed"]), (3, 1))
+        self.assertEqual(younger["summary"]["eligible"], 3)
+        approval = self.approve(rows[str(old)])
+        applied, _ = self.run_gc("scratch", "--apply", "--approve-file", approval)
+        self.assertEqual((applied["summary"]["files"], applied["summary"]["removed"],
+                          applied["summary"]["removed_files"]), (4, 1, 3))
+        self.assertEqual(applied["summary"]["removed_bytes"], rows[str(old)]["size_bytes"])
         self.assertEqual({p.name for p in old.iterdir()}, {"run.json", "scope.json", "small.txt", "proof-no-extension", "nested", "external"})
         self.assertFalse((old / "nested" / "spoof.txt").exists())
-        for path in (live, recent, lost, unknown, unproven):
+        for path in (also_eligible, live, recent, lost, unknown, unproven):
             self.assertTrue((path / "media").is_file())
         self.assertTrue(outside.exists())
         self.assertEqual((old.parent / "scope.json").read_bytes(), b"\0metadata")
         self.assertEqual((old.parent / "run.json").read_bytes(), b"\0metadata")
         self.assertEqual([row["run_id"] for row in self.audit_rows()], [applied["ledger_run_id"]])
+
+    def test_scratch_joins_item_via_run_and_dispatch_and_totals_open_checks(self):
+        scratch = self.scratch("linked-item", "ctx_link", item=None)
+        self.dispatch("ctx_link")
+        with self.ledger.open("a") as handle:
+            run_id = str(uuid.uuid4())
+            for row in (dict(dispatch="ctx_link", run_id=run_id),
+                        dict(run_id=run_id, item="#102", ts="2026-10-05T07:00:00+07:00", bot="review-bot"),
+                        dict(run_id=run_id, item=102, ts="2026-10-04T00:00:00Z", bot="older-bot")):
+                handle.write(json.dumps(row) + "\n")
+        for status in ("in_progress", "planned", "needs_you"):
+            with self.subTest(status=status):
+                self.state["items"]["102"] = status
+                report, calls = self.run_gc("scratch")
+                row, = report["items"]
+                self.assertEqual((row["item"], row["item_status"], row["bot"], row["company"], row["last_activity_at"]),
+                                 (102, status, "review-bot", "fixture", "2026-10-05T00:00:00+00:00"))
+                self.assertEqual(row["reason"], "item-open")
+                self.assertEqual(report["summary"]["skipped_by_reason"], {"item-open": 1})
+                self.assertEqual(report["summary"]["skipped_bytes_by_reason"],
+                                 {"item-open": (scratch / "media").stat().st_blocks * 512})
+                self.assertEqual([c[:3] for c in calls], [["bot", "item", "show"]])
+                self.assertTrue((scratch / "media").exists())
+
+    def test_scratch_item_unverified_for_missing_conflicting_or_failed_lookup(self):
+        missing = self.scratch("missing-item", "ctx_missing_item", item=None)
+        failed = self.scratch("lookup-failed", "ctx_cli_failed", item=404)
+        conflict = self.scratch("conflict", "ctx_conflict")
+        with self.ledger.open("a") as handle:
+            handle.write(json.dumps(dict(dispatch="ctx_conflict", item=102)) + "\n")
+        report, calls = self.run_gc("scratch")
+        rows = {Path(row["path"]): row for row in report["items"]}
+        self.assertEqual([(rows[p]["reason"], rows[p]["item"], rows[p]["item_status"]) for p in (missing, failed, conflict)],
+                         [("item-unverified", None, None), ("item-unverified", 404, None), ("item-unverified", None, None)])
+        self.assertEqual(report["summary"]["skipped_by_reason"], {"item-unverified": 3})
+        self.assertEqual(report["summary"]["skipped_bytes_by_reason"]["item-unverified"],
+                         sum((p / "media").stat().st_blocks * 512 for p in (missing, failed, conflict)))
+        self.assertEqual([c[5] for c in calls], ["404"])
+        self.assert_apply_refused("item-unverified", missing, failed, conflict, approval=self.approve(rows[failed]))
+
+    def test_scratch_apply_requires_nonempty_approval_file(self):
+        path = self.scratch("requires-approval", "ctx_approval")
+        self.dispatch("ctx_approval")
+        self.assert_apply_refused("scratch-approval-required", path)
+        self.assert_apply_refused("scratch-approval-empty", path, approval=self.put("empty.tsv", ""))
+
+    def test_scratch_apply_rejects_malformed_and_duplicate_approval_rows(self):
+        valid = self.scratch("malformed-list", "ctx_malformed")
+        self.dispatch("ctx_malformed")
+        row = self.report_scratch()[valid]
+        line = f"{row['path']}\t{row['sha256']}\n"
+        for data, reason in ((f"{valid}\n", "invalid-tsv"), (f"{valid}\t\n", "invalid-tsv"),
+                             (f"{valid}\tinvalid\n", "invalid-tsv"), (line + line, "duplicate-path")):
+            with self.subTest(reason=reason, data=data):
+                self.assert_apply_refused(f"scratch-approval-{reason}", valid, approval=self.put("invalid.tsv", data))
+
+    def test_scratch_apply_refuses_unreported_and_outside_paths_without_partial_removal(self):
+        valid = self.scratch("valid-path", "ctx_path")
+        self.dispatch("ctx_path")
+        outside = self.put("outside/media", b"\0outside").parent
+        unknown = valid.parent.parent / "unknown" / "scratch"
+        row = self.report_scratch()[valid]
+        for path, reason in ((unknown, "path-not-reported"), (outside, "outside-root"),
+                             (valid.parent / ".." / valid.parent.name / "scratch", "outside-root")):
+            with self.subTest(path=path):
+                self.assert_apply_refused(f"scratch-approval-{reason}", valid, outside, approval=self.approve(
+                    row, {"path": path, "sha256": row["sha256"]}))
+
+    def test_scratch_apply_refuses_open_item_even_with_its_current_sha(self):
+        valid = self.scratch("valid", "ctx_valid")
+        active = self.scratch("active", "ctx_active", item=102)
+        self.dispatch("ctx_valid")
+        self.dispatch("ctx_active")
+        self.state["items"]["102"] = "needs_you"
+        rows = self.report_scratch()
+        self.assert_apply_refused("scratch-approval-ineligible:", valid, active, approval=self.approve(rows[valid], rows[active]))
+
+    def test_scratch_apply_rejects_mismatched_sha_and_a_changed_manifest(self):
+        valid = self.scratch("keep-on-mismatch", "ctx_unchanged")
+        stale = self.scratch("changed", "ctx_changed")
+        self.dispatch("ctx_unchanged")
+        self.dispatch("ctx_changed")
+        rows = self.report_scratch()
+        self.assertEqual(rows[stale]["sha256"], self.report_scratch()[stale]["sha256"])
+        self.assert_apply_refused("scratch-approval-report-changed", valid, stale,
+                                  approval=self.approve(rows[valid], rows[stale] | {"sha256": "0" * 64}))
+        approval = self.approve(rows[valid], rows[stale])
+        original = rows[stale]["sha256"]
+        extra = self.put(stale / "added-after-approval", b"\0new")
+        added = self.report_scratch()[stale]["sha256"]
+        self.assertNotEqual(original, added)
+        self.assert_apply_refused("scratch-approval-report-changed", valid, stale, approval=approval)
+        self.put(extra, b"\0resized")
+        resized = self.report_scratch()[stale]["sha256"]
+        self.assertNotEqual(added, resized)
+        extra.unlink()
+        self.assertNotEqual(resized, self.report_scratch()[stale]["sha256"])
+
+    def test_scratch_apply_rechecks_item_before_any_removal(self):
+        first = self.scratch("first", "ctx_first")
+        second = self.scratch("second", "ctx_second", item=102)
+        self.dispatch("ctx_first")
+        self.dispatch("ctx_second")
+        self.state["items"]["102"] = "done"
+        rows = self.report_scratch()
+        self.state["late_items"] = {"102": "in_progress"}
+        self.assert_apply_refused("item-open", first, second, approval=self.approve(rows[first], rows[second]))
+
+    def test_scratch_apply_does_not_unlink_replaced_file_after_preflight(self):
+        path = self.scratch("replaced", "ctx_replaced")
+        self.dispatch("ctx_replaced")
+        approval = self.approve(self.report_scratch()[path])
+        self.state["replace_at_apply"] = str(path / "media")
+        self.assert_apply_refused("scratch-file-changed", path, approval=approval)
+        self.assertEqual((path / "media").read_bytes(), b"\0other")
 
     def test_scratch_unreadable_ledger_and_symlink_root_fail_closed(self):
         folder = self.scratch("scratch", "ctx_ended")
