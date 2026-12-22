@@ -202,7 +202,8 @@ def _context_flip(split, rules):
 
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
-           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None):
+           weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None,
+           native_only=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
@@ -210,6 +211,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
         cmd += ["--boundary"]
     if not allow_devin_share:
         cmd += ["--no-devin-share"]
+    if native_only:
+        cmd += ["--native-only"]
     if pin_current:
         cmd += ["--pin-current"]
     if rate_limited:
@@ -1212,13 +1215,15 @@ def _dispatch(args):
                repair_path=repair_path, placement=placement, exact_omp=exact_omp)
         return
     family = rules["models"][route["choice"]]["family"]
-    share = decision is None and _provider_refusal(profile, policy, role, "devin") is None
+    devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
+    share = decision is None and devin_allowed
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=owner_review)
+                                            allow_devin_share=share, pin_current=owner_review,
+                                            native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the

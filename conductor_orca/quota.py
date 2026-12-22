@@ -982,7 +982,8 @@ def _pool_view(name, pool, state):
 
 def decide(role, family, current, task_id, pools, state, rules, now, rate_limited=False, boundary=False,
            context_tokens=None, model_error=False, notify=True, grants=None, weekly_error=False, failed_id=None,
-           allow_devin_share=True, pin_current=False, running_id=None):
+           allow_devin_share=True, pin_current=False, running_id=None,
+           native_only=False):
     """-> (decision, new_state, new events, detail). Pure: no I/O.
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
@@ -999,6 +1000,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     cands = routing.candidates(key, rules, context_tokens or 0, level)
     if pin_current:
         cands = [c for c in cands if c["selector"] == current]
+    if native_only:
+        cands = [c for c in cands if c["lane"] == "native"]
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
     task = state["tasks"].get(task_id)
@@ -1313,7 +1316,8 @@ def _pending(state, status="pending"):
 
 def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=None, sender=None, dry_run=False,
              rate_limited=False, boundary=False, context_tokens=None, with_detail=False, model_error=False, notify=True,
-             weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None):
+             weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None,
+             native_only=False):
     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
@@ -1342,7 +1346,7 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
                       boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
                       weekly_error=weekly_error, failed_id=failed_id, running_id=running_id,
                       grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share,
-                      pin_current=pin_current)
+                      pin_current=pin_current, native_only=native_only)
     if dry_run:
         decision, state, events, detail = step()
     else:

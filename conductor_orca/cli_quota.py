@@ -31,6 +31,7 @@ def quota_gate_main(argv=None):
     p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
     p.add_argument("--task", required=True, help="task id (task boundary = first call for this id, or --boundary)")
     p.add_argument("--boundary", action="store_true", help="the step starts a new task")
+    p.add_argument("--native-only", action="store_true", help="never select Devin: the profile or role does not allow it")
     p.add_argument("--no-devin-share", action="store_true", help="keep native-first pacing for a pinned route")
     p.add_argument("--pin-current", action="store_true", help="pace only the recorded selector of a resumed route")
     errors = p.add_mutually_exclusive_group()
@@ -56,6 +57,7 @@ def quota_gate_main(argv=None):
                                           context_tokens=a.context_tokens, notify=not a.no_notify, with_detail=True,
                                           weekly_error=a.weekly_exhausted, failed_id=a.credential_id,
                                           allow_devin_share=not a.no_devin_share, pin_current=a.pin_current,
+                                          native_only=a.native_only,
                                           running_id=a.running_credential)
     except quota.GateError as exc:
         return _fail("quota-gate", exc)

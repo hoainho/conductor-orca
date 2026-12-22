@@ -784,6 +784,28 @@ class DispatchTest(unittest.TestCase):
                     self.assertIn(reason, result.stderr)
                 self.assertEqual(self.starts(), [])
 
+    def test_plan_stays_native_when_policy_forbids_devin(self):
+        self.plan_task()
+        config = json.loads(self.profile.read_text())
+        providers = json.loads(self.providers.read_text())
+        role_denied = json.loads(json.dumps(providers))
+        role_denied["providers"]["devin"]["allowed_roles"].remove("plan")
+        for change, value, target in (("profile", dict(config, providers_allowed=["openai-codex"]), self.profile),
+                                      ("role", role_denied, self.providers)):
+            with self.subTest(change=change):
+                self.write_json(self.profile, config)
+                self.write_json(self.providers, providers)
+                self.write_json(target, value)
+                self.plan_usage()                                   # Devin qualifies for a sweep
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn(f"dispatch: {ASTRA63} reason=scoped_S_plan", preview.stderr)
+                self.plan_usage(short=.96)
+                waiting = self.launch()
+                self.assertEqual(waiting.returncode, 5, waiting.stdout + waiting.stderr)
+                self.assertIn("window_5h", waiting.stderr)
+        self.assertEqual(self.starts(), [])
+
     def test_plan_on_devin_launches_as_an_ordinary_route(self):
         self.plan_task()
         self.plan_usage()                                           # Devin sweep
