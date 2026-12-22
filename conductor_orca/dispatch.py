@@ -264,8 +264,10 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
 
 
 def _harness(selector):
+    if ":" not in selector:
+        selector = f"{selector}:{routing.level_of(selector)}"
     if not re.fullmatch(route_decision.SELECTOR_PATTERN, selector):
-        raise DispatchError("expected a provider/model:level selector")
+        raise DispatchError("expected a provider/model selector with optional :level")
     provider, model = selector.split("/", 1)
     if provider == "anthropic" and model.startswith("claude-"):
         return "claude", model.split(":", 1)[0]
@@ -1066,9 +1068,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         cmd = None
         if not (exact or native_omp):
             cmd = _local("orchestration", "worker-start", *placement, *flags(agent, model))
-            # Orca Chat seeds a missing effort from its saved defaults, even for an OMP model with a :level suffix.
-            if agent == "omp" or (agent == "claude" and (
-                    decision is not None or row.get("auto_default") or row.get("auto_family_flip"))):
+            # Launch with the route's effort rather than Orca's saved or implicit default.
+            if agent in ("claude", "codex", "omp"):
                 cmd += ["--effort", routing.level_of(selected)]
         config = _exact_overlay(path, exact_omp, row["checkpoint_id"], dry_run) if exact else nullcontext()
         with guard_worktree, config as overlay:

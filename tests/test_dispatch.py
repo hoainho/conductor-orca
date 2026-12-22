@@ -265,6 +265,26 @@ elif verb == "send":
 '''
 
 
+class WorkerStartEffortTest(unittest.TestCase):
+    def test_codex_agent_receives_selected_effort(self):
+        # Current Codex routes launch via OMP; exercise the Codex agent at the command boundary.
+        with patch.object(dispatch, "_harness", return_value=("codex", "gpt-6.2-sol")):
+            self.assert_start_effort("openai-codex/gpt-6.2-sol:xhigh", "xhigh")
+
+    def test_selector_without_effort_receives_default(self):
+        self.assert_start_effort("anthropic/claude-sonnet-5-6", "high")
+
+    def assert_start_effort(self, selector, expected):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(dispatch, "_run", side_effect=AssertionError("dry run")):
+            dispatch._start(lambda agent, model: ("--agent", agent, "--model", model),
+                            {"role": "implement"}, selector, dry_run=True)
+        command = shlex.split(output.getvalue())
+        self.assertEqual(command[1:3], ["orchestration", "worker-start"])
+        self.assertEqual(command.count("--effort"), 1)
+        self.assertEqual(command[command.index("--effort") + 1], expected)
+
+
 class DispatchTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -545,6 +565,8 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.rsplit(":", 1)[0])
         self.assertEqual(argv[argv.index("--thinking") + 1], "high")
         self.assertEqual(adopt[1:3], ["orchestration", "worker-start"])
+        self.assertIn("--terminal", adopt)
+        self.assertNotIn("--effort", adopt)
         self.assert_exact_no_start(receipt)
 
         saved = self.root / ".omp/agent/config.yml"
@@ -956,6 +978,7 @@ class DispatchTest(unittest.TestCase):
         start = self.starts()[-1]
         self.assertEqual(start[start.index("--agent") + 1], "claude")
         self.assertEqual(start[start.index("--model") + 1], "claude-sonnet-5-6")
+        self.assertEqual(start.count("--effort"), 1)
         self.assertEqual(start[start.index("--effort") + 1], "high")
         row = self.records("ORCA_LEDGER")[-1]
         self.assertIs(row["auto_family_flip"], True)
@@ -1149,6 +1172,8 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(args[args.index("--worktree") + 1], "new-child")
         self.assertEqual(args[args.index("--agent") + 1], "omp")
         self.assertEqual(args[args.index("--model") + 1], "devin/claude-sonnet-5-6:high")
+        self.assertEqual(args.count("--effort"), 1)
+        self.assertEqual(args[args.index("--effort") + 1], "high")
         self.assertFalse((worktree / ".claude").exists())
 
     def test_claude_dry_run_prints_prepare_then_start_without_side_effects(self):
@@ -1163,6 +1188,24 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.records("ORCA_LEDGER"), [])
         self.assertFalse((worktree / ".claude").exists())
 
+    def test_normal_claude_effort_matches_preview_and_launch(self):
+        self.write_json(self.task, {"id": "T-effort", "role": "implement", "tier": "S", "level": "low"})
+        worktree = "id:" + self.env["FAKE_NEW_WORKTREE"]
+        preview = self.launch("--worktree", worktree, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertEqual(self.starts(), [])
+        command = shlex.split(preview.stdout.splitlines()[-1])
+        self.assertEqual(command[1:3], ["orchestration", "worker-start"])
+        self.assertEqual(command[command.index("--agent") + 1], "claude")
+        self.assertEqual(command[command.index("--model") + 1], "claude-sonnet-5-6")
+        self.assertEqual(command.count("--effort"), 1)
+        self.assertEqual(command[command.index("--effort") + 1], "low")
+        launched = self.launch("--worktree", worktree)
+        self.assertEqual(launched.returncode, 0, launched.stdout + launched.stderr)
+        self.assertEqual(self.starts(), [command[1:]])
+        [row] = self.records("ORCA_LEDGER")
+        self.assertFalse(row.get("auto_default") or row.get("auto_family_flip") or row.get("decision_id"))
+
     def test_native_claude_copies_spec_and_records_dispatch(self):
         result = self.launch()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1170,7 +1213,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(create["args"][:2], ["worktree", "create"])
         self.assertEqual(call["args"], ["orchestration", "worker-start", "--environment", "local",
             "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--keep-open", "--agent", "claude", "--model",
-            "claude-sonnet-5-6", "--item", "12", "--spec-file", "-", "--json", "--full"])
+            "claude-sonnet-5-6", "--item", "12", "--spec-file", "-", "--json", "--full", "--effort", "high"])
         self.assertIn("Original assignment.\n", call["spec"])
         self.assertIn("after every commit or test run", call["spec"])
         self.assertIn("which model wrote which files", call["spec"])
@@ -1384,6 +1427,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         _, call = self.records("CALLS")
         self.assertEqual(call["args"][1], "worker-start")
+        self.assertEqual(call["args"].count("--effort"), 1)
         self.assertEqual(call["args"][-2:], ["--effort", "high"])
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual(row["model_launched"], "anthropic/claude-opus-5-6:high")
@@ -2238,6 +2282,9 @@ class DispatchTest(unittest.TestCase):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         self.prepare_retry()
         self.env["FAKE_FINAL_CHECKPOINT"] = "Updated by the old worker during stop.\n"
+        preview = self.retry("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertFalse(Path(self.env["STOPPED"]).exists())
         result = self.retry()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.records("CALLS")
@@ -2247,6 +2294,7 @@ class DispatchTest(unittest.TestCase):
             "--task", "task_orca", "--run", "run_test", "--retry-of", "ctx_old", "--worktree",
             "id:" + self.env["FAKE_NEW_WORKTREE"],
             "--agent", "omp", "--model", "devin/claude-sonnet-5-6:high", "--json", "--full", "--effort", "high"])
+        self.assertEqual(shlex.split(preview.stdout.splitlines()[-1])[1:], calls[-1]["args"])
         [initial, retry] = self.records("ORCA_LEDGER")
         resume = self.root / "checkpoints" / (initial["checkpoint_id"] + ".md")
         self.assertIn(str(resume), calls[1]["spec"])
@@ -2768,6 +2816,7 @@ else:
         self.assertEqual(argv[argv.index("--thinking") + 1], "xhigh")
         self.assertEqual(adopt[1:3], ["orchestration", "worker-start"])
         self.assertEqual(adopt[adopt.index("--terminal") + 1], "<created-terminal-handle>")
+        self.assertNotIn("--effort", adopt)
         self.assert_exact_no_start(receipt)
         saved = self.root / ".omp/agent/config.yml"
         saved.parent.mkdir(parents=True)
@@ -3345,6 +3394,8 @@ else:
         _, call = self.records("CALLS")
         self.assertEqual(call["args"][1], "worker-start")
         self.assertNotIn("--retry-of", call["args"])
+        self.assertEqual(call["args"].count("--effort"), 1)
+        self.assertEqual(call["args"][call["args"].index("--effort") + 1], "high")
         self.assertIn("Original assignment.", call["spec"])
         [row] = self.records("ORCA_LEDGER")
         self.assertEqual((row["role"], row["model_launched"], row["independence_waived_quota"]),
