@@ -24,6 +24,7 @@ import select
 import shlex
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -55,6 +56,7 @@ NEWER_HEAD = PRIVATE + "latest-worktree-head"
 FILE_MODES = {"100644", "100755", "120000"}
 MODES = FILE_MODES | {"160000"}
 LINK_MODE = 0o755 if sys.platform == "darwin" else 0o777
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 HOST = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*\Z")
@@ -74,21 +76,31 @@ SKIP_REASONS = RULE_SKIPS | {"too-large", "nested-repository", "unsupported-type
 # incomplete; notes only count what is left out by design.
 OPERATION = "Git operation in progress not copied"
 LFS = "Git LFS objects not copied"
+LFS_STORAGE = "custom Git LFS storage (lfs.storage) not copied"
+UNRESTORABLE = "commits outside branches, tags and worktrees cannot be restored"
 UNCOUNTED = "uncopied commits could not be counted"
 UNCOUNTED_PATHS = "ignored paths could not be counted"
 UNLISTED = "unreadable linked worktree record not copied"
-WARNING = re.compile(r"git [a-z-]+ warned|" + "|".join((OPERATION, LFS, UNCOUNTED, UNCOUNTED_PATHS, UNLISTED)))
+WARNING = re.compile(r"git [a-z-]+ warned|" + "|".join(map(re.escape, (
+    OPERATION, LFS, LFS_STORAGE, UNRESTORABLE, UNCOUNTED, UNCOUNTED_PATHS, UNLISTED))))
 UNAVAILABLE = "worktree directory is not available"
 MOVED = "worktree no longer belongs to repository"
+# Found on the standby itself, whatever the last report says.
+UNPUBLISHED = "unfinished publication; results of the last pull may be missing"
+QUEUED = "capture waiting to be published; the copy has older files"
+SWAPPED = "interrupted mirror repair; using the old damaged mirror"
 NOTES = {"other-ref": "ref outside branches and tags not copied",
          "unreferenced-commit": "commit outside copied refs not copied",
          "stored-submodule": "stored submodule repository not copied",
          "local-hook": "local Git hook not copied",
          "ignored-path": "Git-ignored path not copied",
-         "empty-directory": "empty directory not copied"}
+         "empty-directory": "empty directory not copied",
+         "no-commit": "repository without any commit"}
 MIRROR_NOTES = {"malformed-history": "malformed Git history copied as is",
                 "repaired-mirror": "damaged mirror repaired",
                 "damaged-mirror": "damaged old mirror kept aside"}
+RECORDS = ("recovery.json", "report.json")
+PUBLISHING = ".publishing"  # exists while a pull changes the mirror or the records
 OPERATIONS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "MERGE_AUTOSTASH",
               "rebase-merge", "rebase-apply", "sequencer")
 EXPECTED = (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, subprocess.SubprocessError)
@@ -300,7 +312,12 @@ def source_trees(path, options):
             if "bare" not in record:
                 head = record.get("HEAD", "")
                 trees.append({"path": record["worktree"], "head": head if head.strip("0") else None,
-                              "branch": record.get("branch"), "prunable": "prunable" in record})
+                              "branch": record.get("branch"), "prunable": "prunable" in record, "bare": False})
+            elif not git_line(record["worktree"], "symbolic-ref", "-q", "HEAD", accepted=(0, 1), **options):
+                # Git lists no HEAD for a bare repository, but a detached one can hold the only copy.
+                head = git_line(record["worktree"], "rev-parse", "--verify", "HEAD", **options)
+                trees.append({"path": record["worktree"], "head": head, "branch": None, "prunable": False,
+                              "bare": True})
             record = {}
     return trees
 
@@ -336,8 +353,24 @@ def source_inventory(path, warnings):
         warnings.add(UNCOUNTED)
     if any(files for _, _, files in os.walk(os.path.join(common, "lfs", "objects"))):
         warnings.add(LFS)
-    return {"common": common, "format": fmt, "refs": refs(path, HEADS, **options), "trees": trees,
-            "stashes": stashes, "notes": notes}
+    folders = {path, *(tree["path"] for tree in trees)}
+    if any(custom_lfs(folder, common) for folder in folders if os.path.isdir(folder)):
+        warnings.add(LFS_STORAGE)
+    heads = refs(path, HEADS, **options)
+    if not heads and not any(tree["head"] for tree in trees):
+        kinds = git(path, "cat-file", "--batch-all-objects", "--batch-check=%(objecttype)", timeout=600, **options)
+        if b"commit" in kinds.split():
+            warnings.add(UNRESTORABLE)
+        else:
+            notes["no-commit"] = 1
+    return {"common": common, "format": fmt, "refs": heads, "trees": trees, "stashes": stashes, "notes": notes}
+
+
+def custom_lfs(path, common):
+    # A worktree can have its own setting; one with a broken Git link fails its capture instead.
+    value = git_line(path, "config", "--get", "lfs.storage", source=True, accepted=(0, 1, 128))
+    default = os.path.realpath(os.path.join(common, "lfs"))
+    return bool(value) and os.path.realpath(os.path.join(common, value)) != default
 
 
 def stored_submodules(owners):
@@ -682,8 +715,8 @@ def source_main(argv):
         path = tree["path"]
         warnings.clear()
         try:
-            if tree["prunable"]:
-                result = {"prunable": True}
+            if tree["prunable"] or tree["bare"]:
+                result = {"committed": True}
             else:
                 # Git keeps a locked worktree, for example on a disk that is not mounted.
                 require(os.path.lexists(path), UNAVAILABLE)
@@ -698,8 +731,9 @@ def source_main(argv):
 
 
 class SourceConnection:
-    def __init__(self, host, socket):
+    def __init__(self, host, socket, persist="yes"):
         self.host = host
+        self.persist = persist
         self.socket = socket
         self.master = (*SSH, "-S", str(socket).replace("%", "%%"))
         # Without this, ssh falls back to opening a new connection when the
@@ -708,25 +742,22 @@ class SourceConnection:
         self.dead = False
         self.program = Path(__file__).read_bytes()
 
-    def __enter__(self):
+    def open(self):
         try:
-            # Local work between two requests can take longer than any idle limit.
-            run((*self.master, "-M", "-N", "-f", "-o", "ControlPersist=yes", "--", self.host),
+            run((*self.master, "-M", "-N", "-f", "-o", "ControlPersist=" + self.persist, "--", self.host),
                 timeout=20, label="SSH connection")
-        except BaseException as exc:
-            self.close()
-            if isinstance(exc, Failure):
-                raise Unreachable(str(exc)) from None
-            raise
-        return self
-
-    def __exit__(self, *_):
-        self.close()
+        except Failure as exc:
+            raise Unreachable(str(exc)) from None
 
     def close(self):
-        if os.path.lexists(self.socket):
-            with contextlib.suppress(Failure):
-                run((*self.master, "-O", "exit", "--", self.host), timeout=10, label="SSH close")
+        """Whether no connection is left behind."""
+        if not os.path.lexists(self.socket):
+            return True
+        try:
+            run((*self.master, "-O", "exit", "--", self.host), timeout=10, label="SSH close")
+        except Failure:
+            return socket_refuses(self.socket)
+        return True
 
     def unavailable(self):
         if not self.dead:
@@ -768,6 +799,47 @@ class SourceConnection:
         require(all(isinstance(row["oid"], str) and type(row["complete"]) is bool for row in rows),
                 "invalid source history check")
         return {row["oid"] for row in rows if not row["complete"]}
+
+
+def socket_refuses(path):
+    """Whether the process behind a control socket is gone."""
+    try:
+        if stat.S_ISSOCK(os.lstat(path).st_mode):
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(5)
+                probe.connect(os.fspath(path))
+    except (FileNotFoundError, ConnectionRefusedError):
+        return True
+    except OSError:
+        pass
+    return False
+
+
+@contextlib.contextmanager
+def ssh_connection(host, root):
+    """One connection for a whole pull; root is None for a dry run."""
+    folder = Path(tempfile.mkdtemp(prefix=".s-", dir=root))
+    # Local work between two requests of a pull can take longer than any idle limit.
+    # A dry run does none, and no later run would find what it left.
+    connection = SourceConnection(host, folder / "s", "60" if root is None else "yes")
+    try:
+        connection.open()
+        yield connection
+    finally:
+        discard_connection(connection)
+
+
+def discard_connection(connection):
+    """Close it and remove its folder, or keep the socket so that the next pull can retry."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
+    try:
+        if connection.close():
+            shutil.rmtree(connection.socket.parent)
+        else:
+            print(f"standby-pull: SSH connection could not be closed; socket kept at {connection.socket}",
+                  file=sys.stderr)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
 
 
 def read_lines(stream):
@@ -821,6 +893,7 @@ def inventory(item):
         paths.add(path)
         if tree["head"] is not None:
             require(is_oid(tree["head"], width), "invalid worktree HEAD")
+        require(type(tree["prunable"]) is bool and type(tree["bare"]) is bool, "invalid worktree type")
         if tree["branch"] is not None:
             ref_allowed(tree["branch"], tags=False)
     counts = collections.Counter(Path(path).name for path in paths)
@@ -938,10 +1011,12 @@ def write_atomic(path, data):
 
 
 def load_report(base, identity):
+    """Return the newest valid record. Both hold a whole publication; the higher generation counts."""
     if not path_type(base, directory=True):
         return {}
-    damaged = False
-    for name in ("report.json", "recovery.json"):
+    damaged, newest = False, {}
+    # Before generations, recovery.json was written first, so it was the newer one if they differed.
+    for name, default in (("report.json", 0), ("recovery.json", 1)):
         try:
             report = read_json(base / name)
             if report is None:
@@ -952,19 +1027,81 @@ def load_report(base, identity):
                     "invalid primary worktree")
             require(all(is_oid(key, 64) and type(row.get("active")) is bool
                         for key, row in report["worktrees"].items()), "invalid report worktree")
+            require(type(report.setdefault("generation", default)) is int, "invalid report generation")
         except EXPECTED:
             damaged = True
             continue
         require(report["source"] == identity, "backup belongs to a different source")
-        return report
-    require(not damaged, "no readable backup report")
-    return {}
+        if not newest or report["generation"] > newest["generation"]:
+            newest = report
+    require(newest or not damaged, "no readable backup report")
+    return newest
 
 
 def publish_report(base, report):
+    report["generation"] = report.get("generation", 0) + 1
     data = wire(report)
-    write_atomic(base / "recovery.json", data)
-    write_atomic(base / "report.json", data)
+    for name in RECORDS:
+        write_atomic(base / name, data)
+
+
+def unfinished(base):
+    """What an interrupted or failed pull left behind. Only meaningful while no pull runs."""
+    first, second = (path.read_bytes() if path_type(path) else None for path in (base / name for name in RECORDS))
+    if first != second or path_type(base / PUBLISHING):
+        return {UNPUBLISHED}
+    return {QUEUED} if queued_keys(base) else set()
+
+
+def queued_keys(base):
+    folder = base / "overlays"
+    return sorted(path.stem for path in folder.glob("*.json")) if path_type(folder, directory=True) else []
+
+
+def find_mirror(base):
+    """The mirror, or the old one if a repair stopped between its two renames."""
+    mirror = base / "mirror.git"
+    kept = [] if path_type(mirror, directory=True) else kept_mirrors(base)
+    return kept[-1] if kept else mirror
+
+
+def kept_mirrors(base):
+    return sorted(base.glob("damaged-*.git"))
+
+
+def published(root, base, identity):
+    """The current record and mirror, plus every later failure that can be seen on the standby.
+
+    Also return whether expected refs are lost, and whether a pull is running. A
+    running pull changes refs before it publishes, so nothing is concluded then.
+    """
+    if not path_type(base, directory=True):
+        return {}, None, False, False
+    with lock(root, shared=True) as idle:
+        report = load_report(base, identity)
+        mirror = find_mirror(base)
+        problems = unfinished(base) if report and idle else set()
+        lost = bool(report and idle and UNPUBLISHED not in problems and lost_refs(mirror, report))
+    if report:
+        kept = [path.name for path in kept_mirrors(base) if path != mirror]
+        if mirror.name != "mirror.git":
+            problems.add(SWAPPED)
+        report.update(warnings=sorted(problems.union(report.get("warnings") or ())), kept_mirrors=kept,
+                      notes={**(report.get("notes") or {}), "damaged-mirror": len(kept)})
+    return report, mirror, lost, not idle
+
+
+def lost_refs(mirror, report):
+    """Whether a ref that the record expects is gone or differs, or Git skipped a broken one."""
+    expected = {current_ref(ref): oid for ref, oid in (report.get("refs") or {}).items()}
+    expected.update({PRIVATE + "worktrees/" + key: row["tip"] for key, row in report["worktrees"].items()
+                     if row.get("tip")})
+    warnings = set()
+    try:
+        have = refs(mirror, ("refs/",), warnings=warnings)
+    except Failure:
+        return True
+    return bool(warnings) or any(have.get(name) != oid for name, oid in expected.items())
 
 
 def stamp():
@@ -973,20 +1110,38 @@ def stamp():
 
 @contextlib.contextmanager
 def lock(root, *, readers=False, shared=False):
+    """Yield whether the lock is held. Readers wait for each other, a second pull fails."""
     name = ".read.lock" if readers else ".pull.lock"
     fd = os.open(root / name, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
         require(stat.S_ISREG(os.fstat(fd).st_mode), "invalid backup lock")
-        try:
-            fcntl.flock(fd, fcntl.LOCK_SH if shared else fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if not readers:
-                raise Failure("another pull holds the lock") from None
-            yield False
-        else:
-            yield True
+        flags = (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | (0 if readers and shared else fcntl.LOCK_NB)
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                fcntl.flock(fd, flags)
+                held = True
+            except BlockingIOError:
+                held = False
+            if held or readers or shared:
+                break
+            # Status and restore hold it for a moment only.
+            require(time.monotonic() < deadline, "another pull holds the lock")
+            time.sleep(0.05)
+        yield held
     finally:
         os.close(fd)
+
+
+@contextlib.contextmanager
+def no_readers(root):
+    for _ in range(600):
+        with lock(root, readers=True) as exclusive:
+            if exclusive:
+                yield
+                return
+        time.sleep(1)
+    raise Failure("Git mirror is damaged; repair must wait for a running restore")
 
 
 def check_space(config, extra=0):
@@ -1131,16 +1286,22 @@ def init_mirror(folder, algorithm):
     return mirror
 
 
-def open_mirror(repo_dir, algorithm):
+def open_mirror(root, repo_dir, algorithm, report, interrupted):
     """Return the mirror and whether it is damaged."""
     mirror = repo_dir / "mirror.git"
+    old = find_mirror(repo_dir)
+    if old != mirror:
+        with no_readers(root):
+            old.rename(mirror)
+            sync_dir(repo_dir)
     if path_type(mirror, directory=True):
         try:
             actual = git_line(mirror, "rev-parse", "--show-object-format")
         except Failure:
             return mirror, True
         require(actual == algorithm, "Git object format changed")
-        return mirror, mirror_damaged(mirror, algorithm)
+        # An interrupted pull can leave newer refs than its record.
+        return mirror, mirror_damaged(mirror, algorithm) or (not interrupted and lost_refs(mirror, report))
     with tempfile.TemporaryDirectory(prefix=".pending-", dir=repo_dir) as name:
         init_mirror(Path(name), algorithm).rename(mirror)
         sync_dir(repo_dir)
@@ -1189,35 +1350,31 @@ def loose_intact(path, algorithm):
 
 
 def rebuild_mirror(config, mirror, algorithm, connection, common, wants, warnings):
-    """Replace a damaged mirror by a new copy from the source, plus old recovery refs.
+    """Replace a damaged mirror by a new copy from the source, plus readable old recovery refs.
 
-    The old mirror is only deleted when everything it pinned is in the new one.
+    The old mirror is never deleted: Git cannot prove what a damaged one still holds.
     """
     repo_dir = mirror.parent
-    check_space(config, sum(path.lstat().st_size for path in mirror.rglob("*")))  # both exist for a while
+    check_space(config, sum(path.lstat().st_size for path in mirror.rglob("*")))
     with tempfile.TemporaryDirectory(prefix=".pending-", dir=repo_dir) as name:
         fresh = init_mirror(Path(name), algorithm)
         usable, malformed = fetch_objects(fresh, connection, common, wants, set(), warnings)
         require(not connection.dead, "Git mirror is damaged; SSH connection lost during repair")
         try:
-            old, unread = refs(mirror, ("refs/",)), False
+            old = refs(mirror, ("refs/",))
         except Failure:
-            old, unread = {}, True
+            old = {}
         broken, _ = copy_objects(fresh, mirror, set(old.values()) - usable.keys(), known=usable)
         update_refs(fresh, [f"create {ref} {oid}" for ref, oid in old.items() if oid not in broken])
-        kept = repo_dir / f"damaged-{stamp()}.git"
-        for _ in range(600):
-            with lock(config["destination_root"], readers=True) as exclusive:
-                if exclusive:
-                    mirror.rename(kept)
-                    fresh.rename(mirror)
-                    sync_dir(repo_dir)
-                    break
-            time.sleep(1)
-        else:
-            raise Failure("Git mirror is damaged; repair must wait for a running restore")
-    if not broken and not unread:
-        shutil.rmtree(kept)
+        with no_readers(config["destination_root"]):
+            kept = repo_dir / f"damaged-{stamp()}.git"
+            mirror.rename(kept)
+            try:
+                fresh.rename(mirror)
+            except BaseException:
+                kept.rename(mirror)  # find_mirror covers a crash before this
+                raise
+            sync_dir(repo_dir)
     return malformed
 
 
@@ -1338,9 +1495,11 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
     malformed = report["notes"].get("malformed-history", 0)
     trees = report["worktrees"]
     started = time.time()
+    report["attempted_at"] = started
     item = None
     captured = {}
     queued = repo_dir / "overlays"
+    publishing = repo_dir / PUBLISHING
     if not dry_run:
         ensure_dir(repo_dir)
         remove_pending(repo_dir)
@@ -1352,7 +1511,7 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                 warnings.update(item["warnings"])
                 report.update(stashes=item["stashes"], notes=dict(item["notes"]))
                 for row in trees.values():
-                    row.update(active=False, prunable=False)
+                    row.update(active=False, prunable=False, bare=False)
                 for tree in item["trees"]:
                     row = trees.setdefault(tree["id"], {})
                     row.update(name=tree["name"], path=tree["path"], branch=tree["branch"], active=True,
@@ -1364,8 +1523,9 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                     row = trees[key]
                     response = next(responses)
                     taken_at = time.time()
-                    if response.get("prunable"):
-                        row.update(active=False, prunable=True, error=None)
+                    if response.get("committed"):
+                        # A deleted worktree or a bare repository: only its HEAD is left to copy.
+                        row.update(active=False, prunable=tree["prunable"], bare=tree["bare"], error=None)
                         if tree["head"] is None and tree["branch"] is None:
                             warnings.add("HEAD of a prunable worktree not copied")
                         continue
@@ -1393,31 +1553,34 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                                    notes=source_notes(response["notes"]), ok=True, error=None)
                     except EXPECTED as exc:
                         row["error"] = error_text(exc, "worktree capture failed")
-                report["primary"] = active[0] if active else report.get("primary")
+                bare = [tree["id"] for tree in item["trees"] if tree["bare"]]
+                report["primary"] = next(iter(active + bare), report.get("primary"))
     except EXPECTED as exc:
         report["error"] = error_text(exc, "repository capture failed")
 
-    mirror = None
+    mirror, done = None, []
+    if not dry_run:
+        interrupted = path_type(publishing)
+        publishing.touch()
+        sync_dir(repo_dir)
     if item is not None and not dry_run:
         try:
             check_space(config)
             desired = dict(item["refs"])
             for tree in item["trees"]:
                 key = tree["id"]
-                row = trees[key]
-                if row["active"] and key not in captured and path_type(queued, directory=True):
-                    with contextlib.suppress(*EXPECTED):
-                        cached = read_json(queued / (key + ".json"))
-                        validate_snapshot(cached["snapshot"], width, config["file_limit"])
-                        captured[key] = cached
-                head = tree["head"]
-                if key in captured and not row["error"]:
-                    head = captured[key]["snapshot"]["head"]
+                head = captured[key]["snapshot"]["head"] if trees[key]["ok"] else tree["head"]
                 if head:
                     desired[PRIVATE + "worktrees/" + key] = head
+            for key in trees.keys() & set(queued_keys(repo_dir)) - captured.keys():
+                # Captured by an earlier pull that could not publish it.
+                with contextlib.suppress(*EXPECTED):
+                    cached = read_json(queued / (key + ".json"))
+                    validate_snapshot(cached["snapshot"], width, config["file_limit"])
+                    captured[key] = cached
             wants = set(desired.values()) | {record["snapshot"]["head"] for record in captured.values()}
             wants.discard(None)
-            found, damaged = open_mirror(repo_dir, item["format"])
+            found, damaged = open_mirror(root, repo_dir, item["format"], report, interrupted)
             if damaged:
                 malformed = rebuild_mirror(config, found, item["format"], connection, item["common"], wants,
                                            warnings)
@@ -1428,8 +1591,7 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
             old = old_refs | refs(mirror, (PRIVATE + "worktrees/",))
             pinned = refs(mirror, ("refs/",))
             have, accepted = fetch_objects(mirror, connection, item["common"], wants, set(pinned.values()), warnings)
-            report["notes"].update({"malformed-history": int(malformed or accepted), "repaired-mirror": int(damaged),
-                                    "damaged-mirror": len(list(repo_dir.glob("damaged-*.git")))})
+            report["notes"].update({"malformed-history": int(malformed or accepted), "repaired-mirror": int(damaged)})
             if connection.dead:
                 report["error"] = "SSH connection lost"
             current = {}
@@ -1443,6 +1605,8 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                         current[ref] = old[ref]
             sync_refs(mirror, old, current)
             report["refs"] = {ref: oid for ref, oid in current.items() if ref.startswith(HEADS)}
+            for key, row in trees.items():
+                row["tip"] = current.get(PRIVATE + "worktrees/" + key)
             bases = {}
             for key, record in captured.items():
                 row, snapshot = trees[key], record["snapshot"]
@@ -1455,12 +1619,14 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                     name, created = save_snapshot(repo_dir, mirror, key, row, snapshot, pinned)
                     row.update(snapshot=name, created=created, skipped=snapshot["skipped"],
                                checksum=digest(wire(snapshot)), last_good=record["captured_at"])
-                    (queued / (key + ".json")).unlink(missing_ok=True)
+                    done.append(key)
                 except EXPECTED as exc:
                     row.update(ok=False, error=error_text(exc, "snapshot publication failed"))
         except EXPECTED as exc:
             report["error"] = error_text(exc, "repository publication failed")
     if item is not None:
+        if not dry_run and any(not trees.get(key, {}).get("active") for key in set(queued_keys(repo_dir)) - set(done)):
+            warnings.add(QUEUED)
         report["warnings"] = sorted(warnings)
         if not report["error"]:
             report["checked_at"] = started
@@ -1470,6 +1636,8 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
         if report["ok"]:
             report["last_good"] = min((row["last_good"] for row in trees.values() if row["active"]), default=started)
         publish_report(repo_dir, report)
+        for key in done:
+            (queued / (key + ".json")).unlink(missing_ok=True)
         if mirror is not None:
             try:
                 marker = None
@@ -1489,20 +1657,20 @@ def pull_repo(config, repo, dry_run, connection, scanner, blocked=None):
                 report.update(warnings=sorted(warnings), state=report_state(report))
                 report["ok"] = report["state"] == "good"
                 publish_report(repo_dir, report)
+        publishing.unlink()
+        sync_dir(repo_dir)
     return {"repo": repo["name"], **report}
 
 
 @contextlib.contextmanager
 def unwind_on_signals():
     """Leave through the cleanup code, which closes the persistent SSH connection."""
-    numbers = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-
     def stop(number, _):
-        for other in numbers:
+        for other in SIGNALS:
             signal.signal(other, signal.SIG_IGN)
         raise SystemExit(128 + number)
 
-    previous = {number: signal.getsignal(number) for number in numbers}
+    previous = {number: signal.getsignal(number) for number in SIGNALS}
     for number, handler in previous.items():
         if handler is not signal.SIG_IGN:
             signal.signal(number, stop)
@@ -1517,8 +1685,7 @@ def close_stale_connections(root, host):
     # Left by a killed pull. The pull lock proves that no other run uses them.
     for folder in root.glob(".s-*"):
         if path_type(folder, directory=True):
-            SourceConnection(host, folder / "s").close()
-            shutil.rmtree(folder)
+            discard_connection(SourceConnection(host, folder / "s"))
 
 
 def pull(config, dry_run):
@@ -1535,8 +1702,7 @@ def pull(config, dry_run):
             check_space(config)
             if not dry_run:
                 close_stale_connections(root, config["ssh_host"])
-            private = stack.enter_context(tempfile.TemporaryDirectory(prefix=".s-", dir=None if dry_run else root))
-            connection = stack.enter_context(SourceConnection(config["ssh_host"], Path(private) / "s"))
+            connection = stack.enter_context(ssh_connection(config["ssh_host"], None if dry_run else root))
         except EXPECTED as exc:
             blocked = error_text(exc, "could not prepare pull")
         rows = []
@@ -1552,6 +1718,19 @@ def pull(config, dry_run):
     return int(any(not row["ok"] for row in rows))
 
 
+def age_minutes(taken, now):
+    if taken is None:
+        return None
+    require(type(taken) in (int, float) and math.isfinite(taken) and taken <= now, "invalid last-good capture time")
+    return (now - taken) / 60
+
+
+def copied_at(report):
+    """When the oldest part of the current copy was really taken, not when a pull last tried."""
+    taken = [row.get("last_good") for row in report["worktrees"].values() if row["active"] and row.get("snapshot")]
+    return min(taken) if taken else report.get("checked_at")
+
+
 def status(config, as_json):
     rows = []
     now = time.time()
@@ -1559,42 +1738,34 @@ def status(config, as_json):
     with (lock(root, readers=True, shared=True) if path_type(root, directory=True) else contextlib.nullcontext()):
         for repo in config["repos"]:
             base = root / repo["name"]
-            report = {}
-            age = None
+            report, running = {}, False
+            ages = dict.fromkeys(("age_minutes", "copy_age_minutes", "attempt_age_minutes"))
             try:
-                report = load_report(base, [config["ssh_host"], repo["path"]])
+                report, mirror, lost, running = published(root, base, [config["ssh_host"], repo["path"]])
                 require(report, "no backup report")
-                state = report.get("state", "good" if report["ok"] else "failed")
-                last = report.get("last_good")
-                require(last is None or (type(last) in (int, float) and math.isfinite(last) and last <= now),
-                        "invalid last-good capture time")
-                age = (now - last) / 60 if last is not None else None
+                state = report_state(report)
+                for key, taken in zip(ages, (report.get("last_good"), copied_at(report), report.get("attempted_at"))):
+                    ages[key] = age_minutes(taken, now)
                 if state != "failed":
-                    mirror = base / "mirror.git"
-                    require(path_type(mirror, directory=True), "no Git mirror")
-                    algorithm = git_line(mirror, "rev-parse", "--show-object-format")
-                    width = 40 if algorithm == "sha1" else 64
-                    current = report.get("refs", {})
-                    have = object_types(mirror, current.values())
-                    require(all(have[oid] != "missing" for oid in current.values()), "missing mirrored refs")
-                    bases = {}
-                    for key, row in report["worktrees"].items():
-                        if row["active"] and (row.get("snapshot") or not row.get("error")):
-                            snapshot = load_snapshot(base, key, row, width, config["file_limit"])
-                            verified_checkout(mirror, readable_base(mirror, snapshot["head"], bases), snapshot)
-                    # An incomplete copy has no last-good time, but it can still get old.
-                    fresh = age if state == "good" else (now - report.get("checked_at", now)) / 60
-                    require(fresh is not None and fresh <= config["max_age_minutes"], "backup is stale")
+                    verify_copy(config, base, mirror, report)
+                    require(not lost, "mirrored refs are missing or damaged")
+                    age = ages["copy_age_minutes"]
+                    require(age is not None and age <= config["max_age_minutes"], "backup is stale")
             except EXPECTED as exc:
                 state = "failed"
                 report["error"] = error_text(exc, "could not verify backup copy")
-            rows.append({**report, "repo": repo["name"], "age_minutes": age, "state": state, "ok": state == "good"})
+            rows.append({**report, **ages, "repo": repo["name"], "state": state, "ok": state == "good",
+                         "pull_running": running})
     if as_json:
         print(wire({"repos": rows}).decode("ascii"))
     else:
         for row in rows:
             age = row["age_minutes"]
             details = ["no good copy" if age is None else f"{age:.1f} min since last good copy"]
+            details += [f"{row[key]:.1f} min since last {name}" for key, name in
+                        (("copy_age_minutes", "real copy"), ("attempt_age_minutes", "attempt")) if row[key] is not None]
+            if row["pull_running"]:
+                details.append("a pull is running")
             reasons, skipped, entries = repo_problems(row), collections.Counter(), [row]
             for tree in row.get("worktrees", {}).values():
                 if tree.get("prunable"):
@@ -1610,8 +1781,25 @@ def status(config, as_json):
             count = sum(skipped.values())
             state = row["state"] + (f" with {count} skipped" if count else "")
             details.extend(f"{n} {reason}" for reason, n in sorted((reasons + skipped).items()))
+            details.extend(f"{name} may hold commits that exist nowhere else" for name in row.get("kept_mirrors", ()))
             print(f"{row['repo']}: {state} ({'; '.join(details)})")
     return int(any(row["state"] != "good" for row in rows))
+
+
+def verify_copy(config, base, mirror, report):
+    """Check that everything a restore of the current copy starts from is there."""
+    require(path_type(mirror, directory=True), "no Git mirror")
+    width = 40 if git_line(mirror, "rev-parse", "--show-object-format") == "sha1" else 64
+    current = report.get("refs") or {}
+    have = object_types(mirror, current.values())
+    require(all(have[oid] != "missing" for oid in current.values()), "missing mirrored refs")
+    bases = {}
+    for key, row in report["worktrees"].items():
+        if row.get("tip"):
+            readable_base(mirror, row["tip"], bases)
+        if (row.get("snapshot") and (row["active"] or row.get("prunable"))) or (row["active"] and not row.get("error")):
+            snapshot = load_snapshot(base, key, row, width, config["file_limit"])
+            verified_checkout(mirror, readable_base(mirror, snapshot["head"], bases), snapshot)
 
 
 def load_snapshot(repo_dir, key, row, width, limit):
@@ -1780,7 +1968,7 @@ def write_file(parent, name, permissions, data, size=None):
         os.fchmod(fd, permissions)
 
 
-def restore_warnings(config, report, key, row, snapshot, queued):
+def restore_warnings(config, report, key, row, snapshot):
     """Everything known to be wrong, missing or old in the copy being restored."""
     taken, now = row.get("last_good"), time.time()
     known = type(taken) in (int, float) and math.isfinite(taken) and taken <= now
@@ -1793,10 +1981,8 @@ def restore_warnings(config, report, key, row, snapshot, queued):
         texts.append("copy is stale" + (f", {(now - taken) / 60:.1f} min old" if known else ""))
     if row.get("prunable"):
         texts.append("worktree directory is missing on the source")
-    elif key is not None and not row["active"]:
+    elif key is not None and not row["active"] and not row.get("bare"):
         texts.append("worktree no longer exists on the source")
-    if queued:
-        texts.append("newer files were captured, but their Git objects are not available yet")
     for other, tree in report["worktrees"].items():
         if other != key and tree["active"]:
             texts += [f"other worktree {tree['name']}: {reason}" for reason in sorted(row_problems(tree))]
@@ -1812,17 +1998,17 @@ def restore(config, repo_name, worktree, target):
     require(path_type(root, directory=True), "no backup directory")
     with lock(root, readers=True, shared=True):
         repo_dir = root / repo_name
-        report = load_report(repo_dir, [config["ssh_host"], repo["path"]])
+        report, mirror, lost, running = published(root, repo_dir, [config["ssh_host"], repo["path"]])
         require(report, "no backup for this source")
-        mirror = repo_dir / "mirror.git"
         require(path_type(mirror, directory=True), "no Git mirror")
         if worktree is None:
-            selected = [report.get("primary")]
+            primary = report["worktrees"].get(report.get("primary"), {})
+            selected = [report["primary"] if primary.get("snapshot") or primary.get("tip") else None]
         else:
             selected = [key for key, row in report["worktrees"].items()
                         if worktree in {row["name"], row["path"]}]
         if selected == [None]:
-            row = {"name": "(no worktree)", "last_good": report.get("checked_at")}
+            row = {"name": "(no worktree)"}
         else:
             require(len(selected) == 1 and selected[0] in report["worktrees"], "unknown or ambiguous worktree")
             row = report["worktrees"][selected[0]]
@@ -1832,10 +2018,16 @@ def restore(config, repo_name, worktree, target):
         limit = config["file_limit"]
         tip = refs(mirror, (f"{PRIVATE}worktrees/{key}",)).get(f"{PRIVATE}worktrees/{key}")
         warnings = []
+        if running:
+            warnings.append("a pull is running; restored the copy published before it")
+        if lost:
+            warnings.append("mirrored refs are missing or damaged; used the recorded commits")
+            tip = tip or row.get("tip")
         if row.get("snapshot"):
             snapshot = load_snapshot(repo_dir, key, row, width, limit)
         else:
             require(tip or key is None, "no restorable worktree snapshot")
+            row = dict(row, last_good=report.get("checked_at"))
             warnings.append("no files were captured from this worktree; restored committed history only")
             branch = ref_allowed(row["branch"], tags=False) if row.get("branch") else None
             snapshot = {"head": tip, "branch": branch, "staged": {}, "working": {}, "skipped": {}}
@@ -1892,9 +2084,7 @@ def restore(config, repo_name, worktree, target):
             update_refs(target, [f"update HEAD {head}"])
         populate_index(target, snapshot, width, limit, omitted)
         materialize(target, files, limit)
-        captured, problems = restore_warnings(config, report, key, row, snapshot,
-                                              path_type(repo_dir / "overlays", directory=True)
-                                              and path_type(repo_dir / "overlays" / f"{key}.json"))
+        captured, problems = restore_warnings(config, report, key, row, snapshot)
     print(wire({"repo": repo_name, "worktree": row["name"], "to": str(target), "captured_at": captured,
                 "skipped": snapshot["skipped"], "warnings": warnings + problems,
                 "notes": noted(report, row)}).decode("ascii"))

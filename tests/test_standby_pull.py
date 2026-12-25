@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -16,6 +17,11 @@ from conductor_orca import standby_pull
 
 
 BIN = Path(__file__).resolve().parents[1] / "bin" / "standby-pull"
+RECORDS = ("recovery.json", "report.json")
+UNPUBLISHED = "unfinished publication; results of the last pull may be missing"
+QUEUED = "capture waiting to be published; the copy has older files"
+SWAPPED = "interrupted mirror repair; using the old damaged mirror"
+UNRESTORABLE = "commits outside branches, tags and worktrees cannot be restored"
 
 # Execute only the intended commands against local fixtures. This shim never
 # opens a socket or accepts an unexpected destination, helper or command.
@@ -42,6 +48,12 @@ if '-O' in args:
     assert args[-1] == 'source.example' and socket
     action = args[args.index('-O') + 1]
     record('control-' + action)
+    if action == 'exit' and os.environ.get('FIXTURE_CLOSE_FAILS'):
+        sys.exit(255)
+    if action == 'exit' and os.environ.get('FIXTURE_SIGNAL_IN_CLOSE'):
+        os.kill(os.getppid(), signal.SIGTERM)
+        time.sleep(0.5)
+        record('control-closed')
     if action == 'exit':
         socket.unlink(missing_ok=True)
     sys.exit(0 if action == 'exit' or socket.exists() else 255)
@@ -971,7 +983,8 @@ sys.exit(standby_pull.main(sys.argv[1:]))
         self.pull()
         self.assertTrue(self.has(self.mirror, blob))
         self.assertIn(b"1 damaged mirror repaired", self.cli("status").stdout)
-        self.assertFalse(list(self.mirror.parent.glob("damaged-*")))
+        kept, = self.mirror.parent.glob("damaged-*.git")
+        self.assertIn(kept.name + " may hold commits that exist nowhere else", self.cli("status").stdout.decode())
         repaired = self.tmp / "repaired"
         self.assertEqual([], json.loads(self.restore(repaired).stdout)["warnings"])
         self.assertEqual(b"feature code\n", self.git(repaired, "show", "feature:feature.py"))
@@ -1301,3 +1314,273 @@ kill $reader 2>/dev/null && echo blocked > {shlex.quote(str(output))};; esac""")
         self.pull(code=1, env=dict(self.env, FIXTURE_HOST_DOWN="1"))
         self.restore(self.tmp / "restored", code=1)
         self.assertFalse((self.tmp / "restored").exists())
+
+    # Round 3: no automatic deletion, one authoritative record, and a recoverable repair.
+
+    def injected_pull(self, code, returncode=1, env=None):
+        """Run a pull after executing Python code that can break one step of it."""
+        proc = self.pull_with("READ_TIMEOUT = 60; import errno, os; from pathlib import Path; " + code, env=env,
+                              timeout=30)
+        self.assertEqual(returncode, proc.returncode, (proc.stdout, proc.stderr))
+        return proc
+
+    def full_disk(self, method, condition):
+        """Code that makes one Path method fail like a full disk."""
+        return (f"original = Path.{method}; Path.{method} = lambda s, d: (_ for _ in ()).throw("
+                f"OSError(errno.ENOSPC, 'full')) if {condition} else original(s, d)")
+
+    def status_row(self, code):
+        return json.loads(self.cli("status", "--json", code=code).stdout)["repos"][0]
+
+    def restored(self, name, *args):
+        """Restore into a new directory; return it and all warnings as one text."""
+        target = self.tmp / name
+        return target, " | ".join(json.loads(self.restore(target, *args).stdout)["warnings"])
+
+    def backup_of_deleted_branch(self):
+        """Leave a commit only in the mirror, below one backup ref."""
+        self.git(self.repo, "checkout", "-b", "gone")
+        oid = self.commit_after_edit("work.py", "precious\n")
+        self.git(self.repo, "checkout", "main")
+        self.pull()
+        self.git(self.repo, "branch", "-D", "gone")
+        self.pull()
+        self.git(self.repo, "reflog", "expire", "--expire=now", "--all")
+        self.git(self.repo, "gc", "--prune=now")
+        self.assertFalse(self.has(self.repo, oid))
+        name, = self.git(self.mirror, "for-each-ref", "--format=%(refname)", "refs/standby/backups").decode().split()
+        return oid, name
+
+    def test_repair_never_deletes_the_last_copy_below_a_broken_ref(self):
+        oid, name = self.backup_of_deleted_branch()
+        (self.mirror / name).write_text("truncated\n")
+        self.assertEqual("mirrored refs are missing or damaged", self.status_row(1)["error"])
+        self.pull()
+        kept, = self.mirror.parent.glob("damaged-*.git")
+        self.assertEqual(b"precious\n", self.git(kept, "show", oid + ":work.py"))
+        row = self.status_row(0)
+        self.assertEqual([kept.name], row["kept_mirrors"])
+        self.assertIn(kept.name.encode(), self.cli("status").stdout)
+        self.pull()
+        self.assertTrue(self.has(kept, oid))
+        shutil.rmtree(kept)  # only the user does this
+        self.assertNotIn(b"kept aside", self.cli("status").stdout)
+
+    def test_refs_that_vanish_without_a_git_warning_also_keep_the_old_mirror(self):
+        oid, _ = self.backup_of_deleted_branch()
+        self.git(self.mirror, "pack-refs", "--all")
+        (self.mirror / "packed-refs").unlink()
+        self.config.update(keep_snapshots=1, keep_backup_refs=1)
+        for i in range(3):  # enough to expire copies and collect garbage
+            (self.repo / "mixed.txt").write_text(f"edit {i}\n")
+            self.pull()
+        kept, = self.mirror.parent.glob("damaged-*.git")
+        self.assertTrue(self.has(kept, oid))
+
+    def test_failed_publication_is_reported_and_never_hides_the_newer_copy(self):
+        for record, expected in (("report.json", b"new edits\n"), ("recovery.json", b"base\n")):
+            with self.subTest(record):
+                self.git(self.repo, "checkout", "--", ".")
+                self.pull()
+                self.assertEqual("good", self.status_row(0)["state"])
+                (self.repo / "mixed.txt").write_bytes(b"new edits\n")
+                self.injected_pull(self.full_disk("replace", f"Path(d).name == {record!r}"))
+                row = self.status_row(1)
+                self.assertEqual("incomplete", row["state"])
+                self.assertIn(UNPUBLISHED, row["warnings"])
+                target, warnings = self.restored("from " + record)
+                self.assertEqual(expected, (target / "mixed.txt").read_bytes())
+                self.assertIn(UNPUBLISHED, warnings)
+
+    def test_failure_is_not_forgotten_when_its_record_cannot_be_written(self):
+        self.pull()
+        down = dict(self.env, FIXTURE_HOST_DOWN="1")
+        self.injected_pull(self.full_disk("replace", "Path(d).name == 'report.json'"), env=down)
+        self.assertEqual("SSH connection failed", self.status_row(1)["error"])
+        self.assertIn("SSH connection failed", self.restored("first")[1])
+        self.pull()
+        self.injected_pull(self.full_disk("replace", "Path(d).name == 'recovery.json'"), env=down)
+        self.assertIn(UNPUBLISHED, self.status_row(1)["warnings"])
+        self.assertIn(UNPUBLISHED, self.restored("second")[1])
+
+    def test_pull_killed_before_publishing_is_unfinished_until_the_next_pull(self):
+        self.git(self.repo, "branch", "topic")
+        self.pull()
+        self.git(self.repo, "branch", "-D", "topic")
+        self.commit_after_edit("mixed.txt", "new commit\n")
+        self.injected_pull("standby_pull.publish_report = lambda *_: os._exit(91)", 91)
+        self.assertIn(UNPUBLISHED, self.status_row(1)["warnings"])
+        self.assertIn(UNPUBLISHED, self.restored("old copy")[1])
+        self.pull()
+        row = self.status_row(0)
+        self.assertEqual(([], []), (row["warnings"], row["kept_mirrors"]))  # refs ahead of a record are no damage
+
+    def test_waiting_capture_is_reported_and_published_even_if_its_worktree_is_gone(self):
+        tree, _ = self.detached()
+        self.pull()
+        (tree / "detached code").write_bytes(b"next commit\n")
+        self.commit(tree, "Next")
+        (tree / "detached code").write_bytes(b"final edits\n")
+        self.pull(code=1, env=dict(self.env, FIXTURE_FETCH_DOWN="1"))
+        self.pull(code=1, env=dict(self.env, FIXTURE_HOST_DOWN="1"))
+        self.assertIn(QUEUED, self.status_row(1)["warnings"])
+        self.assertIn(QUEUED, self.restored("before", "--worktree", tree.name)[1])
+        shutil.rmtree(tree)
+        self.pull()
+        self.assertEqual([], self.status_row(0)["warnings"])
+        self.assertEqual(b"final edits\n",
+                         (self.restored("after", "--worktree", tree.name)[0] / "detached code").read_bytes())
+
+    def test_running_pull_is_not_mistaken_for_an_unfinished_one(self):
+        self.pull()
+        with standby_pull.lock(self.destination):
+            (self.mirror.parent / ".publishing").touch()
+            row = self.status_row(0)
+            self.assertTrue(row["pull_running"])
+            self.assertIn("a pull is running", self.restored("during")[1])
+        self.assertIn(UNPUBLISHED, self.status_row(1)["warnings"])
+
+    def test_failed_swap_puts_the_old_mirror_back(self):
+        blob = self.lose_object_of_unused_branch()
+        self.injected_pull(self.full_disk("rename", "s.name == Path(d).name == 'mirror.git'"))
+        self.assertTrue(self.mirror.is_dir())
+        self.assertFalse(list(self.mirror.parent.glob("damaged-*")))
+        target, warnings = self.restored("restored")
+        self.assertEqual(b"work on main\n", (target / "mixed.txt").read_bytes())
+        self.assertIn("repository publication failed", warnings)
+        self.pull()
+        self.assertTrue(self.has(self.mirror, blob))
+
+    def test_swap_interrupted_between_its_renames_is_recognized_and_recovered(self):
+        blob = self.lose_object_of_unused_branch()
+        self.injected_pull("original = Path.rename; Path.rename = lambda s, d: os._exit(91) "
+                           "if s.name == Path(d).name == 'mirror.git' else original(s, d)", 91)
+        self.assertFalse(self.mirror.exists())
+        for number, env in enumerate((None, dict(self.env, FIXTURE_HOST_DOWN="1"))):
+            if env:  # the source can be gone for good
+                self.pull(code=1, env=env)
+            self.assertIn(SWAPPED, self.status_row(1)["warnings"])
+            target, warnings = self.restored(f"restored {number}")
+            self.assertEqual(b"work on main\n", (target / "mixed.txt").read_bytes())
+            self.assertIn(SWAPPED, warnings)
+        self.pull()
+        self.assertTrue(self.has(self.mirror, blob))
+        self.assertEqual([], self.status_row(0)["warnings"])
+
+    def test_custom_lfs_storage_is_incomplete_and_never_copied(self):
+        store = self.source / "custom store"
+        store.mkdir()
+        (store / "object").write_bytes(b"local-only asset")
+        for value, code in ((str(store), 1), ("~/lfs", 1), ("lfs", 0), (str(self.repo / ".git" / "lfs"), 0)):
+            with self.subTest(value):
+                self.git(self.repo, "config", "lfs.storage", value)
+                self.pull(code=code)
+                self.assertEqual(bool(code), b"lfs.storage" in self.cli("status", code=code).stdout)
+        self.git(self.repo, "config", "--unset", "lfs.storage")
+        tree, _ = self.detached()
+        self.git(self.repo, "config", "extensions.worktreeConfig", "true")
+        self.git(tree, "config", "--worktree", "lfs.storage", str(store))
+        self.pull(code=1)
+        self.assertIn("lfs.storage", self.restored("restored")[1])
+        self.assertFalse(any(b"local-only asset" in data for _, data in contents(self.destination).values() if data))
+
+    def test_status_checks_the_tip_ref_and_files_of_a_prunable_worktree(self):
+        tree, oid = self.detached()
+        blob = self.head(tree, "HEAD:detached code")
+        shutil.rmtree(tree)
+        key = standby_pull.digest(os.fsencode(tree))
+        for number, (lose, error) in enumerate((
+                (lambda: self.loose(self.mirror, oid).unlink(), "snapshot HEAD is not a readable commit"),
+                (lambda: self.loose(self.mirror, blob).unlink(), "missing snapshot Git blob"),
+                (lambda: self.git(self.mirror, "update-ref", "-d", "refs/standby/worktrees/" + key),
+                 "mirrored refs are missing or damaged"))):
+            with self.subTest(error):
+                self.pull()
+                self.assertEqual("good", self.status_row(0)["state"])
+                self.explode_mirror()
+                lose()
+                self.assertEqual(error, self.status_row(1)["error"])
+        # The recorded commit is still there, so losing only its ref does not prevent a restore.
+        target, warnings = self.restored("restored", "--worktree", tree.name)
+        self.assertEqual(oid, self.head(target))
+        self.assertIn("refs are missing", warnings)
+
+    def bare(self, *args):
+        bare = self.source / "bare.git"
+        self.git(self.source, *args, str(bare))
+        self.config["repos"][0]["path"] = str(bare)
+        return bare
+
+    def test_detached_head_of_a_bare_repository_is_restorable(self):
+        bare = self.bare("clone", "--bare", str(self.repo))
+        tip = self.head(self.repo)
+        self.git(bare, "update-ref", "--no-deref", "HEAD", tip)
+        self.git(bare, "update-ref", "-d", "refs/heads/main")
+        before = tree_digest(self.source)
+        self.pull()
+        self.assertEqual(before, tree_digest(self.source))
+        self.cli("status")
+        target, warnings = self.restored("restored")
+        self.assertEqual(tip, self.head(target))
+        self.assertEqual(contents(self.repo), contents(target))
+        self.assertNotIn("stale", warnings)
+        self.assertNotIn("no longer exists", warnings)
+        self.explode_mirror()
+        self.loose(self.mirror, tip).unlink()
+        self.assertEqual("snapshot HEAD is not a readable commit", self.status_row(1)["error"])
+
+    def test_repository_without_anything_to_restore_is_never_plainly_good(self):
+        bare = self.bare("init", "--bare", "--initial-branch=main")
+        self.pull()
+        self.assertIn(b"1 repository without any commit", self.cli("status").stdout)
+        self.restore(self.tmp / "restored", code=1)
+        self.git(bare, "fetch", str(self.repo), "main:refs/other/main")
+        for _ in range(2):
+            self.pull(code=1)
+            row = self.status_row(1)
+            self.assertEqual(("incomplete", [UNRESTORABLE]), (row["state"], row["warnings"]))
+            # Also when no ref at all leads to the commits.
+            self.git(bare, "update-ref", "-d", "refs/other/main")
+
+    def test_failed_close_keeps_the_socket_for_the_next_pull(self):
+        for _ in range(2):  # a retry that fails as well keeps it too
+            proc = self.cli("pull", env=dict(self.env, FIXTURE_CLOSE_FAILS="1"))
+            self.assertIn(b"could not be closed", proc.stderr)
+        self.assertEqual(2, len(list(self.destination.glob(".s-*/s"))))
+        self.log.unlink()
+        self.pull()
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual(["control-exit", "control-exit", "control-master"], calls[:3])
+        self.assertFalse(list(self.destination.glob(".s-*")))
+
+    def test_signal_during_close_is_deferred_until_the_connection_is_gone(self):
+        self.cli("pull", code=128 + signal.SIGTERM, env=dict(self.env, FIXTURE_SIGNAL_IN_CLOSE="1"))
+        self.assertEqual("control-closed", json.loads(self.log.read_text().splitlines()[-1]))
+        self.assertFalse(list(self.destination.glob(".s-*")))
+
+    def test_only_a_socket_without_a_process_counts_as_closed(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:  # socket paths are short
+            path = Path(folder) / "s"
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(str(path))
+                server.listen()
+                self.assertFalse(standby_pull.socket_refuses(path))
+            self.assertTrue(standby_pull.socket_refuses(path))
+            path.unlink()
+            path.write_text("not a socket")
+            self.assertFalse(standby_pull.socket_refuses(path))
+
+    def test_failed_attempts_do_not_make_an_old_copy_look_recent(self):
+        report, = self.pull()
+        for row in (report, self.primary(report)):
+            row["last_good"] -= 600
+        for name in RECORDS:
+            (self.mirror.parent / name).write_text(json.dumps(report))
+        self.config["max_age_minutes"] = 5
+        self.pull(code=1, env=dict(self.env, FIXTURE_FAILED_TREE=str(self.repo)))
+        row = self.status_row(1)
+        self.assertEqual(("failed", "backup is stale"), (row["state"], row["error"]))
+        self.assertGreater(row["copy_age_minutes"], 9)
+        self.assertLess(row["attempt_age_minutes"], 1)
+        status = self.cli("status", code=1).stdout
+        self.assertRegex(status, rb"10\.[0-9] min since last real copy; 0\.[0-9] min since last attempt")
