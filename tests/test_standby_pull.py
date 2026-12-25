@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -19,7 +20,7 @@ BIN = Path(__file__).resolve().parents[1] / "bin" / "standby-pull"
 # Execute only the intended commands against local fixtures. This shim never
 # opens a socket or accepts an unexpected destination, helper or command.
 SSH = r'''
-import json, os, shlex, signal, subprocess, sys
+import json, os, shlex, signal, subprocess, sys, time
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -34,7 +35,8 @@ if '-M' in args:
     record('control-master')
     if os.environ.get('FIXTURE_HOST_DOWN'):
         sys.exit(255)
-    socket.touch(exist_ok=False)
+    assert not socket.exists()
+    socket.write_text(next(arg.split('=')[1] for arg in args if arg.startswith('ControlPersist=')))
     sys.exit(0)
 if '-O' in args:
     assert args[-1] == 'source.example' and socket
@@ -65,7 +67,7 @@ if words[:4] == ['python3', '-I', '-B', '-']:
             [proc.returncode, proc.stdout, proc.stderr] for proc in
             (subprocess.run(argv, capture_output=True, text=True, timeout=10) for argv in commands)
         ]))
-    fixture = r"""
+    fixture = os.environ.get('FIXTURE_PATCH', '') + r"""
 original_observe = observe
 def observe(root, path, limit, *args):
     result = original_observe(root, path, limit, *args)
@@ -94,6 +96,8 @@ if words[:2] == ['env', '-i'] and 'upload-pack' in words:
         if socket:
             socket.unlink()
         sys.exit(255)
+    if os.environ.get('FIXTURE_FETCH_STUCK'):
+        time.sleep(20)
     os.execv('/bin/sh', ['sh', '-c', command])
 
 sys.exit(90)
@@ -217,6 +221,50 @@ class StandbyPullTests(unittest.TestCase):
         self.git(self.repo, "worktree", "add", "--detach", str(tree), "HEAD")
         (tree / "detached code").write_bytes(b"unique detached history\n")
         return tree, self.commit(tree, "Detached commit")
+
+    def always_racing(self, path):
+        return dict(self.env, FIXTURE_RACE_PATH=str(path), FIXTURE_RACE="always")
+
+    def head(self, cwd, name="HEAD"):
+        return self.git(cwd, "rev-parse", name).decode().strip()
+
+    def has(self, cwd, oid):
+        return subprocess.run([self.git_bin, "cat-file", "-e", oid], cwd=cwd, env=self.env,
+                              capture_output=True).returncode == 0
+
+    def git_shim(self, script):
+        """Put a shell script in front of Git; "$REAL" is the original."""
+        shim = self.tools / "git"
+        shim.unlink()
+        shim.write_text(f"#!/bin/sh\nREAL={shlex.quote(self.git_bin)}\n{script}\nexec \"$REAL\" \"$@\"\n")
+        shim.chmod(0o755)
+
+    def pull_with(self, setting, env=None, timeout=15):
+        """Run a pull in its own process with one changed module constant."""
+        self.config_path.write_text(json.dumps(self.config))
+        program = (f"import sys; sys.path.insert(0, {str(BIN.parents[1])!r}); from conductor_orca import standby_pull; "
+                   f"standby_pull.{setting}; sys.exit(standby_pull.main(sys.argv[1:]))")
+        return subprocess.run([sys.executable, "-B", "-c", program, "pull", "--config", str(self.config_path)],
+                              env=env or self.env, capture_output=True, timeout=timeout)
+
+    def add_submodule(self):
+        sub = self.source / "dependency"
+        sub.mkdir()
+        self.init_repo(sub)
+        self.git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", str(sub), "lib")
+        self.commit(self.repo, "Added submodule")
+        return self.repo / "lib"
+
+    def explode_mirror(self):
+        """Turn the packs of the test mirror into loose objects."""
+        for pack in list((self.mirror / "objects" / "pack").glob("*.pack")):
+            data = pack.read_bytes()
+            for part in list(pack.parent.glob(pack.stem + ".*")):
+                part.unlink()
+            self.git(self.mirror, "unpack-objects", "-q", input=data)
+
+    def loose(self, repo, oid):
+        return repo / "objects" / oid[:2] / oid[2:]
 
     def primary(self, row):
         return row["worktrees"][row["primary"]]
@@ -617,7 +665,10 @@ sys.exit(standby_pull.main(sys.argv[1:]))
         target = self.tmp / "restored"
         self.restore(target)
         self.assertEqual(b"healthy overlay\n", (target / "mixed.txt").read_bytes())
-        self.assertNotIn(b"refs/heads/malformed", self.git(target, "for-each-ref", "--format=%(refname)"))
+        # Git reads a commit without an author, so it is copied; the lost commit is reported.
+        self.assertIn(b"refs/heads/malformed", self.git(target, "for-each-ref", "--format=%(refname)"))
+        self.assertEqual(["Git objects unavailable"], report["warnings"])
+        self.assertFalse(self.has(self.mirror, oid))
 
     def test_lost_fetch_keeps_screened_overlay_and_skips_remaining_repos(self):
         self.pull()
@@ -671,14 +722,21 @@ sys.exit(standby_pull.main(sys.argv[1:]))
         self.assertEqual(["control-master"], [json.loads(line) for line in self.log.read_text().splitlines()])
 
     def test_deleted_linked_worktree_is_prunable_without_blocking_the_repo(self):
-        missing, _ = self.detached()
+        missing, oid = self.detached()
         shutil.rmtree(missing)
         report, = self.pull()
+        self.assertTrue(self.has(self.mirror, oid))
         entry = report["worktrees"][standby_pull.digest(os.fsencode(missing))]
         self.assertTrue(entry["prunable"])
         self.assertFalse(entry["active"])
         self.assertIn(b"1 prunable worktree", self.cli("status").stdout)
         self.restore(self.tmp / "restored")
+        target = self.tmp / "restored worktree"
+        result = json.loads(self.restore(target, "--worktree", missing.name).stdout)
+        self.assertEqual(oid, self.head(target))
+        self.assertEqual(b"unique detached history\n", (target / "detached code").read_bytes())
+        self.assertIn("committed history only", result["warnings"][0])
+        self.assertIn("directory is missing", " ".join(result["warnings"]))
 
     def test_packed_branch_names_that_differ_by_case_round_trip_without_extra_backups(self):
         initial = self.git(self.repo, "rev-parse", "HEAD").strip()
@@ -756,3 +814,490 @@ sys.exit(standby_pull.main(sys.argv[1:]))
         self.assertEqual(b"first revision\n", self.git(target, "show", ":staged"))
         self.assertEqual(contents(repo), contents(target))
         self.assertEqual(old, tree_digest(self.source))
+
+    # Round 2: what a copy leaves out must be visible in status and restore.
+
+    def test_restore_warns_when_newer_edits_were_not_captured(self):
+        (self.repo / "mixed.txt").write_bytes(b"version one\n")
+        self.pull()
+        clean = json.loads(self.restore(self.tmp / "fresh").stdout)
+        self.assertEqual([], clean["warnings"])
+        self.assertRegex(clean["captured_at"], r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T")
+        (self.repo / "mixed.txt").write_bytes(b"version two\n")
+        (self.repo / "new-code.py").write_text("x = 1\n")
+        self.pull(code=1, env=self.always_racing(self.repo / "script"))
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(b"version one\n", (target / "mixed.txt").read_bytes())
+        self.assertEqual([f"copy captured {result['captured_at']}: source changed during both copy attempts"],
+                         result["warnings"])
+
+    def test_restore_keeps_newer_detached_commit_reachable(self):
+        tree, old = self.detached()
+        self.pull()
+        (tree / "detached code").write_bytes(b"second\n")
+        new = self.commit(tree, "Second detached commit")
+        self.pull(code=1, env=self.always_racing(tree / "script"))
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target, "--worktree", tree.name).stdout)
+        self.assertEqual(old, self.head(target))
+        self.assertEqual(new, self.head(target, "refs/standby/latest-worktree-head"))
+        self.assertEqual(b"second\n", self.git(target, "show", "refs/standby/latest-worktree-head:detached code"))
+        self.assertIn("refs/standby/latest-worktree-head", " ".join(result["warnings"]))
+        self.assertIn("source changed during both", " ".join(result["warnings"]))
+
+    def test_restore_warns_after_a_branch_switch_that_was_not_captured(self):
+        self.pull()
+        self.git(self.repo, "checkout", "-b", "later")
+        new = self.commit_after_edit("mixed.txt", "work on later\n")
+        self.pull(code=1, env=self.always_racing(self.repo / "script"))
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(b"refs/heads/main\n", self.git(target, "symbolic-ref", "HEAD"))
+        self.assertEqual(new, self.head(target, "refs/heads/later"))
+        self.assertEqual(new, self.head(target, "refs/standby/latest-worktree-head"))
+        self.assertIn("HEAD differs from this copy", result["warnings"][0])
+        self.assertIn("source changed during both", result["warnings"][1])
+
+    def test_restore_warns_about_repository_errors_age_and_omissions(self):
+        self.detached()
+        (self.repo / "mixed.txt").write_text("stashed\n")
+        self.git(self.repo, "stash", "push")
+        (self.repo / "big").write_bytes(b"x" * 140_000)
+        self.pull(code=1)
+        self.pull(code=1, env=dict(self.env, FIXTURE_HOST_DOWN="1"))
+        self.config["max_age_minutes"] = 0
+        result = json.loads(self.restore(self.tmp / "restored").stdout)
+        for reason in ("SSH connection failed", "stash not copied", "too-large", "copy is stale"):
+            self.assertIn(reason, " ".join(result["warnings"]))
+        other = json.loads(self.restore(self.tmp / "other", "--worktree", " detached tree").stdout)
+        self.assertIn("other worktree " + self.repo.name + ": too-large", " ".join(other["warnings"]))
+        prefix = "copy captured " + result["captured_at"]
+        self.assertTrue(all(text.startswith(prefix) for text in result["warnings"]))
+
+    def test_incomplete_copy_becomes_stale(self):
+        (self.repo / "big").write_bytes(b"x" * 140_000)
+        self.pull(code=1)
+        self.assertIn(b"sample: incomplete", self.cli("status", code=1).stdout)
+        self.config["max_age_minutes"] = 0
+        self.assertIn(b"backup is stale", self.cli("status", code=1).stdout)
+
+    def test_moved_worktree_keeps_its_new_commit(self):
+        tree, old = self.detached()
+        self.pull()
+        (tree / "detached code").write_bytes(b"newer\n")
+        new = self.commit(tree, "Newer")
+        tree.rename(self.source / "moved by hand")
+        self.pull()
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target, "--worktree", tree.name).stdout)
+        self.assertEqual(old, self.head(target))
+        self.assertEqual(new, self.head(target, "refs/standby/latest-worktree-head"))
+        self.assertIn("directory is missing", " ".join(result["warnings"]))
+
+    def test_prunable_worktree_whose_head_cannot_be_copied_is_incomplete(self):
+        tree, oid = self.detached()
+        shutil.rmtree(tree)
+        head_file = self.repo / ".git" / "worktrees" / tree.name.strip().replace(" ", "-") / "HEAD"
+        if not head_file.exists():
+            head_file, = (self.repo / ".git" / "worktrees").glob("*/HEAD")
+        head_file.write_text("unreadable\n")
+        report, = self.pull(code=1)
+        self.assertEqual("incomplete", report["state"])
+        self.assertIn(b"HEAD of a prunable worktree not copied", self.cli("status", code=1).stdout)
+        head_file.write_text(oid + "\n")
+        self.loose(self.repo / ".git", oid).unlink()
+        self.pull(code=1)
+        self.assertIn(b"Git objects unavailable", self.cli("status", code=1).stdout)
+
+    def test_worktree_record_that_git_does_not_list_is_incomplete(self):
+        self.detached()
+        record, = (self.repo / ".git" / "worktrees").iterdir()
+        (record / "gitdir").unlink()
+        self.pull(code=1)
+        self.assertIn(b"1 unreadable linked worktree record not copied", self.cli("status", code=1).stdout)
+
+    def test_locked_worktree_on_a_missing_disk_is_incomplete(self):
+        tree, oid = self.detached()
+        self.git(self.repo, "worktree", "lock", str(tree))
+        tree.rename(self.tmp / "unmounted")
+        self.pull(code=1)
+        self.assertIn(b"worktree directory is not available", self.cli("status", code=1).stdout)
+        self.assertTrue(self.has(self.mirror, oid))
+
+    def test_initialized_submodule_is_always_incomplete(self):
+        lib = self.add_submodule()
+
+        def check(reason):
+            report, = self.pull(code=1)
+            self.assertEqual({"lib": reason}, self.primary(report)["skipped"])
+            self.assertIn(b"1 " + reason.encode(), self.cli("status", code=1).stdout)
+
+        check("submodule-not-copied")
+        (lib / "mixed.txt").write_text("commit that exists only here\n")
+        self.commit(lib, "Local commit")
+        check("submodule-changed")
+        self.commit(self.repo, "Recorded the submodule commit")
+        check("submodule-not-copied")
+        result = json.loads(self.restore(self.tmp / "restored").stdout)
+        self.assertIn("submodule-not-copied", " ".join(result["warnings"]))
+        self.git(self.repo, "submodule", "deinit", "-f", "lib")
+        report, = self.pull()
+        self.assertIn(b"1 stored submodule repository not copied", self.cli("status").stdout)
+        (lib / "stray.txt").write_text("Git does not list this file\n")
+        self.assertEqual({"lib": "submodule-not-copied"}, self.primary(self.pull(code=1)[0])["skipped"])
+
+    def lose_object_of_unused_branch(self):
+        self.git(self.repo, "checkout", "-b", "feature")
+        self.commit_after_edit("feature.py", "feature code\n")
+        blob = self.head(self.repo, "HEAD:feature.py")
+        self.git(self.repo, "checkout", "main")
+        (self.repo / "mixed.txt").write_bytes(b"work on main\n")
+        self.pull()
+        self.explode_mirror()
+        self.loose(self.mirror, blob).unlink()
+        return blob
+
+    def test_lost_object_of_another_branch_is_survivable_and_repaired(self):
+        blob = self.lose_object_of_unused_branch()
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(b"work on main\n", (target / "mixed.txt").read_bytes())
+        self.assertIn("damaged in the mirror and not restored: refs/heads/feature", result["warnings"])
+        self.assertEqual(b"refs/heads/main\n", self.git(target, "for-each-ref", "--format=%(refname)"))
+        down, = self.pull(code=1, env=dict(self.env, FIXTURE_FETCH_DOWN="1"))
+        self.assertIn("mirror is damaged", down["error"])
+        self.assertIn(b"sample: failed", self.cli("status", code=1).stdout)
+        self.pull()
+        self.assertTrue(self.has(self.mirror, blob))
+        self.assertIn(b"1 damaged mirror repaired", self.cli("status").stdout)
+        self.assertFalse(list(self.mirror.parent.glob("damaged-*")))
+        repaired = self.tmp / "repaired"
+        self.assertEqual([], json.loads(self.restore(repaired).stdout)["warnings"])
+        self.assertEqual(b"feature code\n", self.git(repaired, "show", "feature:feature.py"))
+        self.pull()
+        self.assertNotIn(b"repaired", self.cli("status").stdout)
+
+    def test_flipped_bit_and_unusable_mirror_are_repaired(self):
+        self.pull()
+        self.git(self.mirror, "repack", "-adq")
+        pack, = (self.mirror / "objects" / "pack").glob("*.pack")
+        pack.chmod(0o600)
+        data = bytearray(pack.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        pack.write_bytes(data)
+        self.pull()
+        self.assertIn(b"1 damaged mirror repaired", self.cli("status").stdout)
+        self.explode_mirror()
+        path = self.loose(self.mirror, self.head(self.repo, "HEAD:target"))
+        path.chmod(0o600)
+        path.write_bytes(path.read_bytes()[:-3])
+        self.pull()
+        self.assertIn(b"1 damaged mirror repaired", self.cli("status").stdout)
+        (self.mirror / "HEAD").unlink()
+        self.pull()
+        self.git(self.mirror, "fsck", "--full")
+        self.assertEqual([], json.loads(self.restore(self.tmp / "restored").stdout)["warnings"])
+
+    def test_commit_hidden_by_a_commit_graph_is_found_missing(self):
+        old = self.head(self.repo)
+        for i in range(2):
+            self.commit_after_edit("mixed.txt", f"commit {i}\n")
+        self.pull()
+        self.explode_mirror()
+        self.git(self.mirror, "commit-graph", "write", "--reachable")
+        self.loose(self.mirror, old).unlink()
+        self.pull()
+        self.assertIn(b"1 damaged mirror repaired", self.cli("status").stdout)
+        self.assertTrue(self.has(self.mirror, old))
+
+    def test_repair_keeps_the_old_mirror_when_a_recovery_ref_cannot_be_rebuilt(self):
+        self.git(self.repo, "checkout", "-b", "gone")
+        self.commit_after_edit("gone.py", "deleted later\n")
+        blob = self.head(self.repo, "HEAD:gone.py")
+        self.pull()
+        self.git(self.repo, "checkout", "main")
+        self.git(self.repo, "branch", "-D", "gone")
+        self.pull()
+        self.explode_mirror()
+        self.loose(self.mirror, blob).unlink()
+        for _ in range(2):  # the kept copy does not cause another repair
+            self.pull()
+            self.assertIn(b"1 damaged old mirror kept aside", self.cli("status").stdout)
+        self.assertEqual(1, len(list(self.mirror.parent.glob("damaged-*.git"))))
+
+    def test_restore_of_damaged_history_returns_the_latest_commit(self):
+        old = self.head(self.repo, "HEAD:mixed.txt")
+        head = self.commit_after_edit("mixed.txt", "latest\n")
+        self.git(self.repo, "rm", "removed", "staged-removal", "script", "only-index")
+        head = self.commit(self.repo, "Only the first commit has the old file")
+        self.pull()
+        self.explode_mirror()
+        self.loose(self.mirror, old).unlink()
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(head, self.head(target))
+        self.assertEqual(b"latest\n", (target / "mixed.txt").read_bytes())
+        self.assertIn("only its latest commit", " ".join(result["warnings"]))
+
+    def test_connection_survives_slow_local_work_between_repositories(self):
+        second = self.source / "second"
+        second.mkdir()
+        self.init_repo(second)
+        self.config["repos"].append({"name": "second", "path": str(second)})
+        self.config["keep_snapshots"] = 1
+        self.pull()
+        # An idle master with a time limit is gone after a long collection.
+        self.git_shim(f"""case " $* " in *" gc --prune=now "*)
+for s in {shlex.quote(str(self.destination))}/.s-*/s; do grep -q yes "$s" || rm -f "$s"; done;; esac""")
+        for repo in (self.repo, second):
+            (repo / "dirty.py").write_text("new work\n")
+        self.assertEqual(["good", "good"], [row["state"] for row in self.pull()])
+
+    def test_connection_is_closed_after_signals_and_a_killed_pull(self):
+        started = self.tmp / "started"
+        env = dict(self.env, FIXTURE_PATCH=f"import time; open({str(started)!r}, 'w').close(); time.sleep(20)")
+        self.config_path.write_text(json.dumps(self.config))
+
+        def defaults():  # a test runner in the background can pass on an ignored SIGINT
+            for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                signal.signal(number, signal.SIG_DFL)
+
+        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
+            with self.subTest(number), subprocess.Popen(
+                    [str(BIN), "pull", "--config", str(self.config_path)], env=env, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, preexec_fn=defaults) as proc:
+                deadline = time.time() + 10
+                while not started.exists() and time.time() < deadline:
+                    time.sleep(0.02)
+                proc.send_signal(number)
+                proc.wait(timeout=10)
+                started.unlink()
+                calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+                left = len(list(self.destination.glob(".s-*")))
+                if number == signal.SIGKILL:
+                    self.assertEqual(1, left)
+                else:
+                    self.assertEqual((128 + number, "control-exit", 0), (proc.returncode, calls[-1], left))
+        self.log.unlink()
+        self.pull()
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual(["control-exit", "control-master"], calls[:2])
+        self.assertFalse(list(self.destination.glob(".s-*")))
+
+    def test_untracked_secret_name_is_excluded_after_git_rm_cached(self):
+        (self.repo / ".env").write_text("PASSWORD=\n")
+        self.commit(self.repo, "Placeholder")
+        self.git(self.repo, "rm", "--cached", ".env")
+        (self.repo / ".env").write_text("PASSWORD=plain words\n")
+        report, = self.pull()
+        self.assertEqual({".env": "secret-name"}, self.primary(report)["skipped"])
+        self.assertIn(b"good with 1 skipped", self.cli("status").stdout)
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertEqual(b"PASSWORD=\n", (target / ".env").read_bytes())
+        self.assertFalse(any(b"plain words" in data for _, data in contents(self.destination).values() if data))
+
+    def test_translated_git_still_reports_omitted_files(self):
+        self.git_shim("""if [ "$LC_ALL" != C ]; then
+errors=$("$REAL" "$@" 2>&1 >&3); code=$?
+printf '%s' "$errors" | sed 's/^warning:/translated:/' >&2; exit $code
+fi 3>&1""".replace("if [", "{ if [").replace("fi 3>&1", "fi; } 3>&1"))
+        folder = self.repo / "locked"
+        folder.mkdir()
+        (folder / "code.py").write_text("x\n")
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o700)
+        self.pull(code=1)
+        self.assertIn(b"1 git ls-files warned", self.cli("status", code=1).stdout)
+
+    def test_every_git_call_uses_the_c_locale(self):
+        calls = self.tmp / "locales"
+        self.git_shim(f"printf '%s\\n' \"$LC_ALL\" >> {shlex.quote(str(calls))}")
+        env = dict(self.env, LC_ALL="fr_FR.UTF-8", LANG="fr_FR.UTF-8")
+        self.pull(env=env)
+        self.cli("status", env=env)
+        self.cli("restore", "--repo", "sample", "--to", str(self.tmp / "restored"), env=env)
+        self.assertEqual({"C"}, set(calls.read_text().splitlines()))
+
+    def test_sparse_checkout_files_are_not_deletions(self):
+        for name in ("keep", "drop"):
+            (self.repo / name).mkdir()
+            (self.repo / name / "a.py").write_text(name + "\n")
+            (self.repo / name / "gone.py").write_text(name + "\n")
+        self.commit(self.repo, "Folders")
+        self.git(self.repo, "sparse-checkout", "set", "--cone", "--sparse-index", "keep")
+        (self.repo / "keep" / "gone.py").unlink()
+        before = tree_digest(self.source)
+        self.pull()
+        self.assertEqual(before, tree_digest(self.source))
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertEqual(b" D keep/gone.py\n", self.git(target, "status", "--porcelain"))
+        self.assertEqual(b"drop\n", (target / "drop" / "a.py").read_bytes())
+
+    def test_signed_stash_does_not_run_the_signature_program(self):
+        ran = self.tmp / "ran"
+        trap = self.tmp / "trap"
+        trap.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(ran))}\nexit 1\n")
+        trap.chmod(0o755)
+        signed = self.git(self.repo, "cat-file", "commit", "HEAD").replace(
+            b"\n\n", b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\n", 1)
+        oid = self.git(self.repo, "hash-object", "-t", "commit", "-w", "--stdin", input=signed).decode().strip()
+        self.git(self.repo, "update-ref", "--create-reflog", "-m", "x", "refs/stash", oid)
+        self.git(self.repo, "config", "gpg.program", str(trap))
+        self.git(self.repo, "config", "log.showSignature", "true")
+        self.assertEqual(1, self.pull(code=1)[0]["stashes"])
+        self.assertFalse(ran.exists())
+        shutil.rmtree(self.repo / ".git" / "logs")  # without a reflog Git lists no stash
+        self.assertEqual(1, self.pull(code=1)[0]["stashes"])
+
+    def test_silent_source_and_silent_fetch_time_out(self):
+        stuck = dict(self.env, FIXTURE_PATCH="import time; time.sleep(20)\n")
+        for env, error in ((stuck, "SSH source read timed out"), (dict(self.env, FIXTURE_FETCH_STUCK="1"), None)):
+            begin = time.time()
+            proc = self.pull_with("READ_TIMEOUT = 1.5", env=env)
+            self.assertEqual(1, proc.returncode, proc.stderr)
+            self.assertLess(time.time() - begin, 12)
+            report, = json.loads(proc.stdout)["repos"]
+            self.assertNotEqual("good", report["state"])
+            if error:
+                self.assertEqual(error, report["error"])
+        self.pull()
+
+    def test_garbage_collection_does_not_hold_readers(self):
+        self.config["keep_snapshots"] = 1
+        self.pull()
+        (self.repo / "mixed.txt").write_bytes(b"next\n")
+        output = self.tmp / "status during gc"
+        self.git_shim(f"""case " $* " in *" gc --prune=now "*)
+{shlex.quote(str(BIN))} status --config {shlex.quote(str(self.config_path))} > {shlex.quote(str(output))} 2>&1 &
+reader=$!; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+kill -0 $reader 2>/dev/null || break; sleep 0.2; done
+kill $reader 2>/dev/null && echo blocked > {shlex.quote(str(output))};; esac""")
+        self.pull()
+        self.assertIn("sample: good", output.read_text())
+
+    def test_unexpected_source_texts_and_counts_are_rejected(self):
+        self.pull()
+        for patch in ("result['warnings'] = ['\\x1b[2J injected']", "result['stashes'] = '\\x1b[2J injected'",
+                      "result['notes'] = {'injected': 1}", "result['stashes'] = -1"):
+            code = ("original_inventory = source_inventory\ndef source_inventory(*args):\n"
+                    f"    result = original_inventory(*args)\n    {patch}\n    return result\n")
+            if "warnings" in patch:
+                code = "warnings_text = ['\\x1b[2J injected']\n" + ("original_wire = wire\ndef wire(value):\n"
+                       "    return original_wire(dict(value, warnings=warnings_text) if 'warnings' in value else value)\n")
+            with self.subTest(patch):
+                result = self.cli("pull", code=1, env=dict(self.env, FIXTURE_PATCH=code))
+                self.assertNotIn(b"injected", result.stdout + self.cli("status", code=1).stdout)
+
+    def malformed_root(self):
+        tree = self.git(self.repo, "write-tree").decode().strip()
+        raw = f"tree {tree}\nauthor A <a@example.test> 1 +0000\ncommitter Without Address 1 +0000\n\nold\n"
+        return tree, self.git(self.repo, "hash-object", "-t", "commit", "--literally", "-w", "--stdin",
+                              input=raw.encode()).decode().strip()
+
+    def sessions(self):
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        return sum("upload-pack" in call or " - check " in call for call in calls)
+
+    def test_malformed_shared_history_is_copied_with_a_note_and_few_sessions(self):
+        tree, bad = self.malformed_root()
+        self.git(self.repo, "reset", "--hard", bad)
+        for i in range(12):
+            tip = self.git(self.repo, "commit-tree", tree, "-p", bad, "-m", f"Tip {i}").decode().strip()
+            self.git(self.repo, "update-ref", f"refs/heads/topic{i}", tip)
+        self.config["keep_snapshots"] = 1
+        report, = self.pull()
+        self.assertEqual(2, self.sessions())
+        self.assertEqual(13, len(report["refs"]))
+        for i in range(2):  # the note stays, also after a collection
+            self.assertIn(b"1 malformed Git history copied as is", self.cli("status").stdout)
+            (self.repo / "mixed.txt").write_text(f"edit {i}\n")
+            self.pull()
+        target = self.tmp / "restored"
+        self.assertEqual([], json.loads(self.restore(target).stdout)["warnings"])
+        self.assertEqual(self.head(self.repo, "topic11"), self.head(target, "topic11"))
+
+    def test_broken_shared_history_fails_in_few_sessions_and_spares_other_branches(self):
+        _, bad = self.malformed_root()
+        lost = self.git(self.repo, "commit-tree", self.head(self.repo, "HEAD^{tree}"), "-m", "Lost").decode().strip()
+        for i in range(12):
+            tip = self.git(self.repo, "commit-tree", self.head(self.repo, "HEAD^{tree}"), "-p", lost, "-m",
+                           f"Tip {i}").decode().strip()
+            self.git(self.repo, "update-ref", f"refs/heads/topic{i}", tip)
+        self.git(self.repo, "update-ref", "refs/heads/malformed", bad)
+        self.loose(self.repo / ".git", lost).unlink()
+        report, = self.pull(code=1)
+        self.assertLessEqual(self.sessions(), 4)
+        self.assertEqual({"refs/heads/main", "refs/heads/malformed"}, set(report["refs"]))
+        self.assertIn(b"Git objects unavailable", self.cli("status", code=1).stdout)
+        self.restore(self.tmp / "restored")
+
+    def test_omissions_by_design_are_counted_while_status_stays_good(self):
+        self.commit_after_edit("mixed.txt", "thrown away\n")
+        self.git(self.repo, "reset", "--hard", "HEAD~1")
+        self.git(self.repo, "notes", "add", "-m", "a note")
+        self.git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        for name in ("ignored-one", "ignored-folder/a", "ignored-folder/b", "code/x.py", "code/ignored-two"):
+            (self.repo / name).parent.mkdir(exist_ok=True)
+            (self.repo / name).write_text("x\n")
+        (self.repo / "empty" / "deeper").mkdir(parents=True)
+        (self.repo / ".git" / "hooks").mkdir(exist_ok=True)
+        (self.repo / ".git" / "hooks" / "pre-push").write_text("#!/bin/sh\n")
+        (self.repo / ".git" / "hooks" / "pre-push.sample").write_text("#!/bin/sh\n")
+        before = tree_digest(self.source)
+        self.pull()
+        self.assertEqual(before, tree_digest(self.source))
+        status = self.cli("status").stdout.decode()
+        for text in ("2 commit outside copied refs not copied", "2 ref outside branches and tags not copied",
+                     "3 Git-ignored path not copied", "1 empty directory not copied", "1 local Git hook not copied"):
+            self.assertIn(text, status)
+        result = json.loads(self.restore(self.tmp / "restored").stdout)
+        self.assertEqual([], result["warnings"])
+        self.assertEqual(3, result["notes"]["Git-ignored path not copied"])
+
+    def test_failed_count_does_not_cost_the_copy(self):
+        self.git_shim("""case " $* " in *" --ignored "*|*" --reflog "*) exit 1;; esac""")
+        (self.repo / "mixed.txt").write_bytes(b"still copied\n")
+        self.pull(code=1)
+        status = self.cli("status", code=1).stdout
+        self.assertIn(b"1 ignored paths could not be counted; 1 uncopied commits could not be counted", status)
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertEqual(b"still copied\n", (target / "mixed.txt").read_bytes())
+
+    def test_operation_in_progress_and_lfs_objects_are_incomplete(self):
+        self.git(self.repo, "checkout", "-b", "side")
+        self.commit_after_edit("mixed.txt", "side\n")
+        self.git(self.repo, "checkout", "main")
+        self.commit_after_edit("mixed.txt", "main\n")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git(self.repo, "merge", "side")
+        self.pull(code=1)
+        self.assertIn(b"1 Git operation in progress not copied", self.cli("status", code=1).stdout)
+        self.git(self.repo, "merge", "--abort")
+        self.pull()
+        stored = self.repo / ".git" / "lfs" / "objects" / "ab"
+        stored.mkdir(parents=True)
+        (stored / "object").write_bytes(b"large file content\n")
+        self.pull(code=1)
+        self.assertIn(b"1 Git LFS objects not copied", self.cli("status", code=1).stdout)
+
+    def test_bare_repository_restores_its_branches(self):
+        bare = self.source / "bare.git"
+        self.git(self.source, "clone", "--bare", str(self.repo), str(bare))
+        self.config["repos"][0]["path"] = str(bare)
+        self.pull()
+        self.cli("status")
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(self.head(self.repo), self.head(target, "refs/heads/main"))
+        self.assertIn("committed history only", result["warnings"][0])
+
+    def test_restore_fails_when_nothing_was_ever_copied(self):
+        self.pull(code=1, env=dict(self.env, FIXTURE_FETCH_DOWN="1"))
+        self.restore(self.tmp / "restored", code=1)
+        self.pull(code=1, env=dict(self.env, FIXTURE_HOST_DOWN="1"))
+        self.restore(self.tmp / "restored", code=1)
+        self.assertFalse((self.tmp / "restored").exists())
