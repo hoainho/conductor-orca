@@ -3,10 +3,12 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from conductor_orca import standby_pull
@@ -21,28 +23,79 @@ import json, os, shlex, signal, subprocess, sys
 from pathlib import Path
 
 args = sys.argv[1:]
-if args[-2] != 'source.example' or 'BatchMode=yes' not in args or 'ConnectTimeout=10' not in args:
+if 'BatchMode=yes' not in args or 'ConnectTimeout=10' not in args:
     sys.exit(87)
+socket = Path(args[args.index('-S') + 1].replace('%%', '%')) if '-S' in args else None
+def record(command):
+    with open(os.environ['FIXTURE_SSH_LOG'], 'a') as log:
+        log.write(json.dumps(command) + '\n')
+if '-M' in args:
+    assert args[-1] == 'source.example' and socket and socket.parent.stat().st_mode & 0o777 == 0o700
+    record('control-master')
+    if os.environ.get('FIXTURE_HOST_DOWN'):
+        sys.exit(255)
+    socket.touch(exist_ok=False)
+    sys.exit(0)
+if '-O' in args:
+    assert args[-1] == 'source.example' and socket
+    action = args[args.index('-O') + 1]
+    record('control-' + action)
+    if action == 'exit':
+        socket.unlink(missing_ok=True)
+    sys.exit(0 if action == 'exit' or socket.exists() else 255)
+if args[-2] != 'source.example':
+    sys.exit(87)
+if socket:
+    assert 'ProxyCommand=false' in args
+    if not socket.exists():
+        sys.exit(255)
 command = args[-1]
-with open(os.environ['FIXTURE_SSH_LOG'], 'a') as log:
-    log.write(json.dumps(command) + '\n')
+record(command)
 words = shlex.split(command)
 if words[:4] == ['python3', '-I', '-B', '-']:
-    if words[4] == 'snapshot' and os.environ.get('FIXTURE_INTERRUPT') == '1':
+    if words[4] in ('snapshot', 'capture') and os.environ.get('FIXTURE_INTERRUPT') == '1':
         os.kill(os.getppid(), signal.SIGKILL)
         sys.exit(88)
     if words[4] == 'snapshot' and words[5] == os.environ.get('FIXTURE_FAILED_TREE'):
         sys.exit(89)
-    if words[4] == 'snapshot' and words[5] == os.environ.get('FIXTURE_HOSTILE_TREE'):
-        print(json.dumps({'snapshot': {'head': None, 'branch': 'refs/heads/main',
-                                       'staged': {}, 'skipped': {},
-                                       'working': {'../escaped': ['100644', 420, 'YQ==']}}}))
-        sys.exit(0)
-    sys.exit(subprocess.call(words))
+    probe = os.environ.get('FIXTURE_DURING_PULL')
+    if probe:
+        commands, output = json.loads(probe)
+        Path(output).write_text(json.dumps([
+            [proc.returncode, proc.stdout, proc.stderr] for proc in
+            (subprocess.run(argv, capture_output=True, text=True, timeout=10) for argv in commands)
+        ]))
+    fixture = r"""
+original_observe = observe
+def observe(root, path, limit, *args):
+    result = original_observe(root, path, limit, *args)
+    race = os.environ.get('FIXTURE_RACE_PATH')
+    if limit is not None and race and path == Path(race).name:
+        raw = Path(race).read_bytes()
+        if os.environ.get('FIXTURE_RACE') == 'always' or raw == b'fixture-race':
+            Path(race).write_bytes(raw + b'!')
+    return result
+if 'FIXTURE_FAILED_TREE' in os.environ or 'FIXTURE_HOSTILE_TREE' in os.environ:
+    original_snapshot = source_snapshot
+    def source_snapshot(path, *args):
+        if path == os.environ.get('FIXTURE_FAILED_TREE'):
+            return {'error': 'fixture capture failed'}
+        if path == os.environ.get('FIXTURE_HOSTILE_TREE'):
+            return {'warnings': [], 'snapshot': {'head': None, 'branch': 'refs/heads/main',
+                    'staged': {}, 'skipped': {}, 'working': {'../escaped': ['100644', 420, 'YQ==']}}}
+        return original_snapshot(path, *args)
+"""
+    program = sys.stdin.buffer.read().replace(b'if __name__ == "__main__":',
+                                        fixture.encode() + b'\nif __name__ == "__main__":')
+    env = dict(os.environ, FIXTURE_SOURCE='1')
+    sys.exit(subprocess.run(words, input=program, env=env).returncode)
 if words[:2] == ['env', '-i'] and 'upload-pack' in words:
-    # Shell quoting is part of the transport: Git quotes the path, and the
-    # fixed upload-pack command expands only the source login shell's PATH.
+    if os.environ.get('FIXTURE_FETCH_DOWN'):
+        if socket:
+            socket.unlink()
+        sys.exit(255)
     os.execv('/bin/sh', ['sh', '-c', command])
+
 sys.exit(90)
 '''
 
@@ -51,11 +104,9 @@ import os, sys
 from pathlib import Path
 
 assert sys.argv[1] == 'stdin' and '--redact=100' in sys.argv
+if os.environ.get('FIXTURE_SOURCE') and os.environ.get('FIXTURE_REQUIRE_STANDBY_SCANNER'):
+    sys.exit(43)
 raw = sys.stdin.buffer.read()
-if raw.startswith(b'fixture-race'):
-    path = Path(os.environ['FIXTURE_RACE_PATH'])
-    if os.environ.get('FIXTURE_RACE') == 'always' or raw == b'fixture-race':
-        path.write_bytes(raw + b'!')
 if b'fixture-finding-value' in raw:
     print('fixture-finding-value')
     print('fixture-finding-value', file=sys.stderr)
@@ -197,8 +248,7 @@ class StandbyPullTests(unittest.TestCase):
         self.assertEqual(tree_digest(self.source), source_state)
         self.assertEqual(set(row["worktrees"]), {standby_pull.digest(os.fsencode(p)) for p in (tree, self.repo)})
         refnames = self.git(self.mirror, "for-each-ref", "--format=%(refname)").decode().splitlines()
-        self.assertIn("refs/heads/main", refnames)
-        self.assertIn("refs/tags/release-sample", refnames)
+        self.assertEqual({"refs/heads/main", "refs/tags/release-sample"}, set(row["refs"]))
         self.assertNotIn("refs/orca/private", refnames)
         primary = self.tmp / "restored primary"
         self.restore(primary)
@@ -241,8 +291,9 @@ class StandbyPullTests(unittest.TestCase):
         self.git(self.repo, "add", "mixed.txt")
         (self.repo / "mixed.txt").write_text("innocent unstaged bytes\n")
         (self.repo / "only-index").write_text("fixture-finding-value unstaged\n")
-        result = self.cli("pull")
+        result = self.cli("pull", env=dict(self.env, FIXTURE_REQUIRE_STANDBY_SCANNER="1"))
         row = self.primary(json.loads(result.stdout)["repos"][0])
+        self.assertIn(b"sample: good with 23 skipped", self.cli("status").stdout)
         expected = {name: "secret-name" for name in names} | {name: "excluded-state" for name in state}
         expected.update({name: "gitleaks" for name in ("content.txt", "mixed.txt", "only-index")})
         self.assertEqual(expected, row["skipped"])
@@ -257,18 +308,25 @@ class StandbyPullTests(unittest.TestCase):
         self.assertEqual(b"base\n", (new / "mixed.txt").read_bytes())
         self.assertEqual(b"base\n", (new / "only-index").read_bytes())
 
-    def test_scanner_absent_fails_closed_and_large_files_are_skipped(self):
-        env = dict(self.env, PATH=str(self.tools))
+    def test_missing_standby_scanner_fails_without_replacing_the_last_copy(self):
+        self.pull()
         (self.tools / "gitleaks").unlink()
-        # upload-pack's env -i invocation still needs the system env binary.
-        (self.tools / "env").symlink_to("/usr/bin/env")
+        (self.repo / "untracked.txt").write_text("ordinary bytes\n")
+        env = dict(self.env, PATH=str(self.tools))
+        report, = self.pull(code=1, env=env)
+        self.assertIn("gitleaks", report["error"])
+        self.assertIn(b"sample: failed", self.cli("status", code=1).stdout)
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertFalse((target / "untracked.txt").exists())
+
+    def test_large_staged_and_untracked_files_make_copy_incomplete(self):
         (self.repo / "big").write_bytes(b"x" * 140_000)
         self.git(self.repo, "add", "big")
         (self.repo / "also-big").write_bytes(b"x" * 140_000)
-        (self.repo / "untracked.txt").write_text("ordinary bytes\n")
-        row = self.primary(self.pull(env=env)[0])
-        self.assertEqual({"also-big": "too-large", "big": "too-large", "untracked.txt": "scanner-unavailable"},
-                         row["skipped"])
+        row = self.primary(self.pull(code=1)[0])
+        self.assertEqual({"also-big": "too-large", "big": "too-large"}, row["skipped"])
+        self.assertIn(b"2 too-large", self.cli("status", code=1).stdout)
         target = self.tmp / "restored"
         self.restore(target)
         for name in row["skipped"]:
@@ -289,7 +347,7 @@ class StandbyPullTests(unittest.TestCase):
                 self.git(self.repo, "branch", "-D", "topic")
             (self.repo / "mixed.txt").write_text(f"snapshot {i}\n")
             result, = self.pull()
-            self.assertEqual(head, self.git(self.mirror, "rev-parse", "refs/heads/main").decode().strip())
+            self.assertEqual(head, result["refs"]["refs/heads/main"])
             old = self.git(self.mirror, "for-each-ref", "--format=%(objectname)",
                            f"refs/standby/backups/{standby_pull.digest(b'refs/heads/main')}").decode().splitlines()
             self.assertIn(last, old)
@@ -309,7 +367,7 @@ class StandbyPullTests(unittest.TestCase):
 
     def test_unchanged_dry_run_and_status_age(self):
         missing = json.loads(self.cli("status", "--json", code=1).stdout)["repos"][0]
-        self.assertEqual("missing", missing["state"])
+        self.assertEqual("failed", missing["state"])
         self.cli("pull", "--dry-run")
         self.assertFalse(self.destination.exists())
         self.assertFalse(any("upload-pack" in line for line in self.log.read_text().splitlines()))
@@ -321,7 +379,8 @@ class StandbyPullTests(unittest.TestCase):
         self.assertIn(b"sample: good", self.cli("status").stdout)
         self.config["max_age_minutes"] = 0
         stale = json.loads(self.cli("status", "--json", code=1).stdout)["repos"][0]
-        self.assertEqual("stale", stale["state"])
+        self.assertEqual("failed", stale["state"])
+        self.assertEqual("backup is stale", stale["error"])
         self.assertGreater(stale["age_minutes"], 0)
 
     def test_interruption_keeps_previous_snapshot_and_rerun_recovers(self):
@@ -329,8 +388,8 @@ class StandbyPullTests(unittest.TestCase):
         previous = self.primary(self.pull()[0])["snapshot"]
         (self.repo / "mixed.txt").write_text("new bytes\n")
         self.cli("pull", code=-9, env=dict(self.env, FIXTURE_INTERRUPT="1"))
-        row, = json.loads(self.cli("status", "--json", code=1).stdout)["repos"]
-        self.assertEqual("failed", row["state"])
+        row, = json.loads(self.cli("status", "--json").stdout)["repos"]
+        self.assertEqual("good", row["state"])
         self.assertEqual(previous, self.primary(row)["snapshot"])
         restored = self.tmp / "previous"
         self.restore(restored)
@@ -349,8 +408,18 @@ from pathlib import Path
 sys.path.insert(0, sys.argv.pop(1))
 from conductor_orca import standby_pull
 rename = Path.rename
+fsync = os.fsync
+synced = set()
+def record_sync(fd):
+    info = os.fstat(fd)
+    synced.add((info.st_dev, info.st_ino))
+    return fsync(fd)
+os.fsync = record_sync
 def interrupt(self, target):
     if self.name == 'snapshot' and (self / 'snapshot.json').is_file():
+        for path in (self, self / 'snapshot.json'):
+            info = path.stat()
+            assert (info.st_dev, info.st_ino) in synced, 'snapshot was not synced before rename'
         os._exit(91)
     return rename(self, target)
 Path.rename = interrupt
@@ -442,6 +511,233 @@ sys.exit(standby_pull.main(sys.argv[1:]))
         self.restore(target, code=1)
         self.assertFalse(target.exists())
         self.assertEqual([marker], list(outside.iterdir()))
+
+    def test_restore_keeps_new_mirrored_tip_and_detaches_an_older_snapshot(self):
+        old = self.git(self.repo, "rev-parse", "HEAD").decode().strip()
+        self.pull()
+        new = self.commit_after_edit("mixed.txt", "new committed bytes\n")
+        race = self.repo / "racy.txt"
+        race.write_bytes(b"fixture-race")
+        self.pull(code=1, env=dict(self.env, FIXTURE_RACE_PATH=str(race), FIXTURE_RACE="always"))
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual(old, self.git(target, "rev-parse", "HEAD").decode().strip())
+        self.assertEqual(new, self.git(target, "rev-parse", "refs/heads/main").decode().strip())
+        self.assertIn("mirrored tip", result["warnings"][0])
+        self.assertEqual(b"base\n", (target / "mixed.txt").read_bytes())
+
+    def commit_after_edit(self, name, text):
+        (self.repo / name).write_text(text)
+        return self.commit(self.repo, "Edited file")
+
+    def test_case_colliding_checkout_restores_only_noncolliding_paths(self):
+        oid = self.git(self.repo, "rev-parse", "HEAD:mixed.txt").strip()
+        self.git(self.repo, "update-index", "--index-info",
+                 input=b"100644 " + oid + b"\tFoo/a\n100644 " + oid + b"\tfoo/b\n")
+        self.git(self.repo, "commit", "-m", "Mixed directory spellings")
+        folder = self.repo / "Foo"
+        folder.mkdir()
+        (folder / "a").write_bytes(b"base\n")
+        if not (self.repo / "foo").exists():
+            (self.repo / "foo").mkdir()
+        (self.repo / "foo" / "b").write_bytes(b"base\n")
+        report, = self.pull(code=1)
+        self.assertEqual("incomplete", report["state"])
+        target = self.tmp / "restored"
+        result = json.loads(self.restore(target).stdout)
+        self.assertEqual({"Foo/a": "case-collision", "foo/b": "case-collision"}, result["skipped"])
+        self.assertIn(b"2 case-collision", self.cli("status", code=1).stdout)
+        self.assertEqual(b"base\n", (target / "mixed.txt").read_bytes())
+        self.assertFalse((target / "Foo").exists())
+        self.assertFalse((target / "foo").exists())
+
+    def test_shallow_repository_is_rejected_before_a_copy_can_report_good(self):
+        self.commit_after_edit("mixed.txt", "another commit\n")
+        shallow = self.source / "shallow"
+        self.git(self.source, "clone", "--depth=1", self.repo.as_uri(), str(shallow))
+        self.config["repos"][0]["path"] = str(shallow)
+        report, = self.pull(code=1)
+        self.assertIn("shallow", report["error"])
+        self.assertIn(b"sample: failed", self.cli("status", code=1).stdout)
+        self.assertFalse(self.mirror.exists())
+
+    def test_tracked_paths_matching_secret_and_state_names_are_screened_by_content(self):
+        names = ["src/tokenizer.py", "id_utils.py", "src/sessions/api.py", ".claude/settings.json"]
+        for name in names:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("initial tracked bytes\n")
+        self.commit(self.repo, "Tracked paths")
+        for name in names:
+            (self.repo / name).write_text("screened staged bytes\n")
+        self.git(self.repo, "add", "--", *names)
+        for name in names:
+            (self.repo / name).write_text("screened unstaged bytes\n")
+        self.pull()
+        target = self.tmp / "restored"
+        self.restore(target)
+        for name in names:
+            self.assertEqual(b"screened staged bytes\n", self.git(target, "show", ":" + name))
+            self.assertEqual(b"screened unstaged bytes\n", (target / name).read_bytes())
+
+    def test_git_warning_and_submodule_commit_are_reported_as_omissions(self):
+        sub = self.source / "dependency"
+        sub.mkdir()
+        self.init_repo(sub)
+        self.git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", str(sub), "lib")
+        self.commit(self.repo, "Added submodule")
+        (self.repo / "lib" / "mixed.txt").write_text("local submodule change\n")
+        self.commit(self.repo / "lib", "Submodule local commit")
+        unreadable = self.repo / "unreadable"
+        unreadable.mkdir()
+        (unreadable / "hidden.txt").write_text("untracked bytes\n")
+        unreadable.chmod(0)
+        self.addCleanup(unreadable.chmod, 0o700)
+        report, = self.pull(code=1)
+        row = self.primary(report)
+        self.assertEqual("incomplete", report["state"])
+        self.assertEqual("submodule-changed", row["skipped"]["lib"])
+        self.assertIn("git ls-files warned", row["warnings"])
+        status = self.cli("status", code=1).stdout
+        self.assertIn(b"1 git ls-files warned", status)
+        self.assertIn(b"1 submodule-changed", status)
+        self.restore(self.tmp / "restored")
+
+    def test_corrupt_worktree_objects_do_not_block_healthy_first_copy(self):
+        tree, oid = self.detached()
+        (self.repo / ".git" / "objects" / oid[:2] / oid[2:]).unlink()
+        raw_tree = self.git(self.repo, "write-tree").strip()
+        malformed = self.git(self.repo, "hash-object", "--literally", "-t", "commit", "-w", "--stdin",
+                             input=b"tree " + raw_tree + b"\n\nMissing author and committer\n").strip()
+        self.git(self.repo, "update-ref", "refs/heads/malformed", malformed.decode())
+        (self.repo / "mixed.txt").write_bytes(b"healthy overlay\n")
+        report, = self.pull(code=1)
+        self.assertTrue(self.primary(report)["ok"])
+        self.assertFalse(report["worktrees"][standby_pull.digest(os.fsencode(tree))]["ok"])
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertEqual(b"healthy overlay\n", (target / "mixed.txt").read_bytes())
+        self.assertNotIn(b"refs/heads/malformed", self.git(target, "for-each-ref", "--format=%(refname)"))
+
+    def test_lost_fetch_keeps_screened_overlay_and_skips_remaining_repos(self):
+        self.pull()
+        latest = self.commit_after_edit("mixed.txt", "new HEAD\n")
+        (self.repo / "mixed.txt").write_bytes(b"queued bytes\n")
+        (self.repo / "secret.bin").write_bytes(b"fixture-finding-value\n")
+        self.config["repos"].append({"name": "unattempted", "path": str(self.repo)})
+        self.log.unlink()
+        report, unattempted = self.pull(code=1, env=dict(self.env, FIXTURE_FETCH_DOWN="1"))
+        self.assertIn("not attempted", unattempted["error"])
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual(1, sum(" - capture " in call for call in calls))
+        prior = self.tmp / "prior"
+        self.restore(prior)
+        self.assertEqual(b"base\n", (prior / "mixed.txt").read_bytes())
+        (self.repo / "mixed.txt").write_bytes(b"unread replacement\n")
+        self.config["repos"].pop()
+        self.pull(code=1, env=dict(self.env, FIXTURE_FAILED_TREE=str(self.repo)))
+        recovered = self.tmp / "recovered"
+        self.restore(recovered)
+        self.assertEqual(latest, self.git(recovered, "rev-parse", "HEAD").decode().strip())
+        self.assertEqual(b"queued bytes\n", (recovered / "mixed.txt").read_bytes())
+        self.assertFalse((recovered / "secret.bin").exists())
+
+    def test_damaged_report_recovers_and_status_rejects_damaged_snapshot_and_objects(self):
+        report, = self.pull()
+        report_path = self.destination / "sample" / "report.json"
+        report_path.write_bytes(b"")
+        self.restore(self.tmp / "from-recovery-report")
+        self.pull()
+        self.assertIn(b"sample: good", self.cli("status").stdout)
+        manifest = report_path.parent / "snapshots" / report["primary"] / self.primary(report)["snapshot"] / "snapshot.json"
+        data = manifest.read_bytes()
+        manifest.write_bytes(b"")
+        self.assertIn(b"snapshot checksum mismatch", self.cli("status", code=1).stdout)
+        manifest.write_bytes(data)
+        shutil.rmtree(self.mirror / "objects")
+        (self.mirror / "objects").mkdir()
+        self.assertIn(b"failed", self.cli("status", code=1).stdout)
+
+    def test_batched_ssh_reuses_one_connection_and_does_not_retry_an_unreachable_host(self):
+        self.detached()
+        self.config["repos"].append({"name": "second", "path": str(self.repo)})
+        self.pull()
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual(1, calls.count("control-master"))
+        self.assertEqual(2, sum(" - capture " in call for call in calls))
+        self.assertEqual("control-exit", calls[-1])
+        self.log.unlink()
+        self.pull(code=1, env=dict(self.env, FIXTURE_HOST_DOWN="1"))
+        self.assertEqual(["control-master"], [json.loads(line) for line in self.log.read_text().splitlines()])
+
+    def test_deleted_linked_worktree_is_prunable_without_blocking_the_repo(self):
+        missing, _ = self.detached()
+        shutil.rmtree(missing)
+        report, = self.pull()
+        entry = report["worktrees"][standby_pull.digest(os.fsencode(missing))]
+        self.assertTrue(entry["prunable"])
+        self.assertFalse(entry["active"])
+        self.assertIn(b"1 prunable worktree", self.cli("status").stdout)
+        self.restore(self.tmp / "restored")
+
+    def test_packed_branch_names_that_differ_by_case_round_trip_without_extra_backups(self):
+        initial = self.git(self.repo, "rev-parse", "HEAD").strip()
+        new = self.commit_after_edit("mixed.txt", "new tip\n").encode()
+        (self.repo / ".git" / "packed-refs").write_bytes(
+            initial + b" refs/heads/Feat/a\n" + new + b" refs/heads/feat/a\n")
+        for _ in range(2):
+            self.pull()
+        self.assertFalse(self.git(self.mirror, "for-each-ref", "refs/standby/backups"))
+        target = self.tmp / "restored"
+        self.restore(target)
+        output = self.git(target, "for-each-ref", "--format=%(refname) %(objectname)")
+        self.assertIn(b"refs/heads/Feat/a " + initial, output)
+        self.assertIn(b"refs/heads/feat/a " + new, output)
+
+    def test_future_last_good_is_not_fresh(self):
+        report, = self.pull()
+        report["last_good"] = time.time() + 600
+        (self.destination / "sample" / "report.json").write_text(json.dumps(report))
+        self.assertIn(b"invalid last-good capture time", self.cli("status", code=1).stdout)
+
+    def test_stashes_are_counted_in_json_and_text_but_not_copied(self):
+        for i in range(2):
+            (self.repo / "mixed.txt").write_text(f"stashed change {i}\n")
+            self.git(self.repo, "stash", "push")
+        report, = self.pull(code=1)
+        self.assertEqual(2, report["stashes"])
+        self.assertEqual("incomplete", report["state"])
+        self.assertIn(b"2 stash not copied", self.cli("status", code=1).stdout)
+        target = self.tmp / "restored"
+        self.restore(target)
+        self.assertEqual(b"", self.git(target, "stash", "list"))
+
+    def test_expired_history_objects_are_collected(self):
+        self.config.update(keep_backup_refs=1, keep_snapshots=1)
+        old = self.git(self.repo, "rev-parse", "HEAD").decode().strip()
+        self.pull()
+        for i in range(2):
+            tree = self.git(self.repo, "write-tree").decode().strip()
+            head = self.git(self.repo, "commit-tree", tree, "-m", f"Root {i}").decode().strip()
+            self.git(self.repo, "reset", "--hard", head)
+            self.pull()
+        self.assertNotIn(old.encode(), self.git(self.mirror, "cat-file", "--batch-all-objects", "--batch-check"))
+        self.restore(self.tmp / "restored")
+
+    def test_status_and_restore_serve_the_previous_copy_during_an_active_pull(self):
+        (self.repo / "mixed.txt").write_bytes(b"previous bytes\n")
+        self.pull()
+        (self.repo / "mixed.txt").write_bytes(b"new bytes\n")
+        restored = self.tmp / "during-pull"
+        result = self.tmp / "probe.json"
+        status = [str(BIN), "status", "--config", str(self.config_path)]
+        restore = [str(BIN), "restore", "--config", str(self.config_path), "--repo", "sample", "--to", str(restored)]
+        self.pull(env=dict(self.env, FIXTURE_DURING_PULL=json.dumps(([status, restore], str(result)))))
+        status_result, restore_result = json.loads(result.read_bytes())
+        self.assertEqual(0, status_result[0], status_result)
+        self.assertIn("sample: good", status_result[1])
+        self.assertEqual(0, restore_result[0], restore_result)
+        self.assertEqual(b"previous bytes\n", (restored / "mixed.txt").read_bytes())
 
     def test_unborn_repository_restores_staged_and_untracked_files(self):
         repo = self.source / "empty history"
