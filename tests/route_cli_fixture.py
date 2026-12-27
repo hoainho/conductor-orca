@@ -18,12 +18,20 @@ def main():
 
         run = dispatch._run
 
-        def child(cmd, spec=None, env=None):
+        def child(cmd, spec=None, env=None, **kwargs):
             if cmd[:4] == [sys.executable, "-I", "-B", root / "bin/model-route"]:
                 cmd = [*cmd[:3], __file__, home, "model-route", *cmd[4:]]
-            return run(cmd, spec, env)
+            return run(cmd, spec, env, **kwargs)
 
         dispatch._run = child
+        if "FAKE_TURN_PROJECTIONS" in os.environ:
+            now = 0
+
+            def sleep(seconds):
+                nonlocal now
+                now += seconds
+
+            dispatch.time = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
         if "FIXTURE_EXACT_OMP_SHA" in os.environ:
             dispatch._EXACT_PLATFORM = sys.platform, platform.machine()
             dispatch._EXACT_OMP_SHA = os.environ["FIXTURE_EXACT_OMP_SHA"]

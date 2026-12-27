@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 from . import common, devin, ledger, model_route, quota, route_decision, routing
@@ -23,6 +24,8 @@ from . import common, devin, ledger, model_route, quota, route_decision, routing
 BIN = Path(__file__).resolve().parents[1] / "bin"
 CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
 NO_USAGE, ESCALATE, WAIT, EXHAUSTED = 3, 4, 5, 6
+TURN_START_LIMIT = 60
+TURN_START_POLL = 3
 # Fence second-resolution Orca timestamps and small wall-clock differences.
 CLAIM_CLOCK_SKEW_NS = 2_000_000_000
 # Orca dispatch_contexts statuses that settle an attempt, worker states that settle its worker, and
@@ -74,9 +77,14 @@ class DispatchError(Exception):
         self.output = output        # printed on stdout when the error ends the run
 
 
-def _run(cmd, spec=None, env=None):
+class _TurnStartUnconfirmed(DispatchError):
+    pass
+
+
+def _run(cmd, spec=None, env=None, *, timeout=None, quiet=False):
     return subprocess.run(cmd, input=spec, stdin=subprocess.DEVNULL if spec is None else None,
-                          stdout=subprocess.PIPE, text=True, env=env)
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if quiet else None,
+                          text=True, env=env, timeout=timeout)
 
 
 def _local(group, verb, *args):
@@ -1031,6 +1039,49 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
     yield handle
 
 
+def _confirm_turn_start(dispatch_id, handle, started_at):
+    print(f"dispatch: worker started as {dispatch_id}; checking turn start", file=sys.stderr, flush=True)
+    deadline = started_at + TURN_START_LIMIT
+    cmd = _local("orchestration", "worker-show", "--dispatch", dispatch_id)
+    readable, last = False, "no worker-show result before the deadline"
+    while (remaining := deadline - time.monotonic()) > 0:
+        readable = False
+        try:
+            result = _run(cmd, timeout=min(TURN_START_POLL, remaining), quiet=True)
+            if result.returncode:
+                raise ValueError(f"worker-show exited {result.returncode}")
+            reply = json.loads(result.stdout)
+            if _field(reply, "ok") is not True:
+                raise ValueError("worker-show returned no confirmed result")
+            shown = reply.get("result")
+            if handle is None:
+                candidate = _field(shown, "worker", "agentTerminalHandle")
+                if isinstance(candidate, str) and re.fullmatch(r"term_[a-zA-Z0-9-]+", candidate):
+                    handle = candidate
+            projection = _field(shown, "projection")
+            outcome = _field(projection, "outcome")
+            if not isinstance(outcome, str) or not outcome:
+                raise ValueError("worker-show projection lacks an outcome")
+            if outcome != "in_progress":
+                return
+            verdict = _field(projection, "liveness", "verdict")
+            activity = _field(projection, "stage", "activity")
+            if verdict == "live" and activity == "working":
+                return
+            if not all(isinstance(value, str) and value for value in (verdict, activity)):
+                raise ValueError("worker-show projection lacks liveness or activity")
+            readable, last = True, f"liveness {verdict}, activity {activity}"
+        except subprocess.TimeoutExpired:
+            last = "worker-show timed out"
+        except (OSError, ValueError) as exc:
+            last = str(exc)
+        if (remaining := deadline - time.monotonic()) > 0:
+            time.sleep(min(TURN_START_POLL, remaining))
+    status = "turn not started" if readable else "could not read turn start"
+    screen = f"; inspect the screen: orca terminal read --terminal {handle} --screen" if handle is not None else ""
+    raise _TurnStartUnconfirmed(f"{dispatch_id}: {status} (last seen: {last}){screen}; do not dispatch again", 7)
+
+
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
     exact = exact_omp is not None
@@ -1100,6 +1151,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                     if dry_run:
                         return
                     result = _run(cmd, spec)
+                    started_at = time.monotonic()
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
@@ -1136,6 +1188,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise DispatchError(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
     if state != "ready":
         raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
+    if receipt.get("turnStart") != "observed":
+        _confirm_turn_start(dispatch_id, handle, started_at)
 
 
 def _dispatch(args):
@@ -1284,6 +1338,8 @@ def _dispatch(args):
     try:
         _start(flags, row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
+    except _TurnStartUnconfirmed:
+        raise  # The worker already has a pending ledger row, not a refused launch.
     except (DispatchError, OSError) as exc:
         if (row.get("route_lane") == _PLAN_LANE or owner_review) and not args.dry_run:
             reason = str(exc).split(":", 1)[0]
@@ -1622,9 +1678,10 @@ def main(argv=None):
         parser.add_argument("--decision", help="apply an unused human decision on the audited Jev route")
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
-    parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
+    parser.epilog = ("Exit 0: start confirmed or successful dry run; 2: input or gate error; 3: no quota usage; "
                      "4: follow the approval diagnostic; 5: wait; 6: exhausted; "
-                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; "
+                     "7: inspect the dispatch, Orca receipt or ledger error; do not dispatch again; "
+                     "9: route decision refused; 10: scope refused; "
                      "11: needs_split (no route fits the task context).")
     args = parser.parse_args(argv[1:] if mode else argv)
     if handoff and args.credential_id is not None and not (args.weekly_exhausted and
