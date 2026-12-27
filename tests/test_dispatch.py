@@ -35,6 +35,8 @@ EXACT = "openai-codex/gpt-6.3-astra:xhigh"
 EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 ROUTE_CLI = ROOT / "tests/route_cli_fixture.py"
+TURN_IDLE = {"outcome": "in_progress", "liveness": {"verdict": "live"}, "stage": {"activity": "idle"}}
+TURN_WORKING = dict(TURN_IDLE, stage={"activity": "working"})
 
 OMP = '''
 import json, os, sys
@@ -160,6 +162,13 @@ if verb == "worker-list":
     print(json.dumps({"ok": True, "result": result}))
     sys.exit(0)
 if verb == "worker-start":
+    def start(receipt):
+        turn = os.environ.get("FAKE_TURN_START", "observed") if receipt["dispatchId"] == os.environ.get(
+            "FAKE_TURN_DISPATCH") else "observed"
+        if turn != "missing":
+            receipt.setdefault("turnStart", turn)
+        print(json.dumps({"ok": True, "result": receipt}))
+
     opt = lambda flag: args[args.index(flag) + 1]
     assert not ("--task" in args and "--spec-file" in args)
     assert not ("--repo" in args and opt("--worktree") not in ("new-child", "new-top-level"))
@@ -169,13 +178,11 @@ if verb == "worker-start":
         if "--retry-of" in args:
             assert "--spec-file" not in args and "--item" not in args
             assert (opt("--task"), opt("--run")) == ("task_orca", "run_test")
-            print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_native", "taskId": "task_orca",
-                                                    "runId": "run_test", "state": "ready"}}))
+            start({"dispatchId": "ctx_native", "taskId": "task_orca", "runId": "run_test", "state": "ready"})
             sys.exit(0)
         if opt("--item") == "297":
             assert list((Path(os.environ["HOME"]) / ".conductor/route-decisions").glob("*.used"))
-            print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_exact", "taskId": "task_exact",
-                                                    "runId": "run_test", "state": "ready"}}))
+            start({"dispatchId": "ctx_exact", "taskId": "task_exact", "runId": "run_test", "state": "ready"})
             sys.exit(0)
         assert opt("--item") == "12" and os.environ.get("FIXTURE_PLAN_OMP")
         if decision := os.environ.get("FIXTURE_REVIEW_DECISION"):
@@ -186,7 +193,7 @@ if verb == "worker-start":
         receipt = {"dispatchId": "ctx_plan", "taskId": "task_plan", "runId": "run_test", "state": "ready"}
         if "FAKE_START_MODEL" in os.environ:
             receipt["launch"] = {"effective": {"agent": "omp", "model": os.environ["FAKE_START_MODEL"]}}
-        print(json.dumps({"ok": True, "result": receipt}))
+        start(receipt)
         sys.exit(0)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
@@ -216,9 +223,36 @@ if verb == "worker-start":
         receipt["effects"] = [{"kind": "worktree", "action": action, "id": os.environ["FAKE_NEW_WORKTREE"]}]
     if state == "outcome_unknown":
         receipt.update(stage="turn_start_unobserved", turnStart="unobserved")
-    print(json.dumps({"ok": True, "result": receipt}))
+    start(receipt)
     sys.exit(0 if state == "ready" else 1)
 elif verb == "worker-show":
+    dispatch_id = args[args.index("--dispatch") + 1]
+    if dispatch_id == os.environ.get("FAKE_TURN_DISPATCH"):
+        calls = [json.loads(line)["args"] for line in Path(os.environ["CALLS"]).read_text().splitlines()]
+        index = calls.count(args) - 1
+        ledger = [json.loads(line) for line in Path(os.environ["ORCA_LEDGER"]).read_text().splitlines()]
+        assert any(row["dispatch"] == dispatch_id and row["outcome"] == "pending" for row in ledger)
+        if decision := os.environ.get("FIXTURE_REVIEW_DECISION"):
+            import fcntl
+            from hashlib import sha256
+            state = Path(os.environ["HOME"]) / ".conductor"
+            path = Path(os.environ["FAKE_NEW_WORKTREE"].partition("::")[2]).resolve()
+            worktree_lock = state / "exact-worktree-locks" / sha256(os.fsencode(path)).hexdigest()
+            decision_lock = state / "route-decisions" / f"{decision}.json"
+            for lock in (worktree_lock, decision_lock):
+                with lock.open() as fd:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        replies = json.loads(os.environ["FAKE_TURN_PROJECTIONS"])
+        reply = replies[min(index, len(replies) - 1)]
+        if reply == "fail":
+            print("fixture failed poll stdout")
+            print("fixture failed poll stderr", file=sys.stderr)
+            sys.exit(1)
+        if reply == "bad-json":
+            print("fixture malformed poll")
+            sys.exit(0)
+        print(json.dumps({"ok": True, "result": {"projection": reply}}))
+        sys.exit(0)
     if "FAKE_RELEASE_SHOW" in os.environ:
         print(json.dumps({"ok": True, "result": json.loads(os.environ["FAKE_RELEASE_SHOW"])}))
         sys.exit(0)
@@ -283,6 +317,45 @@ class WorkerStartEffortTest(unittest.TestCase):
         self.assertEqual(command[1:3], ["orchestration", "worker-start"])
         self.assertEqual(command.count("--effort"), 1)
         self.assertEqual(command[command.index("--effort") + 1], expected)
+
+
+class WorkerTurnDeadlineTest(unittest.TestCase):
+    def test_poll_timeout_uses_remaining_time_since_worker_start(self):
+        now, reads = 0, []
+        stderr = io.StringIO()
+
+        def clock_sleep(seconds):
+            nonlocal now
+            now += seconds
+
+        def run(cmd, spec=None, *, timeout=None, **kwargs):
+            if cmd[2] == "worker-start":
+                receipt = dict(dispatchId="ctx_old", taskId="task_orca", state="ready", turnStart="unsupported",
+                               launch={"effective": {"agent": "omp", "model": SOL}})
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"ok": True, "result": receipt}))
+            self.assertEqual(cmd[2], "worker-show")
+            self.assertIn("ctx_old; checking turn start", stderr.getvalue())
+            self.assertGreater(timeout, 0)
+            self.assertLessEqual(timeout, 60 - now)
+            reads.append(now)
+            clock_sleep(timeout)
+            raise subprocess.TimeoutExpired(cmd, timeout)
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr), \
+                patch.object(dispatch, "time", create=True) as clock, \
+                patch.object(dispatch, "_run", side_effect=run), \
+                patch.object(dispatch.ledger, "append_record", side_effect=lambda row: clock_sleep(58.5)):
+            clock.monotonic.side_effect = lambda: now
+            clock.sleep.side_effect = clock_sleep
+            with self.assertRaises(dispatch.DispatchError) as refused:
+                dispatch._start(lambda agent, model: (), {"role": "implement"}, SOL)
+        self.assertEqual(refused.exception.code, 7)
+        message = str(refused.exception)
+        self.assertIn("could not read", message)
+        self.assertIn("timed out", message)
+        self.assertNotIn("orca terminal read", message)
+        self.assertEqual(reads, [58.5])
+        self.assertEqual(now, 60)
 
 
 class DispatchTest(unittest.TestCase):
@@ -454,6 +527,14 @@ class DispatchTest(unittest.TestCase):
     def starts(self):
         return [c["args"] for c in self.records("CALLS") if c["args"][1] == "worker-start"]
 
+    def turn_fixture(self, *projections, dispatch_id="ctx_plan", turn_start="unsupported"):
+        self.env.update(FAKE_TURN_PROJECTIONS=json.dumps(projections), FAKE_TURN_START=turn_start,
+                        FAKE_TURN_DISPATCH=dispatch_id)
+
+    def turn_reads(self, dispatch_id="ctx_plan"):
+        return [c["args"] for c in self.records("CALLS")
+                if c["args"][:2] == ["orchestration", "worker-show"] and dispatch_id in c["args"]]
+
     def plan_task(self, tier="S", **extra):
         self.write_json(self.task, dict({"id": "T-plan", "role": "plan", "tier": tier}, **extra))
         self.env.update(OMP=str(self.script("omp", OMP)), FIXTURE_PLAN_OMP="1")
@@ -502,6 +583,66 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--thinking") + 1], "high")
         settings = json.loads(Path(argv[argv.index("--config") + 1]).read_bytes())
         self.assertIs(settings["retry"]["modelFallback"], False)
+
+    def test_native_plan_checks_until_live_and_working(self):
+        self.plan_task()
+        self.native_plan_usage()
+        self.turn_fixture(TURN_IDLE, dict(TURN_WORKING, liveness={"verdict": "unverifiable"}), TURN_WORKING)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.splitlines(), ["dispatch: worker started as ctx_plan; checking turn start"])
+        poll = ["orchestration", "worker-show", "--environment", "local", "--dispatch", "ctx_plan", "--json", "--full"]
+        calls = [c["args"] for c in self.records("CALLS")]
+        self.assertEqual(calls[calls.index(self.starts()[0]) + 1:], [poll] * 3)
+
+    def test_native_plan_turn_check_recovers_from_unreadable_results(self):
+        self.plan_task()
+        self.native_plan_usage()
+        without_outcome = {key: value for key, value in TURN_WORKING.items() if key != "outcome"}
+        self.turn_fixture("fail", "bad-json", without_outcome, TURN_WORKING)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.turn_reads()), 4)
+        self.assertEqual(result.stderr.splitlines(), ["dispatch: worker started as ctx_plan; checking turn start"])
+
+    def test_native_plan_turn_check_reports_unreadable_throughout(self):
+        self.plan_task()
+        self.native_plan_usage()
+        self.turn_fixture("fail")
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("ctx_plan", result.stderr)
+        self.assertIn("could not read", result.stderr)
+        self.assertIn("worker-show exited 1", result.stderr)
+        self.assertNotIn("not started", result.stderr)
+        self.assertNotIn("fixture failed poll", result.stderr)
+        self.assertIn("orca terminal read --terminal term_fixture --screen", result.stderr)
+        self.assertIn("do not dispatch again", result.stderr)
+        self.assertGreater(len(self.turn_reads()), 1)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch"], row["outcome"]), ("ctx_plan", "pending"))
+
+    def test_native_plan_checks_receipt_without_turn_start(self):
+        self.plan_task()
+        self.native_plan_usage()
+        self.turn_fixture(TURN_WORKING, turn_start="missing")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.turn_reads()), 1)
+
+    def test_native_plan_dry_run_and_observed_receipt_do_not_poll(self):
+        self.plan_task()
+        self.native_plan_usage()
+        self.turn_fixture("fail", turn_start="observed")
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(self.starts(), [])
+        self.assertEqual(self.turn_reads(), [])
+        self.assertNotIn("checking turn start", preview.stderr)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.turn_reads(), [])
+        self.assertNotIn("checking turn start", result.stderr)
 
     def astra63_review_task(self, **extra):
         self.plan_task()
@@ -594,6 +735,31 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("rate_limit_429", limited.stderr)
         self.assertEqual(len(self.starts()), 1)
         self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
+
+    def test_owner_review_unstarted_turn_keeps_the_pending_dispatch_and_consumes_decision(self):
+        worktree = self.astra63_review_task()
+        self.plan_usage(devin=1)
+        receipt = self.approved(worktree=worktree, selector=ASTRA63)
+        self.env["FIXTURE_REVIEW_DECISION"] = receipt
+        self.turn_fixture(TURN_IDLE)
+        flags = ("--worktree", worktree, "--decision", receipt)
+        result = self.launch(*flags)
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("ctx_plan", result.stderr)
+        self.assertIn("not started", result.stderr)
+        self.assertIn("liveness live, activity idle", result.stderr)
+        self.assertIn("orca terminal read --terminal term_fixture --screen", result.stderr)
+        self.assertIn("do not dispatch again", result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch_event"], row["dispatch"], row["outcome"], row["decision_id"]),
+                         ("dispatch", "ctx_plan", "pending", receipt))
+        replay = self.launch(*flags)
+        self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertIn("already used", replay.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(self.records("ORCA_LEDGER"), [row])
+        self.assertGreater(len(self.turn_reads()), 1)
+        self.assertFalse(any(c["args"][1] in ("close", "send", "worker-stop") for c in self.records("CALLS")))
 
     def test_owner_review_receipt_rejects_changed_task_role_worktree_and_selector(self):
         worktree = self.astra63_review_task()
@@ -2178,6 +2344,7 @@ class DispatchTest(unittest.TestCase):
         self.assertNotIn("route_lane", row)
 
     def test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry(self):
+        self.turn_fixture(TURN_WORKING, dispatch_id="ctx_native")
         # A first native attempt leaves its overlay behind: the later native attempt must not collide with it.
         for earlier_native in (False, True):
             with self.subTest(earlier_native=earlier_native):
@@ -2209,8 +2376,11 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.partition(":")[0])
                 start = self.starts()[-1]
                 self.assertEqual(start[start.index("--retry-of") + 1], "ctx_old")
+                last = self.records("CALLS")[-1]["args"]
                 Path(self.env["ORCA_LEDGER"]).unlink()
                 Path(self.env["STOPPED"]).unlink()
+                self.assertEqual(last[:2], ["orchestration", "worker-show"])
+                self.assertIn("ctx_native", last)
 
     def test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker(self):
         retired = "devin/gpt-6-2-astra:high"
@@ -2841,6 +3011,17 @@ else:
             command = ["bin/dispatch", "--task-json", str(self.task), *scope, "--decision", receipt,
                        "--selector", EXACT, "--dry-run"]
             print(shlex.join(command), preview.stdout, preview.stderr, sep="\n", end="")
+
+    def test_exact_override_accepts_terminal_worker_already_finished(self):
+        scope = self.exact_fixture()
+        receipt = self.exact_receipt(scope)
+        self.exact_quota()
+        self.turn_fixture({"outcome": "succeeded"}, dispatch_id="ctx_exact")
+        result = self.exact_launch(scope, receipt, dry_run=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.turn_reads("ctx_exact")), 1)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch"], row["model_launched"]), ("ctx_exact", EXACT))
 
     def test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal(self):
         scope = self.exact_fixture()
