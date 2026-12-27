@@ -175,15 +175,46 @@ bin/jev-ask --profile img2threejs --item 12 --purpose lane \
 - `CONDUCTOR=<path>` overrides the `conductor.py` location.
 
 ### `bin/alias-guard <profile> <worktree> [--pre-push]`
-Deterministic identity check against `aliases.json` (`ALIASES_JSON` overrides). JSON on stdout; exit **0** pass, **2** refused, **3** config error.
+Checks the identity policy in `$POLICY_DIR/aliases.json` (`ALIASES_JSON` can point to a different policy file). Treat both paths as trusted owner inputs, not values from a worker spec. JSON on stdout; exit **0** pass, **2** refused, **3** invalid policy or unproven checks.
 
-1. every remote URL (fetch and push) starts with one of the profile's `remote_prefixes` or uses one of its `ssh_aliases`;
-2. effective `git config user.email` is in `git_emails` (`"global"` = `git config --global user.email`);
-3. every commit author on the branch since the merge-base with the default branch (`origin/HEAD`, `origin/main|master`, `main|master`) is allowed;
-4. an alias that belongs to another profile is refused and the message names the owner (`"owner": "playpark"`); an unassigned SSH alias is refused without owner.
+- Every configured fetch and push URL must match the profile's `remote_prefixes` or `ssh_aliases` without belonging to another profile. The item 472 exception below is not a profile alias.
+- `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` must both resolve to allowed emails, including per-command overrides. The raw author and committer emails of every checked commit must also be allowed. `"global"` resolves through the global Git config. Null identity fields refuse all work.
+- Ordinary branch checks start at the default-branch merge base. Ordinary pre-push checks take the destination URL and ref tuples from Git; existing refs must be fast-forward updates, and a new ref checks all its reachable commits rather than trusting arbitrary tracking refs. The check reads history without Git replacements or grafts, and refuses shallow history.
+- Conductor uses only the exact `origin` URL `https://github.com/hoainho/conductor-orca.git`. The gate proves that `refs/heads/hoainho/conductor-v9` still advertises `496f672f49a5c36d78fcb5d941df43f65695aee8`, that the commit is present locally and that each checked tip descends from it. All commits reachable from those tips but not from the pin are checked, including merged side commits. The source ref itself is read-only. Local tracking refs, range flags and environment-supplied SHAs cannot substitute for the pin.
 
-A profile whose fields are `null` refuses everything. It only runs read-only git commands.
-`--pre-push` is the git hook mode: it reads git's ref lines on stdin and checks only the commits being pushed, plus the push URL.
+**Owner-only policy migration.** On a reviewed copy of `aliases.json`, set both `profiles.conductor.git_emails` and `profiles.playpark.git_emails` to `["nicknguyen@playpark.com"]` and add this top-level member:
+
+```json
+"shared_git_emails": {"nicknguyen@playpark.com": ["conductor", "playpark"]}
+```
+
+Do not retain old emails or `global` in either profile. Do not change SSH aliases, GitHub accounts, remote prefixes, repository lists or provider allowances. All other duplicate aliases remain invalid. Run `POLICY_DIR="$reviewed_policy" bin/policy-check` on the copy before the owner installs it. No Git config edit is needed. For the Conductor identity preflight, an authorized operator can run:
+
+```sh
+GIT_AUTHOR_NAME=nick GIT_AUTHOR_EMAIL=nicknguyen@playpark.com \
+GIT_COMMITTER_NAME=nick GIT_COMMITTER_EMAIL=nicknguyen@playpark.com \
+POLICY_DIR="$reviewed_policy" ALIASES_JSON="$reviewed_policy/aliases.json" \
+  bin/alias-guard conductor "$conductor_worktree"
+```
+
+This does not change history or publish a ref. If the source is missing, moved, or cannot be verified, stop; do not supply a different base. Updating the pin requires an independent owner-approved code change.
+
+**Playpark item 472 only.** In the same reviewed policy copy, retain the existing `_item_472_destination` on the Playpark `azur-wp-local-382` entry and add `url: "https://github.com/minimac-monitoring/wip-azur-wordpress.git"` and `path_prefix: "zoey-feedback-1224/release-1226/"`. The existing worktree, private repo, source ref, SHA and create-only ref must stay unchanged. The gate verifies the exact repository is private using `gh api` (read-only), reads the exact source and destination refs without fetching, and refuses if the source moved or the target already exists. The named worktree must have no persistent remote. A push must be one creation tuple for `refs/heads/nick/azur-wp-472-fix1`, from HEAD, exactly one direct child of `f8212b5237cdb1032324faecc06fed526d34440a`, with changes only under the approved prefix. The source is `refs/heads/branch/hoainho/conductor-9add659c-e160-4e47-961f-2e197294ac1d`. Empty changes, merges, overwrites, deletions and additional refs are refused.
+
+For the approved operator's read-only item 472 preflight after review, use the same four `GIT_*` identity variables and policy paths as above, `alias-guard playpark "$playpark_worktree"`, and validate the exact proposed creation tuple without invoking `git push`:
+
+```sh
+dest=https://github.com/minimac-monitoring/wip-azur-wordpress.git
+target=refs/heads/nick/azur-wp-472-fix1
+head=$(git -C "$playpark_worktree" rev-parse --verify HEAD) || exit 1
+printf 'HEAD %s %s %s\n' "$head" "$target" 0000000000000000000000000000000000000000 |
+  GIT_AUTHOR_NAME=nick GIT_AUTHOR_EMAIL=nicknguyen@playpark.com \
+  GIT_COMMITTER_NAME=nick GIT_COMMITTER_EMAIL=nicknguyen@playpark.com \
+  POLICY_DIR="$reviewed_policy" ALIASES_JSON="$reviewed_policy/aliases.json" \
+  bin/alias-guard playpark "$playpark_worktree" --pre-push "$dest" "$dest"
+```
+
+A green preflight is not permission to push. Only the approved operator can create the ref after independent review, secret/live-data review and all other gates; cancellation or item closure voids approval. Remove the item metadata when the grant ends. The installed hook must recheck the real Git tuple and the destination at the time of any authorized creation. No force, persistent remote, backup ref or update is authorized.
 
 `bin/install-pre-push <worktree> [--profile P] [--force]` writes `<git-path hooks>/pre-push` that runs `alias-guard "${CONDUCTOR_PROFILE:-P}" <worktree> --pre-push "$@"` (fails closed if no profile). It never edits git config and refuses to overwrite an existing hook. It is **not installed anywhere**; it is tested on scratch repos only.
 

@@ -55,12 +55,14 @@ def commit_as(wt, email, msg="c"):
 
 
 ALIASES = {
+    "schema_version": 1,
     "profiles": {
-        "alpha": {"git_emails": ["alpha@a.io", "global"], "ssh_aliases": ["github-alpha"],
-                  "remote_prefixes": ["https://github.com/alpha/"], "status": "active"},
-        "beta": {"git_emails": ["beta@b.io"], "ssh_aliases": ["github-beta"],
-                 "remote_prefixes": ["https://github.com/beta/"], "status": "active"},
-        "empty": {"git_emails": None, "ssh_aliases": None, "remote_prefixes": None, "status": "needs_owner"},
+        "alpha": {"bot": "A", "gh_account": "alpha", "git_emails": ["alpha@a.io", "global"],
+                  "ssh_aliases": ["github-alpha"], "remote_prefixes": ["https://github.com/alpha/"], "status": "active"},
+        "beta": {"bot": "B", "gh_account": "beta", "git_emails": ["beta@b.io"],
+                 "ssh_aliases": ["github-beta"], "remote_prefixes": ["https://github.com/beta/"], "status": "active"},
+        "empty": {"bot": "Empty", "gh_account": None, "git_emails": None, "ssh_aliases": None,
+                  "remote_prefixes": None, "status": "needs_owner"},
     },
     "unassigned_ssh_aliases": ["github-spare"],
 }
@@ -68,5 +70,6 @@ ALIASES = {
 
 def write_aliases(d):
     p = os.path.join(d, "aliases.json")
-    json.dump(ALIASES, open(p, "w"))
+    with open(p, "w") as f:
+        json.dump(ALIASES, f)
     return p

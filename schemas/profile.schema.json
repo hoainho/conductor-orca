@@ -25,6 +25,19 @@
           "name": {"type": "string", "minLength": 1},
           "orca_repo": {"type": "string", "pattern": "^id:"},
           "github": {"type": "string"},
+          "_item_472_destination": {
+            "type": "object",
+            "required": ["worktree", "private_repo", "url", "read_only_base_ref", "base_sha", "create_only_ref", "path_prefix"],
+            "properties": {
+              "worktree": {"type": "string"},
+              "private_repo": {"type": "string"},
+              "url": {"type": "string"},
+              "read_only_base_ref": {"type": "string"},
+              "base_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+              "create_only_ref": {"type": "string"},
+              "path_prefix": {"type": "string"}
+            }
+          },
           "tests": {"type": "object"},
           "nano_brain_workspace": {"type": "string", "minLength": 1}
         }

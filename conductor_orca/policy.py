@@ -3,6 +3,7 @@ import json
 import os
 import sys
 
+from .alias import _alias_owners, _effective_global, _item_policy_error
 from .common import load_omp_config, load_policy, policy_dir, provider_of, selectors_of
 from .schema import validate
 
@@ -16,37 +17,10 @@ def _error(errors, code, message, **details):
 
 
 def _schema_errors(name, value, errors, source):
-    for message in validate(value, name):
+    messages = validate(value, name)
+    for message in messages:
         _error(errors, "schema", "%s: %s" % (source, message), source=source)
-
-
-def _alias_owners(aliases, errors):
-    owners = {}
-    fields = ("git_emails", "ssh_aliases", "remote_prefixes", "gh_account")
-    for profile, identity in (aliases.get("profiles") or {}).items():
-        for field in fields:
-            values = identity.get(field)
-            if values is None:
-                continue
-            if not isinstance(values, list):
-                values = [values]
-            for raw in values:
-                if not isinstance(raw, str) or not raw:
-                    continue
-                key = (field, raw.casefold())
-                owners.setdefault(key, []).append(profile)
-    for (field, value), profiles in sorted(owners.items()):
-        unique = sorted(set(profiles))
-        if len(unique) > 1:
-            _error(errors, "alias_multiple_owners",
-                   "%s alias %r is owned by profiles %s" % (field, value, ", ".join(unique)),
-                   alias_type=field, alias=value, owners=unique)
-    for raw in aliases.get("unassigned_ssh_aliases") or []:
-        profiles = sorted(set(owners.get(("ssh_aliases", str(raw).casefold()), [])))
-        if profiles:
-            _error(errors, "alias_assigned_and_unassigned",
-                   "ssh alias %r is both assigned and unassigned" % raw,
-                   alias=raw, owners=profiles)
+    return not messages
 
 
 def _role_routes(profile_name, profile, providers, omp_config, errors):
@@ -112,10 +86,14 @@ def check_policy(path=None, omp_config=None):
         raise PolicyError("cannot load policy directory %s: %s" % (path, exc))
     providers, aliases = data["providers"], data["aliases"]
     _schema_errors("providers", providers, errors, "providers.json")
-    _schema_errors("aliases", aliases, errors, "aliases.json")
+    if _schema_errors("aliases", aliases, errors, "aliases.json"):
+        errors.extend(_alias_owners(aliases, _effective_global(aliases)))
     for name, profile in sorted(data["profiles"].items()):
-        _schema_errors("profile", profile, errors, "profiles/%s.json" % name)
-    _alias_owners(aliases, errors)
+        if _schema_errors("profile", profile, errors, "profiles/%s.json" % name) and any(
+                "_item_472_destination" in repo for repo in profile["repos"]):
+            error = _item_policy_error(profile, name)
+            if error:
+                _error(errors, "invalid_item_472_destination", error, profile=name)
     omp_config = omp_config if omp_config is not None else load_omp_config()
     _minimax_policy(providers, omp_config, errors)
     for name, profile in sorted(data["profiles"].items()):

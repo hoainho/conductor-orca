@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from conductor_orca import policy
-from tests.o2_fixtures import ALIASES, OMP_CONFIG, PROFILE, PROVIDERS, clone
+from tests.o2_fixtures import ALIASES, OMP_CONFIG, PROFILE, PROVIDERS, SHARED_ALIASES, clone, item_472_policy
 
 
 class PolicyCheckTest(unittest.TestCase):
@@ -57,6 +57,38 @@ class PolicyCheckTest(unittest.TestCase):
         aliases["profiles"]["other"]["bot"] = "Other"
         self.write("aliases.json", aliases)
         self.assertTrue(any(e["code"] == "alias_multiple_owners" for e in self.errors()))
+
+    def test_only_explicit_exact_pair_can_share_exact_email(self):
+        self.write("aliases.json", SHARED_ALIASES)
+        self.assertEqual(self.errors(), [])
+        for declaration in ({}, {"old@a.io": ["conductor", "playpark"]},
+                            {"nicknguyen@playpark.com": ["conductor", "playpark", "personal"]}):
+            with self.subTest(declaration=declaration):
+                self.write("aliases.json", dict(SHARED_ALIASES, shared_git_emails=declaration))
+                self.assertIn("schema", [e["code"] for e in self.errors()])
+        aliases = clone(SHARED_ALIASES)
+        aliases["profiles"]["conductor"]["git_emails"].append("old@a.io")
+        self.write("aliases.json", aliases)
+        self.assertIn("invalid_git_email", [e["code"] for e in self.errors()])
+
+    def test_explicit_email_sharing_does_not_share_ssh_remotes_or_gh_identity(self):
+        for field, value in (("ssh_aliases", ["github-company"]),
+                             ("remote_prefixes", ["https://github.com/private/"]),
+                             ("gh_account", "other")):
+            with self.subTest(field=field):
+                aliases = clone(SHARED_ALIASES)
+                for name in ("playpark", "conductor"):
+                    aliases["profiles"][name][field] = value
+                self.write("aliases.json", aliases)
+                self.assertIn(field, [e["alias_type"] for e in self.errors() if e["code"] == "alias_multiple_owners"])
+
+    def test_item_policy_must_match_exact_approval(self):
+        profile = item_472_policy()
+        self.write("profiles/playpark.json", profile)
+        self.assertEqual(self.errors(), [])
+        profile["repos"][0]["_item_472_destination"]["path_prefix"] = "zoey-feedback-1224/"
+        self.write("profiles/playpark.json", profile)
+        self.assertIn("invalid_item_472_destination", [e["code"] for e in self.errors()])
 
     def test_required_role_must_route_to_allowed_capable_provider(self):
         providers = clone(PROVIDERS)

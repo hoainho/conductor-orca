@@ -80,6 +80,38 @@ def clone(value):
     return copy.deepcopy(value)
 
 
+SHARED_ALIASES = {
+    "schema_version": 1,
+    "unassigned_ssh_aliases": [],
+    "shared_git_emails": {"nicknguyen@playpark.com": ["conductor", "playpark"]},
+    "profiles": {
+        "conductor": dict(ALIASES["profiles"]["personal"], git_emails=["nicknguyen@playpark.com"],
+                          ssh_aliases=[], remote_prefixes=["https://github.com/hoainho/conductor-orca"],
+                          gh_account="hoainho"),
+        "playpark": dict(ALIASES["profiles"]["personal"], git_emails=["nicknguyen@playpark.com"],
+                         ssh_aliases=[], remote_prefixes=[], gh_account=None),
+    },
+}
+
+
+def item_472_policy(base="f8212b5237cdb1032324faecc06fed526d34440a"):
+    return dict(PROFILE, company="playpark", repos=[{
+        "name": "azur-wp-local-382",
+        "orca_repo": "id:75cbd68b-fad4-4b37-99f4-dda7296f76b3",
+        "tests": {},
+        "nano_brain_workspace": "playpark",
+        "_item_472_destination": {
+            "worktree": "conductor-9add659c-e160-4e47-961f-2e197294ac1d",
+            "private_repo": "minimac-monitoring/wip-azur-wordpress",
+            "url": "https://github.com/minimac-monitoring/wip-azur-wordpress.git",
+            "read_only_base_ref": "refs/heads/branch/hoainho/conductor-9add659c-e160-4e47-961f-2e197294ac1d",
+            "base_sha": base,
+            "create_only_ref": "refs/heads/nick/azur-wp-472-fix1",
+            "path_prefix": "zoey-feedback-1224/release-1226/",
+        },
+    }])
+
+
 def usage(*rows):
     return {
         "reports": [

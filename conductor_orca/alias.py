@@ -1,14 +1,45 @@
-"""Deterministic identity check: one alias (email, ssh host alias, remote prefix) per company profile."""
+"""Deterministic identity, publication and destination checks."""
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
+from urllib.parse import unquote
 
-from .common import default_policy_dir
+from .common import load_json, policy_dir
+from .schema import validate
 
 ZERO = "0" * 40
+OID = re.compile(r"[0-9a-f]{40}")
+SHARED_EMAIL = "nicknguyen@playpark.com"
+SHARED_PROFILES = ("conductor", "playpark")
+
+
+@dataclass(frozen=True)
+class _PublishedBase:
+    url: str
+    ref: str
+    sha: str
+
+
+_CONDUCTOR_BASE = _PublishedBase(
+    "https://github.com/hoainho/conductor-orca.git",
+    "refs/heads/hoainho/conductor-v9",
+    "496f672f49a5c36d78fcb5d941df43f65695aee8",
+)
+_ITEM_REPO = "minimac-monitoring/wip-azur-wordpress"
+_ITEM_LOCAL_REPO = "id:75cbd68b-fad4-4b37-99f4-dda7296f76b3"
+_ITEM_WORKTREE = "conductor-9add659c-e160-4e47-961f-2e197294ac1d"
+_ITEM_BASE = _PublishedBase(
+    "https://github.com/" + _ITEM_REPO + ".git",
+    "refs/heads/branch/hoainho/" + _ITEM_WORKTREE,
+    "f8212b5237cdb1032324faecc06fed526d34440a",
+)
+_ITEM_TARGET = "refs/heads/nick/azur-wp-472-fix1"
+_ITEM_SCOPE = "zoey-feedback-1224/release-1226/"
+_ITEM_URL_PATH = re.compile(r"[:/]" + re.escape(_ITEM_REPO) + r"(?:\.git)?/?\Z", re.IGNORECASE)
 
 
 class ConfigError(Exception):
@@ -16,24 +47,39 @@ class ConfigError(Exception):
 
 
 def aliases_path():
-    return os.environ.get("ALIASES_JSON") or os.path.join(default_policy_dir(), "aliases.json")
+    return os.environ.get("ALIASES_JSON") or os.path.join(policy_dir(), "aliases.json")
 
 
-def git(args, cwd=None, check=False):
-    """Run a read-only git command; returns (rc, stdout)."""
-    r = subprocess.run(["git"] + args, cwd=cwd, capture_output=True, text=True)
+def _read_command(args, cwd):
+    try:
+        r = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
+                           text=True, errors="surrogateescape", timeout=15,
+                           env=dict(os.environ, GIT_NO_REPLACE_OBJECTS="1",
+                                    GIT_GRAFT_FILE=os.devnull, GIT_NO_LAZY_FETCH="1",
+                                    GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1"))
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
     return r.returncode, r.stdout.strip()
+
+
+def git(args, cwd=None):
+    """Run a read-only git command; returns (rc, stdout)."""
+    return _read_command(["git"] + args, cwd)
+
+
+def _git_output(args, wt, error):
+    rc, out = git(args, wt)
+    if rc:
+        raise ConfigError(error)
+    return out
 
 
 def load_aliases(path=None):
     path = path or aliases_path()
     try:
-        data = json.load(open(path))
+        return load_json(path)
     except (OSError, ValueError) as e:
-        raise ConfigError("cannot read aliases.json (%s): %s" % (path, e))
-    if not isinstance(data.get("profiles"), dict):
-        raise ConfigError("aliases.json has no 'profiles' object")
-    return data
+        raise ConfigError("cannot read aliases.json (%s): %s" % (path, e)) from e
 
 
 def global_email():
@@ -41,17 +87,53 @@ def global_email():
     return out if rc == 0 and out else None
 
 
-def resolved_emails(profile):
-    """Concrete emails a profile may use ('global' resolved via the global gitconfig)."""
-    emails = []
-    for e in profile.get("git_emails") or []:
-        if e == "global":
-            g = global_email()
-            if g:
-                emails.append(g.lower())
-        else:
-            emails.append(e.lower())
-    return emails
+def _alias_owners(data, effective_global):
+    """Both runtime and policy-check use the same ownership rules."""
+    profiles = data["profiles"]
+    shared = "shared_git_emails" in data
+    if shared and any(profiles.get(p, {}).get("git_emails") != [SHARED_EMAIL] for p in SHARED_PROFILES):
+        yield {"code": "invalid_shared_git_email",
+               "message": "shared_git_emails requires both profiles to list only " + SHARED_EMAIL}
+    for name in SHARED_PROFILES:
+        if set(profiles.get(name, {}).get("git_emails") or ()) - {SHARED_EMAIL}:
+            yield {"code": "invalid_git_email", "message": name + " may use only " + SHARED_EMAIL}
+
+    owners = {}
+    for name, profile in profiles.items():
+        for field in ("git_emails", "ssh_aliases", "remote_prefixes", "gh_account"):
+            values = profile.get(field) or ()
+            if isinstance(values, str):
+                values = (values,)
+            for raw in values:
+                key = (field, raw.casefold())
+                owners.setdefault(key, set()).add(name)
+                if key == ("git_emails", "global") and effective_global:
+                    owners.setdefault(("git_emails", effective_global.casefold()), set()).add(name)
+    for (field, value), names in sorted(owners.items()):
+        names = sorted(names)
+        if len(names) < 2:
+            continue
+        if (shared and (field, value) == ("git_emails", SHARED_EMAIL)
+                and tuple(names) == SHARED_PROFILES):
+            continue
+        yield {"code": "alias_multiple_owners", "alias_type": field, "alias": value, "owners": names,
+               "message": "%s alias %r is owned by profiles %s" % (field, value, ", ".join(names))}
+    for raw in data["unassigned_ssh_aliases"]:
+        names = sorted(owners.get(("ssh_aliases", raw.casefold()), ()))
+        if names:
+            yield {"code": "alias_assigned_and_unassigned", "alias": raw, "owners": names,
+                   "message": "ssh alias %r is both assigned and unassigned" % raw}
+
+
+def _effective_global(data):
+    if any("global" in (p.get("git_emails") or ()) for p in data["profiles"].values()):
+        return global_email()
+    return None
+
+
+def _resolved_emails(profile, effective_global):
+    return {e.casefold() for raw in profile.get("git_emails") or ()
+            if (e := effective_global if raw == "global" else raw)}
 
 
 def is_empty(profile):
@@ -85,13 +167,6 @@ def other_owner_of_url(url, me, data):
     return None
 
 
-def other_owner_of_email(email, me, data):
-    for name, p in data["profiles"].items():
-        if name != me and email.lower() in resolved_emails(p):
-            return name
-    return None
-
-
 def remotes(wt):
     rc, out = git(["remote"], wt)
     if rc != 0:
@@ -99,7 +174,8 @@ def remotes(wt):
     urls = []
     for name in out.split():
         for flag in ([], ["--push"]):
-            rc, u = git(["remote", "get-url", "--all"] + flag + [name], wt)
+            u = _git_output(["remote", "get-url", "--all"] + flag + ["--", name], wt,
+                            "cannot read URLs for remote " + name)
             for line in u.splitlines():
                 if (name, line) not in urls:
                     urls.append((name, line))
@@ -116,38 +192,129 @@ def default_branch_ref(wt):
     return None
 
 
-def branch_commit_emails(wt):
-    ref = default_branch_ref(wt)
-    if not ref:
-        raise ConfigError("cannot determine default branch (no origin/HEAD, main or master)")
-    rc, base = git(["merge-base", "HEAD", ref], wt)
-    if rc != 0 or not base:
-        raise ConfigError("no merge-base between HEAD and %s" % ref)
-    rc, out = git(["log", "--format=%H %ae", "%s..HEAD" % base], wt)
-    return [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()], ref
+def _ancestor(wt, base, tip):
+    if git(["merge-base", "--is-ancestor", base, tip], wt)[0] != 0:
+        raise ConfigError("cannot prove %s is an ancestor of %s" % (base, tip))
 
 
-def pushed_commit_emails(wt, stdin_text):
-    """Author emails of commits a push would send (pre-push hook stdin: lref lsha rref rsha)."""
-    found = []
+def _commit(wt, oid):
+    if git(["cat-file", "-t", oid], wt) != (0, "commit"):
+        raise ConfigError("not a local commit: " + oid)
+
+
+def _commit_identities(wt, tip, base=None, pinned=False):
+    revision = "%s..%s" % (base, tip) if base else tip
+    raw = _git_output(["log", "-z", "--format=tformat:%H%x00%ae%x00%ce%x00%P", revision, "--"], wt,
+                      "cannot read commit identities for " + revision)
+    if not raw:
+        return ()
+    parts = raw.split("\0")
+    if parts[-1] or len(parts) % 4 != 1:
+        raise ConfigError("malformed commit identities for " + revision)
+    if pinned and any(not parents for parents in parts[3::4]):
+        raise ConfigError("unrelated root commit introduced after the pinned base")
+    return zip(parts[0::4], parts[1::4], parts[2::4])
+
+
+def _push_refs(wt, push_args, stdin_text):
+    if len(push_args) != 2:
+        raise ConfigError("pre-push requires the Git-supplied remote name and URL")
+    rows = []
     for line in stdin_text.splitlines():
         parts = line.split()
-        if len(parts) < 4 or parts[1] == ZERO:
-            continue
-        lsha, rsha = parts[1], parts[3]
-        rng = [lsha, "--not", "--remotes"] if rsha == ZERO else ["%s..%s" % (rsha, lsha)]
-        rc, out = git(["log", "--format=%H %ae"] + rng, wt)
-        found += [tuple(l.split(" ", 1)) for l in out.splitlines() if l.strip()]
-    return found
+        if (len(parts) != 4 or not all(OID.fullmatch(parts[i]) for i in (1, 3))
+                or (parts[1] == ZERO) != (parts[0] == "(delete)")
+                or not parts[2].startswith("refs/")
+                or git(["check-ref-format", parts[2]], wt)[0]):
+            raise ConfigError("invalid Git pre-push ref input")
+        rows.append(parts)
+    return rows
+
+
+def _published_base(wt, pin, absent=None):
+    # A tracking ref is a cache; even a matching local SHA does not prove publication.
+    if git(["ls-remote", "--get-url", "--", pin.url], wt) != (0, pin.url):
+        raise ConfigError("publication URL was rewritten or could not be resolved")
+    _commit(wt, pin.sha)
+    refs = [pin.ref, absent] if absent else [pin.ref]
+    out = _git_output(["-c", "http.followRedirects=false", "ls-remote", "--exit-code", "--refs",
+                       "--", pin.url] + refs, wt, "cannot verify published source " + pin.ref)
+    if out != "%s\t%s" % (pin.sha, pin.ref):
+        raise ConfigError("published source drifted, or create-only destination is already present")
+
+
+def _item_policy_error(company, name):
+    repos = [repo for repo in company.get("repos", []) if "_item_472_destination" in repo]
+    if not repos:
+        return "Playpark item 472 destination policy is missing"
+    expected = {"worktree": _ITEM_WORKTREE, "private_repo": _ITEM_REPO, "read_only_base_ref": _ITEM_BASE.ref,
+                "base_sha": _ITEM_BASE.sha, "create_only_ref": _ITEM_TARGET, "url": _ITEM_BASE.url,
+                "path_prefix": _ITEM_SCOPE}
+    if (name != "playpark" or company.get("company") != name or company.get("status") != "active"
+            or len(repos) != 1 or repos[0].get("orca_repo") != _ITEM_LOCAL_REPO
+            or not isinstance(repos[0]["_item_472_destination"], dict)
+            or any(repos[0]["_item_472_destination"].get(k) != v for k, v in expected.items())):
+        return "item 472 policy must match the exact approved Playpark repo, worktree, URL, refs, base and path"
+    return None
+
+
+def _require_item_policy(wt):
+    try:
+        company = load_json(os.path.join(policy_dir(), "profiles", "playpark.json"))
+    except (OSError, ValueError) as e:
+        raise ConfigError("cannot read Playpark item 472 destination policy") from e
+    if not isinstance(company, dict) or not isinstance(company.get("repos"), list) or any(
+            not isinstance(entry, dict) for entry in company["repos"]):
+        raise ConfigError("malformed Playpark item 472 destination policy")
+    error = _item_policy_error(company, "playpark")
+    if error:
+        raise ConfigError(error)
+    rc, raw = _read_command(["gh", "api", "--hostname", "github.com", "--method", "GET",
+                             "repos/" + _ITEM_REPO], wt)
+    try:
+        proof = json.loads(raw) if rc == 0 else None
+    except ValueError:
+        proof = None
+    if not isinstance(proof, dict) or proof.get("full_name") != _ITEM_REPO or proof.get("private") is not True:
+        raise ConfigError("cannot prove exact Playpark destination is private")
+
+
+def _item_tip(wt, urls, push_args, rows, pre_push):
+    if os.path.basename(wt) != _ITEM_WORKTREE or urls:
+        raise ConfigError("item 472 requires its exact worktree with no configured remotes")
+    head = _git_output(["rev-parse", "--verify", "HEAD"], wt, "cannot resolve item 472 HEAD")
+    if pre_push and (tuple(push_args) != (_ITEM_BASE.url, _ITEM_BASE.url) or len(rows) != 1
+                     or rows[0][1:] != [head, _ITEM_TARGET, ZERO]):
+        raise ConfigError("item 472 permits only creation of its exact destination ref from HEAD")
+    _require_item_policy(wt)
+    _published_base(wt, _ITEM_BASE, _ITEM_TARGET)
+    if head == _ITEM_BASE.sha and not pre_push:
+        return head
+    if git(["rev-list", "--parents", "-n", "1", head, "--"], wt) != (0, head + " " + _ITEM_BASE.sha):
+        raise ConfigError("item 472 requires exactly one direct child of the published base")
+    paths = _git_output(["diff-tree", "--no-commit-id", "--name-only", "--no-renames",
+                         "--ignore-submodules=none", "-r", "-z", _ITEM_BASE.sha, head, "--"],
+                        wt, "cannot read item 472 changed paths")
+    if not paths.endswith("\0") or any(not path.startswith(_ITEM_SCOPE) for path in paths.split("\0")[:-1]):
+        raise ConfigError("item 472 changes must be inside " + _ITEM_SCOPE)
+    return head
 
 
 def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases=None):
     data = aliases if aliases is not None else load_aliases()
+    errors = validate(data, "aliases")
+    if errors:
+        raise ConfigError(errors[0])
+    effective_global = _effective_global(data)
+    error = next(_alias_owners(data, effective_global), None)
+    if error:
+        raise ConfigError(error["message"])
     if profile_name not in data["profiles"]:
         raise ConfigError("unknown profile %r (known: %s)" % (profile_name, ", ".join(data["profiles"])))
-    wt = os.path.abspath(wt)
-    if not os.path.isdir(wt) or git(["rev-parse", "--git-dir"], wt)[0] != 0:
-        raise ConfigError("not a git worktree: %s" % wt)
+    wt = os.path.realpath(wt)
+    rc, top = git(["rev-parse", "--show-toplevel"], wt)
+    if rc or os.path.realpath(top) != wt:
+        raise ConfigError("not the top level of a git worktree: %s" % wt)
     prof = data["profiles"][profile_name]
     violations = []
     result = {"profile": profile_name, "worktree": wt, "pre_push": pre_push, "checks": {}}
@@ -161,56 +328,106 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
         result.update(verdict="refused", violations=violations)
         return result
 
-    allowed_emails = resolved_emails(prof)
-    # (a) remotes
-    urls = remotes(wt)
-    if pre_push and len(push_args) >= 2 and (None, push_args[1]) not in urls:
-        urls.append((push_args[0], push_args[1]))
-    bad = 0
+    if git(["rev-parse", "--is-shallow-repository"], wt) != (0, "false"):
+        raise ConfigError("cannot verify commit history in a shallow or unreadable repository")
+    allowed_emails = _resolved_emails(prof, effective_global)
+
+    def email_owner(email):
+        return next((name for name, p in data["profiles"].items() if name != profile_name
+                     and email.casefold() in _resolved_emails(p, effective_global)), None)
+
+    def check_email(key, email, subject):
+        if email and email.casefold() in allowed_emails:
+            return True
+        owner = email_owner(email) if email else None
+        reason = ("email belongs to profile %s, not %s" % (owner, profile_name) if owner
+                  else "email is missing or not one of %s's git_emails" % profile_name)
+        refuse(key, email, subject + reason, owner)
+        return False
+
+    rows = _push_refs(wt, push_args, stdin_text) if pre_push else []
+    configured = remotes(wt)
+    urls = configured
+    if pre_push and tuple(push_args) not in configured:
+        urls = configured + [tuple(push_args)]
+    item = profile_name == "playpark" and (
+        os.path.basename(wt) == _ITEM_WORKTREE
+        or pre_push and push_args[1] == _ITEM_BASE.url)
+
     for name, url in urls:
-        if url_owner(url, profile_name, prof):
-            continue
-        bad += 1
         owner = other_owner_of_url(url, profile_name, data)
         host = parse_ssh_host(url)
         if owner:
             refuse("remote", url, "remote %s belongs to profile %s, not %s" % (name, owner, profile_name), owner)
-        elif host in data.get("unassigned_ssh_aliases", []):
+        elif host in data["unassigned_ssh_aliases"]:
             refuse("remote", url, "ssh alias %s is unassigned (owned by no profile); not allowed for %s" % (host, profile_name))
+        elif not (item and (name, url) == (_ITEM_BASE.url, _ITEM_BASE.url)) and (
+                _ITEM_URL_PATH.search(unquote(url))
+                or not url_owner(url, profile_name, prof)):
+            refuse("remote", url, "remote %s is not permitted for %s" % (name, profile_name))
+    result["checks"]["remotes"] = {"ok": not violations, "count": len(urls)}
+
+    for role in ("author", "committer"):
+        rc, ident = git(["var", "GIT_%s_IDENT" % role.upper()], wt)
+        match = re.fullmatch(r".* <([^<>]+)> [0-9]+ [+-][0-9]{4}", ident) if rc == 0 else None
+        email = match[1] if match else None
+        key = role + "_email"
+        ok = check_email(key, email, "effective %s: " % role)
+        result["checks"][key] = {"ok": ok, "value": email}
+
+    # Do not contact a remote at all after a local identity/remote refusal.
+    if not violations:
+        commits = {}
+        if item:
+            tip = _item_tip(wt, configured, push_args, rows, pre_push)
+            base = _ITEM_BASE.sha
+            commits.update((sha, (a, c)) for sha, a, c in _commit_identities(wt, tip, base))
+        elif profile_name == "conductor":
+            pin = _CONDUCTOR_BASE
+            if ([url for name, url in configured if name == "origin"] != [pin.url]
+                    or pre_push and tuple(push_args) != ("origin", pin.url)):
+                raise ConfigError("Conductor publication requires the exact approved origin URL")
+            if any(target == pin.ref for _, _, target, _ in rows):
+                raise ConfigError("Conductor's pinned source ref is read-only")
+            for _, tip, _, old in rows:
+                if tip != ZERO and old != ZERO:
+                    _ancestor(wt, old, tip)
+            _published_base(wt, pin)
+            base = pin.sha
+            tips = [row[1] for row in rows if row[1] != ZERO] if pre_push else ["HEAD"]
+            for tip in tips:
+                if pre_push:
+                    _commit(wt, tip)
+                _ancestor(wt, base, tip)
+                commits.update((sha, (a, c)) for sha, a, c in _commit_identities(wt, tip, base, pinned=True))
+        elif pre_push:
+            base = "pushed commits"
+            for _, tip, _, old in rows:
+                if tip == ZERO:
+                    continue
+                _commit(wt, tip)
+                if old != ZERO:
+                    _commit(wt, old)
+                    _ancestor(wt, old, tip)
+                commits.update((sha, (a, c)) for sha, a, c in _commit_identities(wt, tip, old if old != ZERO else None))
         else:
-            refuse("remote", url, "remote %s is not under any remote_prefixes or ssh_aliases of %s" % (name, profile_name))
-    result["checks"]["remotes"] = {"ok": bad == 0, "count": len(urls)}
+            base = default_branch_ref(wt)
+            if not base:
+                raise ConfigError("cannot determine default branch (no origin/HEAD, main or master)")
+            merge_base = _git_output(["merge-base", "HEAD", base], wt, "no merge-base between HEAD and " + base)
+            commits.update((sha, (a, c)) for sha, a, c in _commit_identities(wt, "HEAD", merge_base))
 
-    # (b) effective author email
-    rc, eff = git(["config", "user.email"], wt)
-    eff = eff if rc == 0 else ""
-    if not eff:
-        refuse("author_email", None, "no effective user.email is configured")
-    elif eff.lower() not in allowed_emails:
-        owner = other_owner_of_email(eff, profile_name, data)
-        refuse("author_email", eff, ("email belongs to profile %s, not %s" % (owner, profile_name)) if owner
-               else "email is not one of %s's git_emails" % profile_name, owner)
-    result["checks"]["author_email"] = {"ok": bool(eff) and eff.lower() in allowed_emails, "value": eff or None}
-
-    # (c) commit authors
-    if pre_push:
-        commits = pushed_commit_emails(wt, stdin_text)
-        base = "pushed commits"
-    else:
-        commits, base = branch_commit_emails(wt)
-    seen = set()
-    cbad = 0
-    for sha, em in commits:
-        if em.lower() in allowed_emails:
-            continue
-        cbad += 1
-        if em.lower() in seen:
-            continue
-        seen.add(em.lower())
-        owner = other_owner_of_email(em, profile_name, data)
-        refuse("commit_author", em, ("commit %s authored with an email of profile %s, not %s" % (sha[:9], owner, profile_name)) if owner
-               else "commit %s authored with %s, not one of %s's git_emails" % (sha[:9], em, profile_name), owner)
-    result["checks"]["commit_authors"] = {"ok": cbad == 0, "commits": len(commits), "base": base}
+        for i, role in enumerate(("author", "committer")):
+            seen = set()
+            for sha, identities in commits.items():
+                email = identities[i]
+                if email.casefold() not in seen:
+                    seen.add(email.casefold())
+                    check_email("commit_" + role, email, "commit %s %s: " % (sha[:9], role))
+            result["checks"]["commit_" + role + "s"] = {
+                "ok": not any(v["check"] == "commit_" + role for v in violations),
+                "commits": len(commits), "base": base,
+            }
 
     result["verdict"] = "refused" if violations else "pass"
     result["violations"] = violations

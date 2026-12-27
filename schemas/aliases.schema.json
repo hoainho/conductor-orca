@@ -21,6 +21,10 @@
         }
       }
     },
+    "shared_git_emails": {
+      "type": "object",
+      "const": {"nicknguyen@playpark.com": ["conductor", "playpark"]}
+    },
     "unassigned_ssh_aliases": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
   }
 }
