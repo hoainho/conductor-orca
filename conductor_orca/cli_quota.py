@@ -25,7 +25,7 @@ def _fail(prog, exc):
 def quota_gate_main(argv=None):
     p = argparse.ArgumentParser(prog="quota-gate", description="Print the quota decision JSON (shared contract, "
                                 "schema 1) for one role step. No LLM call. Exit 0 decision, 2 bad input, 3 no usage, 5 decision "
-                                "printed but a notice to Nho is not delivered yet.")
+                                f"printed but a notice to {quota.NOTICE_RECIPIENT} is not delivered yet.")
     p.add_argument("--role", required=True)
     p.add_argument("--family", required=True, help="claude | gpt | minimax")
     p.add_argument("--current", required=True, help="selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
@@ -68,23 +68,25 @@ def quota_gate_main(argv=None):
     print(json.dumps(decision, ensure_ascii=False))
     if (detail["notify_pending"] or detail["notify_unconfirmed"]) and not (a.dry_run or a.no_notify):
         if detail["notify_pending"]:
-            print("quota-gate: notice to Nho rejected, retried next run: %s" % ", ".join(detail["notify_pending"]),
-                  file=sys.stderr)
+            print(f"quota-gate: notice to {quota.NOTICE_RECIPIENT} rejected, retried next run: "
+                  + ", ".join(detail["notify_pending"]), file=sys.stderr)
         if detail["notify_unconfirmed"]:
-            print("quota-gate: notice to Nho sent but not confirmed (never resent; check Nho's inbox): %s" %
-                  ", ".join(detail["notify_unconfirmed"]), file=sys.stderr)
+            print(f"quota-gate: notice to {quota.NOTICE_RECIPIENT} sent but not confirmed "
+                  f"(never resent; check {quota.NOTICE_RECIPIENT}'s inbox): "
+                  + ", ".join(detail["notify_unconfirmed"]), file=sys.stderr)
         return 5
     return 0
 
 
 def quota_alert_main(argv=None):
     p = argparse.ArgumentParser(prog="quota-alert", description="Script-only quota alert: prints (and with --send "
-                                "messages Nho) only when the set of pools under the weekly reserve or over the 5h "
-                                "trigger changes. Exit 0 changed (and delivered), 1 unchanged, 3 no usage, 5 changed "
-                                "but not delivered (retried next run).")
+                                f"messages {quota.NOTICE_RECIPIENT}) only when the set of pools under the weekly reserve "
+                                "or over the 5h trigger changes. Exit 0 changed (and delivered), 1 unchanged, 3 no usage, "
+                                "5 changed but not delivered (retried next run).")
     p.add_argument("--usage-file")
     p.add_argument("--print", dest="print_only", action="store_true", help="show the reading; never writes state")
-    p.add_argument("--send", action="store_true", help="also send the alert to bot:Nho as a status message")
+    p.add_argument("--send", action="store_true",
+                   help=f"also send the alert to {quota.NOTICE_RECIPIENT} as a status message")
     a = p.parse_args(argv)
     try:
         code, text = quota.run_alert(_usage(a.usage_file), quota.load_rules(), send=a.send, print_only=a.print_only)
