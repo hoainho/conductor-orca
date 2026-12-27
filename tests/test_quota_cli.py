@@ -71,7 +71,7 @@ class QuotaGateCliTest(CliTest):
         self.assertFalse(os.path.exists(os.path.dirname(self.env["QUOTA_STATE"])))
         self.assertFalse(os.path.exists(self.orca_log))
 
-    def test_undelivered_notice_is_exit_5_and_retried(self):
+    def test_rejected_legacy_notice_is_retried_to_bot_boss(self):
         five = lambda left: usage(anthropic=(left, 0.1, 4 * DAY), fable=(left, 4 * DAY), minimax=(left, 0.1, 4 * DAY),
                                   codex=(("hoainho.work@x", left, 4 * DAY),), devin=(("d@x", left, 4 * DAY),))
         self.write_usage(five(0.8))
@@ -80,13 +80,25 @@ class QuotaGateCliTest(CliTest):
         with open(self.orca, "w") as f:
             f.write("#!/bin/sh\necho '{\"ok\": false}'\nexit 1\n")   # Orca refuses the message explicitly
         r = self.gate()
-        self.assertEqual(r.returncode, 5)
+        self.assertEqual(r.returncode, 5, r.stderr)
         self.assertEqual(json.loads(r.stdout)["action"], "rotate_day")
+        state_path = Path(self.env["QUOTA_STATE"])
+        state = json.loads(state_path.read_text())
+        (notice_id, notice), = state["notices"].items()
+        self.assertEqual((notice["status"], notice["attempts"]), ("pending", 1))
+        notice["to"] = "bot:Nho"
+        state_path.write_text(json.dumps(state))
+
         with open(self.orca, "w") as f:
             f.write(FAKE_ORCA)
-        self.assertEqual(self.gate().returncode, 0)            # retried and delivered
+        r = self.gate()
+        self.assertEqual(r.returncode, 0, r.stderr)
         with open(self.orca_log) as f:
-            self.assertEqual(f.read().split("\n").count("Xoay ngày ảo 1"), 1)
+            args = f.read().splitlines()
+        self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "--to"], ["bot:BOSS"])
+        self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "--subject"], ["Xoay ngày ảo 1"])
+        stored = json.loads(state_path.read_text())["notices"][notice_id]
+        self.assertEqual((stored["status"], stored["attempts"]), ("delivered", 2))
 
     def test_bad_input_is_exit_2(self):
         r = self.run_bin("quota-gate", "--role", "implement", "--family", "grok", "--current", "x/y", "--task", "T",
@@ -118,13 +130,13 @@ class QuotaAlertCliTest(CliTest):
         self.assertIn("openai-codex:A", changed.stdout)
         self.assertEqual(self.alert().returncode, 1)
 
-    def test_send_goes_to_bot_nho_only_on_change(self):
+    def test_send_goes_to_bot_boss_only_on_change(self):
         self.write_usage(usage(anthropic=(0.1, 0.1, 4 * DAY)))
         self.alert("--send")
         self.alert("--send")
         with open(self.orca_log) as f:
             args = f.read().split("\n")
-        self.assertEqual(args.count("bot:Nho"), 1)
+        self.assertEqual(args.count("bot:BOSS"), 1)
         self.assertIn("status", args)
 
     def test_print_never_writes_state(self):

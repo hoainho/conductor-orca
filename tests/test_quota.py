@@ -316,7 +316,7 @@ class RotationTest(unittest.TestCase):
         self.assertEqual(d["target"], None)  # native has a fresh budget again: stay
         self.assertAlmostEqual(d["pools"]["anthropic"]["daily_budget"], round(quota.daily_budget(
             0.6, NOW + 4 * DAY, NOW, 0.15, virtual_day=1), 4))
-        self.assertEqual([e["subject"] for e in events], ["Xoay ngày ảo 1"])
+        self.assertEqual([(e["to"], e["subject"]) for e in events], [("bot:BOSS", "Xoay ngày ảo 1")])
 
     def test_no_rotation_while_one_pool_still_has_budget(self):
         # review round 2: only pools that can serve the request count; here Devin (a Sonnet candidate) has budget
@@ -393,7 +393,7 @@ class NotifyTest(unittest.TestCase):
         self.assertIn("2026-12-13T16:31Z", body)  # anthropic weekly reset (NOW + 6.5 days)
         self.assertIn("Dự báo cạn", body)
 
-    def test_send_status_command_uses_a_body_file_and_bot_nho(self):
+    def test_send_status_command_uses_a_body_file_and_bot_boss(self):
         calls = []
 
         def runner(cmd, **kw):
@@ -409,7 +409,7 @@ class NotifyTest(unittest.TestCase):
         self.assertTrue(quota.send_status("Xoay ngày ảo 1", "nội dung", runner=runner))
         cmd, body = calls
         self.assertEqual(os.path.basename(cmd[0]), "orca")
-        self.assertEqual(cmd[1:8], ["orchestration", "send", "--to", "bot:Nho", "--type", "status", "--subject"])
+        self.assertEqual(cmd[1:8], ["orchestration", "send", "--to", "bot:BOSS", "--type", "status", "--subject"])
         self.assertEqual(cmd[8], "Xoay ngày ảo 1")
         self.assertEqual(body, "nội dung")
         self.assertFalse(os.path.exists(cmd[cmd.index("--body-file") + 1]))
