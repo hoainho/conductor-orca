@@ -89,8 +89,9 @@ def check_policy(path=None, omp_config=None):
     if _schema_errors("aliases", aliases, errors, "aliases.json"):
         errors.extend(_alias_owners(aliases, _effective_global(aliases)))
     for name, profile in sorted(data["profiles"].items()):
-        if _schema_errors("profile", profile, errors, "profiles/%s.json" % name) and any(
-                "_item_472_destination" in repo for repo in profile["repos"]):
+        if (_schema_errors("profile", profile, errors, "profiles/%s.json" % name)
+                and profile["schema_version"] == 2
+                and any("_item_472_destination" in repo for repo in profile["repos"])):
             error = _item_policy_error(profile, name)
             if error:
                 _error(errors, "invalid_item_472_destination", error, profile=name)

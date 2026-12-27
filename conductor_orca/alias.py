@@ -52,14 +52,15 @@ def aliases_path():
 
 def _read_command(args, cwd):
     try:
-        r = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
-                           text=True, errors="surrogateescape", timeout=15,
+        r = subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
                            env=dict(os.environ, GIT_NO_REPLACE_OBJECTS="1",
                                     GIT_GRAFT_FILE=os.devnull, GIT_NO_LAZY_FETCH="1",
                                     GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1"))
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""
-    return r.returncode, r.stdout.strip()
+    # Remove only the line terminator. Git's NUL-delimited records have no LF
+    # terminator, and file/worktree names may contain whitespace or literal CRs.
+    return r.returncode, os.fsdecode(r.stdout).removesuffix("\n")
 
 
 def git(args, cwd=None):
@@ -91,12 +92,13 @@ def _alias_owners(data, effective_global):
     """Both runtime and policy-check use the same ownership rules."""
     profiles = data["profiles"]
     shared = "shared_git_emails" in data
-    if shared and any(profiles.get(p, {}).get("git_emails") != [SHARED_EMAIL] for p in SHARED_PROFILES):
-        yield {"code": "invalid_shared_git_email",
-               "message": "shared_git_emails requires both profiles to list only " + SHARED_EMAIL}
-    for name in SHARED_PROFILES:
-        if set(profiles.get(name, {}).get("git_emails") or ()) - {SHARED_EMAIL}:
-            yield {"code": "invalid_git_email", "message": name + " may use only " + SHARED_EMAIL}
+    if shared:
+        if any(profiles.get(p, {}).get("git_emails") != [SHARED_EMAIL] for p in SHARED_PROFILES):
+            yield {"code": "invalid_shared_git_email",
+                   "message": "shared_git_emails requires both profiles to list only " + SHARED_EMAIL}
+        for name in SHARED_PROFILES:
+            if set(profiles.get(name, {}).get("git_emails") or ()) - {SHARED_EMAIL}:
+                yield {"code": "invalid_git_email", "message": name + " may use only " + SHARED_EMAIL}
 
     owners = {}
     for name, profile in profiles.items():
@@ -263,9 +265,11 @@ def _require_item_policy(wt):
         company = load_json(os.path.join(policy_dir(), "profiles", "playpark.json"))
     except (OSError, ValueError) as e:
         raise ConfigError("cannot read Playpark item 472 destination policy") from e
-    if not isinstance(company, dict) or not isinstance(company.get("repos"), list) or any(
-            not isinstance(entry, dict) for entry in company["repos"]):
-        raise ConfigError("malformed Playpark item 472 destination policy")
+    if not isinstance(company, dict) or company.get("schema_version") != 2:
+        raise ConfigError("item 472 requires version 2 Playpark destination policy")
+    errors = validate(company, "profile")
+    if errors:
+        raise ConfigError("malformed Playpark item 472 destination policy: " + errors[0])
     error = _item_policy_error(company, "playpark")
     if error:
         raise ConfigError(error)
@@ -279,6 +283,24 @@ def _require_item_policy(wt):
         raise ConfigError("cannot prove exact Playpark destination is private")
 
 
+def _require_item_worktree(wt, head):
+    repo_id = _ITEM_LOCAL_REPO.removeprefix("id:")
+    worktree_id = f"{repo_id}::{wt}"
+    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    rc, raw = _read_command([orca, "worktree", "show", "--environment", "local", "--worktree",
+                             "id:" + worktree_id, "--json"], wt)
+    try:
+        reply = json.loads(raw) if rc == 0 else None
+    except ValueError:
+        reply = None
+    result = reply.get("result") if isinstance(reply, dict) and reply.get("ok") is True else None
+    proof = result.get("worktree") if isinstance(result, dict) else None
+    expected = {"id": worktree_id, "repoId": repo_id, "path": wt, "head": head, "hostId": "local"}
+    if (not isinstance(proof, dict) or proof.get("isBare") is not False
+            or any(proof.get(key) != value for key, value in expected.items())):
+        raise ConfigError("Orca could not prove the exact item 472 worktree and HEAD")
+
+
 def _item_tip(wt, urls, push_args, rows, pre_push):
     if os.path.basename(wt) != _ITEM_WORKTREE or urls:
         raise ConfigError("item 472 requires its exact worktree with no configured remotes")
@@ -286,12 +308,14 @@ def _item_tip(wt, urls, push_args, rows, pre_push):
     if pre_push and (tuple(push_args) != (_ITEM_BASE.url, _ITEM_BASE.url) or len(rows) != 1
                      or rows[0][1:] != [head, _ITEM_TARGET, ZERO]):
         raise ConfigError("item 472 permits only creation of its exact destination ref from HEAD")
+    _require_item_worktree(wt, head)
     _require_item_policy(wt)
     _published_base(wt, _ITEM_BASE, _ITEM_TARGET)
     if head == _ITEM_BASE.sha and not pre_push:
         return head
     if git(["rev-list", "--parents", "-n", "1", head, "--"], wt) != (0, head + " " + _ITEM_BASE.sha):
         raise ConfigError("item 472 requires exactly one direct child of the published base")
+    # Don't collapse a rename into its destination: both changed paths must be in scope.
     paths = _git_output(["diff-tree", "--no-commit-id", "--name-only", "--no-renames",
                          "--ignore-submodules=none", "-r", "-z", _ITEM_BASE.sha, head, "--"],
                         wt, "cannot read item 472 changed paths")
@@ -311,10 +335,13 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
         raise ConfigError(error["message"])
     if profile_name not in data["profiles"]:
         raise ConfigError("unknown profile %r (known: %s)" % (profile_name, ", ".join(data["profiles"])))
-    wt = os.path.realpath(wt)
-    rc, top = git(["rev-parse", "--show-toplevel"], wt)
-    if rc or os.path.realpath(top) != wt:
-        raise ConfigError("not the top level of a git worktree: %s" % wt)
+    requested = os.path.realpath(wt)
+    rc, top = git(["rev-parse", "--show-toplevel"], requested)
+    if rc or not os.path.isabs(top):
+        raise ConfigError("not a git worktree: %s" % requested)
+    wt = os.path.realpath(top)
+    if os.path.commonpath((wt, requested)) != wt:
+        raise ConfigError("git worktree does not contain the requested path: %s" % requested)
     prof = data["profiles"][profile_name]
     violations = []
     result = {"profile": profile_name, "worktree": wt, "pre_push": pre_push, "checks": {}}
@@ -350,9 +377,14 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
     urls = configured
     if pre_push and tuple(push_args) not in configured:
         urls = configured + [tuple(push_args)]
+    shared = "shared_git_emails" in data  # Schema and ownership checks above require an explicit, exact v2 grant.
     item = profile_name == "playpark" and (
         os.path.basename(wt) == _ITEM_WORKTREE
         or pre_push and push_args[1] == _ITEM_BASE.url)
+    if item and requested != wt:
+        raise ConfigError("item 472 requires the exact worktree root")
+    if item and not shared:
+        raise ConfigError("item 472 requires the explicit shared identity in aliases schema version 2")
 
     for name, url in urls:
         owner = other_owner_of_url(url, profile_name, data)
@@ -382,7 +414,7 @@ def check(profile_name, wt, pre_push=False, push_args=(), stdin_text="", aliases
             tip = _item_tip(wt, configured, push_args, rows, pre_push)
             base = _ITEM_BASE.sha
             commits.update((sha, (a, c)) for sha, a, c in _commit_identities(wt, tip, base))
-        elif profile_name == "conductor":
+        elif profile_name == "conductor" and shared:
             pin = _CONDUCTOR_BASE
             if ([url for name, url in configured if name == "origin"] != [pin.url]
                     or pre_push and tuple(push_args) != ("origin", pin.url)):

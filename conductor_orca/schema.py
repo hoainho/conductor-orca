@@ -1,7 +1,8 @@
 """Minimal JSON Schema (draft 2020-12 subset) validator, stdlib only, plus schema loading and stamping.
 
-Supported: type (string or list), enum, const, required, dependentRequired, properties, additionalProperties (bool or schema),
-items, minItems, uniqueItems, minLength, pattern, minimum, minProperties, $ref (#/definitions/...), oneOf, anyOf.
+Supported: boolean schemas, type (string or list), enum, const, required, dependentRequired, properties,
+additionalProperties (bool or schema), items, minItems, uniqueItems, minLength, pattern, minimum,
+minProperties, $ref (#/definitions/...), oneOf, anyOf.
 Unknown keywords are ignored on purpose so schemas stay readable; the tests pin every keyword used by schemas/.
 """
 import json
@@ -21,11 +22,16 @@ SCHEMAS = {
     "judge-log-line": "judge-log-line.schema.json",
     "install-manifest": "install-manifest.schema.json",
 }
+_V2_SCHEMAS = {"profile": "profile.v2.schema.json", "aliases": "aliases.v2.schema.json"}
+
+
+def _load_schema(filename):
+    with open(os.path.join(SCHEMA_DIR, filename)) as f:
+        return json.load(f)
 
 
 def load_schema(name):
-    with open(os.path.join(SCHEMA_DIR, SCHEMAS[name])) as f:
-        return json.load(f)
+    return _load_schema(SCHEMAS[name])
 
 
 def _is(value, t):
@@ -56,8 +62,12 @@ def _resolve(ref, root):
 
 
 def _walk(value, schema, root, path, errors):
-    if "$ref" in schema:
+    if isinstance(schema, dict) and "$ref" in schema:
         schema = _resolve(schema["$ref"], root)
+    if isinstance(schema, bool):
+        if not schema:
+            errors.append("%s: not allowed by this schema" % path)
+        return
     t = schema.get("type")
     if t is not None:
         types = t if isinstance(t, list) else [t]
@@ -119,7 +129,11 @@ def validate_node(value, schema, root, path="$"):
 
 def validate(value, schema_name):
     """Return a list of error strings (empty = valid)."""
-    schema = load_schema(schema_name)
+    filename = _V2_SCHEMAS.get(schema_name)
+    if filename and isinstance(value, dict) and value.get("schema_version") == 2:
+        schema = _load_schema(filename)
+    else:
+        schema = load_schema(schema_name)
     return validate_node(value, schema, schema)
 
 

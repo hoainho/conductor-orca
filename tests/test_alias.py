@@ -40,6 +40,21 @@ class AliasGuardTest(unittest.TestCase):
         wt = make_repo(self.d, "glob@g.io", "git@github-alpha:alpha/x.git")
         self.assertEqual(self.run_check("alpha", wt)["verdict"], "pass")
 
+    def test_ordinary_profile_can_use_subdirectory_of_unusual_worktree(self):
+        wt = make_repo(self.d, "alpha@a.io", name="repo\r\n with trailing space ")
+        subdir = Path(wt, "sub dir")
+        subdir.mkdir()
+        self.assertEqual(self.run_check("alpha", wt)["verdict"], "pass")
+        self.assertEqual(self.run_check("alpha", subdir)["verdict"], "pass")
+
+    def test_v1_profiles_keep_independent_identities_and_ordinary_history(self):
+        wt = make_repo(self.d, "alpha@a.io")
+        data = alias.load_aliases(self.ap)
+        data["profiles"]["playpark"] = data["profiles"].pop("beta")
+        self.assertEqual(self.run_check("alpha", wt, aliases=data)["verdict"], "pass")
+        data["profiles"]["conductor"] = data["profiles"].pop("alpha")
+        self.assertEqual(self.run_check("conductor", wt, aliases=data)["verdict"], "pass")
+
     def test_foreign_remote_names_owner(self):
         wt = make_repo(self.d, "alpha@a.io", "https://github.com/beta/x.git")
         res = self.run_check("alpha", wt)
@@ -197,9 +212,24 @@ class PinnedAliasGuardTest(unittest.TestCase):
         sh(["git", "checkout", "-qb", "feature"], self.wt)
         self.privacy = {"full_name": "minimac-monitoring/wip-azur-wordpress", "private": True}
         self.policy.write_text(json.dumps(item_472_policy(self.base)))
+        mock.patch.dict(os.environ, {"ORCA": "fixture-orca"}).start()
+        self.orca_worktree = {}
+        self.orca_available = True
         read_command = alias._read_command
 
         def read_only_fixture(args, cwd):
+            if args[0] == "fixture-orca":
+                repo = "75cbd68b-fad4-4b37-99f4-dda7296f76b3"
+                path = os.path.realpath(self.wt)
+                worktree_id = f"{repo}::{path}"
+                self.assertEqual(args, ["fixture-orca", "worktree", "show", "--environment", "local",
+                                        "--worktree", "id:" + worktree_id, "--json"])
+                if not self.orca_available:
+                    return 1, ""
+                worktree = {"id": worktree_id, "repoId": repo, "path": path,
+                            "hostId": "local", "head": self.sha(), "isBare": False}
+                worktree.update(self.orca_worktree)
+                return 0, json.dumps({"ok": True, "result": {"worktree": worktree}})
             if args == ["gh", "api", "--hostname", "github.com", "--method", "GET",
                         "repos/minimac-monitoring/wip-azur-wordpress"]:
                 return 0, json.dumps(self.privacy)
@@ -320,6 +350,60 @@ class PinnedAliasGuardTest(unittest.TestCase):
         self.wt = str(other)
         with self.assertRaisesRegex(alias.ConfigError, "exact worktree"):
             self.push()
+
+    def test_item_refuses_unavailable_or_mismatched_orca_worktree_proof(self):
+        self.setup_repo("playpark")
+        self.commit(alias._ITEM_SCOPE + "page.php")
+        self.orca_available = False
+        with self.assertRaisesRegex(alias.ConfigError, "exact item 472 worktree"):
+            self.push()
+        self.orca_available = True
+        for field, value in (("id", "wrong"), ("repoId", "wrong"), ("path", self.wt + " "),
+                             ("head", self.base), ("hostId", "remote"), ("isBare", None)):
+            with self.subTest(field=field):
+                self.orca_worktree = {field: value}
+                with self.assertRaisesRegex(alias.ConfigError, "exact item 472 worktree"):
+                    self.push()
+
+    def test_item_requires_v2_profile_and_migrated_aliases(self):
+        self.setup_repo("playpark")
+        self.commit(alias._ITEM_SCOPE + "page.php")
+        self.policy.write_text(json.dumps(dict(item_472_policy(self.base), schema_version=1)))
+        with self.assertRaisesRegex(alias.ConfigError, "version 2 Playpark"):
+            self.push()
+        self.policy.write_text(json.dumps(item_472_policy(self.base)))
+        aliases = {"schema_version": 1, "profiles": {"playpark": SHARED_ALIASES["profiles"]["playpark"]},
+                   "unassigned_ssh_aliases": []}
+        with self.assertRaisesRegex(alias.ConfigError, "explicit shared identity"):
+            alias.check("playpark", self.wt, pre_push=True, push_args=(self.url, self.url), aliases=aliases,
+                        stdin_text=f"HEAD {self.sha()} {alias._ITEM_TARGET} {alias.ZERO}\n")
+
+    def test_item_does_not_trim_changed_paths_into_scope(self):
+        self.setup_repo("playpark")
+        self.commit(" " + alias._ITEM_SCOPE + "page.php")
+        with self.assertRaisesRegex(alias.ConfigError, "must be inside"):
+            self.push()
+
+    def test_item_checks_both_rename_paths_and_allows_control_characters_inside_scope(self):
+        self.setup_repo("playpark")
+        for source, destination in (("outside\r.name", alias._ITEM_SCOPE + "in\t\n.php"),
+                                    (alias._ITEM_SCOPE + "in\t\n.php", "outside\r.name"),
+                                    (alias._ITEM_SCOPE + "old\r.php", alias._ITEM_SCOPE + "new\t\n.php")):
+            with self.subTest(source=source, destination=destination):
+                sh(["git", "checkout", "-qB", "feature", self.base], self.wt)
+                self.commit(source, author="former@old.test", committer="former@old.test")
+                base = self.sha()
+                Path(self.wt, destination).parent.mkdir(parents=True, exist_ok=True)
+                sh(["git", "mv", "--", source, destination], self.wt)
+                self.commit()
+                with mock.patch.object(alias, "_ITEM_BASE", replace(self.pin, sha=base)):
+                    sh(["git", "fetch", "-q", self.wt, f"+{base}:{self.pin.ref}"], self.server)
+                    self.policy.write_text(json.dumps(item_472_policy(base)))
+                    if source.startswith(alias._ITEM_SCOPE) and destination.startswith(alias._ITEM_SCOPE):
+                        self.assertEqual(self.push()["verdict"], "pass")
+                    else:
+                        with self.assertRaisesRegex(alias.ConfigError, "must be inside"):
+                            self.push()
 
     def test_item_checks_scope_committer_and_one_direct_child(self):
         self.setup_repo("playpark")

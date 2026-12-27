@@ -1044,6 +1044,7 @@ def _confirm_turn_start(dispatch_id, handle, started_at):
     deadline = started_at + TURN_START_LIMIT
     cmd = _local("orchestration", "worker-show", "--dispatch", dispatch_id)
     readable, last = False, "no worker-show result before the deadline"
+    screen_handle = handle
     while (remaining := deadline - time.monotonic()) > 0:
         readable = False
         try:
@@ -1054,23 +1055,34 @@ def _confirm_turn_start(dispatch_id, handle, started_at):
             if _field(reply, "ok") is not True:
                 raise ValueError("worker-show returned no confirmed result")
             shown = reply.get("result")
-            if handle is None:
-                candidate = _field(shown, "worker", "agentTerminalHandle")
-                if isinstance(candidate, str) and re.fullmatch(r"term_[a-zA-Z0-9-]+", candidate):
-                    handle = candidate
             projection = _field(shown, "projection")
+            if (_field(shown, "dispatch", "id"), _field(shown, "worker", "dispatchId"),
+                    _field(projection, "dispatchId")) != (dispatch_id, dispatch_id, dispatch_id):
+                raise ValueError("worker-show evidence does not match the requested dispatch")
+            candidate = _field(shown, "worker", "agentTerminalHandle")
+            if handle is not None and candidate not in (None, handle):
+                raise ValueError("worker-show terminal does not match the launch terminal")
+            if handle is None and isinstance(candidate, str) and re.fullmatch(r"term_[a-zA-Z0-9-]+", candidate):
+                screen_handle = candidate
             outcome = _field(projection, "outcome")
             if not isinstance(outcome, str) or not outcome:
                 raise ValueError("worker-show projection lacks an outcome")
-            if outcome != "in_progress":
+            if outcome == "succeeded":
                 return
-            verdict = _field(projection, "liveness", "verdict")
-            activity = _field(projection, "stage", "activity")
-            if verdict == "live" and activity == "working":
-                return
-            if not all(isinstance(value, str) and value for value in (verdict, activity)):
-                raise ValueError("worker-show projection lacks liveness or activity")
-            readable, last = True, f"liveness {verdict}, activity {activity}"
+            if outcome == "in_progress":
+                verdict = _field(projection, "liveness", "verdict")
+                activity = _field(projection, "stage", "activity")
+                if verdict == "live" and activity == "working":
+                    return
+                if not all(isinstance(value, str) and value for value in (verdict, activity)):
+                    raise ValueError("worker-show projection lacks liveness or activity")
+                last = f"liveness {verdict}, activity {activity}"
+            elif outcome in SETTLED_WORKER or outcome == "cancelled":
+                # A failed or stopped launch may never have run its first turn.
+                last = f"outcome {outcome}, no affirmative start evidence"
+            else:
+                raise ValueError(f"worker-show projection has unknown outcome {outcome!r}")
+            readable = True
         except subprocess.TimeoutExpired:
             last = "worker-show timed out"
         except (OSError, ValueError) as exc:
@@ -1078,7 +1090,8 @@ def _confirm_turn_start(dispatch_id, handle, started_at):
         if (remaining := deadline - time.monotonic()) > 0:
             time.sleep(min(TURN_START_POLL, remaining))
     status = "turn not started" if readable else "could not read turn start"
-    screen = f"; inspect the screen: orca terminal read --terminal {handle} --screen" if handle is not None else ""
+    screen = (f"; inspect the screen: orca terminal read --terminal {screen_handle} --screen"
+              if screen_handle is not None else "")
     raise _TurnStartUnconfirmed(f"{dispatch_id}: {status} (last seen: {last}){screen}; do not dispatch again", 7)
 
 

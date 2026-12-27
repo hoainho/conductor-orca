@@ -81,7 +81,7 @@ def clone(value):
 
 
 SHARED_ALIASES = {
-    "schema_version": 1,
+    "schema_version": 2,
     "unassigned_ssh_aliases": [],
     "shared_git_emails": {"nicknguyen@playpark.com": ["conductor", "playpark"]},
     "profiles": {
@@ -95,7 +95,7 @@ SHARED_ALIASES = {
 
 
 def item_472_policy(base="f8212b5237cdb1032324faecc06fed526d34440a"):
-    return dict(PROFILE, company="playpark", repos=[{
+    return dict(PROFILE, schema_version=2, company="playpark", repos=[{
         "name": "azur-wp-local-382",
         "orca_repo": "id:75cbd68b-fad4-4b37-99f4-dda7296f76b3",
         "tests": {},

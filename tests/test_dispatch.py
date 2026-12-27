@@ -251,7 +251,10 @@ elif verb == "worker-show":
         if reply == "bad-json":
             print("fixture malformed poll")
             sys.exit(0)
-        print(json.dumps({"ok": True, "result": {"projection": reply}}))
+        if "projection" not in reply:
+            reply = {"dispatch": {"id": dispatch_id}, "worker": {"dispatchId": dispatch_id},
+                     "projection": dict({"dispatchId": dispatch_id}, **reply)}
+        print(json.dumps({"ok": True, "result": reply}))
         sys.exit(0)
     if "FAKE_RELEASE_SHOW" in os.environ:
         print(json.dumps({"ok": True, "result": json.loads(os.environ["FAKE_RELEASE_SHOW"])}))
@@ -320,6 +323,32 @@ class WorkerStartEffortTest(unittest.TestCase):
 
 
 class WorkerTurnDeadlineTest(unittest.TestCase):
+    def test_poll_refuses_unproven_outcomes_and_other_dispatches(self):
+        ctx = "ctx_old"
+        records = (
+            (dict(TURN_WORKING, outcome="future_success"), {}, {}, "unknown outcome"),
+            ({"outcome": "failed"}, {}, {}, "outcome failed"),
+            ({"outcome": "stopped"}, {}, {}, "outcome stopped"),
+            (dict(TURN_WORKING, dispatchId="ctx_other"), {}, {}, "requested dispatch"),
+            ({"outcome": "succeeded"}, {"dispatchId": "ctx_other"}, {}, "requested dispatch"),
+            ({"outcome": "succeeded"}, {}, {"id": "ctx_other"}, "requested dispatch"),
+        )
+        for projection, worker, context, diagnostic in records:
+            with self.subTest(projection=projection, worker=worker, context=context):
+                shown = {"dispatch": dict({"id": ctx}, **context),
+                         "worker": dict({"dispatchId": ctx, "agentTerminalHandle": "term_other"}, **worker),
+                         "projection": dict({"dispatchId": ctx}, **projection)}
+                reply = json.dumps({"ok": True, "result": shown})
+                with contextlib.redirect_stderr(io.StringIO()), \
+                        patch.object(dispatch.time, "monotonic", side_effect=[0, 60, 60]), \
+                        patch.object(dispatch, "_run", return_value=subprocess.CompletedProcess([], 0, reply)):
+                    with self.assertRaises(dispatch.DispatchError) as refused:
+                        dispatch._confirm_turn_start(ctx, None, 0)
+                self.assertEqual(refused.exception.code, 7)
+                self.assertIn(diagnostic, str(refused.exception))
+                if diagnostic == "requested dispatch":
+                    self.assertNotIn("term_other", str(refused.exception))
+
     def test_poll_timeout_uses_remaining_time_since_worker_start(self):
         now, reads = 0, []
         stderr = io.StringIO()

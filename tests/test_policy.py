@@ -90,6 +90,31 @@ class PolicyCheckTest(unittest.TestCase):
         self.write("profiles/playpark.json", profile)
         self.assertIn("invalid_item_472_destination", [e["code"] for e in self.errors()])
 
+    def test_policy_schema_accepts_only_integer_versions_one_and_two(self):
+        for version in (1, 2, 3, True, "2"):
+            with self.subTest(version=version):
+                self.write("aliases.json", dict(ALIASES, schema_version=version))
+                self.write("profiles/personal.json", dict(PROFILE, schema_version=version))
+                errors = self.errors()
+                expected = set() if type(version) is int and version in (1, 2) else {"aliases.json", "profiles/personal.json"}
+                self.assertEqual({e["source"] for e in errors if e["code"] == "schema"}, expected)
+
+    def test_v1_aliases_cannot_enable_email_sharing(self):
+        self.write("aliases.json", dict(SHARED_ALIASES, schema_version=1))
+        self.assertIn("schema", [e["code"] for e in self.errors()])
+
+    def test_v1_profile_keeps_legacy_item_metadata_but_rejects_new_fields(self):
+        profile = dict(item_472_policy(), schema_version=1)
+        item = profile["repos"][0]["_item_472_destination"]
+        new = {key: item.pop(key) for key in ("url", "path_prefix")}
+        self.write("profiles/playpark.json", profile)
+        self.assertEqual(self.errors(), [])
+        for field, value in new.items():
+            with self.subTest(field=field):
+                self.write("profiles/playpark.json", dict(profile, repos=[
+                    dict(profile["repos"][0], _item_472_destination=dict(item, **{field: value}))]))
+                self.assertIn("schema", [e["code"] for e in self.errors()])
+
     def test_required_role_must_route_to_allowed_capable_provider(self):
         providers = clone(PROVIDERS)
         providers["providers"]["devin"]["allowed_roles"].remove("implement")
