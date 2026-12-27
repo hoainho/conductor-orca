@@ -890,18 +890,37 @@ def _sweep(state, pools, rules, now, role, family, admission, running_id=None):
     return account["label"] if account else None, minimums
 
 
+def _stale_devin_ids(pools, rules, now, floor, *, check_sweep, admission, swept):
+    if pools.devin_weeks is None:
+        return []
+    inventory, weeks = pools.devin_inventory, pools.devin_weeks
+    stale = devin.stale_ids(inventory, weeks, now, floor)
+    if not check_sweep:
+        return stale
+    cfg = rules["pacing"]["devin_sweep"]
+    minimum = max(cfg["floor_left"], cfg.get("entry_margin", .01) if admission else 0)
+    # OMP can choose any selectable credential, not just the preferred seat.
+    return sorted(set(stale) | {
+        cid for cid, week in weeks.items() if devin.selectable(inventory, cid, now)
+        and (week.left <= minimum + EPS if _in_sweep_window(week.reset, now, cfg) and devin.unfunded(week.overage_balance)
+             else swept and week.left <= floor + EPS)
+    })
+
+
 def _route(ctx, state, pools, rules, sweep, minimums, cands, floors=None):
     """-> (candidate or None, reason, flags, account, funded). `None` means the step cannot run now (wait). `funded`:
     the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day.
     floors: {pool: floor} of verified reserve overrides, for the retry only."""
     on_devin, boundary = ctx["on_devin"], ctx["boundary"]
+    pinned_devin = on_devin and ctx["pin_current"]
     model = rules["models"][ctx["key"]]
     flags = []
     native_c = [c for c in cands if c["lane"] == "native"]
     devin_c = [c for c in cands if c["lane"] == "devin"]
     if model.get("devin") and not devin_c:
         flags.append("context_over_devin_limit")
-    if not any(c["model"] == ctx["key"] and c["lane"] == "native" for c in native_c):
+    model_fits = bool(devin_c) if pinned_devin else any(c["model"] == ctx["key"] for c in native_c)
+    if not model_fits:
         flags.extend(["context_over_model_limit", "needs_split"])
     current_base = ctx["current"].split(":")[0]
 
@@ -935,7 +954,7 @@ def _route(ctx, state, pools, rules, sweep, minimums, cands, floors=None):
         return dev_c, "devin_sweep", flags, sweep, status(dev_c, sweep)["trigger"] is None
 
     dev_st = status(dev_c) if dev_c else None
-    if on_devin and not boundary:            # mid-task on Devin: stay, or wait; never back to native mid-task
+    if on_devin and (pinned_devin or not boundary):   # only an unpinned task boundary can switch back to native
         if dev_c is None:
             flags.append("needs_split")
             return None, "none", flags, None, False
@@ -1006,14 +1025,17 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         cands = [c for c in cands if c["lane"] == "native"]
     fallback = rules["fallback_pool"]
     on_devin = provider_of(current) == fallback
+    pinned_devin = on_devin and pin_current
     task = state["tasks"].get(task_id)
     running_stopped = running_id is not None and (running_id in pools.devin_stopped or (
         weekly_error and failed_id == running_id))
     if running_stopped:
         weekly_error, failed_id = True, running_id
+    # A new attempt on pinned Devin must meet the sweep entry margin, not the running floor.
+    new_task = bool(boundary) if pinned_devin else not pin_current and (bool(boundary) or task is None)
     ctx = {"family": family, "key": key, "current": current, "on_devin": on_devin,
            "running_stopped": running_stopped,
-           "boundary": running_id is None and not (weekly_error or pin_current) and (bool(boundary) or task is None),
+           "boundary": running_id is None and not weekly_error and new_task,
            "pin_current": pin_current, "rate_limited": bool(rate_limited),
            "model_error": bool(model_error), "weekly_error": weekly_error, "failed_id": failed_id,
            "context_tokens": context_tokens, "share": allow_devin_share and rules.get("devin_share") is True}
@@ -1032,8 +1054,11 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
         # run that would only happen on the stay-native-unfunded path) changes nothing and sends nothing.
         trial = _rotated(state, rules, now)
         trial_sweep, trial_minimums = _sweep(trial, pools, rules, now, role, family, admission, running_seat)
-        trial_route = _route(ctx, trial, pools, rules, trial_sweep, trial_minimums, cands)
-        if trial_route[0] is not None and trial_route[4]:
+        trial_cand, trial_reason, _, _, funded = _route(ctx, trial, pools, rules, trial_sweep, trial_minimums, cands)
+        # Don't open a day for a pinned launch that dispatch must still refuse.
+        if trial_cand is not None and funded and not (pinned_devin and admission and _stale_devin_ids(
+                pools, rules, now, _reserve(trial, rules), check_sweep=bool(trial_minimums),
+                admission=admission, swept=trial_reason == "devin_sweep")):
             state, rotated = trial, True
             if notify:
                 subject, body = rotation_message(state, pools, now, rules)
@@ -1094,17 +1119,8 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     credential = int(account) if cand and cand["pool"] == "devin" and pools.devin_weeks is not None else None
     if pools.devin_weeks is not None:
         inventory, weeks = pools.devin_inventory, pools.devin_weeks
-        stale = devin.stale_ids(inventory, weeks, now, floor)
-        if credential is not None and minimums:
-            cfg = rules["pacing"]["devin_sweep"]
-            # OMP chooses the credential at launch: the preferred seat is not a pin. Every selectable seat must
-            # satisfy its own floor, including the stricter entry margin for in-window seats on a new attempt.
-            stale = sorted(set(stale) | {
-                cid for cid, week in weeks.items() if devin.selectable(inventory, cid, now)
-                and (week.left <= max(cfg["floor_left"], cfg.get("entry_margin", .01) if admission else 0) + EPS
-                     if _in_sweep_window(week.reset, now, cfg) and devin.unfunded(week.overage_balance)
-                     else swept and week.left <= floor + EPS)
-            })
+        stale = _stale_devin_ids(pools, rules, now, floor, check_sweep=credential is not None and bool(minimums),
+                                 admission=admission, swept=swept)
         if stale:
             decision["devin_stale_credentials"] = stale
             flags.append("devin_stale_credentials")

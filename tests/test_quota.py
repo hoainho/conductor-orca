@@ -195,6 +195,48 @@ class TriggerTest(unittest.TestCase):
         d, _, _ = decide(current=fable, role="plan", p=pools(anthropic=(0.9, 0.2, 6 * DAY), fable=(0.9, 6 * DAY)))
         self.assertEqual(d["action"], "continue")
 
+    def test_pinned_devin_boundary_paces_only_devin_and_uses_the_sweep_entry_margin(self):
+        selector = "devin/claude-opus-5-6:high"
+        raw = usage(devin=(("seat@example.test", .60, 4 * DAY),))
+        raw["reports"] = [row for row in raw["reports"] if row["provider"] != "anthropic"]
+        with tempfile.TemporaryDirectory() as home:
+            opts = dict(now=NOW, state_path=os.path.join(home, "gate.json"), dry_run=True, with_detail=True,
+                        context_tokens=150000, boundary=True, notify=False, allow_devin_share=False)
+            args = ("review", "claude", selector, "T-review")
+            unpinned, detail = fixture_gate(*args, raw, RULES, **opts)
+            self.assertEqual((unpinned["action"], unpinned["target"]), ("continue", "anthropic/claude-opus-5-6:high"))
+            self.assertIn("native_quota_unknown", detail["flags"])
+            pinned, detail = fixture_gate(*args, raw, RULES, pin_current=True, **opts)
+            self.assertEqual((pinned["action"], pinned["target"]), ("continue", None))
+            self.assertEqual(pinned["pools"]["devin"]["left"], .60)
+            self.assertNotIn("needs_split", detail["flags"])
+            over_limit, detail = fixture_gate(*args, raw, RULES, pin_current=True,
+                                              **dict(opts, context_tokens=272001))
+            self.assertEqual((over_limit["action"], over_limit["target"]), ("wait", None))
+            self.assertIn("needs_split", detail["flags"])
+
+            raw = usage(devin=(("seat@example.test", .01, DAY),))
+            admission, _ = fixture_gate(*args, raw, RULES, pin_current=True, **opts)
+            self.assertEqual((admission["action"], admission["reason"], admission["target"]),
+                             ("wait", "weekly_reserve", None))
+            running, _ = fixture_gate(*args, raw, RULES, pin_current=True, **dict(opts, boundary=False))
+            self.assertEqual((running["action"], running["reason"], running["target"]),
+                             ("continue", "devin_sweep", None))
+
+    def test_pinned_devin_cannot_rotate_into_an_ineligible_credential_selection(self):
+        selector = "devin/claude-opus-5-6:high"
+        with tempfile.TemporaryDirectory() as home:
+            opts = dict(now=NOW, state_path=os.path.join(home, "gate.json"), with_detail=True, boundary=True,
+                        pin_current=True, notify=False)
+            args = ("review", "claude", selector, "T-review")
+            start = usage(devin=(("stopped@example.test", 0, 4 * DAY), ("healthy@example.test", .90, 4 * DAY)))
+            fixture_gate(*args, start, RULES, **opts)
+            spent = usage(devin=(("stopped@example.test", 0, 4 * DAY), ("healthy@example.test", .60, 4 * DAY)))
+            verdict, _ = fixture_gate(*args, spent, RULES, **opts)
+            self.assertEqual((verdict["action"], verdict["reason"], verdict["virtual_day"]),
+                             ("wait", "daily_threshold", 0))
+            self.assertEqual(verdict["devin_stale_credentials"], [101])
+
     def test_devin_spelling_keeps_the_thinking_level(self):
         d, _, _ = decide(current="openai-codex/gpt-6.2-sol:xhigh", family="gpt", rate_limited=True)
         self.assertEqual(d["target"], "devin/gpt-6-2-sol:xhigh")

@@ -33,7 +33,8 @@ def quota_gate_main(argv=None):
     p.add_argument("--boundary", action="store_true", help="the step starts a new task")
     p.add_argument("--native-only", action="store_true", help="never select Devin: the profile or role does not allow it")
     p.add_argument("--no-devin-share", action="store_true", help="keep native-first pacing for a pinned route")
-    p.add_argument("--pin-current", action="store_true", help="pace only the recorded selector of a resumed route")
+    p.add_argument("--pin-current", action="store_true", help="pace only the exact current selector; "
+                   "on Devin, use --boundary for a new attempt")
     errors = p.add_mutually_exclusive_group()
     errors.add_argument("--rate-limited", action="store_true", help="the current provider answered 429 / usage limit")
     errors.add_argument("--weekly-exhausted", action="store_true", help="the current Devin turn hit its weekly limit")

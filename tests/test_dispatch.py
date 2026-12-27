@@ -322,6 +322,20 @@ class WorkerStartEffortTest(unittest.TestCase):
         self.assertEqual(command[command.index("--effort") + 1], expected)
 
 
+class QuotaResponseTest(unittest.TestCase):
+    def test_pinned_devin_quota_rejects_unexpected_targets(self):
+        selector = "devin/claude-opus-5-6:high"
+        for target in ("anthropic/claude-opus-5-6:high", "devin/claude-opus-5-6:xhigh",
+                       "devin/claude-sonnet-5-6:high", ""):
+            with self.subTest(target=target):
+                response = dict(schema=1, role="review", family="claude", current=selector,
+                                action="continue", reason="none", target=target)
+                with patch.object(dispatch, "_run", return_value=subprocess.CompletedProcess([], 0, json.dumps(response))):
+                    with self.assertRaisesRegex(route_decision.DecisionError, "not the approved model on Devin"):
+                        dispatch._quota("review", "claude", selector, "T-review", 150000,
+                                        boundary=True, pin_current=True, dry_run=True)
+
+
 class WorkerTurnDeadlineTest(unittest.TestCase):
     def test_poll_refuses_unproven_outcomes_and_other_dispatches(self):
         ctx = "ctx_old"
@@ -3612,7 +3626,85 @@ else:
                          ("review", selector, True))
 
     OPUS = "anthropic/claude-opus-5-6:high"
+    OPUS_DEVIN = "devin/claude-opus-5-6:high"
     ASTRA_DEVIN = "devin/gpt-6-3-astra:high"
+
+    def approved_devin_review(self):
+        self.review_task(writer="devin/gpt-6-2-sol:high", high_risk=True, context_tokens=150000)
+        self.spec.write_text("Read-only fixture review. Do not change the worktree.\n", encoding="utf-8")
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("high_risk", json.loads(result.stdout)["escalation_reasons"])
+        self.env["FAKE_OWNER_TEXT"] = f"Approve the read-only review on {self.OPUS_DEVIN}."
+        return self.approved(selector=self.OPUS_DEVIN)
+
+    def test_approved_devin_review_launches_exactly_after_read_only_preview_and_rotation(self):
+        receipt = self.approved_devin_review()
+        receipt_path = self.decision_file(receipt)
+        original = receipt_path.read_bytes()
+        flags = ("--decision", receipt, "--selector", self.OPUS_DEVIN)
+        state_path = Path(self.env["QUOTA_STATE"])
+        reading = usage(devin=(("seat@example.test", .60, 4 * DAY),))
+        reading["reports"] = [row for row in reading["reports"] if row["provider"] != "anthropic"]
+        self.write_json(self.env["USAGE"], reading)
+        preview = self.launch(*flags, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(f"--agent omp --model {self.OPUS_DEVIN}", preview.stdout)
+        self.assert_exact_no_start(receipt)
+
+        # Native telemetry is now healthy, but only the approved Devin pool can serve this request.
+        initial = usage(devin=(("seat@example.test", .90, 4 * DAY),))
+        fixture_gate("review", "claude", self.OPUS_DEVIN, "T-review", initial, RULES, now=NOW,
+                     state_path=self.env["QUOTA_STATE"], notify=False, boundary=True, pin_current=True)
+        self.write_json(self.env["USAGE"], usage(devin=(("seat@example.test", .60, 4 * DAY),)))
+        baseline_state = state_path.read_bytes()
+        preview = self.launch(*flags, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn(f"--agent omp --model {self.OPUS_DEVIN}", preview.stdout)
+        self.assertEqual(state_path.read_bytes(), baseline_state)
+        self.assertEqual(self.starts(), [])
+        self.assertFalse(receipt_path.with_suffix(".used").exists())
+        self.assertFalse(Path(self.env["ORCA_LEDGER"]).exists())
+
+        result = self.launch(*flags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [start] = self.starts()
+        self.assertEqual(start[start.index("--model") + 1], self.OPUS_DEVIN)
+        self.assertEqual(start[start.index("--effort") + 1], "high")
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["selected"], row["model_launched"], row["provider"], row["decision_id"], row["reason"]),
+                         (self.OPUS_DEVIN, self.OPUS_DEVIN, "devin", receipt, "virtual_day"))
+        self.assertFalse(row.get("independence_waived_quota"))
+        self.assertEqual(json.loads(state_path.read_bytes())["virtual_day"], 1)
+        self.assertEqual(receipt_path.read_bytes(), original)
+        self.assertEqual(receipt_path.with_suffix(".used").read_bytes(), original)
+        replay = self.launch(*flags)
+        self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertIn("already used", replay.stderr)
+        self.assertEqual(self.starts(), [start])
+
+    def test_approved_devin_review_waits_without_launching_or_consuming(self):
+        receipt = self.approved_devin_review()
+        for seats, diagnostic in (
+                ((("reserve@example.test", .15, 4 * DAY),), "weekly_reserve"),
+                ((("floor@example.test", .01, DAY), ("healthy@example.test", .60, DAY)), "devin_stale_credentials"),
+                ((("stale@example.test", .60, DAY),), "devin_quota_unknown"),
+                ((("short@example.test", .60, 4 * DAY),), "window_5h")):
+            with self.subTest(seats=seats):
+                reading = usage(devin=seats)
+                first_seat = next(row for row in reading["reports"] if row["provider"] == "devin")
+                if diagnostic == "devin_quota_unknown":
+                    first_seat["fetchedAt"] = 0
+                elif diagnostic == "window_5h":
+                    first_seat["limits"].append({"window": {"id": "5h"}, "amount": {"remainingFraction": .15}})
+                self.write_json(self.env["USAGE"], reading)
+                result = self.launch("--decision", receipt)
+                self.assertEqual(result.returncode, 5, result.stderr)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(self.starts(), [])
+                self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+                self.assertFalse(Path(self.env["ORCA_LEDGER"]).exists())
 
     def review_task(self, task="T-review", writer=SONNET, **extra):
         value = dict({"id": task, "role": "review", "tier": "S"}, **extra)

@@ -241,6 +241,8 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
     decision = json.loads(result.stdout)
     if (decision["schema"], decision["role"], decision["family"], decision["current"]) != (1, role, family, current):
         raise DispatchError("quota-gate returned a decision for a different route")
+    if pin_current and common.provider_of(current) == "devin" and decision["target"] not in (None, current):
+        raise route_decision.DecisionError("quota target is not the approved model on Devin")
     stale = decision.get("devin_stale_credentials") or []
     if stale and all(devin.credential_id(cid) is not None for cid in stale):
         print("dispatch: devin_stale_credentials: " + ", ".join(map(str, stale)), file=sys.stderr)
@@ -1283,12 +1285,13 @@ def _dispatch(args):
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
     share = decision is None and devin_allowed
+    pin_devin = decision is not None and common.provider_of(requested) == "devin"
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=owner_review,
+                                            allow_devin_share=share, pin_current=owner_review or pin_devin,
                                             native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
