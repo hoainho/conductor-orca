@@ -127,6 +127,65 @@ print(os.environ["WORKER_RECEIPT"])
         rows = [json.loads(line) for line in self.path.read_text().splitlines()]
         self.assertEqual([row["outcome"] for row in rows], ["pending", "abandoned"])
 
+    def test_observer_exit_status_does_not_prevent_recording_result(self):
+        with self.path.open("a") as handle:
+            print(json.dumps(dict(self.pending, dispatch_event=None, harness="omp", event_type="run",
+                                  exit=-15, run_status="aborted", outcome="abandoned")), file=handle)
+        result = self.run_result("--outcome", "send_back", "--evidence", "review:ctx_review")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["outcome"], "send_back")
+
+    def test_replace_records_new_evidence_and_preserves_the_superseded_line(self):
+        self.path.write_text(self.initial + '{bad json\n' + json.dumps(
+            dict(self.pending, dispatch_event=None, outcome="accepted")) + "\n")
+        before = self.path.read_text()
+        stale = self.run_result("--replace", "2", "--outcome", "send_back", "--evidence", "review:ctx_review")
+        self.assertEqual(stale.returncode, 2, stale.stderr)
+        self.assertIn("line 3", stale.stderr)
+        fixed = self.run_result("--replace", "3", "--outcome", "send_back", "--evidence", "review:ctx_review")
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+        self.assertTrue(self.path.read_text().startswith(before))
+        result = json.loads(fixed.stdout)
+        self.assertEqual((result["replaces_line"], result["result_evidence"], result["outcome"]),
+                         (3, "review:ctx_review", "send_back"))
+        self.assertEqual(len(self.path.read_text().splitlines()), 4)
+        latest = self.run_result("--outcome", "send_back", "--evidence", "review:ctx_review")
+        self.assertEqual(latest.returncode, 0, latest.stderr)
+        same_evidence = self.run_result("--replace", "4", "--outcome", "failed", "--evidence", "review:ctx_review")
+        self.assertEqual(same_evidence.returncode, 2, same_evidence.stderr)
+        self.assertIn("new evidence", same_evidence.stderr)
+        self.assertEqual(len(self.path.read_text().splitlines()), 4)
+
+    def test_concurrent_replacements_cannot_both_replace_the_same_line(self):
+        first = self.run_result("--outcome", "accepted", "--evidence", "owner:old")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        barrier = self.root / "barrier"
+        barrier.mkdir()
+        env = dict(self.env(), RESULT_BARRIER=str(barrier))
+        common = ("--replace", "2", "--outcome", "send_back", "--evidence")
+        with subprocess.Popen(self.command(*common, "review:first"), env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as one, \
+                subprocess.Popen(self.command(*common, "review:second"), env=env, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True) as two:
+            results = [proc.communicate(timeout=10) for proc in (one, two)]
+        self.assertEqual(sorted([one.returncode, two.returncode]), [0, 2], results)
+        winner, loser = (results if one.returncode == 0 else results[::-1])
+        self.assertIn("line 3", loser[1])
+        original, fixed = (json.loads(line) for line in self.path.read_text().splitlines()[1:])
+        self.assertEqual(original, json.loads(first.stdout))
+        self.assertEqual(fixed, json.loads(winner[0]))
+        self.assertEqual(fixed["replaces_line"], 2)
+
+    def test_result_starts_on_new_line_after_a_torn_tail(self):
+        torn = self.initial.encode() + b'{"company":"personal","dispa'
+        self.path.write_bytes(torn)
+        result = self.run_result("--outcome", "accepted", "--evidence", "owner:e42")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        content = self.path.read_bytes()
+        self.assertTrue(content.startswith(torn + b"\n"))
+        self.assertEqual(len(content.splitlines()), 3)
+        self.assertEqual(json.loads(content.splitlines()[-1]), json.loads(result.stdout))
+
     def test_legacy_verdict_is_not_overwritten(self):
         with self.path.open("a", encoding="utf-8") as handle:
             print(json.dumps(dict(self.pending, dispatch_event=None, event_type="verdict",

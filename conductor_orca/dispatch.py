@@ -1146,20 +1146,26 @@ def _require_predecessor_result(args, task):
     since = ledger.timestamp(cutoff)
     if since is None:
         raise DispatchError("CONDUCTOR_REQUIRE_OUTCOME_FROM must be an ISO-8601 timestamp or date")
+    if since > datetime.now(timezone.utc):
+        print("dispatch: warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future; gate inactive", file=sys.stderr)
+        return
     lineage = model_route.task_lineage(task)
+    if "lineage" not in task:
+        fallback = "using task id" if lineage is not None else "cannot check predecessor outcomes"
+        print(f"dispatch: warning: task has no explicit lineage; {fallback}", file=sys.stderr)
     if lineage is None:
         return
     latest, latest_at, done = None, since, set()
     try:
-        with open(common.ledger_path(), encoding="utf-8") as handle:
-            for row in ledger.jsonl_records(handle):
+        with open(common.ledger_path(), "rb") as handle:
+            for _, row in ledger.dispatch_records(handle):
                 if row.get("company") != args.profile:
                     continue
                 if ledger.final_outcome(row):
                     done.add(row.get("dispatch"))
-                if (ledger.launch_event(row) and row.get("role") in ledger.WRITER_ROLES
+                if (ledger.launch_event(row) and row["role"] in ledger.WRITER_ROLES
                         and ledger.work_key(row) == (str(args.item), lineage)
-                        and (opened := ledger.timestamp(row.get("ts"))) is not None and opened >= latest_at):
+                        and (opened := ledger.timestamp(row["ts"])) >= latest_at):
                     latest, latest_at = row, opened
     except FileNotFoundError:
         return  # No launch to close on a new ledger.

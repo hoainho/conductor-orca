@@ -59,6 +59,7 @@ class ObserverTest(unittest.TestCase):
         row = json.loads(self.ledger.read_text())
         self.assertEqual((seen["run_id"], row["run_id"], row["bot"], row["company"], row["item"], row["task"]),
                          (RUN_ID, RUN_ID, "Nick", "personal", "42", "task_42"))
+        self.assertEqual((row["exit"], row["outcome"]), (7, "pending"))
         self.assertEqual((row["run_status"], row["model_requested"], row["model_actual"], row["provider"], row["account"]),
                          ("failed", "@implement", "model-b", "devin", "22"))
         self.assertEqual(row["tokens"], {"input": 0, "output": 6, "cache_read": 10})

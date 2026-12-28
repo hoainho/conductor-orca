@@ -42,9 +42,13 @@ def _epoch(value):
 
 
 def _cwd(value):
-    if isinstance(value, str) and Path(value).is_absolute():
-        return Path(value).resolve()
-    return None
+    if not isinstance(value, str):
+        return None
+    path = Path(value)
+    try:
+        return path.resolve() if path.is_absolute() else None
+    except (OSError, ValueError, RuntimeError):
+        return None
 
 
 def _harness(row):
@@ -86,16 +90,17 @@ def _header(path, harness):
     return None, None
 
 
-def _session_index(roots, companies, aliases, targeted, profile, home, earliest, until):
+def _session_index(roots, companies, aliases, targeted, foreign, profile, home, earliest, until):
     """Inspect headers only in unambiguous buckets of selected-profile worktrees."""
     owners, wanted = defaultdict(set), defaultdict(set)
     for cwd, profiles in companies.items():
+        owned = not any(cwd.is_relative_to(parent) for parent in foreign)
         for harness in roots:
             for alias in aliases[cwd]:
                 for bucket in _buckets(harness, alias, home):
                     key = harness, bucket
                     owners[key].update(profiles)
-                    if (harness, cwd) in targeted:
+                    if owned and (harness, cwd) in targeted:
                         wanted[key].add(cwd)
     index = defaultdict(list)
     scoped = set(targeted)
@@ -132,7 +137,8 @@ def _children(path, harness, started, until, foreign):
         if child.name == "changes.jsonl" or child.is_symlink() or not child.is_file():
             continue
         cwd, start = _header(child, harness)
-        if start is not None and started <= start <= until and cwd not in foreign:
+        if (cwd is not None and start is not None and started <= start <= until
+                and not any(cwd.is_relative_to(parent) for parent in foreign)):
             yield child
             if harness == "omp":
                 yield from _children(child, harness, started, until, foreign)
@@ -206,15 +212,15 @@ def _bounds(values):
             for name, fraction in (("p50", .50), ("p95", .95))} | {"samples": len(values)}
 
 
-def _summary(attempts):
-    # Latest attempt for each (item, lineage, role) represents that job. One role/model group may
-    # see an earlier attempt than the overall view (views are not additive for successes).
+def _summary(attempts, role=None):
+    # Latest attempt for each (item, lineage, role) represents that job. A model group may
+    # see an earlier attempt than the overall view; the views are not additive.
     jobs = {(a["item"], a["lineage"], "implement" if a["role"] in ledger.WRITER_ROLES else a["role"]): a
             for a in attempts}
-    outcomes = Counter(a["outcome"] for a in jobs.values())
-    review_sent_back = sum(a["role"] == "review" and a["outcome"] == "send_back" for a in jobs.values())
-    final = len(jobs) - outcomes[NA]
-    passed = outcomes["accepted"] + review_sent_back
+    outcomes, reviews = Counter(), Counter()
+    for a in jobs.values():
+        (reviews if a["role"] == "review" else outcomes)[a["outcome"]] += 1
+    final = sum(outcomes[o] for o in ledger.FINAL_OUTCOMES)
     metrics = {}
     for key in METRICS:
         values = [a[key] for a in attempts if key in a and a[key] != NA]
@@ -225,33 +231,18 @@ def _summary(attempts):
             key = a["item"], a["lineage"]
             repairs[key] = max(repairs.get(key, 0), a["repair_round"])
     metrics["repair_rounds"] = dict(total=sum(repairs.values()), lineages=len(repairs))
-    return dict(attempts=len(attempts), coverage=dict(Counter(a["match"] for a in attempts)),
-                success=dict(final=final, missing=outcomes[NA], fraction=passed / final if final else NA,
-                             accepted=outcomes["accepted"], failed=outcomes["failed"], abandoned=outcomes["abandoned"],
-                             send_back=outcomes["send_back"] - review_sent_back, review_send_back=review_sent_back),
-                run_states=dict(Counter(a["run_status"] for a in attempts)),
-                active_s=_bounds(a["active_s"] for a in attempts if "active_s" in a),
-                wall_s=_bounds(a["wall_s"] for a in attempts if "wall_s" in a), metrics=metrics)
-
-
-def _proposal(row, evidence, state):
-    # Copy verified statuses only, not free-form evidence, report contents, or task bodies.
-    tests = {key: value for key, value in _obj(evidence.get("tests")).items()
-             if key in ("verify", "e2e", "ci") and value in ("pass", "fail", "pending", "n/a")}
-    review = evidence.get("review")
-    review = review if review in ("accept", "send_back") else NA
-    proposed = NA
-    if row["role"] != "review":
-        if review == "send_back":
-            proposed = "send_back"
-        elif "fail" in tests.values():
-            proposed = "failed"
-        elif review == "accept" or "pass" in tests.values():
-            proposed = "accepted"
-    return dict(dispatch=row["dispatch"], item=row["item"], lineage=row["lineage"], role=row["role"],
-                run_status=state.run_status, completed_at=state.completed_at, proposed_outcome=proposed,
-                evidence=dict(dispatch_status=state.status, review=review, tests=tests,
-                              ledger_ts=evidence.get("ts", NA)))
+    result = dict(attempts=len(attempts), coverage=dict(Counter(a["match"] for a in attempts)),
+                  run_states=dict(Counter(a["run_status"] for a in attempts)),
+                  active_s=_bounds(a["active_s"] for a in attempts if "active_s" in a),
+                  wall_s=_bounds(a["wall_s"] for a in attempts if "wall_s" in a), metrics=metrics)
+    if role != "review":
+        result["outcomes"] = dict(final=final, missing=outcomes[NA], **{o: outcomes[o] for o in ledger.FINAL_OUTCOMES})
+    if reviews:
+        result["review"] = dict(accepted=reviews["accepted"], send_back=reviews["send_back"])
+    if role in ledger.WRITER_ROLES:
+        result["success"] = dict(accepted=outcomes["accepted"], final=final, missing=outcomes[NA],
+                                 fraction=outcomes["accepted"] / final if final else NA)
+    return result
 
 
 def _statuses(rows, finals):
@@ -270,7 +261,7 @@ def _statuses(rows, finals):
 
 def _report(rows, args, since, until, roots, home):
     companies, aliases = defaultdict(set), defaultdict(set)
-    launches, finals, evidence = {}, {}, {}
+    launches, finals, retried = {}, {}, set()
     # Keep launch history outside the window for detecting reuse, never for charging metrics.
     for row in rows:
         profile = row.get("company")
@@ -282,18 +273,19 @@ def _report(rows, args, since, until, roots, home):
             continue
         if ledger.launch_event(row):
             launches.setdefault(d, row)
+            if opened <= until and row.get("retry_of"):
+                retried.add(row["retry_of"])
         elif opened <= until and ledger.final_outcome(row):
             finals[d] = row
-        elif opened <= until and (row.get("review") in ("accept", "send_back") or _obj(row.get("tests"))):
-            evidence[d] = row
     ordered = sorted(launches.values(), key=lambda r: _epoch(r["ts"]))
     window = [r for r in ordered if since <= _epoch(r["ts"]) <= until]
     by_path = defaultdict(list)
     for row in ordered:
         by_path[_harness(row), _cwd(row.get("worktree_path"))].append(row)
+    foreign = {cwd for cwd, profiles in companies.items() if profiles != {args.profile}}
     indexed, scope_excluded = _session_index(roots, companies, aliases,
         {(_harness(r), cwd) for r in window if _harness(r) and (cwd := _cwd(r.get("worktree_path"))) is not None},
-        args.profile, home, since, until)
+        foreign, args.profile, home, since, until)
     matches, claims, next_start = {}, Counter(), {}
     for key, sessions in indexed.items():
         group = by_path[key]
@@ -304,9 +296,8 @@ def _report(rows, args, since, until, roots, home):
             claims.update(p for _, p in found)
             if i + 1 < len(group):
                 next_start[row["dispatch"]] = _epoch(group[i + 1]["ts"])
-    foreign = {cwd for cwd, profiles in companies.items() if profiles != {args.profile}}
     statuses = _statuses(window, finals)
-    attempts, overdue, proposals, model_groups, task_groups = [], [], [], defaultdict(list), defaultdict(list)
+    attempts, overdue, model_groups, task_groups = [], [], defaultdict(list), defaultdict(list)
     for launch in window:
         d, role = launch["dispatch"], launch["role"]
         model = launch.get("model_launched") or NA
@@ -351,16 +342,12 @@ def _report(rows, args, since, until, roots, home):
         attempts.append(a)
         model_groups[role, model].append(a)
         task_groups[item, lineage].append(a)
-        if not final and ended_in_window:
-            proposal = _proposal(a, evidence.get(d, {}), state)
-            if proposal["proposed_outcome"] != NA:
-                proposals.append(proposal)
-            if until - ended > 86400:
-                overdue.append(proposal)
+        if not final and d not in retried and ended_in_window and until - ended > 86400:
+            overdue.append({key: a[key] for key in ("dispatch", "item", "lineage", "role", "run_status", "completed_at")})
     result = dict(profile=args.profile, days=args.days, window_start=datetime.fromtimestamp(since, timezone.utc).isoformat(),
                   as_of=datetime.fromtimestamp(until, timezone.utc).isoformat(), total=_summary(attempts),
-                  by_role_model=[dict(role=key[0], model=key[1], **_summary(group))
-                                 for key, group in sorted(model_groups.items())], overdue=overdue, proposals=proposals)
+                  by_role_model=[dict(role=role, model=model, **_summary(group, role))
+                                 for (role, model), group in sorted(model_groups.items())], overdue=overdue)
     if args.by_task:
         result.update(by_task=[dict(item=key[0], lineage=key[1], **_summary(group))
                                for key, group in sorted(task_groups.items())], attempts=attempts)
@@ -390,8 +377,9 @@ def main(argv=None):
     roots = {"omp": ((args.omp_sessions or home / ".omp/agent/sessions").resolve(),),
              "claude": tuple(dict.fromkeys(p.resolve() for p in claude))}
     try:
-        with args.ledger.open(encoding="utf-8") as handle:
-            result = _report(ledger.jsonl_records(handle), args, since.timestamp(), as_of.timestamp(), roots, home)
+        with args.ledger.open("rb") as handle:
+            rows = (row for _, row in ledger.dispatch_records(handle))
+            result = _report(rows, args, since.timestamp(), as_of.timestamp(), roots, home)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"session-report: cannot read report evidence ({type(exc).__name__})", file=sys.stderr)
         return 2

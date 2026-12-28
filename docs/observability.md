@@ -306,8 +306,9 @@ worker process for telemetry requires support at the Orca launcher.
 `bin/session-report` reads the personal ledger and owned local session buckets
 for the last seven rolling days. Use `--by-task` for item/lineage summaries and
 per-dispatch metrics, and `--since`/`--as-of` to pin a launch window. `--profile`
-scopes the report; worktrees shared by companies are excluded. Ambiguous and
-reused journals are not billed to any candidate. The report prints coverage,
+scopes the report; journals in or below another company's worktree and journals
+in shared worktrees are excluded. Ambiguous and reused journals are not billed
+to any candidate. The report prints coverage,
 nearest-rank p50/p95 over observed sessions, and wall time alongside active
 time (wall time minus each gap strictly longer than 15 minutes). Orca launch
 and completion timestamps bound measured activity when available. Model groups
@@ -320,7 +321,10 @@ Set `CONDUCTOR_REQUIRE_OUTCOME_FROM=<UTC rollout timestamp>` in the bot's
 dispatch environment to require a final result before starting another
 implement/repair on the same item and lineage. Unset it to disable the gate.
 Pre-cutoff launches, review dispatches, and quota handoffs are not blocked.
-Unconfirmed Orca status warns and allows the launch.
+A future cutoff warns and leaves the gate inactive. A missing lineage warns and
+falls back to the task ID when present; set an explicit lineage to match after
+a task ID change. Unconfirmed Orca status warns and allows the launch. The gate
+and report skip malformed or incomplete ledger rows and warn with the count.
 
 After observing the review, test artifact, or owner decision, record the
 outcome of the exact ended dispatch (uses the same `ORCA_LEDGER` as `dispatch`):
@@ -332,15 +336,29 @@ bin/ledger-append result --profile personal --dispatch ctx_example \
 
 Use `accepted`, `send_back`, `failed`, or `abandoned`. The reference identifies
 the evidence the operator inspected; the command verifies the Orca dispatch
-state, not the evidence contents. It never infers `accepted` from
-`worker_done`. Identical retries are idempotent; conflicting outcomes are
-refused. For reviews, `send_back` describes the reviewed work, not a failed
-review. Success uses the latest launch per job (item, lineage and role) in
-each view, only among jobs with an explicit final result. Missing results
-remain visible. `overdue` lists window dispatches confirmed ended over 24
-hours ago without a result. `proposals` lists read-only suggestions backed by
-structured test or review evidence on the exact dispatch, regardless of
-age; they require owner approval. Repair rounds report the highest recorded
+state, not the evidence contents. Neither `worker_done` nor `observer-run`
+exit status is a final outcome. Legacy final ledger rows without evidence still open the gate
+for compatibility; the gate alone does not guarantee evidence exists.
+
+Identical result retries are idempotent. To correct a mistake, use `--replace LINE`
+with the current result's 1-based ledger line (reported when an ordinary write
+conflicts) and a new evidence reference:
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --replace 42 --outcome accepted --evidence test:rerun
+```
+
+This appends a result that references the superseded line; the old line stays
+intact. The report and gate use the new result. A concurrent correction that
+already replaced the named line makes a second correction fail as stale.
+
+Counts use the latest launch per job (item, lineage and role) in each view.
+Only `implement` and `fix` role/model groups show a `success` fraction:
+`accepted / final`, with `final` and `missing` shown alongside it. Review
+conclusions are separate `accepted` and `send_back` counts, not successes.
+`overdue` lists dispatches confirmed ended over 24 hours ago without a result
+or a successor linked by `retry_of`. Repair rounds report the highest recorded
 round per writer lineage in each group, without counting its quota handoffs.
 
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
@@ -418,3 +436,8 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 * Single-token string fields remain sender-chosen (see Value rules).
 * Ledger delivery is at-least-once, not exactly-once.
 * SQLite, not Postgres, backs Phoenix.
+* N4: A zero-token OMP call with zero recorded cost can make a session's estimated cost `NA`.
+* N6: Parallel reviews for the same item and lineage collapse to the latest review in a summary.
+* N8: Session matching by cwd and time can include an unrelated manually opened session even if the model differs.
+* N13: The report's 30-second Orca query deadline can leave run status `NA` without a separate warning.
+* N14: Cost recorded only on a pending run row is not reflected in the report's `paid_usd`.

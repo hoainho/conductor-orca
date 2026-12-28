@@ -431,6 +431,62 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
                 self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
 
+    def test_observer_exit_status_does_not_open_outcome_gate(self):
+        row = self.outcome_predecessor()
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp", event_type="run",
+                                  exit=1, run_status="failed", outcome="failed")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("has no final outcome", result.stderr)
+
+    def test_append_only_result_replacement_satisfies_the_gate(self):
+        self.outcome_predecessor()
+        command = [sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result", "--profile",
+                   "personal", "--dispatch", "ctx_prev"]
+        for args in (("--outcome", "accepted", "--evidence", "owner:first"),
+                     ("--replace", "2", "--outcome", "send_back", "--evidence", "review:recheck")):
+            result = subprocess.run([*command, *args], env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = len(self.records("CALLS"))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+        self.assertNotIn("worker-show", [c["args"][1] for c in self.records("CALLS")[before:]])
+
+    def test_bad_ledger_rows_do_not_block_unrelated_implement(self):
+        row = self.outcome_predecessor(lineage="elsewhere")
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("ab") as handle:
+            handle.write(b'{"broken":"\xff"}\n{broken\n')
+            for bad in (dict(company="personal", dispatch=["a"], outcome="accepted"),
+                        dict(row, dispatch="short", role=None),
+                        dict(row, dispatch="overflow", lineage="same", ts="0001-01-01T00:00:00+05:00")):
+                handle.write((json.dumps(bad) + "\n").encode())
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(json.loads(path.read_bytes().splitlines()[-1])["dispatch"], "ctx_old")
+        self.assertIn("warning: skipped 5 malformed or incomplete ledger rows", result.stderr)
+
+    def test_gate_warns_when_using_task_id_or_no_lineage(self):
+        self.outcome_predecessor(lineage="old-id")
+        for task, code in (({"id": "old-id"}, 2), ({"id": "new-id"}, 0), ({}, 0)):
+            with self.subTest(task=task):
+                self.write_json(self.task, dict(task, role="implement", tier="S"))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("warning: task has no explicit lineage", result.stderr)
+
+    def test_gate_warns_when_cutoff_is_in_the_future(self):
+        self.outcome_predecessor()
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "9999-01-01"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future", result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
     def test_gate_exempts_other_lineage_company_item_pre_cutoff_final_and_review(self):
         for prior, role in (
             ({"lineage": "elsewhere"}, "implement"), ({"company": "other"}, "implement"),
@@ -441,7 +497,7 @@ class DispatchTest(unittest.TestCase):
                 row = self.outcome_predecessor()
                 if prior.get("outcome"):
                     with Path(self.env["ORCA_LEDGER"]).open("a", encoding="utf-8") as handle:
-                        print(json.dumps(dict(row, dispatch_event="result", **prior)), file=handle)
+                        print(json.dumps(dict(row, dispatch_event="core_repair_checkpoint", **prior)), file=handle)
                 else:
                     self.outcome_predecessor(**prior)
                 self.write_json(self.task, {"id": "new", "lineage": "same", "role": role,
