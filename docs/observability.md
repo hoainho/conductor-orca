@@ -360,10 +360,11 @@ Only `implement` and `fix` role/model groups show a `success` fraction:
 `accepted / final`, with `final` and `missing` shown alongside it. Review
 conclusions show `accepted`, `send_back`, and `missing` counts, not successes.
 `overdue` lists dispatches confirmed ended over 24 hours ago without a result
-or a successor linked by `retry_of`. `overdue_unknown` counts otherwise eligible
-dispatches whose Orca status could not be confirmed. The report warns once with
-the total number of unknown statuses and excludes those attempts from usage and
-time metrics; an otherwise matching session is marked `status_unknown`.
+or a successor linked by `retry_of`. `overdue_unknown` counts dispatches launched
+over 24 hours ago that have no result or successor and whose status is unknown.
+A terminal dispatch with no usable end time is also unknown. The report warns
+once with the total number of unknown statuses and excludes those attempts from
+usage and time metrics; an otherwise matching session is marked `status_unknown`.
 Repair rounds report the highest recorded
 round per writer lineage in each group, without counting its quota handoffs.
 

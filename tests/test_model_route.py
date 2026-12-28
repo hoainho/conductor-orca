@@ -160,6 +160,41 @@ class ModelRouteTest(unittest.TestCase):
         self.assertEscalates(got, "new_permission")
         self.assertNotIn("history_flags_not_inherited", got)
 
+    def test_new_permission_history_applies_to_identityless_current_task(self):
+        source = dict(BASE_TASK, lineage="source", tags=["new_permission"])
+        model_route.route(source, RULES, POLICY, ask=fake_ask(), log_path=self.log, profile="p", item=1)
+        for identity in ({}, {"id": 5}, {"id": ["x"]}, {"id": "  "}):
+            with self.subTest(identity=identity):
+                got = model_route.route({"role": "implement", **identity}, RULES, POLICY, ask=fake_ask(),
+                                        log_path=self.log, profile="p", item=1, persist=False)
+                self.assertEscalates(got, "new_permission")
+                self.assertNotIn("history_flags_not_inherited", got)
+
+    def test_new_permission_history_applies_without_valid_audited_id(self):
+        for invalid_id in (5, ["x"], "  "):
+            with self.subTest(invalid_id=invalid_id):
+                self.set_route_history({"role": "implement", "id": invalid_id}, ["new_permission"])
+                got = model_route.route(BASE_TASK, RULES, POLICY, ask=fake_ask(), log_path=self.log,
+                                        profile="p", item=1, persist=False)
+                self.assertEscalates(got, "new_permission")
+
+    def set_route_history(self, task, flags):
+        row = dict(schema=1, question="model_route", profile="p", item=1, task=task, role=task["role"],
+                   risk_flags=flags)
+        with open(self.log, "w", encoding="utf-8") as handle:
+            print(json.dumps(row), file=handle)
+
+    def test_malformed_audited_lineage_does_not_refuse_routing(self):
+        for lineage, flags in (("", []), (None, ["new_permission"]), (7, ["new_permission"])):
+            with self.subTest(lineage=lineage, flags=flags):
+                self.set_route_history({"role": "review", "id": "other", "lineage": lineage}, flags)
+                got = model_route.route(BASE_TASK, RULES, POLICY, ask=fake_ask(), log_path=self.log,
+                                        profile="p", item=1, persist=False)
+                if flags:
+                    self.assertEscalates(got, "new_permission")
+                else:
+                    self.assertEqual(model_route.exit_code(got), 0)
+
     def test_auto_default_on_deviation_from_rule_table(self):
         got = self.route(choice="claude-sonnet-5-6")
         self.assertEqual(model_route.exit_code(got), 0)

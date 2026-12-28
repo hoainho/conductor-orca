@@ -120,7 +120,10 @@ def audit_history(task, profile, item, path=None):
         audited = row["task"]
         exact = audited == context
         same_task = exact or (task_id and audited.get("id") == task_id)
-        audited_lineage = task_lineage(audited)
+        try:
+            audited_lineage = task_lineage(audited)
+        except ValueError:
+            audited_lineage = None  # Malformed history cannot narrow the scope of an owner flag.
         same_lineage = lineage is not None and audited_lineage == lineage
         risks, reasons = row["risk_flags"], row.get("escalation_reasons", ())
         if exact:
@@ -130,7 +133,7 @@ def audit_history(task, profile, item, path=None):
         flags.update(ITEM_OWNER_FLAGS.intersection(risks))
         flags.update(ITEM_OWNER_FLAGS.intersection(reasons))
         if "new_permission" in risks or "new_permission" in reasons:
-            if same_task or same_lineage or (audited_lineage is None and not audited.get("id")):
+            if same_task or same_lineage or lineage is None or audited_lineage is None:
                 flags.add("new_permission")
             else:
                 sibling_permission = True

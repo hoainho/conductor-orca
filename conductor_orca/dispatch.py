@@ -320,8 +320,9 @@ def _scope_owner_report(args, error):
     try:
         task_path = Path(args.task_json)
         if task_path.is_file() and isinstance(candidate := common.load_json(task_path), dict):
-            task = candidate
-            flags = model_route.task_owner_flags(task, quota.load_rules())
+            flags = model_route.task_owner_flags(candidate, quota.load_rules())
+            model_route.task_lineage(candidate)
+            task = candidate  # Only valid input can narrow the diagnostic history.
     except (OSError, ValueError):
         pass  # Bad diagnostic input cannot replace the scope refusal.
     try:
