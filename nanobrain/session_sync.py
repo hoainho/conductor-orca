@@ -93,10 +93,11 @@ _PAYLOAD_BLOCK = re.compile(
     r"|<(" + _PAYLOAD_NAMES + r")\b[^>]*>.*?(?:</\1\s*>|\Z)", re.I | re.S
 )
 _PEM = re.compile(r"-----BEGIN [^\r\n-]+-----.*?(?:-----END [^\r\n-]+-----|\Z)", re.S)
+_JWT = r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
 _TOKEN = re.compile(
     r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}"
     r"|github_pat_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16}"
-    r"|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b"
+    r"|" + _JWT + r")\b"
 )
 _CREDENTIAL = re.compile(
     r"(?im)(?<![\w-])[\"']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret"
@@ -176,32 +177,40 @@ def _excerpt(text: str, budget: int) -> str:
 
 
 def _project_text(text: str, *, budget: int | None = COMPACT_MESSAGE_BYTES,
-                  redactions: list[bool] | None = None) -> str:
+                  redactions: list[bool] | None = None, conductor: bool = False) -> str:
     """Conservative local extraction only; never infer facts or translate prose."""
     text = _clean(text).strip()
-    text = _PAYLOAD_BLOCK.sub("", text).strip()
+    if conductor:
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = (_CONDUCTOR_PAYLOAD if conductor else _PAYLOAD_BLOCK).sub("", text).strip()
     if text.lower().startswith(_SYNTHETIC_PREFIXES):
         return ""
-    text = _FENCED.sub("", text)
+    text = (_CONDUCTOR_FENCED if conductor else _FENCED).sub("", text)
     before = text
     text = _PEM.sub("", text)
     if redactions is not None and text != before:
         redactions.append(True)
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
-    text = re.sub(r"(?im)^\s*(?:\[?(?:attached|attachment|image|screenshot|transcript_path)"
-                  r"\b[^\n]*|(?:file|filename|mime[_-]?type|content[_-]?type|size_bytes)\s*:[^\n]*)$", "", text)
+    if conductor:
+        text = _conductor_redact(text, redactions)
+        text = _CONDUCTOR_MEDIA.sub(_CONDUCTOR_ATTACHMENT, text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)",
+                  _conductor_attachment if conductor else "", text)
+    attachment_indent = r"[ \t]*" if conductor else r"\s*"
+    text = re.sub(r"(?im)^" + attachment_indent + r"(?:\[?(?:attached|attachment|image|screenshot|transcript_path)"
+                  r"\b[^\n]*|(?:file|filename|mime[_-]?type|content[_-]?type|size_bytes)\s*:[^\n]*)$",
+                  _conductor_attachment if conductor else "", text)
     text = _DATA_URI.sub("", text)
     # Drop URL parameters wholesale: credentials need not use a recognizable key.
     # This affects prose only, never the stable document source_path identity.
     before = text
     text = _PROSE_URL.sub(lambda m: m[0].split("?", 1)[0].split("#", 1)[0], text)
     text = _AUTH_BEARER.sub("[credential omitted]", text)
-    text = _TOKEN.sub("[credential omitted]", text)
+    text = (_CONDUCTOR_TOKEN if conductor else _TOKEN).sub("[credential omitted]", text)
     text = _CREDENTIAL.sub("[credential omitted]", text)
     if redactions is not None and text != before:
         redactions.append(True)
     text = _OPAQUE.sub("[opaque payload omitted]", text)
-    text = _TRANSCRIPT_PATH.sub("[transcript omitted]", text)
+    text = (_CONDUCTOR_TRANSCRIPT_PATH if conductor else _TRANSCRIPT_PATH).sub("[transcript omitted]", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return _excerpt(text, budget) if budget is not None and text else text
 
@@ -1041,18 +1050,72 @@ def _sync_file(
 
 
 # A Conductor checkpoint belongs to one dispatch lineage, not to a transcript.
-_CONDUCTOR_VERSION = 1
+_CONDUCTOR_VERSION = 2
 _CONDUCTOR_BYTES = 2500
+_CONDUCTOR_CHECKPOINT_BYTES = 256 * 1024
 _CONDUCTOR_COMPANIES = ("personal", "pixelforge")
-_CONDUCTOR_FINAL = ("accepted", "send_back", "failed", "abandoned")
-_CONDUCTOR_REFS = re.compile(
-    r"https://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/pull/[0-9]{1,20}(?!\d)"
-    r"|(?<![\w])[0-9a-f]{64}\b|(?<![\w])[0-9a-f]{40}\b", re.I
+_CONDUCTOR_FENCED = re.compile(
+    r"(?ms)^[ \t]*(?:(?:-|>)[ \t]+)*(`{3,}|~{3,})[^\n]*\n"
+    r".*?(?:^[ \t]*(?:(?:-|>)[ \t]+)*\1[^\n]*(?:\n|$)|\Z)"
 )
-_URL_USERINFO = re.compile(r"(https?://)[^/\s<>\"']+@", re.I)
+# Bound unsuccessful matches to one tag or path token, not the rest of the checkpoint.
+_CONDUCTOR_PAYLOAD = re.compile(_PAYLOAD_BLOCK.pattern.replace("[^>]", "[^<>]"), _PAYLOAD_BLOCK.flags)
+_CONDUCTOR_TOKEN = re.compile(
+    _TOKEN.pattern.replace("|" + _JWT, "")
+    # Scan a candidate JWT at most once per first segment, including when preceded by a hyphenated prefix.
+    + r"|(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b)"
+    + r"(?:[A-Za-z0-9_-]*-)?" + _JWT + r"\b"
+)
+_CONDUCTOR_PATH_START = r"(?<![^\s<>\"'()\[\]`])"
+_CONDUCTOR_PATH_CHARS = r"[^\s<>\"'()\[\]`?#]"
+_CONDUCTOR_TRANSCRIPT_PATH = re.compile(
+    _CONDUCTOR_PATH_START + r"[^\s<>\"'()\[\]`?#/\\]*[/\\]" + _CONDUCTOR_PATH_CHARS + r"*\.jsonl(?:\.zst)?"
+)
+_CONDUCTOR_ATTACHMENT = "[tệp đính kèm]"
+_CONDUCTOR_MEDIA_EXT = (
+    r"\.(?:apng|avif|bmp|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp|"
+    r"avi|m4v|mkv|mov|mp4|mpe?g|ogv|webm|wmv|aac|aiff?|flac|m4a|mp3|ogg|opus|wav|wma)"
+)
+_CONDUCTOR_MEDIA = re.compile(
+    r"(?P<quote>[\"'`])[^\n<>\"'`]+" + _CONDUCTOR_MEDIA_EXT + r"(?P=quote)"
+    r"|<[^\n<>\"'`]+" + _CONDUCTOR_MEDIA_EXT + r">"
+    r"|" + _CONDUCTOR_PATH_START + _CONDUCTOR_PATH_CHARS + r"+" + _CONDUCTOR_MEDIA_EXT
+    + r"(?:[?#][^\s<>\"'()\[\]`]*)?(?![\w/\\-]|\.\w)", re.I
+)
+_CONDUCTOR_URL_USERINFO = re.compile(r"((?<![\w+.-])[a-z][a-z0-9+.-]*://)[^/\s<>\"']+@", re.I)
+_CONDUCTOR_TOKEN_PREFIX = re.compile(
+    r"\b(?:glpat-[\w-]+|xox[a-z]-[\w-]+|AIza[\w-]+|hf_[\w-]+|lin_api_[\w-]+"
+    r"|sk_live_[\w-]+|SG\.[\w.-]+|npm_[A-Za-z0-9]{36}(?![\w-]))"
+)
+_CONDUCTOR_SECRET_KEY = (
+    r"(?<![\w-])(?:[\w-]*[_-])?(?:token|secret|password|private[ \t]+key|key|credentials?"
+    r"|apikey|accesstoken|refreshtoken|clientsecret|privatekey|secretkey"
+    r"|mật[ \t]+khẩu|khóa)(?:[_-][\w-]+)?(?![\w-])"
+)
+_CONDUCTOR_SECRET_NAME = re.compile(_CONDUCTOR_SECRET_KEY + r"|\bauthorization\b", re.I)
+_CONDUCTOR_CREDENTIAL = re.compile(
+    r"[\"']?\bauthorization\b[\"']?(?:[ \t]*[:=][ \t]*|[ \t]+)[^\r\n]+"
+    r"|(?:[\"']?" + _CONDUCTOR_SECRET_KEY + r"[\"']?[ \t]*(?:,[ \t]+)?[:=][ \t]*"
+    r"|\b(?:mật[ \t]+khẩu|khóa)[ \t]+là[ \t]+|\bbearer[ \t]+)"
+    r"(?:Bearer[ \t]+)?(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;]+)", re.I
+)
+_CONDUCTOR_HEX_PATTERN = r"(?<!\w)(?:[0-9a-f]{64}|[0-9a-f]{40})(?!\w)"
+_CONDUCTOR_HEX = re.compile(_CONDUCTOR_HEX_PATTERN, re.I)
+_CONDUCTOR_GITHUB = r"(?<![\w+.-])https?://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/"
+_CONDUCTOR_REFS = re.compile(
+    _CONDUCTOR_GITHUB + r"(?:commit|tree|blob|pull/[0-9]{1,20}/commits)/(?P<github_sha>" + _CONDUCTOR_HEX_PATTERN + r")(?![-.]\w)"
+    r"|(?P<pr>" + _CONDUCTOR_GITHUB + r"pull/[0-9]{1,20}(?!\d))"
+    r"|\b(?P<label>commit|head|sha|base|merge|tree|digest|sha256|mã[ \t]+băm)\b"
+    r"[ \t]*(?:[:=][ \t]*)?[`\"']?(?P<sha>" + _CONDUCTOR_HEX_PATTERN + r")", re.I
+)
 
 
 def _conductor_rows(root: pathlib.Path, stats: dict, skips: Counter) -> tuple[dict, dict]:
+    # Direct execution puts nanobrain/, not the toolkit root, on sys.path.
+    if not __package__:
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+    from conductor_orca.ledger import _dispatch_row_valid, final_outcome
+
     launches, results, excluded = {}, {}, set()
     fd = os.open(root / "orca-ledger.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as ledger:
@@ -1078,25 +1141,17 @@ def _conductor_rows(root: pathlib.Path, stats: dict, skips: Counter) -> tuple[di
                     if isinstance(checkpoint_id, str) and _UUID.fullmatch(checkpoint_id):
                         excluded.add(checkpoint_id.lower())
                 continue
+            if not _dispatch_row_valid(row):
+                stats["malformed_lines"] += 1
+                continue
             if opening:
                 checkpoint_id = row.get("checkpoint_id")
                 if not isinstance(checkpoint_id, str) or not _UUID.fullmatch(checkpoint_id):
                     skips["invalid_checkpoint_id"] += 1
                     continue
-                if (not isinstance(dispatch, str) or not dispatch.strip()
-                        or not isinstance(row.get("role"), str) or not row["role"].strip()
-                        or type(row.get("item")) not in (str, int, type(None))):
-                    stats["malformed_lines"] += 1
-                    continue
-                launches[checkpoint_id] = row, hashlib.sha256(raw).hexdigest()
-            elif row.get("dispatch_event") == "result" or row.get("event_type") != "update":
-                final = row.get("outcome") in _CONDUCTOR_FINAL and row.get("run_status") != "quota"
-                if final and isinstance(dispatch, str) and dispatch.strip():
-                    # Exit records can establish execution, not acceptance or any other verdict.
-                    if not ("harness" in row and "exit" in row and row.get("event_type", "run") == "run"):
-                        results[company, dispatch] = row, hashlib.sha256(raw).hexdigest()
-                elif row.get("dispatch_event") == "result":
-                    stats["malformed_lines"] += 1
+                launches[checkpoint_id] = row, hashlib.sha256(raw.rstrip(b"\r\n")).hexdigest()
+            elif dispatch is not None and final_outcome(row):
+                results[company, dispatch] = row, hashlib.sha256(raw.rstrip(b"\r\n")).hexdigest()
     if excluded:
         for checkpoint_id in tuple(launches):
             if checkpoint_id.lower() in excluded:
@@ -1107,12 +1162,43 @@ def _conductor_rows(root: pathlib.Path, stats: dict, skips: Counter) -> tuple[di
     return launches, results
 
 
-def _conductor_text(text: str, redactions: list[bool]) -> str:
-    text = _project_text(text, budget=None, redactions=redactions)
-    cleaned, count = _URL_USERINFO.subn(r"\1", text)
-    if count:
+def _conductor_attachment(match: re.Match) -> str:
+    return _CONDUCTOR_ATTACHMENT if _CONDUCTOR_ATTACHMENT in match[0] else ""
+
+
+def _conductor_redact(text: str, redactions: list[bool] | None) -> str:
+    before = text
+    omitted = "[credential omitted]"
+
+    def values(line: str) -> str:
+        # Redact userinfo before the shared URL filter strips ? or # in a password.
+        line = _CONDUCTOR_URL_USERINFO.sub(r"\1", line)
+        line = _CONDUCTOR_CREDENTIAL.sub(omitted, line)
+        return _CONDUCTOR_TOKEN_PREFIX.sub(omitted, line)
+
+    def hashes(line: str) -> str:
+        # A sensitive label vetoes hashes even if another label looks like evidence.
+        cleaned = values(line)
+        return _CONDUCTOR_HEX.sub(omitted, cleaned) if _CONDUCTOR_SECRET_NAME.search(line) else cleaned
+
+    text = "\n".join(map(hashes, text.split("\n"))) if _CONDUCTOR_HEX.search(text) else values(text)
+    if redactions is not None and text != before:
         redactions.append(True)
-    return cleaned
+    return text
+
+
+def _conductor_text(text: str, redactions: list[bool]) -> str:
+    return _project_text(text, budget=None, redactions=redactions, conductor=True)
+
+
+def _conductor_refs(note: str) -> Iterator[str]:
+    for match in _CONDUCTOR_REFS.finditer(note):
+        if pr := match["pr"]:
+            yield pr
+        elif sha := match["github_sha"]:
+            yield f"commit {sha}"
+        else:
+            yield f"{match['label'].lower()} {match['sha']}"
 
 
 def _conductor_doc(checkpoint_id: str, launch: dict, result: dict, note: str, workspace: str) -> tuple[dict, bool]:
@@ -1157,7 +1243,7 @@ def _conductor_doc(checkpoint_id: str, launch: dict, result: dict, note: str, wo
         body = _excerpt(note, budget)
         if body != note:
             # Keep evidence that falls outside the head/tail excerpt. Extract only after projection.
-            refs = dict.fromkeys(match[0] for match in _CONDUCTOR_REFS.finditer(note))
+            refs = dict.fromkeys(_conductor_refs(note))
             if any(ref not in body for ref in refs):
                 kept, left = [], budget - 256
                 for ref in refs:
@@ -1185,10 +1271,21 @@ def _conductor_stat(st: os.stat_result) -> list[int]:
 def _conductor_checkpoint(dir_fd: int, name: str, signature: list[int]) -> bytes:
     # Open relative to the verified directory and never follow even a raced-in symlink.
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
-    with os.fdopen(fd, "rb") as handle:
+    with os.fdopen(fd, "rb", buffering=0) as handle:
         if _conductor_stat(os.fstat(fd)) != signature:
             raise SyncError("checkpoint changed during sync")
-        data = handle.read(signature[2])
+        size = signature[2]
+        if size <= _CONDUCTOR_CHECKPOINT_BYTES:
+            data = handle.read(size)
+        else:
+            half = _CONDUCTOR_CHECKPOINT_BYTES // 2
+            head = handle.read(half)
+            handle.seek(-half, os.SEEK_END)
+            tail = handle.read(half)
+            # Never project partial lines at the read boundary; they can contain partial credentials.
+            end = head.rfind(b"\n")
+            start = tail.find(b"\n")
+            data = head[:end + 1] + b"\n[checkpoint truncated]\n" + (tail[start + 1:] if start != -1 else b"")
         if _conductor_stat(os.fstat(fd)) != signature:
             raise SyncError("checkpoint changed during sync")
         return data
@@ -1199,7 +1296,7 @@ def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining
     skips: Counter = Counter()
     sizes = []
     stats.update(documents=0, total_bytes=0, median_bytes=0, secret_filtered_documents=0,
-                 skipped_by_reason=skips)
+                 checkpoint_truncated=0, skipped_by_reason=skips)
     try:
         launches, results = _conductor_rows(root, stats, skips)
     except FileNotFoundError:
@@ -1243,6 +1340,8 @@ def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining
                     else:
                         if stat.S_ISREG(st.st_mode):
                             note_sig = _conductor_stat(st)
+                            if st.st_size > _CONDUCTOR_CHECKPOINT_BYTES:
+                                stats["checkpoint_truncated"] += 1
                         else:
                             skips["checkpoint_unsafe"] += 1
                 signature = [_CONDUCTOR_VERSION, launch_hash, result_hash, note_sig]

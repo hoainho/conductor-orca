@@ -1,7 +1,14 @@
+import contextlib
+import io
+import json
 import os
 import pathlib
+import shutil
+import subprocess
+import sys
 import uuid
 
+from conductor_orca import ledger as toolkit
 from tests import test_nanobrain_session_sync as fixtures
 
 
@@ -15,6 +22,10 @@ def result(dispatch, **fields):
     return {"company": "personal", "dispatch": dispatch, "dispatch_event": "result", "event_type": "verdict",
             "outcome": "send_back", "ts": fixtures.ts(2), "completed_at": fixtures.ts(1),
             "result_evidence": "test:fixture", **fields}
+
+
+def valid_result(dispatch, **fields):
+    return result(dispatch, **{"run_status": "succeeded", "dispatch_status": "completed", **fields})
 
 
 class ConductorCase(fixtures.CliCase):
@@ -37,10 +48,10 @@ class ConductorCase(fixtures.CliCase):
 
     def test_handoff_uses_last_launch_and_only_its_own_latest_outcome(self):
         other = str(uuid.uuid4())
-        rows = [launch(self.id, "dispatch-original"), result("dispatch-original", outcome="accepted"),
+        rows = [launch(self.id, "dispatch-original"), valid_result("dispatch-original", outcome="accepted"),
                 {**launch(self.id, "dispatch-new", lineage="work-fixture", retry_of="dispatch-original",
                           flags=["launch-flag"]), "dispatch_event": "handoff", "outcome": "accepted"},
-                result("dispatch-new", company="pixelforge", outcome="accepted"),
+                valid_result("dispatch-new", company="pixelforge", outcome="accepted"),
                 {"company": "personal", "dispatch": "dispatch-new", "outcome": "accepted",
                  "event_type": "run", "harness": "omp", "exit": 0, "ts": fixtures.ts(1)},
                 {**launch(other, "dispatch-historical"), "company": "pixelforge"},
@@ -62,10 +73,10 @@ class ConductorCase(fixtures.CliCase):
         self.assertIn("Tóm tắt của ca thử bàn giao.", doc["content"])
         self.assertIn("outcome:failed", self.doc(f"session://conductor/{other}")["tags"])
 
-        fixtures.write_jsonl(self.ledger, rows + [result("dispatch-new", outcome="failed"),
-                              result("dispatch-new", flags=["result-flag"]),
-                              result("dispatch-original", outcome="failed"),
-                              result("dispatch-new", outcome="pending")])
+        fixtures.write_jsonl(self.ledger, rows + [valid_result("dispatch-new", outcome="failed"),
+                              valid_result("dispatch-new", flags=["result-flag"]),
+                              valid_result("dispatch-original", outcome="failed"),
+                              valid_result("dispatch-new", outcome="pending")])
         _, report = self.sync()
         self.assertEqual(report["sources"][0]["malformed_lines"], 1)
         current = self.doc()
@@ -87,7 +98,7 @@ class ConductorCase(fixtures.CliCase):
             "<tool_result>TOOL_FIXTURE_PAYLOAD</tool_result>\n"
             "password=NOTE_FIXTURE_SECRET\n"
             "https://fixture:USERINFO_FIXTURE_SECRET@example.test/path\n"
-            + "công việc dài hơn. " * 200 + f"\n{sha}\n[{pr}]({pr}?query=QUERY_FIXTURE_SECRET)\n"
+            + "công việc dài hơn. " * 200 + f"\ncommit {sha}\n[{pr}]({pr}?query=QUERY_FIXTURE_SECRET)\n"
             + "một dòng tóm tắt dài. " * 200 + "\nKết thúc.", encoding="utf-8")
         self.sync()
         body = self.doc()["content"]
@@ -179,3 +190,165 @@ class ConductorCase(fixtures.CliCase):
         _, live = self.run_cli(sources=sources, expect=0)
         self.assertEqual(live["sources"][1]["skipped"], 1)
         self.assertEqual(self.server.writes(), 2)
+
+    def test_only_labeled_hex_is_preserved_as_evidence(self):
+        sha, digest, in_url = "9f2be51c" * 5, "0f1e2d3c" * 8, "edcba67890" * 4
+        bare, unrelated, sensitive = "a1b2c3d4e5" * 4, "fedcba9876" * 4, "b4c3d2e1" * 8
+        pad = "Công việc dài hơn. " * 200
+        lines = [f"commit `{sha}`", f"sha256: {digest}", f"https://github.com/example/repo/commit/{in_url}",
+                 bare, f"HEAD\n{unrelated}", f"HEAD {sensitive} (MY_API_TOKEN)", f"credential: {bare}",
+                 f"private key: {sensitive}", f"mật khẩu là {bare}"]
+        fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-evidence")])
+        self.note.write_text("\n".join(["Mở đầu.", pad, *lines, pad, "Kết thúc."]), encoding="utf-8")
+        self.sync()
+        content = self.doc()["content"]
+        for value in (f"commit {sha}", f"sha256 {digest}", f"commit {in_url}", "Mở đầu.", "Kết thúc."):
+            self.assertIn(value, content)
+        for value in (bare, unrelated, sensitive):
+            self.assertNotIn(value, content)
+
+    def test_conductor_redacts_credentials_before_projection_limits(self):
+        secret = "FakeValue042"
+        lines = [f"X_API_TOKEN={secret}", f"DB_PASSWORD={secret}", f"X_SECRET_KEY: {secret}",
+                 f"secret_override: 'two words {secret}'", f"private key: {secret}", f"mật khẩu là {secret}",
+                 f"Bearer {secret}", f"Authorization: Basic another {secret}",
+                 f"https://u:pw?x{secret}@example.test/path", f"ssh://u:pw#x{secret}@example.test/path",
+                 f"git+ssh://{secret}@example.test/path", f"postgres://u:{secret}@example.test/db",
+                 f"xoxb-{secret}", f"glpat-{secret}", f"AIza{secret}", f"hf_{secret}", f"lin_api_{secret}",
+                 f"sk_live_{secret}", f"SG.{secret}.value", "npm_" + secret * 3,
+                 f"prefix-eyJ{secret}.FixturePart.FixtureSignature"]
+        row = {**launch(self.id, "dispatch-credentials"), "task": "x" * 185 + f" X_API_TOKEN={secret}"}
+        fixtures.write_jsonl(self.ledger, [row])
+        self.note.write_text("\n".join([*lines, "npm_config_userconfig"]), encoding="utf-8")
+        proc, report = self.sync()
+        self.assertEqual(report["sources"][0]["secret_filtered_documents"], 1)
+        self.assertNotIn(secret, json.dumps(self.doc()) + proc.stdout + proc.stderr + self.state_path.read_text())
+        self.assertNotIn("Basic", self.doc()["content"])
+        self.assertIn("npm_config_userconfig", self.doc()["content"])
+
+    def test_conductor_omits_prefixed_fences_and_media_paths(self):
+        fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-media")])
+        self.note.write_text(
+            "- ```sh\n  LIST_FIXTURE_PAYLOAD\n  ```\n"
+            "> ~~~python\n> QUOTED_FIXTURE_PAYLOAD\n> ~~~\n"
+            "xem /tmp/FIXTURE_IMAGE.png.\n[video](../media/FIXTURE_VIDEO.mp4)\n"
+            "- Attached: C:\\tmp\\FIXTURE_AUDIO.wav\n"
+            "[ảnh](<media/FIXTURE IMAGE.avif>)\n\"media/FIXTURE VIDEO.mkv\"\n"
+            "log=/tmp/FIXTURE_TRANSCRIPT.jsonl\nKết thúc.\n", encoding="utf-8",
+        )
+        self.sync()
+        content = self.doc()["content"]
+        self.assertNotIn("FIXTURE_", content)
+        self.assertEqual(content.count("[tệp đính kèm]"), 5)
+        self.assertIn("Kết thúc.", content)
+
+    def toolkit_outcomes(self):
+        with self.ledger.open("rb") as handle, contextlib.redirect_stderr(io.StringIO()):
+            return {(row["company"], row["dispatch"]): row["outcome"]
+                    for _, row in toolkit.dispatch_records(handle) if row.get("dispatch") and toolkit.final_outcome(row)}
+
+    def test_conductor_outcomes_match_toolkit_reviewer_matrix(self):
+        def old(dispatch, outcome="accepted", **fields):
+            return {"company": "personal", "dispatch": dispatch, "outcome": outcome, "ts": fixtures.ts(3), **fields}
+
+        r = valid_result
+        options = [
+            ("accepted then send_back", lambda a, b: [r(b, outcome="accepted"), r(b)]),
+            ("replacement", lambda a, b: [r(b), r(b, outcome="accepted", replaces_line=2)]),
+            ("handoff after send_back", lambda a, b: [r(a)]),
+            ("handoff after accepted", lambda a, b: [r(a, outcome="accepted")]),
+            ("two handoffs", lambda a, b: [r(a, outcome="failed"), r(b, outcome="accepted")]),
+            ("old result arrives late", lambda a, b: [r(b), r(a, outcome="accepted")]),
+            ("explicit exit run", lambda a, b: [old(b, harness="omp", exit=0, event_type="run")]),
+            ("default exit run", lambda a, b: [old(b, harness="omp", exit=0)]),
+            ("exit after result", lambda a, b: [r(b), old(b, harness="omp", exit=0)]),
+            ("quota run", lambda a, b: [old(b, "failed", run_status="quota")]),
+            ("quota after result", lambda a, b: [r(b, outcome="accepted"), old(b, "failed", run_status="quota")]),
+            ("historical result", lambda a, b: [old(b, "send_back")]),
+            ("result before launch", lambda a, b: [r(b)]),
+            ("launch says accepted", lambda a, b: []),
+            ("update after result", lambda a, b: [old(b), old(b, "send_back", event_type="update")]),
+            ("update only", lambda a, b: [old(b, event_type="update")]),
+            ("bad result after send_back", lambda a, b: [r(b), result(b, outcome="accepted")]),
+            ("bad result only", lambda a, b: [result(b, outcome="accepted")]),
+            ("missing timestamp", lambda a, b: [r(b), {k: v for k, v in old(b).items() if k != "ts"}]),
+            ("pending", lambda a, b: [r(b), r(b, outcome="pending")]),
+            ("partial tail", lambda a, b: [r(b)]),
+            ("wrong case", lambda a, b: [r(b, outcome="Accepted")]),
+            ("other company", lambda a, b: [r(b, outcome="accepted", company="pixelforge")]),
+        ]
+        rows, cases = [], []
+        for i, (name, make_results) in enumerate(options):
+            checkpoint_id = str(uuid.uuid4())
+            a, b = f"ctx_{i}_a", f"ctx_{i}_b"
+            opening = launch(checkpoint_id, b)
+            terminal = make_results(a, b)
+            if name.startswith("handoff") or name in ("two handoffs", "old result arrives late"):
+                rows.append(launch(checkpoint_id, a))
+                if name == "two handoffs":
+                    rows.append({**opening, "dispatch": b + "_mid", "dispatch_event": "handoff", "retry_of": a})
+                opening.update(dispatch_event="handoff", retry_of=a)
+            if name == "launch says accepted":
+                opening["outcome"] = "accepted"
+            rows.extend([*terminal, opening] if name == "result before launch" else [opening, *terminal])
+            cases.append((name, checkpoint_id, b))
+        fixtures.write_jsonl(self.ledger, rows, tail='{"dispatch_event":"result","outc')
+        expected = self.toolkit_outcomes()
+        self.sync()
+        for name, checkpoint_id, dispatch in cases:
+            with self.subTest(name=name):
+                outcome = expected.get(("personal", dispatch), "unknown")
+                self.assertIn(f"outcome:{outcome}", self.doc(f"session://conductor/{checkpoint_id}")["tags"])
+
+    def test_absolute_cli_matches_toolkit_for_ledger_append_update(self):
+        repo = fixtures.SCRIPT.parents[1]
+        policy = self.tmp / "policy"
+        shutil.copytree(repo / "tests/fixtures/policy", policy)
+        env = {**os.environ, "HOME": str(self.home), "POLICY_DIR": str(policy),
+               "OMP_CONFIG": str(repo / "tests/fixtures/omp.yml"), "ORCA_LEDGER": str(self.ledger)}
+        for args in (("init", "-q"), ("add", "-A"),
+                     ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "fixture")):
+            subprocess.run(["git", "-C", str(policy), *args], check=True, capture_output=True, env=env)
+        dispatch = "ctx_cli"
+        fixtures.write_jsonl(self.ledger, [launch(self.id, dispatch)])
+        common = dict(company="personal", dispatch=dispatch, item=393, role="implement",
+                      provider="p", model_requested="m", model_actual="m", attempt=1, ts=fixtures.ts(3))
+        for fields, status in [(dict(outcome="accepted"), 0),
+                               (dict(outcome="send_back", event_type="update"), 0),
+                               (dict(outcome="accepted", event_type="verdict", dispatch_event="result"), 2)]:
+            proc = subprocess.run([sys.executable, str(repo / "bin/ledger-append")], env=env, capture_output=True,
+                                  text=True, input=json.dumps({**common, **fields, "run_id": str(uuid.uuid4())}))
+            self.assertEqual(proc.returncode, status, proc.stderr)
+        self.sync()
+        self.assertEqual(self.toolkit_outcomes()[("personal", dispatch)], "send_back")
+        self.assertIn("outcome:send_back", self.doc()["tags"])
+
+    def test_conductor_caps_checkpoint_reads_and_reports_truncation(self):
+        fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-large-note")])
+        self.note.write_text(
+            "Mở đầu.\n" + "h" * (128 * 1024 - 1) + "\n"
+            + "z" * 1000 + "\ncommit " + "f" * 40 + "\n" + "y" * 1000 + "\n"
+            + "t" * (128 * 1024 - 1) + "\nKết thúc.", encoding="utf-8",
+        )
+        for expected_writes in (1, 0):
+            _, report = self.sync()
+            stats = report["sources"][0]
+            self.assertEqual(stats["written"], expected_writes)
+            self.assertEqual(stats.get("checkpoint_truncated"), 1)
+        content = self.doc()["content"]
+        self.assertIn("Mở đầu.", content)
+        self.assertIn("Kết thúc.", content)
+        self.assertNotIn("f" * 40, content)
+
+    def test_conductor_ledger_terminators_do_not_change_identity(self):
+        dispatch = "dispatch-terminators"
+        for row in (launch(self.id, dispatch), valid_result(dispatch)):
+            with self.subTest(event=row["dispatch_event"]):
+                data = self.ledger.read_bytes() if self.ledger.exists() else b""
+                raw = data + json.dumps(row).encode()
+                self.ledger.write_bytes(raw)
+                self.sync()
+                for ending in (b"\n", b"\r\n"):
+                    self.ledger.write_bytes(raw + ending)
+                    _, report = self.sync()
+                    self.assertEqual(report["sources"][0]["written"], 0)

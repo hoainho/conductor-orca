@@ -17,7 +17,9 @@ python3 /absolute/path/to/conductor-orca/nanobrain/session_sync.py \
   --config /absolute/path/to/preview-config.json --dry-run --only conductor
 ```
 
-The report contains document counts, skip reasons, and total and median UTF-8 sizes, not document bodies. `secret_filtered_documents` counts documents where the credential/PEM/URL filters removed at least one value (including URL parameters); ordinary code or attachment removal is not counted. A missing or unsafe checkpoint leaves a ledger header only. A missing ledger does not remove records. A preview using the existing state also counts unchanged documents, without opening their checkpoint bodies.
+The report contains document counts, skip reasons, and total and median UTF-8 sizes, not document bodies. `secret_filtered_documents` counts documents where the credential/PEM/URL filters removed at least one value (including URL parameters); ordinary code or attachment removal is not counted. `checkpoint_truncated` counts checkpoints over 256 KiB, for which only the first and last 128 KiB are read. A missing or unsafe checkpoint leaves a ledger header only. A missing ledger does not remove records. A preview using the existing state also counts unchanged documents, without opening their checkpoint bodies.
+
+Leave `--limit` unset for scheduled runs: a repeatedly changed or rejected early record can delay later records indefinitely under a positive limit.
 
 ## Switch the LaunchAgent (owner only)
 
