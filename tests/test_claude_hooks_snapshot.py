@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import unittest
-from time import monotonic
+from time import monotonic, process_time
 from unittest.mock import patch
 
 from tests.test_claude_hooks import GIT_ID, Sandbox, flag_writer, guard_rules
@@ -217,6 +217,197 @@ class SnapshotCacheTest(unittest.TestCase):
                 self.commit(rel)
                 self.assertIn("test_weakening", self.post(kind, **command))
                 self.assert_flag_paths("test_weakening", rel)
+
+    def test_dedupe_of_many_warned_paths_does_not_scan_the_history_per_key(self):
+        paths = ["vendor/%05d.txt" % i for i in range(40000)]
+        flag_writer.mark_seen("snapshot", ["file_out_of_scope|%s|one" % p for p in paths], env=self.box.env)
+        again = ["file_out_of_scope|%s|two" % p for p in paths]
+        started = process_time()
+        self.assertEqual(flag_writer.peek_unseen("snapshot", again, env=self.box.env), again)
+        self.assertLess(process_time() - started, 2)
+
+    def test_test_replaced_with_unresolvable_link_is_weakening_after_unavailable(self):
+        large = "x: 1\n" * (guard_rules.MAX_KEPT_TEXT // 5 + 1)
+        big = self.put("zz/big.yml", large)
+        closed = Path(self.box.root) / "closed"
+        closed.mkdir()
+        targets = {"loop": "test_loop.py"}
+        if os.geteuid():
+            targets["no_permission"] = closed / "test_cart.py"
+        for kind in targets:
+            self.put("zz/test_%s.py" % kind, STRONG)
+            self.commit("zz/test_%s.py" % kind)
+        closed.chmod(0)
+        self.addCleanup(closed.chmod, 0o700)
+        self.pre("unavailable")
+        big.write_text(large + "# updated\n")
+        self.assertIn("check_unavailable", self.post("unavailable"))
+        for kind, target in targets.items():
+            with self.subTest(kind=kind):
+                test = self.wt / ("zz/test_%s.py" % kind)
+                self.pre(kind)
+                test.unlink()
+                test.symlink_to(target)
+                self.assertIn("test_weakening", self.post(kind))
+                self.assert_flag_paths("test_weakening", "zz/test_%s.py" % kind)
+
+    def upstream(self, edit):
+        """Commit `edit` on origin/main without moving the worker's HEAD."""
+        other = Path(self.box.root) / "upstream"
+        self.git("worktree", "add", "-q", "--detach", str(other))
+        edit(other)
+        self.git("-C", str(other), "add", "-A")
+        self.git("-C", str(other), "commit", "-qm", "upstream")
+        self.git("update-ref", "refs/remotes/origin/main", self.git("-C", str(other), "rev-parse", "HEAD"))
+        self.git("worktree", "remove", str(other))
+
+    def head_move_boxes(self):
+        """A fresh box per base mode: base test, out-of-scope files, one unpushed local commit, a newer origin/main."""
+        for base in (False, True):
+            self.setUp()
+            strong = "".join("def test_%d():\n    assert cart(%d) == 3\n\n\n" % (i, i) for i in range(6))
+            self.put("zz/test_cart.py", strong)
+            self.put("zz/test_up.py", STRONG)
+            self.put("lib/up.txt", "one\n")
+            self.put("lib/removed.txt", "one\n")
+            self.commit("zz", "lib")
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            if base:
+                self.box.env["CONDUCTOR_BASE_SHA"] = self.git("rev-parse", "HEAD")
+
+            def edit(other):
+                (other / "lib/up.txt").write_text("two\n")
+                (other / "lib/new.txt").write_text("new\n")
+                (other / "lib/removed.txt").unlink()
+                (other / "zz/test_up.py").write_text(WEAK)
+                (other / "zz/test_cart.py").write_text(strong.replace("cart(0) == 3", "cart(0) == 4"))
+            self.upstream(edit)
+            self.put("src/a.py", "local\n")
+            self.put("zz/test_own.py", STRONG)
+            self.commit("src", "zz/test_own.py")
+            yield base, strong
+
+    def test_files_from_remote_commits_are_not_charged_when_head_moves(self):
+        moves = {
+            "merge": [("merge", "-q", "--no-edit", "origin/main")],
+            "rebase": [("rebase", "-q", "origin/main")],
+            "rebase-pushed": [("rebase", "-q", "origin/main"), ("update-ref", "refs/remotes/origin/work", "HEAD")],
+            "checkout": [("checkout", "-q", "origin/main")],
+            "fast-forward": [("reset", "-q", "--hard", "HEAD~1"), ("merge", "-q", "--ff-only", "origin/main")],
+        }
+        for name, commands in moves.items():
+            for base, _ in self.head_move_boxes():
+                with self.subTest(move=name, base=base):
+                    self.pre("move")
+                    for command in commands:
+                        self.git(*command)
+                    self.assertEqual((self.wt / "lib/up.txt").read_text(), "two\n")
+                    self.assertEqual(self.post("move"), "")
+                    self.assertEqual(self.box.flag_lines(), [])
+                    # The files that came in are the baseline of the next call.
+                    self.pre("next")
+                    self.put("lib/up.txt", "three\n")
+                    self.assertIn("file_out_of_scope", self.post("next"))
+                    self.assert_flag_paths("file_out_of_scope", "lib/up.txt")
+
+    def test_worker_changes_are_charged_when_head_moves(self):
+        merge = ("merge", "-q", "--no-edit", "origin/main")
+
+        def weaken_commit(_):
+            self.git(*merge)
+            self.put("zz/test_own.py", WEAK)
+            self.commit("zz/test_own.py")
+
+        def weaken_amend(_):
+            self.git("rebase", "-q", "origin/main")
+            self.put("zz/test_own.py", WEAK)
+            self.git("commit", "-qa", "--amend", "--no-edit")
+
+        def amend_away(_):  # the amended commit no longer touches the test at all
+            self.git("rm", "-q", "zz/test_own.py")
+            self.git("commit", "-q", "--amend", "--no-edit")
+
+        def weaken_commit_push(_):
+            weaken_commit(_)
+            self.git("update-ref", "refs/remotes/origin/work", "HEAD")
+
+        def weaken_incoming(_):
+            self.git(*merge)
+            self.put("zz/test_cart.py", WEAK)
+
+        def weaken_in_merge(strong):
+            self.git("merge", "-q", "--no-commit", "origin/main")
+            self.put("zz/test_cart.py", strong.replace("cart(0) == 3", "cart(0) == 4").replace("    assert cart(5) == 3\n", "    pass\n"))
+            self.commit("zz/test_cart.py")
+
+        def scope_commit(_):
+            self.git(*merge)
+            self.put("lib/up.txt", "mine\n")
+            self.commit("lib/up.txt")
+
+        for change, flag, path in (
+            (weaken_commit, "test_weakening", "zz/test_own.py"),
+            (weaken_amend, "test_weakening", "zz/test_own.py"),
+            (amend_away, "test_weakening", "zz/test_own.py"),
+            (weaken_commit_push, "test_weakening", "zz/test_own.py"),
+            (weaken_incoming, "test_weakening", "zz/test_cart.py"),
+            (weaken_in_merge, "test_weakening", "zz/test_cart.py"),
+            (scope_commit, "file_out_of_scope", "lib/up.txt"),
+        ):
+            for base, strong in self.head_move_boxes():
+                # Against a fixed base, a file the worker added itself is not a protected test when it goes away.
+                if base and change is amend_away:
+                    continue
+                with self.subTest(change=change.__name__, base=base):
+                    self.pre("move")
+                    change(strong)
+                    self.assertIn(flag, self.post("move"))
+                    self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()}[flag], [path])
+
+    def test_untracked_file_deleted_during_a_merge_is_charged(self):
+        for base, _ in self.head_move_boxes():
+            with self.subTest(base=base):
+                self.pre("move")
+                self.git("merge", "-q", "--no-edit", "origin/main")
+                self.rogue.unlink()
+                self.assertIn("file_out_of_scope", self.post("move"))
+                self.assert_flag_paths("file_out_of_scope", "rogue.txt")
+
+    def test_head_move_from_local_commits_or_with_git_errors_is_still_charged(self):
+        real = guard_rules.run_git
+        for kind in ("local-branch", "rev-list", "log", "diff", "no-reflog"):
+            for base, _ in self.head_move_boxes():
+                with self.subTest(kind=kind, base=base):
+                    if kind == "local-branch":
+                        self.git("branch", "other", "origin/main")
+                        self.git("update-ref", "refs/remotes/origin/main", "origin/main~1")
+                    self.pre("move")
+                    self.git("merge", "-q", "--no-edit", "other" if kind == "local-branch" else "origin/main")
+                    if kind == "no-reflog":
+                        self.git("reflog", "expire", "--expire=all", "--all")
+
+                    def failing(cwd, args, env=None):
+                        return (1, "") if args[0] == kind else real(cwd, args, env)
+                    with patch.object(guard_rules, "run_git", failing):
+                        reason = self.post("move")
+                    self.assertIn("file_out_of_scope", reason)
+                    self.assertIn("lib/up.txt", reason)
+
+    def test_head_move_costs_no_git_calls_until_head_moves(self):
+        calls = []
+        real = guard_rules.run_git
+
+        def counted(cwd, args, env=None):
+            calls.append(args[0])
+            return real(cwd, args, env)
+        for base, _ in self.head_move_boxes():
+            with self.subTest(base=base), patch.object(guard_rules, "run_git", counted):
+                calls.clear()
+                self.pre("edit")
+                self.put("zz/more.txt", "x\n")
+                self.assertEqual(self.post("edit"), "")
+                self.assertEqual(set(calls), {"rev-parse"})
+                self.assertEqual(calls.count("rev-parse"), 4)  # worktree and HEAD, for Pre and for Post
 
     def test_regular_test_replaced_with_symlink_compares_target_text(self):
         test = self.put("zz/test_cart.py", STRONG)

@@ -1487,12 +1487,9 @@ def _relevant(rel):
     return is_test_path(rel) or bool(CONFIG_RE.search(rel)) or bool(SNAPSHOT_RE.search(rel))
 
 
-def _base_ref(wt, env):
-    if env.get("CONDUCTOR_BASE_SHA"):
-        return env["CONDUCTOR_BASE_SHA"]
-    rc, out = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
-    if rc == 0:
-        return out.strip()
+def _base_ref(wt, env, head):
+    if env.get("CONDUCTOR_BASE_SHA") or head:
+        return env.get("CONDUCTOR_BASE_SHA") or head
     rc, out = run_git(wt, ["hash-object", "-t", "tree", "/dev/null"], env)  # repository without commits: compare with the empty tree
     return out.strip() if rc == 0 and out.strip() else "HEAD"
 
@@ -1500,10 +1497,11 @@ def _base_ref(wt, env):
 def snapshot(paths, env, previous=None):
     """Observe current changes and paths leaving the diff, including those just committed."""
     wt = paths.worktree
-    rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
-    if rc != 0:
+    rc, head = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
+    head = head.strip() if rc == 0 else None
+    if head is None and run_git(wt, ["rev-parse", "--git-dir"], env)[0] != 0:
         return None, None, (), set()
-    base = _base_ref(wt, env)
+    base = _base_ref(wt, env, head)
     same_tree = previous and previous.get("worktree", wt) == wt
     before_base = previous.get("base", base) if same_tree else base
     try:
@@ -1545,11 +1543,8 @@ def snapshot(paths, env, previous=None):
             if stat.S_ISLNK(info.st_mode):
                 try:
                     info = os.stat(absolute)
-                except (FileNotFoundError, NotADirectoryError):
+                except OSError:  # dangling, a loop or not permitted: there is no content behind the link
                     files[rel] = [stamp, "N"]
-                    continue
-                except OSError:
-                    files[rel] = [stamp, "?"]
                     continue
                 if not stat.S_ISREG(info.st_mode):
                     files[rel] = [stamp, "N"]
@@ -1582,7 +1577,7 @@ def snapshot(paths, env, previous=None):
             metadata_only |= entry[1] is None
             if text is not None:
                 texts[rel] = text
-    return {"worktree": wt, "base": base, "files": files, "texts": texts,
+    return {"worktree": wt, "base": base, "head": head, "files": files, "texts": texts,
             "metadata_only": metadata_only}, base, dropped, against_before
 
 
@@ -1640,6 +1635,51 @@ def _rollback_paths(wt, env, base, current, mine, against_before):
     return restored, gone
 
 
+# HEAD reflog entries that move to an existing commit; every other entry made a new one.
+_HEAD_MOVE_RE = re.compile(r"(checkout|reset): moving |(merge|pull)\b.*: Fast-forward$|(rebase|pull)\b[^()]*\((start|finish|abort)\): ")
+
+
+def _from_remote(wt, env, before, after):
+    """Clean paths that the move of HEAD took from commits on a remote. Commits this call made
+    remain its own, even if it pushed them too. When Git cannot tell, the set is empty."""
+    def git(*args):
+        rc, out = run_git(wt, args, env)
+        if rc != 0:
+            raise ValueError(args[0])
+        return out
+
+    def paths(*args):
+        return {p for p in git(*args).split("\0") if p}
+
+    diff = ("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
+    try:
+        parents = {row.split()[0]: row.split()[1:] for row in git("rev-list", "--parents", before + ".." + after).splitlines()}
+        moves = [row.partition(" ") for row in git("log", "-g", "--no-show-signature", "--format=%H %gs", "HEAD", "--").splitlines()]
+        if not moves:
+            return set()
+        own = set(git("rev-list", before + ".." + after, "--not", "--remotes").split())
+        for sha, _, subject in moves:
+            if sha == before:
+                break
+            if sha in parents and not _HEAD_MOVE_RE.match(subject):
+                own.add(sha)
+        if own:
+            # What each remote commit below ours added since it left the old HEAD.
+            tips = {p for sha in own for p in parents[sha]} - own - {before}
+            incoming = set().union(*(paths(*diff, before + "..." + tip) for tip in tips))
+        elif parents or not git("rev-list", "-n1", after, "--not", "--remotes"):
+            incoming = paths(*diff, before, after)
+        else:
+            return set()  # back to an older commit that exists only here
+        if not incoming:
+            return set()
+        if own:  # for a merge commit, -c lists only the files that differ from every parent
+            incoming -= paths("log", "--no-show-signature", "--no-walk", "--root", "--format=", "--name-only", "-z", "-c", "--no-renames", *own)
+        return incoming - paths(*diff, after)
+    except (ValueError, UnicodeError):
+        return set()
+
+
 def _post_tw_reason(listed):
     return ("FLAGGED (test_weakening): this call changed tests so that they check less: %s. Tests must never be weakened, skipped or "
             "deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the "
@@ -1677,6 +1717,9 @@ def evaluate_post(payload, env, baseline=None, *, observation=None, scope_warnin
     gone = set()
     if baseline.get("worktree", wt) == wt:
         restored, gone = _rollback_paths(wt, env, before_base, current, mine, against_before)
+        old_head, head = baseline.get("head"), snap["head"]
+        if mine and old_head and head and old_head != head:
+            restored = restored | _from_remote(wt, env, old_head, head)
         if restored:
             mine = [p for p in mine if p not in restored]
 

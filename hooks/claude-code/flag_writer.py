@@ -244,7 +244,7 @@ def session_token(session_id):
 def peek_unseen(session_id, keys, env=None, path=None):
     """Keys not yet reported for this session. Nothing is recorded until mark_seen()."""
     state = load_state("seen", env, path) or {}
-    seen = state.get(session_id or "-", [])
+    seen = set(state.get(session_id or "-", ()))
     return [k for k in keys if k not in seen]
 
 

@@ -63,6 +63,8 @@ Post checks pair each isolated tool call with its own `PreToolUse` snapshot (ses
 
 A change that restores a file to its pre-call Git base contents and mode is not a violation. Removing a file absent from the base is not test weakening; for an out-of-scope path, the first removal is still flagged unless the session already received a scope warning for that path. A protected file that was deleted and then recreated is checked against its base text. Committing a weakening in the same call does not hide it.
 
+When a merge, rebase, pull or checkout moves `HEAD` during a call, files it takes from commits on a remote (`refs/remotes`) are not charged to the worker, with or without `CONDUCTOR_BASE_SHA`. Files that still differ from `HEAD`, files in commits that exist only locally, files in commits made by the call (even if it also pushed them) and files that a merge commit resolves differently from every parent are still checked. If Git cannot answer, or a merge stops on a conflict before `HEAD` moves, everything that changed is charged.
+
 ### Snapshot read limits
 * `snapshot_metadata_only` is a ledger note (`decision: note`), not a block or a scope violation. It is written once per session when an ordinary file cannot be hashed within the snapshot read limits: 5 MiB per file, up to 64 MiB and 2,048 ordinary file opens per snapshot. The hook compares those files by size, modification/change times, device, inode and mode instead. Metadata-only comparisons can report a `chmod` or replace-and-restore as a change even when bytes are the same.
 * Tests, test config and snapshots are hashed in full outside that budget. The hook caches at most 100 protected texts of up to 256 KiB each and can read up to 2 MiB of the current text for a comparison when needed. For symlinks already in Git's changed-path set, the snapshot observes regular targets even if they are ignored or outside the worktree. A clean tracked symlink is not in that set. Special files and directories are not read as file content.
@@ -126,4 +128,7 @@ A hook is not a sandbox, and **none of the following is installed by this PR**. 
   (scope drift, deleted/weakened tests) after the fact, once per session.
 * "Loosened a value just to make the test pass" is only detected for numeric bounds and thresholds, not for an arbitrary changed expected value.
 * Rewriting a test heavily in one edit (fewer assertions after a refactor) is blocked on purpose; the agent must ask the coordinator.
+* A merge from a branch that exists only on this machine is still charged to the worker.
+* If the session was already warned about an untracked file, deleting that file later is not reported again, and Git cannot restore it.
+* Changes to a file marked `git update-index --assume-unchanged` or `--skip-worktree` are not seen, because Git leaves it out of the diff.
 * Does not replace review: MCP tools that write files are not inspected.
