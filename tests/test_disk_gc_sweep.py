@@ -5,7 +5,6 @@ import io
 import json
 import os
 from pathlib import Path
-import plistlib
 import stat
 import subprocess
 import sys
@@ -387,6 +386,170 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(self.deletions(doc), {slot: 'slot', scratch: 'approval', checkpoint: 'approval'})
         self.assertEqual(self.entries(doc)[matched]['reasons'], ['open-item-reference'])
 
+    def test_v7_hook_batch_observes_workers_once(self):
+        self.enable_slots()
+        self.launch('seed', 'seed')
+        self.workers.append(self.worker('seed'))
+        for index in range(594):
+            self.put(f'hook-flags.jsonl.calls-{index:08x}-875d-4216-b9e2-d29cfa93d927.json', '{}')
+        doc = self.sweep('--apply')
+        self.assertEqual(len(self.deletions(doc)), 594)
+        self.assertEqual((self.worker_reads, self.process_reads), (1, 1))
+
+    def test_v7_worker_updates_detect_new_dispatch_and_reuse_pages(self):
+        self.enable_slots()
+        kept, gone = (self.slot(tag, item=item, worktree=f'/work/{tag}').parent
+                      for tag, item in (('kept', 101), ('gone', 102)))
+        self.workers = [self.worker('kept', worktree='/work/kept'), self.worker('gone', worktree='/work/gone')]
+        self.workers.extend(self.worker(f'old-{i}') for i in range(4600))
+        self.late_workers = [self.worker('new-dispatch', active=True, worktree='/work/other')]
+        run = self.observation
+        def newest_first(local, *argv, **kwargs):
+            if argv[:3] == ('/fake/orca', 'orchestration', 'worker-list') and self.worker_reads == 1 and '--cursor' not in argv:
+                self.workers[:0] = self.late_workers
+                self.late_workers = []
+                self.launch('kept', 'new-dispatch', item=101, worktree='/work/other',
+                            event='handoff', ts='2026-12-20T00:00:00Z')
+            return run(local, *argv, **kwargs)
+        with mock.patch.object(self, 'observation', side_effect=newest_first) as call:
+            doc = self.sweep('--apply')
+        pages = sum(c.args[1:4] == ('/fake/orca', 'orchestration', 'worker-list') for c in call.call_args_list)
+        self.assertEqual(self.deletions(doc), {gone: 'slot'})
+        self.assertIn('worker-active-or-unverified', self.entries(doc)[kept]['reasons'])
+        self.assertEqual(pages, 50)  # 47 initial, then one each for the protected and removed slots and after the move
+
+    def test_v7_worker_full_retry_on_total_change(self):
+        self.enable_slots()
+        unit = self.slot('git-free').parent
+        self.workers.extend(self.worker(f'old{i}') for i in range(101))
+        run = self.observation
+        attempts = []
+        def changing(local, *argv, **kwargs):
+            output = run(local, *argv, **kwargs)
+            if argv[:3] == ('/fake/orca', 'orchestration', 'worker-list') and '--cursor' in argv and self.worker_reads < 3:
+                value = json.loads(output)
+                value['result']['page']['total'] += 1
+                attempts.append(self.worker_reads)
+                return json.dumps(value).encode()
+            return output
+        with mock.patch.object(self, 'observation', side_effect=changing):
+            doc = self.sweep('--apply')
+        self.assertEqual(attempts, [1, 2])
+        self.assertEqual(self.deletions(doc), {unit: 'slot'})
+
+    def test_v7_apply_deadline_defers_new_units_without_error(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        first, later = (self.slot(tag).parent for tag in ('a', 'z'))
+        ticks = [0]
+        wipe = sweep.wipe
+        def advance(*args):
+            out = wipe(*args)
+            ticks[0] += 1801
+            return out
+        with (mock.patch.object(time, 'monotonic', side_effect=lambda: ticks[0]),
+              mock.patch.object(sweep, 'wipe', side_effect=advance)):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {first: 'slot'})
+        self.assertTrue(later.exists())
+        self.assertEqual(doc['deferred_units'], 1)
+
+    def test_v7_durable_failure_only_keeps_git_when_all_unavailable(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        durable = self.init('durable')
+        bad = self.init('broken-durable')
+        self.put(bad / '.git/MERGE_HEAD', b'broken\n')
+        self.settings['durable_repos'] = [str(bad), str(durable)]
+        candidate = self.slot('good').parent
+        self.git(self.home, 'clone', str(durable), str(candidate / 'repo'))
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {candidate: 'slot'})
+        self.assertIn(str(bad), doc['durable_unavailable'])
+        self.settings['durable_repos'] = [str(bad)]
+        untouched, plain = (self.slot(tag).parent for tag in ('git', 'plain'))
+        self.init(str(untouched / 'repo'))
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {plain: 'slot'})
+        self.assertTrue(untouched.exists())
+
+    def test_v8_local_tip_in_durable_repo_with_remote_is_backed_up(self):
+        self.enable_slots()
+        upstream = self.init('upstream')
+        durable = self.home / 'durable-remote'
+        self.git(self.home, 'clone', str(upstream), str(durable))
+        self.git(durable, 'commit', '--allow-empty', '-m', 'local only')
+        self.settings['durable_repos'] = [str(durable)]
+        unit = self.slot('local-ref').parent
+        self.git(self.home, 'clone', str(durable), str(unit / 'repo'))
+        doc = self.sweep()
+        self.assertEqual(self.entries(doc)[unit]['unbacked_commits'], 0)
+
+    def test_v7_thin_bundle_round_trip_from_only_durable_objects_under_1mb(self):
+        import random
+        self.enable_slots()
+        durable = self.init('durable')
+        self.put(durable / 'object.bin', random.Random(393).randbytes(50 * 1024**2))
+        self.git(durable, 'add', 'object.bin')
+        self.git(durable, 'commit', '-m', 'large backed history')
+        self.settings['durable_repos'] = [str(durable)]
+        unit = self.slot('thin').parent
+        clone = unit / 'repo'
+        self.git(self.home, 'clone', '--depth=1', durable.as_uri(), str(clone))
+        self.git(clone, 'commit', '--allow-empty', '-m', 'individual commit')
+        oid = self.git(clone, 'rev-parse', 'HEAD')
+        doc = self.sweep('--apply')
+        self.assertFalse(unit.exists())
+        [bundle] = map(Path, self.entries(doc)[unit]['bundles'])
+        self.assertLess(bundle.stat().st_size, 1024**2)
+        recovered = self.home / 'recovered'
+        self.git(self.home, 'init', '--bare', str(recovered))
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git(recovered, 'bundle', 'verify', str(bundle))
+        self.put(recovered / 'objects/info/alternates', str(durable / '.git/objects') + '\n')
+        self.git(recovered, 'fetch', str(bundle), '+refs/*:refs/*')
+        self.assertEqual(self.git(recovered, 'cat-file', '-t', oid.decode()), b'commit')
+
+    def test_v7_thin_verifier_without_durable_objects_falls_back(self):
+        from conductor_orca import disk_gc_git as git_ops
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        unit = self.slot('fallback').parent
+        clone = unit / 'repo'
+        self.git(self.home, 'clone', str(durable), str(clone))
+        self.git(clone, 'commit', '--allow-empty', '-m', 'individual commit')
+        oid = self.git(clone, 'rev-parse', 'HEAD')
+        original, broken = git_ops.git, []
+        def without_durable(local, root, *args, **kwargs):
+            alt = root / 'objects/info/alternates'
+            if args[:2] == ('bundle', 'verify') and alt.exists():
+                broken.append(alt.read_text())
+                alt.unlink()
+            return original(local, root, *args, **kwargs)
+        with mock.patch.object(git_ops, 'git', side_effect=without_durable):
+            doc = self.sweep('--apply')
+        self.assertIn(str(durable / '.git/objects'), ''.join(broken))
+        self.assertFalse(unit.exists())
+        [bundle] = map(Path, self.entries(doc)[unit]['bundles'])
+        recovered = self.home / 'recovered'
+        self.git(self.home, 'init', '--bare', str(recovered))
+        self.git(recovered, 'fetch', str(bundle), '+refs/*:refs/*')
+        self.assertEqual(self.git(recovered, 'cat-file', '-t', oid.decode()), b'commit')
+
+    def test_v7_bundle_storage_counts_toward_budget(self):
+        self.enable_slots()
+        unit = self.slot('saved').parent
+        side = self.put(unit.parent / 'sweep-side.bundle', b'x' * 16384)
+        other = self.put('bundles/work/sweep-other.bundle', b'y' * 32768)
+        before = self.sweep()['summary']
+        total = 512 * (side.stat().st_blocks + other.stat().st_blocks)
+        self.assertEqual(before['bundle_bytes'], total)
+        side.unlink()
+        other.unlink()
+        self.assertEqual(before['budget_bytes'] - self.sweep()['summary']['budget_bytes'], total)
+        self.assertIn('bundle', self.stdout)
+
     def test_shallow_durable_proof_and_unpushed(self):
         self.enable_slots()
         donor = self.init('donor')
@@ -402,8 +565,9 @@ class SweepTests(unittest.TestCase):
         self.git(self.home, 'clone', str(donor), str(excluded_history / 'repo'))
         doc = self.sweep('--apply')
         self.assertEqual(self.deletions(doc), {backed: 'slot', excluded_history: 'slot'})
-        self.assertEqual(self.entries(doc)[unpushed]['reasons'], ['git-shallow-unpushed'])
         self.assertEqual(self.entries(doc)[unpushed]['unbacked_commits'], 1)
+        self.assertEqual(self.entries(doc)[unpushed]['reasons'], ['git-shallow-unpushed'])
+        self.assertTrue(unpushed.exists())  # The durable clone lacks the prerequisite's parents.
 
     def test_shared_clone_bundle_and_cross_unit_lender(self):
         self.enable_slots()
@@ -431,11 +595,11 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(self.entries(doc)[lender]['git_reason'], 'git-lends-objects')
         self.assertEqual(self.entries(doc)[aliased]['git_reason'], 'git-lends-objects')
         self.assertIn('git-unverified', self.entries(doc)[indirect]['reasons'])
-        durable.rename(self.home / 'offline')
         lender.rename(self.home / 'lender-offline')
         for unit, commit in ((borrower, oid), (external, external_oid)):
             recovered = self.home / (unit.parent.name + '-restored')
             self.git(self.home, 'init', '--bare', str(recovered))
+            self.put(recovered / 'objects/info/alternates', str(durable / '.git/objects') + '\n')
             [bundle] = unit.parent.glob('*.bundle')
             self.git(recovered, 'fetch', str(bundle), '+refs/*:refs/*')
             self.assertEqual(self.git(recovered, 'cat-file', '-t', commit.decode()), b'commit')
@@ -589,7 +753,7 @@ class SweepTests(unittest.TestCase):
         print(f'50 units: {(time.perf_counter() - start) * 1000 / 50:.2f} ms/unit')
         self.assertEqual(len(self.deletions(doc)), 50)
         self.assertEqual((self.worker_reads, self.process_reads), (101, 101))
-        self.assertEqual((retention.call_count, keep.call_count), (51, 51))
+        self.assertEqual((retention.call_count, keep.call_count), (101, 101))
         self.assertEqual((ledger.call_count, self.bot_reads), (1, 1))
 
     def test_apply_refreshes_slow_sources_after_sixty_seconds(self):
@@ -728,10 +892,77 @@ class SweepTests(unittest.TestCase):
         stage.mkdir(mode=0o700)
         run.mkdir(mode=0o700)
         payload = self.put(run / 'payload')
+        self.assertEqual(len(self.sweep()['stage_leftovers']), 1)
+        self.assertIn('stage_leftovers=1', self.stdout)
         doc = self.sweep('--apply', status=1)
         self.assertEqual(len(doc['stage_leftovers']), 1)
         self.assertIn('stage_leftovers=1', self.stdout)
         self.assertTrue(payload.exists())
+
+    def test_k1_rechecks_controls_after_bundle_before_stage(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        original_config = dict(self.settings)
+        for changes in ('path-keep', 'item-keep', 'revoke', 'retention'):
+            with self.subTest(changes=changes):
+                self.enable_slots()
+                unit = self.slot(changes, item=301).parent
+                self.init(str(unit / 'repo'))
+                flags = self.approval(unit) if changes == 'revoke' else ()
+                publish = sweep.publish_bundles
+                def change(*args):
+                    bundles = publish(*args)
+                    self.assertTrue(bundles)
+                    if changes in ('path-keep', 'item-keep'):
+                        key = unit if changes == 'path-keep' else 'item:301'
+                        self.keep.write_text(self.keep.read_text() + f'{key}\tlate keep\towner\t2026-12-28\n')
+                    elif changes == 'revoke':
+                        Path(flags[1]).unlink()
+                    else:
+                        self.config.write_text(json.dumps(dict(self.settings, slots_expire_from='')))
+                    return bundles
+                with mock.patch.object(sweep, 'publish_bundles', side_effect=change):
+                    doc = self.sweep('--apply', *flags, status=int(changes in ('revoke', 'retention')))
+                self.assertTrue(unit.exists())
+                self.assertFalse(self.deletions(doc))
+                self.assertIn('keep-list' if changes in ('path-keep', 'item-keep') else 'apply-error',
+                              self.entries(doc)[unit]['reasons'])
+                self.keep.write_text('# fixture\nitem:300\ttest\towner\t2026-12-28\n')
+                self.settings = dict(original_config)
+                self.sweep('--apply', *self.approval(unit))
+
+    def test_retry_inventory_once_before_holding_other_git_units(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        changing, git = (self.slot(tag).parent for tag in ('changing', 'git'))
+        self.init(str(git / 'repo'))
+        attempts = []
+        original = sweep.inventory
+        def transient(path, *args, **kwargs):
+            if path == changing and not attempts:
+                attempts.append(path)
+                raise FileNotFoundError('child moved during inventory')
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=transient):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {changing: 'slot', git: 'slot'})
+
+    def test_retry_limit_keeps_possible_git_lender(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        changing, git = (self.slot(tag).parent for tag in ('changing', 'git'))
+        self.init(str(git / 'repo'))
+        attempts = []
+        original = sweep.inventory
+        def transient(path, *args, **kwargs):
+            if path == changing:
+                attempts.append(path)
+                raise FileNotFoundError('child moved during inventory')
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=transient):
+            doc = self.sweep('--apply', status=1)
+        self.assertEqual(attempts, [changing, changing])
+        self.assertIn('git-lending-unverified', self.entries(doc)[git]['reasons'])
+        self.assertTrue(git.exists())
 
     def test_s6_stdout_counts_only_git_changes_in_deletions(self):
         self.enable_slots()
@@ -744,6 +975,43 @@ class SweepTests(unittest.TestCase):
             doc = self.sweep(*args)
             self.assertEqual(self.deletions(doc), {eligible: 'slot'})
             self.assertIn('git_modified_files=1 git_untracked_files=1', self.stdout)
+
+    def test_v8_apply_prioritizes_hooks_then_largest_units(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        small = self.slot('a-small').parent
+        large = self.slot('z-large').parent
+        self.put(large / 'larger', bytes(512 * 1024))
+        hook = self.put('hook-flags.jsonl.calls-old.json', '{}')
+        order = []
+        def record(local, state, stage, tree, row, *args):
+            order.append(Path(row['path']))
+            return []
+        with mock.patch.object(sweep, 'apply_one', side_effect=record):
+            self.sweep('--apply')
+        self.assertEqual(order, [hook, large, small])
+
+    def test_v8_process_paths_case_unicode_escape_deleted_and_external_inodes(self):
+        import unicodedata
+        from conductor_orca.disk_gc_observe import process_snapshot
+        from conductor_orca.disk_gc_references import CASEFOLD
+        local = disk_gc.Local(self.home)
+        base = str(self.state)
+        spelling = (base.upper() + '/CAFE\u0301') if CASEFOLD else base + '/Café'
+        entries = [spelling + '/foot^Jline^Iend (deleted)', base + '-other/foreign', '/outside/link']
+        fields = b''.join(b'f7\0i42\0D0x1\0n' + os.fsencode(path) + b'\0\n' for path in entries)
+        def run(cmd, *args, **kwargs):
+            if cmd == 'lsof':
+                self.assertIn(f'^{os.getpid()}', args)
+                return b'p42\0\n' + fields
+            return b'command\n'
+        directory = self.state / unicodedata.normalize('NFC', 'Cafe\u0301')
+        with mock.patch.object(local, 'run', side_effect=run):
+            snapshot = process_snapshot(local, self.state)
+        for name in ('foot\nline\tend', 'foot^Jline^Iend'):
+            self.assertTrue(snapshot.touches(directory / name))
+        self.assertFalse(snapshot.touches(Path(base + '-other')))
+        self.assertEqual(snapshot.inodes, {(1, 42)})
 
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot
@@ -793,6 +1061,7 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(external.read_bytes(), b'fixture')
         recovered = self.home / 'recover'
         self.git(self.home, 'init', '--bare', str(recovered))
+        self.put(recovered / 'objects/info/alternates', str(durable / '.git/objects') + '\n')
         for bundle in (unit.parent).glob('*.bundle'):
             self.git(recovered, 'fetch', str(bundle), '+refs/*:refs/*')
         self.assertEqual(self.git(recovered, 'cat-file', '-t', oid.decode()), b'commit')
@@ -842,6 +1111,8 @@ class SweepTests(unittest.TestCase):
         [bundle] = unit.parent.glob('*.bundle')
         empty = self.home / 'restored'
         self.git(self.home, 'init', '--bare', str(empty))
+        self.git(empty, 'fetch', str(durable), 'refs/heads/main:refs/saved/base')
+        self.assertIn(oid, self.git(empty, 'bundle', 'list-heads', str(bundle)))
         self.git(empty, 'fetch', str(bundle), '+refs/*:refs/*')
         self.assertEqual(self.git(empty, 'cat-file', '-t', oid.decode()), b'commit')
 
@@ -928,12 +1199,7 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(doc['summary']['allocated_bytes'] - doc['summary']['budget_bytes'],
                          self.entries(doc)[private]['allocated_bytes'])
 
-    def test_old_mode_rejected_and_launch_agent_is_uninstalled_template(self):
+    def test_old_mode_rejected_and_no_launch_agent_template(self):
         result = subprocess.run([sys.executable, BIN, 'scratch'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
-        plist = plistlib.loads((ROOT / 'ops/dev.conductor.disk-gc.plist').read_bytes())
-        self.assertIn('/3.12/', plist['ProgramArguments'][0])
-        self.assertEqual(plist['ProgramArguments'][-1], 'sweep')
-        self.assertIn('ORCA', plist['EnvironmentVariables'])
-        self.assertIn('PATH', plist['EnvironmentVariables'])
-        self.assertIn(plist['StartCalendarInterval']['Hour'], range(8, 18))
+        self.assertFalse((ROOT / 'ops/dev.conductor.disk-gc.plist').exists())
