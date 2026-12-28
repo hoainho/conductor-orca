@@ -24,6 +24,7 @@ use this for OMP named profiles, not to crawl unrelated files or directories.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import fnmatch
 import glob
@@ -36,6 +37,7 @@ import re
 import shutil
 import signal
 import stat
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -43,10 +45,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from typing import Any, Iterator
 
-SOURCE_TYPES = ("omp", "pi", "claude", "codex", "jev", "legacy")
+SOURCE_TYPES = ("omp", "pi", "claude", "codex", "jev", "legacy", "conductor")
 MAX_PART_BYTES = 240_000  # UTF-8 bytes per document including the per-part header
 HEADER_RESERVE = 4_096  # bytes reserved for the per-part header
 HTTP_TIMEOUT = 120
@@ -59,7 +63,7 @@ MAX_COMPACT_BYTES = 12 * 1024  # Includes the document header, not the HTTP enve
 COMPACT_MESSAGE_BYTES = 2048  # Head/tail excerpts preserve initial and latest context.
 MAX_JEV_STATE_BYTES = 1024 * 1024  # One adjacent state file; never search for context.
 _JEV_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
-_JEV_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
+_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 _JEV_PATH = re.compile(
     r"(?i)(?:https?://|file://|[A-Z]:[\\/]|~/|/|\.\.?/)[^\s<>\"'`]+"
     r"|(?<![\w])(?:[\w.-]+[/\\])+[\w./\\-]+"
@@ -171,28 +175,35 @@ def _excerpt(text: str, budget: int) -> str:
     return data[:head].decode("utf-8", "ignore") + marker + data[-(remaining - head):].decode("utf-8", "ignore")
 
 
-def _project_text(text: str) -> str:
+def _project_text(text: str, *, budget: int | None = COMPACT_MESSAGE_BYTES,
+                  redactions: list[bool] | None = None) -> str:
     """Conservative local extraction only; never infer facts or translate prose."""
     text = _clean(text).strip()
     text = _PAYLOAD_BLOCK.sub("", text).strip()
     if text.lower().startswith(_SYNTHETIC_PREFIXES):
         return ""
     text = _FENCED.sub("", text)
+    before = text
     text = _PEM.sub("", text)
+    if redactions is not None and text != before:
+        redactions.append(True)
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
     text = re.sub(r"(?im)^\s*(?:\[?(?:attached|attachment|image|screenshot|transcript_path)"
                   r"\b[^\n]*|(?:file|filename|mime[_-]?type|content[_-]?type|size_bytes)\s*:[^\n]*)$", "", text)
     text = _DATA_URI.sub("", text)
     # Drop URL parameters wholesale: credentials need not use a recognizable key.
     # This affects prose only, never the stable document source_path identity.
+    before = text
     text = _PROSE_URL.sub(lambda m: m[0].split("?", 1)[0].split("#", 1)[0], text)
     text = _AUTH_BEARER.sub("[credential omitted]", text)
     text = _TOKEN.sub("[credential omitted]", text)
     text = _CREDENTIAL.sub("[credential omitted]", text)
+    if redactions is not None and text != before:
+        redactions.append(True)
     text = _OPAQUE.sub("[opaque payload omitted]", text)
     text = _TRANSCRIPT_PATH.sub("[transcript omitted]", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    return _excerpt(text, COMPACT_MESSAGE_BYTES) if text else ""
+    return _excerpt(text, budget) if budget is not None and text else text
 
 
 def projection_version(source: str) -> int:
@@ -359,7 +370,7 @@ def _feed_jev(acc: _Acc, obj: dict) -> None:
     if kind == "session":
         # Only canonical UUIDs are retained; arbitrary header strings can carry secrets.
         sid = obj.get("id")
-        if isinstance(sid, str) and _JEV_UUID.fullmatch(sid):
+        if isinstance(sid, str) and _UUID.fullmatch(sid):
             acc.set_once("session_id", sid)
     elif kind == "auto_retry_end" and obj.get("success") is False:
         acc.messages.clear()
@@ -629,7 +640,7 @@ def _parse_legacy(path: pathlib.Path, max_bytes: int | None) -> dict:
 
 
 def _parse(source: str, path: pathlib.Path, max_bytes: int | None) -> dict:
-    if source not in SOURCE_TYPES:
+    if source not in _FEEDERS and source != "legacy":
         raise ValueError(f"unknown source type: {source!r}")
     path = pathlib.Path(path)
     if source == "legacy":
@@ -1029,6 +1040,249 @@ def _sync_file(
     return entry
 
 
+# A Conductor checkpoint belongs to one dispatch lineage, not to a transcript.
+_CONDUCTOR_VERSION = 1
+_CONDUCTOR_BYTES = 2500
+_CONDUCTOR_COMPANIES = ("personal", "pixelforge")
+_CONDUCTOR_FINAL = ("accepted", "send_back", "failed", "abandoned")
+_CONDUCTOR_REFS = re.compile(
+    r"https://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/pull/[0-9]{1,20}(?!\d)"
+    r"|(?<![\w])[0-9a-f]{64}\b|(?<![\w])[0-9a-f]{40}\b", re.I
+)
+_URL_USERINFO = re.compile(r"(https?://)[^/\s<>\"']+@", re.I)
+
+
+def _conductor_rows(root: pathlib.Path, stats: dict, skips: Counter) -> tuple[dict, dict]:
+    launches, results, excluded = {}, {}, set()
+    fd = os.open(root / "orca-ledger.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as ledger:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise SyncError("Conductor ledger must be a regular file")
+        for raw in ledger:
+            if not raw.strip():
+                continue
+            try:
+                row = json.loads(raw.decode("utf-8"))
+            except (ValueError, RecursionError):
+                row = None
+            if not isinstance(row, dict):
+                stats["malformed_lines"] += 1
+                continue
+
+            company, dispatch = row.get("company"), row.get("dispatch")
+            opening = row.get("dispatch_event") in ("dispatch", "handoff")
+            if company not in _CONDUCTOR_COMPANIES:
+                if opening:
+                    skips["company_not_allowed" if company else "company_missing"] += 1
+                    checkpoint_id = row.get("checkpoint_id")
+                    if isinstance(checkpoint_id, str) and _UUID.fullmatch(checkpoint_id):
+                        excluded.add(checkpoint_id.lower())
+                continue
+            if opening:
+                checkpoint_id = row.get("checkpoint_id")
+                if not isinstance(checkpoint_id, str) or not _UUID.fullmatch(checkpoint_id):
+                    skips["invalid_checkpoint_id"] += 1
+                    continue
+                if (not isinstance(dispatch, str) or not dispatch.strip()
+                        or not isinstance(row.get("role"), str) or not row["role"].strip()
+                        or type(row.get("item")) not in (str, int, type(None))):
+                    stats["malformed_lines"] += 1
+                    continue
+                launches[checkpoint_id] = row, hashlib.sha256(raw).hexdigest()
+            elif row.get("dispatch_event") == "result" or row.get("event_type") != "update":
+                final = row.get("outcome") in _CONDUCTOR_FINAL and row.get("run_status") != "quota"
+                if final and isinstance(dispatch, str) and dispatch.strip():
+                    # Exit records can establish execution, not acceptance or any other verdict.
+                    if not ("harness" in row and "exit" in row and row.get("event_type", "run") == "run"):
+                        results[company, dispatch] = row, hashlib.sha256(raw).hexdigest()
+                elif row.get("dispatch_event") == "result":
+                    stats["malformed_lines"] += 1
+    if excluded:
+        for checkpoint_id in tuple(launches):
+            if checkpoint_id.lower() in excluded:
+                del launches[checkpoint_id]
+                skips["checkpoint_company_conflict"] += 1
+    if stats["malformed_lines"]:
+        skips["malformed_line"] += stats["malformed_lines"]
+    return launches, results
+
+
+def _conductor_text(text: str, redactions: list[bool]) -> str:
+    text = _project_text(text, budget=None, redactions=redactions)
+    cleaned, count = _URL_USERINFO.subn(r"\1", text)
+    if count:
+        redactions.append(True)
+    return cleaned
+
+
+def _conductor_doc(checkpoint_id: str, launch: dict, result: dict, note: str, workspace: str) -> tuple[dict, bool]:
+    redactions: list[bool] = []
+
+    def field(value: Any, limit: int = 96) -> str:
+        if not isinstance(value, str) and type(value) is not int:
+            return "chưa rõ"
+        text = _conductor_text(str(value), redactions)
+        return " ".join(text.split()).encode()[:limit].decode("utf-8", "ignore") or "chưa rõ"
+
+    def model(row: dict) -> Any:
+        return (row.get("model_actual") if row.get("model_actual") not in (None, "", "unknown") else
+                row.get("model_launched") or row.get("model_requested"))
+
+    def flags():
+        for row in (launch, result):
+            for name in ("flags", "risk_flags"):
+                values = row.get(name)
+                if isinstance(values, list):
+                    yield from (v for v in values if isinstance(v, str))
+
+    item, role = field(launch.get("item"), 32), field(launch.get("role"), 48)
+    outcome = result.get("outcome", "unknown")
+    title = f"Việc {item} · {role} · {outcome if result else 'chưa rõ'} · {field(launch.get('task'), 200)}"
+    header = "\n".join([
+        title,
+        f"Model: {field(model(result) or model(launch))}",
+        f"Giao: {field(result.get('dispatched_at') or launch.get('dispatched_at') or launch.get('ts'), 48)}",
+        f"Kết thúc: {field(result.get('completed_at'), 48)}",
+        f"Dispatch: {field(launch['dispatch'])}",
+        f"Lineage: {field(launch.get('lineage'))}",
+        f"Bàn giao từ: {field(launch.get('retry_of'))}",
+        f"Bằng chứng kết quả: {field(result.get('result_evidence') or result.get('evidence'), 256)}",
+        f"Cờ: {field(', '.join(dict.fromkeys(flags())) or None, 160)}",
+    ])
+    note = _conductor_text(note, redactions)
+    content = header
+    if note:
+        content += "\n\nLời worker (chưa xác minh):\n"
+        budget = min(COMPACT_MESSAGE_BYTES, _CONDUCTOR_BYTES - len(content.encode()))
+        body = _excerpt(note, budget)
+        if body != note:
+            # Keep evidence that falls outside the head/tail excerpt. Extract only after projection.
+            refs = dict.fromkeys(match[0] for match in _CONDUCTOR_REFS.finditer(note))
+            if any(ref not in body for ref in refs):
+                kept, left = [], budget - 256
+                for ref in refs:
+                    if (cost := len(ref.encode()) + 1) <= left:
+                        kept.append(ref)
+                        left -= cost
+                evidence = "\n".join(kept)
+                if evidence:
+                    body = _excerpt(note, budget - len(evidence.encode()) - 2) + "\n\n" + evidence
+        content += body
+    return {
+        "workspace": workspace, "collection": COLLECTION,
+        "source_path": f"session://conductor/{checkpoint_id}",
+        "title": title,
+        "tags": ["session_context", "conductor_run", f"item:{item}", f"company:{launch['company']}",
+                 f"outcome:{outcome}", f"role:{role}"],
+        "content": content,
+    }, bool(redactions)
+
+
+def _conductor_stat(st: os.stat_result) -> list[int]:
+    return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+
+
+def _conductor_checkpoint(dir_fd: int, name: str, signature: list[int]) -> bytes:
+    # Open relative to the verified directory and never follow even a raced-in symlink.
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    with os.fdopen(fd, "rb") as handle:
+        if _conductor_stat(os.fstat(fd)) != signature:
+            raise SyncError("checkpoint changed during sync")
+        data = handle.read(signature[2])
+        if _conductor_stat(os.fstat(fd)) != signature:
+            raise SyncError("checkpoint changed during sync")
+        return data
+
+
+def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining):
+    root = pathlib.Path(source["path"])
+    skips: Counter = Counter()
+    sizes = []
+    stats.update(documents=0, total_bytes=0, median_bytes=0, secret_filtered_documents=0,
+                 skipped_by_reason=skips)
+    try:
+        launches, results = _conductor_rows(root, stats, skips)
+    except FileNotFoundError:
+        skips["ledger_missing"] += 1
+        return remaining
+    stats["discovered"] = len(launches)
+    if not launches:
+        return remaining
+
+    files = checkpoint.state["files"]
+    workspace = config["workspace"]
+    with ExitStack() as stack:
+        dir_fd, dir_skip = None, None
+        try:
+            dir_fd = os.open(root / "checkpoints", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            dir_skip = "checkpoint_missing"
+        except NotADirectoryError:
+            dir_skip = "checkpoint_unsafe"
+        except OSError as exc:
+            if exc.errno != errno.ELOOP:
+                raise
+            dir_skip = "checkpoint_unsafe"
+        else:
+            stack.callback(os.close, dir_fd)
+        for checkpoint_id, (launch, launch_hash) in launches.items():
+            result, result_hash = results.get((launch["company"], launch["dispatch"]), ({}, None))
+            path = f"session://conductor/{checkpoint_id}"
+            key = f"{config['base_url']}|{workspace}|{path}"
+            entry = files.get(key, {})
+            name = f"{checkpoint_id}.md"
+            note_sig = None
+            try:
+                if dir_skip:
+                    skips[dir_skip] += 1
+                else:
+                    try:
+                        st = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                    except FileNotFoundError:
+                        skips["checkpoint_missing"] += 1
+                    else:
+                        if stat.S_ISREG(st.st_mode):
+                            note_sig = _conductor_stat(st)
+                        else:
+                            skips["checkpoint_unsafe"] += 1
+                signature = [_CONDUCTOR_VERSION, launch_hash, result_hash, note_sig]
+                if entry.get("signature") == signature:
+                    stats["skipped"] += 1
+                else:
+                    if remaining is not None and remaining <= 0:
+                        stats["deferred"] += 1
+                        skips["limit"] += 1
+                        continue
+                    if remaining is not None:
+                        remaining -= 1
+                    stats["changed"] += 1
+                    note = _conductor_checkpoint(dir_fd, name, note_sig) if note_sig is not None else b""
+                    note_hash = hashlib.sha256(note).hexdigest() if note_sig is not None else None
+                    inputs = [*signature[:3], note_hash]
+                    doc, filtered = _conductor_doc(checkpoint_id, launch, result, note.decode("utf-8", "replace"), workspace)
+                    owned = entry.get("documents", {})
+                    if entry.get("inputs") != inputs:
+                        if client is not None:
+                            resp = client.write(doc)
+                            owned = {path: {"id": resp["id"], "hash": _sha256(doc["content"])}}
+                        stats["written"] += 1
+                    else:
+                        stats["unchanged_documents"] += 1
+                    entry = {"signature": signature, "inputs": inputs, "documents": owned,
+                             "bytes": len(doc["content"].encode()), "secret_filtered": filtered}
+                    if client is not None:
+                        files[key] = entry
+                        checkpoint.touch()
+                sizes.append(entry["bytes"])
+                stats["secret_filtered_documents"] += entry["secret_filtered"]
+            except (SyncError, OSError, ValueError) as exc:
+                stats["errors"] += 1
+                errors.append({"source": "conductor", "path": path, "error": str(exc)})
+    stats.update(documents=len(sizes), total_bytes=sum(sizes),
+                 median_bytes=statistics.median(sizes) if sizes else 0)
+    return remaining
+
+
 def _new_stats(source: dict) -> dict:
     stats: dict[str, Any] = {"type": source["type"], "path": source["path"]}
     stats.update({name: 0 for name in _COUNTERS})
@@ -1064,6 +1318,13 @@ def run_sync(config: dict, dry_run: bool = False, limit: int = 0, client: Client
             for source in config["sources"]:
                 stats = _new_stats(source)
                 report["sources"].append(stats)
+                if source["type"] == "conductor":
+                    try:
+                        remaining = _sync_conductor(config, source, live_client, checkpoint, stats, errors, remaining)
+                    except (SyncError, OSError) as exc:
+                        stats["errors"] += 1
+                        errors.append({"source": "conductor", "path": source["path"], "error": str(exc)})
+                    continue
                 paths = discover(source)
                 if paths is None:
                     stats["missing_root"] = True
@@ -1121,7 +1382,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sync local agent sessions into NanoBrain (one pass).")
     parser.add_argument("--config", required=True, help="path to session-sync.json")
     parser.add_argument("--dry-run", action="store_true", help="parse and report only; no HTTP writes or state changes")
-    parser.add_argument("--limit", type=int, default=0, help="max changed source files this pass (0 = unlimited)")
+    parser.add_argument("--limit", type=int, default=0, help="max changed source files or Conductor records (0 = unlimited)")
+    parser.add_argument("--only", choices=SOURCE_TYPES, help="include only this source type")
     args = parser.parse_args(argv)
     if args.limit < 0:
         parser.error("--limit must be >= 0")
@@ -1134,6 +1396,8 @@ def main(argv: list[str] | None = None) -> int:
     def _terminate(signum: int, _frame: Any) -> None:
         raise SystemExit(128 + signum)
 
+    if args.only:
+        config["sources"] = [source for source in config["sources"] if source["type"] == args.only]
     signal.signal(signal.SIGTERM, _terminate)
     report = run_sync(config, dry_run=args.dry_run, limit=args.limit)
     json.dump(report, sys.stdout, ensure_ascii=False, indent=2)
