@@ -360,6 +360,17 @@ class SweepTests(unittest.TestCase):
         for unit in units:
             self.assertIn('open-item-reference', self.entries(doc)[unit]['reasons'])
 
+    def test_r1_open_reference_checkpoint_trailing_slash(self):
+        self.enable_slots()
+        for index, template in enumerate(('{}/', '`{}/`', '~{}/', '$HOME{}/')):
+            unit = self.slot(f'trailing-{index}').parent
+            checkpoint = unit.parent if index < 2 else '/' + str(unit.parent.relative_to(self.home))
+            self.items[800 + index] = dict(number=800 + index, status='in_progress',
+                                         description=template.format(checkpoint))
+        doc = self.sweep('--apply')
+        self.assertFalse(self.deletions(doc))
+        self.assertTrue(all('open-item-reference' in row['reasons'] for row in doc['entries']))
+
     def test_open_item_roots_and_literal_glob_prefix(self):
         self.enable_slots()
         slot = self.slot('clean').parent
@@ -597,6 +608,142 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(self.deletions(doc), {a: 'slot'})
         self.assertEqual(self.entries(doc)[b]['reasons'], ['open-item-reference'])
         self.assertEqual(self.bot_reads, 2)
+
+    def test_r2_refreshes_expired_sources_after_rename(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        for tag, elapsed in (('fresh-item', 59), ('late-item', 60), ('late-ledger', 61)):
+            with self.subTest(tag=tag):
+                unit = self.slot(tag).parent
+                ticks = [1000]
+                move = sweep.Stage.move
+                def pause(stage, *args):
+                    move(stage, *args)
+                    ticks[0] += elapsed
+                    if tag == 'late-ledger':
+                        self.launch(tag, tag, ts='2025-12-01T06:00:00Z')
+                    else:
+                        self.items[800] = dict(number=800, status='in_progress', description=str(unit))
+                before = self.bot_reads
+                with (mock.patch.object(time, 'monotonic', side_effect=lambda: ticks[0]),
+                      mock.patch.object(sweep.Stage, 'move', autospec=True, side_effect=pause)):
+                    doc = self.sweep('--apply')
+                self.assertEqual(self.bot_reads - before, 1 if elapsed < 60 else 2)
+                self.assertEqual(unit.exists(), elapsed >= 60)
+                if elapsed >= 60:
+                    self.assertIn('open-item-reference' if tag == 'late-item' else 'protection-changed-after-stage',
+                                  self.entries(doc)[unit]['reasons'])
+                    self.keep.write_text(self.keep.read_text() + f'{unit}\treviewed\towner\t2026-12-28\n')
+                self.items.pop(800, None)
+
+    def test_r3_unreadable_unit_keeps_possible_git_lender(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        lender, borrower, ordinary = (self.slot(tag).parent for tag in ('lender', 'borrower', 'plain'))
+        self.init(str(lender / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(borrower / 'repo'))
+        scan = sweep.inventory
+        def inspect(path, *args, **kwargs):
+            if path == borrower:
+                raise PermissionError('unreadable unit')
+            return scan(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=inspect):
+            doc = self.sweep('--apply', status=1)
+        self.assertEqual(self.deletions(doc), {ordinary: 'slot'})
+        self.assertIn('git-lending-unverified', self.entries(doc)[lender]['reasons'])
+        self.git(borrower / 'repo', 'log', '-1')
+
+    def test_r3_case_alias_alternate_keeps_only_matching_lender(self):
+        self.enable_slots()
+        lender, ordinary = (self.slot(tag, item=101).parent for tag in ('lender', 'unrelated'))
+        private = self.slot('private', item=102, company='playpark').parent
+        for unit in (lender, ordinary):
+            self.init(str(unit / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(private / 'repo'))
+        alias = lender.parent.with_name(lender.parent.name.upper()) / 'scratch/repo/.git/OBJECTS'
+        if not alias.is_dir():
+            self.skipTest('case-sensitive filesystem')
+        (private / 'repo/.git/objects/info/alternates').write_text(f'{alias}\n')
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {ordinary: 'slot'})
+        self.assertEqual(self.entries(doc)[lender]['git_reason'], 'git-lends-objects')
+
+    def test_s1_removing_external_hardlink_does_not_reset_file_age(self):
+        self.enable_slots()
+        file = self.slot('hardlink')
+        folder = file.parent.stat()
+        before = max(file.stat().st_mtime_ns, folder.st_mtime_ns, folder.st_ctime_ns)
+        link = self.home / 'other-pnpm-cache'
+        os.link(file, link)
+        time.sleep(0.02)  # Separate the old tree timestamps from the file's link-count change.
+        link.unlink()
+        after = file.stat().st_ctime_ns
+        self.assertGreater(after, before)
+        self.clock = (before + (after - before) // 2) / 1e9 + 7 * DAY
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {file.parent: 'slot'}, self.entries(doc))
+
+    def test_s2_bundle_file_requires_drop_git_to_remove(self):
+        self.enable_slots()
+        unit = self.slot('bundle-file').parent
+        bundle = self.put(unit / 'saved.bundle')
+        self.assertIn('git-bundle-file', self.entries(self.sweep('--apply'))[unit]['reasons'])
+        self.assertTrue(bundle.exists())
+        flags = self.approval(unit)
+        tsv = Path(flags[1])
+        tsv.write_text(tsv.read_text().rstrip('\n') + '\tdrop-git\n')
+        self.assertEqual(self.deletions(self.sweep('--apply', *flags)), {unit: 'approval'})
+
+    def test_s3_protected_company_file_names_but_not_short_patterns(self):
+        self.enable_slots()
+        play, smart, harmless = (self.slot(tag).parent for tag in ('play', 'smart', 'harmless'))
+        for unit, name in ((play, 'PlayPark-export.zip'), (smart, 'SmartOSC.jpg'), (harmless, 'zoey-icon.png')):
+            self.put(unit / name)
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {harmless: 'slot'})
+        for unit in (play, smart):
+            self.assertIn('report-only-company', self.entries(doc)[unit]['reasons'])
+
+    @unittest.skipUnless(hasattr(os, 'chflags') and hasattr(stat, 'UF_APPEND'), 'no BSD append-only flags')
+    def test_s4_append_only_file_keeps_unit_out_of_stage(self):
+        self.enable_slots()
+        unit = self.slot('protected').parent
+        file = unit / 'notes.txt'
+        def clear():
+            for p in (file, *(self.state / '.sweep-stage').glob('*/payload/notes.txt')):
+                if p.exists():
+                    os.chflags(p, 0)
+        self.addCleanup(clear)
+        os.chflags(file, stat.UF_APPEND)
+        doc = self.sweep('--apply')
+        self.assertIn('immutable', self.entries(doc)[unit]['reasons'])
+        self.assertTrue(file.exists())
+        self.assertFalse(doc['stage_leftovers'])
+
+    def test_s5_reports_leftover_stage_and_apply_returns_one(self):
+        self.enable_slots()
+        self.slot('seed')
+        stage = self.state / '.sweep-stage'
+        run = stage / '2ee095afbb7642d4a06383b3db68bb19'
+        stage.mkdir(mode=0o700)
+        run.mkdir(mode=0o700)
+        payload = self.put(run / 'payload')
+        doc = self.sweep('--apply', status=1)
+        self.assertEqual(len(doc['stage_leftovers']), 1)
+        self.assertIn('stage_leftovers=1', self.stdout)
+        self.assertTrue(payload.exists())
+
+    def test_s6_stdout_counts_only_git_changes_in_deletions(self):
+        self.enable_slots()
+        eligible, kept = (self.slot(name, item=item).parent for name, item in (('eligible', 101), ('held', 300)))
+        for unit in (eligible, kept):
+            repo = self.init(str(unit / 'repo'))
+            self.put(repo / 'proof.txt', 'modified')
+            self.put(repo / 'untracked.txt')
+        for args in ((), ('--apply',)):
+            doc = self.sweep(*args)
+            self.assertEqual(self.deletions(doc), {eligible: 'slot'})
+            self.assertIn('git_modified_files=1 git_untracked_files=1', self.stdout)
 
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot

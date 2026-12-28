@@ -157,7 +157,8 @@ def collect_references(data, state, paths):
             for value in References.bounded(literal.rstrip("_"), 1):
                 path = References.key(Path(os.path.normpath(value)))
                 if path.is_relative_to(key) and path not in roots:
-                    paths.add((str(path) + ("/" if value.endswith("/") else ""), bool(star) and value == literal))
+                    wild = bool(star) and value == literal
+                    paths.add((str(path) + ("/" if wild and value.endswith("/") else ""), wild))
 
 def mentions(refs, key):
     unit = str(key)

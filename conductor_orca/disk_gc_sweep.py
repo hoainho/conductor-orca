@@ -31,6 +31,7 @@ RANDOM_SUFFIX = re.compile(r'\.[a-z0-9]{6,12}$', re.I)
 FINGERPRINT = re.compile(r'[a-f0-9]{64}\Z')
 ERRORS = (OSError, ValueError, RuntimeError, Unverified)
 BUDGET = 60 * 1024**3
+LOCKED_FLAGS = sum(getattr(stat, name, 0) for name in ('UF_IMMUTABLE', 'SF_IMMUTABLE', 'UF_APPEND', 'SF_APPEND'))
 
 @dataclass(frozen=True)
 class Policy:
@@ -176,14 +177,14 @@ def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
 
     def walk(fd, leaf, current, s, root=False):
         key, mode = (s.st_dev, s.st_ino), stat.S_IFMT(s.st_mode)
-        tree.newest = max(tree.newest, s.st_mtime_ns, s.st_ctime_ns)
+        tree.newest = max(tree.newest, s.st_mtime_ns, s.st_ctime_ns if mode != stat.S_IFREG else 0)
         if digest is not None:
             digest.update(repr(('' if root else leaf, key, s.st_mode, s.st_size, s.st_blocks, s.st_nlink, s.st_mtime_ns,
                                 0 if root else s.st_ctime_ns, getattr(s, 'st_flags', 0))).encode('utf-8', 'backslashreplace'))
         if s.st_dev != dev or current in mounts:
             tree.unsafe.add('filesystem-boundary')
             return
-        if getattr(s, 'st_flags', 0) & (getattr(stat, 'UF_IMMUTABLE', 0) | getattr(stat, 'SF_IMMUTABLE', 0)):
+        if getattr(s, 'st_flags', 0) & LOCKED_FLAGS:
             tree.unsafe.add('immutable')
         if mode == stat.S_IFDIR or s.st_nlink < 2 or key not in tree.links:
             tree.size += s.st_blocks * 512
@@ -196,6 +197,11 @@ def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
                     tree.unsafe.add('git-unverified')
                 else:
                     tree.markers.add(current)
+            folded = leaf.casefold()
+            if mode == stat.S_IFREG and folded.endswith('.bundle'):
+                tree.unsafe.add('git-bundle-file')
+            if 'playpark' in folded or 'smartosc' in folded:
+                tree.unsafe.add('report-only-company')
             if mode in (stat.S_IFCHR, stat.S_IFBLK):
                 tree.unsafe.add('device-node')
             return
@@ -256,14 +262,14 @@ class Observations:
         calls = [('workers', lambda: worker_inventory(local)), ('processes', lambda: process_snapshot(local, state))]
         if after is None:
             calls.append(('keep.tsv', lambda: read_keep(state / 'keep.tsv')))
-            if (now := time.monotonic()) - self.read_at >= 60:
-                calls.extend((('open items', lambda: open_item_paths(local, state)), ('ledger', lambda: Bindings(self.policy))))
+        if refresh := (now := time.monotonic()) - self.read_at >= 60:
+            calls.extend((('open items', lambda: open_item_paths(local, state)), ('ledger', lambda: Bindings(self.policy))))
         with ThreadPoolExecutor(max_workers=len(calls)) as pool:
             workers, processes, *fresh = pool.map(lambda pair: observe(report, *pair), calls)
-        if len(fresh) == 3:
-            self.read_at, self.slow = now, tuple(fresh[1:])
+        if refresh:
+            self.read_at, self.slow = now, tuple(fresh[-2:])
         refs, binding = self.slow
-        obs = binding, fresh[0] if fresh else after[1], workers, processes, refs
+        obs = binding, fresh[0] if after is None else after[1], workers, processes, refs
         if None in obs or not any(ds for _, ds in binding.index.values()):
             report['apply_refused'].append('required observation unavailable' if None in obs else 'ledger has no launches')
         return obs
@@ -300,9 +306,10 @@ def plan(path, tree, state, policy, obs, approved, now):
     if refs is None or mentions(refs, key):
         reasons.add('open-item-reference')
     count = None if tree.stores or tree.markers else 0
-    git_reason = 'nonphysical .git marker' if 'git-unverified' in reasons else None
+    blockers = reasons.intersection({'git-unverified', 'git-bundle-file'})
+    git_reason = '; '.join(r if r == 'git-bundle-file' else 'nonphysical .git marker' for r in sorted(blockers)) or None
     if drop:
-        reasons.discard('git-unverified')
+        reasons -= blockers
     return dict(path=str(path), company=company, items=sorted(owner.items), age_days=age, drop_git=drop, git_reason=git_reason,
                 allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source,
                 git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
@@ -381,7 +388,7 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                     final = plan(path, tree, state, policy, last, approved, now)
                     after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook)
                     reasons = final['reasons']
-                    if report['apply_refused']:
+                    if report['apply_refused'] or final['kind'] != row['kind']:
                         reasons.append('protection-changed-after-stage')
                     if last[3] and last[3].touches(folder):
                         reasons.append('process-active-after-stage')
@@ -471,7 +478,7 @@ def sweep(local, args):
             leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
             report['stage_leftovers'] = leftovers
             conflicts = {state / r['source'] for r in leftovers if r.get('source')}
-            mounts, plans = mount_points(), []
+            mounts, plans, blind = mount_points(), [], False
             for path in sorted(units | restored):
                 try:
                     with open_parent(fd, path.relative_to(state)) as (parent, name):
@@ -490,6 +497,7 @@ def sweep(local, args):
                     if apply and row['kind'] or tree.stores or tree.markers:
                         plans.append((tree, row))
                 except ERRORS as exc:
+                    blind = True
                     report['errors'].append(f'{path}: {exc}')
             visible = {Path(row['path']) for tree, row in plans if git_visible(tree, row)}
             def unit_for(path, base=state):
@@ -506,7 +514,7 @@ def sweep(local, args):
                 for _ in readers.map(lambda pair: evidence(local, *pair, durable or set(), allowed, args.metadata_only), plans):
                     pass
             if not args.metadata_only and visible:
-                base, lenders, blind = References.key(state), set(), False
+                base, lenders = References.key(state), set()
                 for root, origin in ((r, References.key(Path(row['path']))) for tree, row in plans for r in tree.stores):
                     try:
                         lenders.update(unit_for(p, base) for alt in alternate_sources(root)
@@ -541,7 +549,12 @@ def sweep(local, args):
     observe(report, 'report', lambda: atomic_report(destination, report))
     for key in ('would_delete_by_kind', 'kept_by_reason'):
         print(key + ': ' + ', '.join(f'{k}={v/1024**3:.3f} GiB' for k, v in report['summary'][key].most_common()))
+    print(' '.join(f'git_{field}={sum(row[field] or 0 for row in report["deletions"])}'
+                   for field in ('modified_files', 'untracked_files')))
+    pending = len(report['stage_leftovers']) if args.apply else 0
+    if pending:
+        print(f'stage_leftovers={pending}')
     print(f"APFS: cấp phát, không phải chỗ thu hồi; {report['elapsed_seconds']:.2f}s; {destination}")
     if report['budget']['changed'] and (report['budget']['outside_keep_over'] or report['budget']['free_under']):
         print('Cảnh báo: ngân sách lưu trữ vừa đổi.')
-    return int(bool(report['errors'] or args.apply and report['apply_refused']))
+    return int(bool(report['errors'] or pending or args.apply and report['apply_refused']))

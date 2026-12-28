@@ -10,7 +10,7 @@ import stat
 import tempfile
 
 from .disk_gc import directory_at
-from .disk_gc_references import Unverified
+from .disk_gc_references import References, Unverified
 from .disk_gc_stage import open_parent
 
 OID = re.compile(rb'(?:[a-f0-9]{40}|[a-f0-9]{64})\Z')
@@ -57,13 +57,13 @@ def alternates(objects):
     return (Path(os.path.normpath(objects / os.fsdecode(line))) for line in data.split(b'\n') if line and not line.startswith(b'#'))
 
 def alternate_sources(root, resolve=os.path.realpath):
-    seen, pending = {objects := root / 'objects'}, list(alternates(objects))
+    seen, pending = {References.key(objects := root / 'objects')}, list(alternates(objects))
     while pending:
         alt = Path(resolve(pending.pop()))
-        if alt not in seen:
-            if alt.name != 'objects':
+        if (key := References.key(alt)) not in seen:
+            if key.name != 'objects':
                 raise Unverified('invalid Git alternate directory')
-            seen.add(alt)
+            seen.add(key)
             yield alt
             pending.extend(alternates(alt))
 
