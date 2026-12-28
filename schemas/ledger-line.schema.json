@@ -6,7 +6,8 @@
   "required": ["schema_version", "ts", "company", "item", "dispatch", "role", "model_requested", "model_actual", "provider", "attempt", "outcome"],
   "dependentRequired": {
     "harness": ["run_id", "bot", "task", "run_status", "start_ns", "end_ns", "duration_s"],
-    "event_type": ["run_id"]
+    "event_type": ["run_id"],
+    "result_evidence": ["run_status", "dispatch_status", "completed_at"]
   },
   "properties": {
     "schema_version": {"type": "integer", "const": 1},
@@ -26,6 +27,11 @@
     "account": {"type": ["string", "null"]},
     "credential_id": {"type": "integer", "minimum": 1},
     "run_status": {"enum": ["succeeded", "failed", "aborted", "unknown", "quota"]},
+    "dispatch_status": {"enum": ["completed", "failed", "circuit_broken", "cancelled"]},
+    "completed_at": {"type": ["string", "null"]},
+    "dispatched_at": {"type": ["string", "null"]},
+    "result_evidence": {"type": "string", "pattern": "^(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}$"},
+    "replaces_line": {"type": "integer", "minimum": 1},
     "start_ns": {"type": "integer", "minimum": 1},
     "end_ns": {"type": "integer", "minimum": 1},
     "retry_of": {"type": ["string", "null"]},

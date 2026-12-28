@@ -274,8 +274,7 @@ def run_main(argv=None):
                harness=args.harness, task=args.task, item=args.item, role=args.role,
                dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,
                retry_of=args.retry_of, virtual_day=args.virtual_day, exit=code, run_status=status,
-               outcome={"aborted": "abandoned", "failed": "failed", "succeeded": "pending", "quota": "pending"}[status],
-               **summary)
+               outcome="pending", **summary)
     try:
         row = ledger.append_record(row)
     except (OSError, ValueError, ledger.LedgerError, SystemExit) as error:

@@ -324,6 +324,7 @@ class DispatchTest(unittest.TestCase):
                         CONDUCTOR_OTEL_LOG=str(self.root / "otel.log"), STOPPED=str(self.root / "stopped"),
                         CHECKPOINT=str(self.checkpoint),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM", None)
         self.guard_worktree()
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S"})
         self.write_json(self.env["USAGE"], self.native_usage())
@@ -400,6 +401,138 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(run["dispatch_id"], env["CONDUCTOR_DISPATCH_ID"])
                 self.assertIn("read `%s`" % run["checkpoint"], self.records("CALLS")[-1]["spec"])
                 self.assertEqual(Path(run["checkpoint"]).parent.parent, Path(self.env["ORCA_LEDGER"]).resolve().parent)
+
+    def outcome_predecessor(self, **overrides):
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "2026-12-21T00:00:00Z"
+        row = dict(ts="2026-12-22T00:00:00Z", company="personal", item=12, dispatch="ctx_prev",
+                   dispatch_event="dispatch", role="implement", lineage="same", task="task_prev",
+                   model_requested=SOL, model_launched=SOL, model_actual="unknown", provider="openai-codex",
+                   attempt=1, outcome="pending")
+        row.update(overrides)
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(row) + "\n", encoding="utf-8")
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_prev": {"dispatch": {
+            "id": "ctx_prev", "taskId": "task_prev", "status": "completed", "completedAt": "2026-12-22T01:00:00Z"},
+            "worker": {"state": "succeeded"}}})
+        self.write_json(self.task, {"id": "new", "lineage": "same", "role": "implement", "tier": "S"})
+        return row
+
+    def test_new_implement_and_fix_require_result_for_ended_same_lineage(self):
+        for repair in (0, 1):
+            with self.subTest(repair=repair):
+                self.outcome_predecessor()
+                self.write_json(self.task, {"id": "new", "lineage": "same", "role": "implement",
+                                            "tier": "S", "send_backs": repair})
+                blocked = self.launch()
+                self.assertEqual(blocked.returncode, 2, blocked.stdout + blocked.stderr)
+                self.assertIn("ledger-append result --profile personal --dispatch ctx_prev", blocked.stderr)
+                self.assertIn("--outcome", blocked.stderr)
+                self.assertIn("--evidence", blocked.stderr)
+                self.assertNotIn("worker-start", blocked.stdout)
+                self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
+                self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+
+    def test_observer_exit_status_does_not_open_outcome_gate(self):
+        row = self.outcome_predecessor()
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp", event_type="run",
+                                  exit=1, run_status="failed", outcome="failed")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("has no final outcome", result.stderr)
+
+    def test_append_only_result_replacement_satisfies_the_gate(self):
+        self.outcome_predecessor()
+        command = [sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result", "--profile",
+                   "personal", "--dispatch", "ctx_prev"]
+        for args in (("--outcome", "accepted", "--evidence", "owner:first"),
+                     ("--replace", "2", "--outcome", "send_back", "--evidence", "review:recheck")):
+            result = subprocess.run([*command, *args], env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = len(self.records("CALLS"))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+        self.assertNotIn("worker-show", [c["args"][1] for c in self.records("CALLS")[before:]])
+
+    def test_bad_ledger_rows_do_not_block_unrelated_implement(self):
+        row = self.outcome_predecessor(lineage="elsewhere")
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("ab") as handle:
+            handle.write(b'{"broken":"\xff"}\n{broken\n')
+            for bad in (dict(company="personal", dispatch=["a"], outcome="accepted"),
+                        dict(row, dispatch="short", role=None),
+                        dict(row, dispatch="overflow", lineage="same", ts="0001-01-01T00:00:00+05:00")):
+                handle.write((json.dumps(bad) + "\n").encode())
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(json.loads(path.read_bytes().splitlines()[-1])["dispatch"], "ctx_old")
+        self.assertIn("warning: skipped 5 malformed or incomplete ledger rows", result.stderr)
+
+    def test_gate_warns_when_using_task_id_or_no_lineage(self):
+        self.outcome_predecessor(lineage="old-id")
+        for task, code in (({"id": "old-id"}, 2), ({"id": "new-id"}, 0), ({}, 0)):
+            with self.subTest(task=task):
+                self.write_json(self.task, dict(task, role="implement", tier="S"))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("warning: task has no explicit lineage", result.stderr)
+
+    def test_gate_warns_when_cutoff_is_in_the_future(self):
+        self.outcome_predecessor()
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "9999-01-01"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future", result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
+    def test_gate_exempts_other_lineage_company_item_pre_cutoff_final_and_review(self):
+        for prior, role in (
+            ({"lineage": "elsewhere"}, "implement"), ({"company": "other"}, "implement"),
+            ({"item": 13}, "implement"), ({"ts": "2026-12-20T23:59:59Z"}, "implement"),
+            ({"outcome": "send_back"}, "implement"), ({}, "review"),
+        ):
+            with self.subTest(prior=prior, role=role):
+                row = self.outcome_predecessor()
+                if prior.get("outcome"):
+                    with Path(self.env["ORCA_LEDGER"]).open("a", encoding="utf-8") as handle:
+                        print(json.dumps(dict(row, dispatch_event="core_repair_checkpoint", **prior)), file=handle)
+                else:
+                    self.outcome_predecessor(**prior)
+                self.write_json(self.task, {"id": "new", "lineage": "same", "role": role,
+                                            "tier": "S", "writer_model": SOL})
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("worker-start", result.stdout)
+        self.assertNotIn("worker-show", [call["args"][1] for call in self.records("CALLS")])
+
+    def test_gate_warns_but_allows_unavailable_status_and_allows_live_worker(self):
+        self.outcome_predecessor()
+        self.env["FAKE_RECOVERY_SHOWS"] = "{}"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("warning", result.stderr)
+        self.assertIn("ctx_prev", result.stderr)
+        self.assertIn("worker-start", result.stdout)
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_prev": {"dispatch": {
+            "id": "ctx_prev", "taskId": "task_prev", "status": "dispatched"}, "worker": {"state": "ready"}}})
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("warning", result.stderr)
+
+    def test_gate_uses_last_implement_not_orphaned_quota_predecessor(self):
+        row = self.outcome_predecessor()
+        with Path(self.env["ORCA_LEDGER"]).open("a", encoding="utf-8") as handle:
+            print(json.dumps(dict(row, ts="2026-12-22T01:00:00Z", dispatch_event="handoff",
+                                  dispatch="ctx_resume", retry_of="ctx_prev", attempt=2)), file=handle)
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_resume": {"dispatch": {
+            "id": "ctx_resume", "taskId": "task_prev", "status": "dispatched"}}})
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("warning", result.stderr)
+        checks = [c["args"] for c in self.records("CALLS") if c["args"][1] == "worker-show"]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in checks], ["ctx_resume"])
 
     def test_review_co_primary_preserves_other_family_and_records_reason(self):
         self.write_json(self.task, {"id": "T-share", "role": "review", "tier": "S", "writer_model": SOL})
@@ -2281,6 +2414,7 @@ class DispatchTest(unittest.TestCase):
     def test_handoff_fences_old_writer_then_retries_same_task_and_loads_checkpoint(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         self.prepare_retry()
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "2026-12-01"
         self.env["FAKE_FINAL_CHECKPOINT"] = "Updated by the old worker during stop.\n"
         preview = self.retry("--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
