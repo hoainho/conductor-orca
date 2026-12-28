@@ -238,7 +238,7 @@ def _summary(attempts, role=None):
     if role != "review":
         result["outcomes"] = dict(final=final, missing=outcomes[NA], **{o: outcomes[o] for o in ledger.FINAL_OUTCOMES})
     if reviews:
-        result["review"] = dict(accepted=reviews["accepted"], send_back=reviews["send_back"])
+        result["review"] = dict(accepted=reviews["accepted"], send_back=reviews["send_back"], missing=reviews[NA])
     if role in ledger.WRITER_ROLES:
         result["success"] = dict(accepted=outcomes["accepted"], final=final, missing=outcomes[NA],
                                  fraction=outcomes["accepted"] / final if final else NA)
@@ -297,6 +297,7 @@ def _report(rows, args, since, until, roots, home):
             if i + 1 < len(group):
                 next_start[row["dispatch"]] = _epoch(group[i + 1]["ts"])
     statuses = _statuses(window, finals)
+    unknown = overdue_unknown = 0
     attempts, overdue, model_groups, task_groups = [], [], defaultdict(list), defaultdict(list)
     for launch in window:
         d, role = launch["dispatch"], launch["role"]
@@ -326,6 +327,8 @@ def _report(rows, args, since, until, roots, home):
             a["match"] = "ambiguous"
         elif claims[found[0][1]] > 1:
             a["match"] = "reused"
+        elif state is None:
+            a["match"] = "status_unknown"
         else:
             started, path = found[0]
             try:
@@ -342,12 +345,21 @@ def _report(rows, args, since, until, roots, home):
         attempts.append(a)
         model_groups[role, model].append(a)
         task_groups[item, lineage].append(a)
-        if not final and d not in retried and ended_in_window and until - ended > 86400:
-            overdue.append({key: a[key] for key in ("dispatch", "item", "lineage", "role", "run_status", "completed_at")})
+        if state is None:
+            unknown += 1
+        if not final and d not in retried:
+            if state is None:
+                overdue_unknown += 1
+            elif ended_in_window and until - ended > 86400:
+                overdue.append({key: a[key] for key in ("dispatch", "item", "lineage", "role", "run_status", "completed_at")})
+    if unknown:
+        print(f"session-report: warning: Orca status unknown for {unknown} dispatches; "
+              f"usage and time excluded; overdue status unknown for {overdue_unknown}", file=sys.stderr)
     result = dict(profile=args.profile, days=args.days, window_start=datetime.fromtimestamp(since, timezone.utc).isoformat(),
                   as_of=datetime.fromtimestamp(until, timezone.utc).isoformat(), total=_summary(attempts),
                   by_role_model=[dict(role=role, model=model, **_summary(group, role))
-                                 for (role, model), group in sorted(model_groups.items())], overdue=overdue)
+                                 for (role, model), group in sorted(model_groups.items())], overdue=overdue,
+                  overdue_unknown=overdue_unknown)
     if args.by_task:
         result.update(by_task=[dict(item=key[0], lineage=key[1], **_summary(group))
                                for key, group in sorted(task_groups.items())], attempts=attempts)

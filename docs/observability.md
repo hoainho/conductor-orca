@@ -356,9 +356,13 @@ already replaced the named line makes a second correction fail as stale.
 Counts use the latest launch per job (item, lineage and role) in each view.
 Only `implement` and `fix` role/model groups show a `success` fraction:
 `accepted / final`, with `final` and `missing` shown alongside it. Review
-conclusions are separate `accepted` and `send_back` counts, not successes.
+conclusions show `accepted`, `send_back`, and `missing` counts, not successes.
 `overdue` lists dispatches confirmed ended over 24 hours ago without a result
-or a successor linked by `retry_of`. Repair rounds report the highest recorded
+or a successor linked by `retry_of`. `overdue_unknown` counts otherwise eligible
+dispatches whose Orca status could not be confirmed. The report warns once with
+the total number of unknown statuses and excludes those attempts from usage and
+time metrics; an otherwise matching session is marked `status_unknown`.
+Repair rounds report the highest recorded
 round per writer lineage in each group, without counting its quota handoffs.
 
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.

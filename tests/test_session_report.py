@@ -73,7 +73,7 @@ else:
         write_rows(path, [claude_msg(cwd, seconds, "user", content=MARKER)])
         return path
 
-    def run_report(self, rows, workers=None, *flags, warning=None):
+    def run_report(self, rows, workers=None, *flags, warning=None, status_warning=None):
         if isinstance(rows, bytes):
             self.path.write_bytes(rows)
         else:
@@ -88,6 +88,8 @@ else:
         self.assertNotIn(MARKER, result.stdout + result.stderr)
         if warning is not None:
             self.assertIn(warning, result.stderr)
+        if status_warning is not None:
+            self.assertEqual(result.stderr.splitlines(), [status_warning])
         self.assertEqual({p: p.stat().st_mtime_ns for p in self.root.rglob("*")}, before)
         return json.loads(result.stdout)
 
@@ -110,7 +112,8 @@ else:
     def test_later_reuse_outside_match_window_does_not_bill_first_run(self):
         self.omp_session(self.work, messages=[omp_msg(1, "user", content=MARKER),
                                               omp_msg(1000, "user", content=MARKER)])
-        report = self.run_report([launch("first", self.work), launch("later", self.work, ts=fmt(950))])
+        report = self.run_report([launch("first", self.work), launch("later", self.work, ts=fmt(950))],
+                                 {"first": "completed"})
         self.assertEqual(report["total"]["coverage"], {"reused": 1, "unmatched": 1})
 
     def test_omp_metrics_include_agent_sessions_aux_requests_and_tool_starts(self):
@@ -154,7 +157,7 @@ else:
             print(json.dumps(claude_msg(self.work, 9, "user", content=[tool, tool])), file=f)
         write_rows(path.with_suffix("") / "subagents/agent-child.jsonl", [claude_msg(self.work, 6, "assistant",
                   id="child-response", model="claude-test", usage=usage, content=MARKER)])
-        report = self.run_report([launch("claude", self.work, harness="claude")])
+        report = self.run_report([launch("claude", self.work, harness="claude")], {"claude": "completed"})
         metrics = report["total"]["metrics"]
         self.assertEqual([metrics[k]["total"] for k in ("model_calls", "output_tokens", "tool_calls", "tool_errors",
                                                       "omp_api_estimate_usd")], [2, 18, 1, 1, "NA"])
@@ -162,7 +165,7 @@ else:
     def test_writer_success_uses_only_final_writers_and_review_counts_conclusions(self):
         rows = []
         for role, outcomes in (("implement", ("accepted", "failed", None)),
-                               ("fix", ("send_back",)), ("review", ("accepted", "send_back", "failed")),
+                               ("fix", ("send_back",)), ("review", ("accepted", "send_back", "failed", None, None)),
                                ("security", ("accepted",))):
             for i, outcome in enumerate(outcomes):
                 a = launch(f"{role}-{i}", self.work / f"{role}-{i}", role=role)
@@ -177,8 +180,8 @@ else:
         groups = {r["role"]: r for r in result["by_role_model"]}
         self.assertEqual(groups["implement"]["success"], {"accepted": 1, "final": 2, "missing": 1, "fraction": .5})
         self.assertEqual(groups["fix"]["success"], {"accepted": 0, "final": 1, "missing": 0, "fraction": 0})
-        self.assertEqual(groups["review"]["review"], {"accepted": 1, "send_back": 1})
-        self.assertEqual(result["total"]["review"], {"accepted": 1, "send_back": 1})
+        self.assertEqual(groups["review"]["review"], {"accepted": 1, "send_back": 1, "missing": 2})
+        self.assertEqual(result["total"]["review"], {"accepted": 1, "send_back": 1, "missing": 2})
         for role in ("review", "security"):
             self.assertNotIn("success", groups[role])
         self.assertEqual(result["overdue"][0]["run_status"], "succeeded")
@@ -199,7 +202,7 @@ else:
         nested = foreign / "nested"
         self.omp_session(nested, messages=[omp_msg(3, "assistant", model="foreign-model", usage=usage)])
         report = self.run_report([launch("a", self.work), dict(launch("other", foreign), company="other"),
-                                  launch("nested", nested)])
+                                  launch("nested", nested)], {"a": "completed"})
         a, excluded = report["attempts"]
         self.assertEqual(a["input_tokens"], 1)
         self.assertEqual(a["observed_models"], ["gpt-test"])
@@ -254,6 +257,27 @@ else:
         self.assertEqual((attempt["model_calls"], attempt["wall_s"], attempt["observed_models"]), (1, 18, ["gpt-test"]))
         self.assertEqual(attempt["completed_at"], fmt(60))
 
+    def test_unknown_orca_status_excludes_usage_and_counts_overdue_unknown(self):
+        usage = dict(input=1000, output=2, cacheRead=0, cacheWrite=0)
+        self.omp_session(self.work, messages=[
+            omp_msg(1, "user", content=MARKER),
+            omp_msg(1600, "assistant", usage=usage, model="continued-manually", content=MARKER)])
+        missing = launch("missing", self.work)
+        final = launch("final", self.work / "final")
+        overdue = launch("overdue", self.work / "overdue")
+        result = self.run_report([missing, final, dict(final, dispatch_event=None, outcome="accepted"), overdue],
+                                 {"overdue": "completed"},
+                                 status_warning="session-report: warning: Orca status unknown for 2 dispatches; "
+                                 "usage and time excluded; overdue status unknown for 1")
+        [attempt] = [a for a in result["attempts"] if a["dispatch"] == "missing"]
+        self.assertEqual(attempt["match"], "status_unknown")
+        total = result["total"]
+        self.assertEqual(total["metrics"]["input_tokens"]["total"], "NA")
+        self.assertEqual((total["active_s"]["samples"], total["wall_s"]["samples"]), (0, 0))
+        self.assertEqual(total["run_states"]["NA"], 2)
+        self.assertEqual(result["overdue_unknown"], 1)
+        self.assertEqual([r["dispatch"] for r in result["overdue"]], ["overdue"])
+
     def test_review_and_test_rows_do_not_propose_outcomes(self):
         ended = launch("ended", self.work)
         future = launch("future", self.work / "future")
@@ -270,5 +294,5 @@ else:
     def test_unpriced_omp_call_stays_na(self):
         self.omp_session(self.work, messages=[omp_msg(3, "assistant", model="unpriced",
             usage={"input": 1, "output": 2, "cacheRead": 0, "cacheWrite": 0, "cost": {"total": 0}})])
-        result = self.run_report([launch("unpriced", self.work)])
+        result = self.run_report([launch("unpriced", self.work)], {"unpriced": "completed"})
         self.assertEqual(result["total"]["metrics"]["omp_api_estimate_usd"]["total"], "NA")
