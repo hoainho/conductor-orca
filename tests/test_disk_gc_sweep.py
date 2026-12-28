@@ -589,7 +589,7 @@ class SweepTests(unittest.TestCase):
         print(f'50 units: {(time.perf_counter() - start) * 1000 / 50:.2f} ms/unit')
         self.assertEqual(len(self.deletions(doc)), 50)
         self.assertEqual((self.worker_reads, self.process_reads), (101, 101))
-        self.assertEqual((retention.call_count, keep.call_count), (51, 51))
+        self.assertEqual((retention.call_count, keep.call_count), (101, 101))
         self.assertEqual((ledger.call_count, self.bot_reads), (1, 1))
 
     def test_apply_refreshes_slow_sources_after_sixty_seconds(self):
@@ -728,10 +728,77 @@ class SweepTests(unittest.TestCase):
         stage.mkdir(mode=0o700)
         run.mkdir(mode=0o700)
         payload = self.put(run / 'payload')
+        self.assertEqual(len(self.sweep()['stage_leftovers']), 1)
+        self.assertIn('stage_leftovers=1', self.stdout)
         doc = self.sweep('--apply', status=1)
         self.assertEqual(len(doc['stage_leftovers']), 1)
         self.assertIn('stage_leftovers=1', self.stdout)
         self.assertTrue(payload.exists())
+
+    def test_k1_rechecks_controls_after_bundle_before_stage(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        original_config = dict(self.settings)
+        for changes in ('path-keep', 'item-keep', 'revoke', 'retention'):
+            with self.subTest(changes=changes):
+                self.enable_slots()
+                unit = self.slot(changes, item=301).parent
+                self.init(str(unit / 'repo'))
+                flags = self.approval(unit) if changes == 'revoke' else ()
+                publish = sweep.publish_bundles
+                def change(*args):
+                    bundles = publish(*args)
+                    self.assertTrue(bundles)
+                    if changes in ('path-keep', 'item-keep'):
+                        key = unit if changes == 'path-keep' else 'item:301'
+                        self.keep.write_text(self.keep.read_text() + f'{key}\tlate keep\towner\t2026-12-28\n')
+                    elif changes == 'revoke':
+                        Path(flags[1]).unlink()
+                    else:
+                        self.config.write_text(json.dumps(dict(self.settings, slots_expire_from='')))
+                    return bundles
+                with mock.patch.object(sweep, 'publish_bundles', side_effect=change):
+                    doc = self.sweep('--apply', *flags, status=int(changes in ('revoke', 'retention')))
+                self.assertTrue(unit.exists())
+                self.assertFalse(self.deletions(doc))
+                self.assertIn('keep-list' if changes in ('path-keep', 'item-keep') else 'apply-error',
+                              self.entries(doc)[unit]['reasons'])
+                self.keep.write_text('# fixture\nitem:300\ttest\towner\t2026-12-28\n')
+                self.settings = dict(original_config)
+                self.sweep('--apply', *self.approval(unit))
+
+    def test_retry_inventory_once_before_holding_other_git_units(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        changing, git = (self.slot(tag).parent for tag in ('changing', 'git'))
+        self.init(str(git / 'repo'))
+        attempts = []
+        original = sweep.inventory
+        def transient(path, *args, **kwargs):
+            if path == changing and not attempts:
+                attempts.append(path)
+                raise FileNotFoundError('child moved during inventory')
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=transient):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {changing: 'slot', git: 'slot'})
+
+    def test_retry_limit_keeps_possible_git_lender(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        changing, git = (self.slot(tag).parent for tag in ('changing', 'git'))
+        self.init(str(git / 'repo'))
+        attempts = []
+        original = sweep.inventory
+        def transient(path, *args, **kwargs):
+            if path == changing:
+                attempts.append(path)
+                raise FileNotFoundError('child moved during inventory')
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=transient):
+            doc = self.sweep('--apply', status=1)
+        self.assertEqual(attempts, [changing, changing])
+        self.assertIn('git-lending-unverified', self.entries(doc)[git]['reasons'])
+        self.assertTrue(git.exists())
 
     def test_s6_stdout_counts_only_git_changes_in_deletions(self):
         self.enable_slots()
@@ -928,12 +995,11 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(doc['summary']['allocated_bytes'] - doc['summary']['budget_bytes'],
                          self.entries(doc)[private]['allocated_bytes'])
 
-    def test_old_mode_rejected_and_launch_agent_is_uninstalled_template(self):
+    def test_old_mode_rejected_and_launch_agent_is_daily_wrapper_template(self):
         result = subprocess.run([sys.executable, BIN, 'scratch'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         plist = plistlib.loads((ROOT / 'ops/dev.conductor.disk-gc.plist').read_bytes())
-        self.assertIn('/3.12/', plist['ProgramArguments'][0])
-        self.assertEqual(plist['ProgramArguments'][-1], 'sweep')
+        self.assertEqual(plist['ProgramArguments'], ['/bin/sh', '/REPLACE/WITH/PROTECTED/TOOLKIT/ops/disk-gc-daily.sh'])
         self.assertIn('ORCA', plist['EnvironmentVariables'])
         self.assertIn('PATH', plist['EnvironmentVariables'])
-        self.assertIn(plist['StartCalendarInterval']['Hour'], range(8, 18))
+        self.assertEqual(plist['StartCalendarInterval'], {'Hour': 11, 'Minute': 30})

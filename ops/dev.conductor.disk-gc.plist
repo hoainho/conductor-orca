@@ -6,10 +6,8 @@
     <string>dev.conductor.disk-gc</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Library/Frameworks/Python.framework/Versions/3.12/bin/python3</string>
-        <string>-B</string>
-        <string>/REPLACE/WITH/PROTECTED/TOOLKIT/bin/disk-gc</string>
-        <string>sweep</string>
+        <string>/bin/sh</string>
+        <string>/REPLACE/WITH/PROTECTED/TOOLKIT/ops/disk-gc-daily.sh</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
