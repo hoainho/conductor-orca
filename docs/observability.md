@@ -301,6 +301,48 @@ observer runs, write a run journal, or emit a trace. Orca `worker-start --agent`
 does not accept per-launch environment or command overrides; wrapping the actual
 worker process for telemetry requires support at the Orca launcher.
 
+### Local session effectiveness and dispatch outcomes
+
+`bin/session-report` reads the personal ledger and owned local session buckets
+for the last seven rolling days. Use `--by-task` for item/lineage summaries and
+per-dispatch metrics, and `--since`/`--as-of` to pin a launch window. `--profile`
+scopes the report; worktrees shared by companies are excluded. Ambiguous and
+reused journals are not billed to any candidate. The report prints coverage,
+nearest-rank p50/p95 over observed sessions, and wall time alongside active
+time (wall time minus each gap strictly longer than 15 minutes). Orca launch
+and completion timestamps bound measured activity when available. Model groups
+use the launch selector; attempt details list the observed models. OMP
+auxiliary model requests and persisted subagents are counted; unpersisted
+activity cannot be measured. Usage counts and USD estimates are based on
+recorded data, not invoices or subscription limits; missing estimates are `NA`.
+
+Set `CONDUCTOR_REQUIRE_OUTCOME_FROM=<UTC rollout timestamp>` in the bot's
+dispatch environment to require a final result before starting another
+implement/repair on the same item and lineage. Unset it to disable the gate.
+Pre-cutoff launches, review dispatches, and quota handoffs are not blocked.
+Unconfirmed Orca status warns and allows the launch.
+
+After observing the review, test artifact, or owner decision, record the
+outcome of the exact ended dispatch (uses the same `ORCA_LEDGER` as `dispatch`):
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --outcome send_back --evidence review:ctx_review
+```
+
+Use `accepted`, `send_back`, `failed`, or `abandoned`. The reference identifies
+the evidence the operator inspected; the command verifies the Orca dispatch
+state, not the evidence contents. It never infers `accepted` from
+`worker_done`. Identical retries are idempotent; conflicting outcomes are
+refused. For reviews, `send_back` describes the reviewed work, not a failed
+review. Success uses the latest launch per job (item, lineage and role) in
+each view, only among jobs with an explicit final result. Missing results
+remain visible. `overdue` lists window dispatches confirmed ended over 24
+hours ago without a result. `proposals` lists read-only suggestions backed by
+structured test or review evidence on the exact dispatch, regardless of
+age; they require owner approval. Repair rounds report the highest recorded
+round per writer lineage in each group, without counting its quota handoffs.
+
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
 
 ## Orca-launched workers (owner applies; nothing here was applied)

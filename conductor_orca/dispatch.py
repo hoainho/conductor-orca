@@ -1138,6 +1138,44 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
+def _require_predecessor_result(args, task):
+    # The owner sets the timestamp at rollout; historical launches stay out of the gate.
+    cutoff = os.environ.get("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+    if not cutoff or task.get("role") not in ledger.WRITER_ROLES:
+        return
+    since = ledger.timestamp(cutoff)
+    if since is None:
+        raise DispatchError("CONDUCTOR_REQUIRE_OUTCOME_FROM must be an ISO-8601 timestamp or date")
+    lineage = model_route.task_lineage(task)
+    if lineage is None:
+        return
+    latest, latest_at, done = None, since, set()
+    try:
+        with open(common.ledger_path(), encoding="utf-8") as handle:
+            for row in ledger.jsonl_records(handle):
+                if row.get("company") != args.profile:
+                    continue
+                if ledger.final_outcome(row):
+                    done.add(row.get("dispatch"))
+                if (ledger.launch_event(row) and row.get("role") in ledger.WRITER_ROLES
+                        and ledger.work_key(row) == (str(args.item), lineage)
+                        and (opened := ledger.timestamp(row.get("ts"))) is not None and opened >= latest_at):
+                    latest, latest_at = row, opened
+    except FileNotFoundError:
+        return  # No launch to close on a new ledger.
+    if latest is None or latest["dispatch"] in done:
+        return
+    state = ledger.dispatch_state(latest)
+    if state is None:
+        print(f"dispatch: warning: Orca status unavailable for {latest['dispatch']}; not blocking", file=sys.stderr)
+    elif state.run_status is not None:
+        command = shlex.join([str(BIN / "ledger-append"), "result", "--profile", args.profile,
+                              "--dispatch", latest["dispatch"]])
+        raise DispatchError(f"ended implement dispatch {latest['dispatch']} has no final outcome; run:\n"
+                            f"{command} --outcome '<accepted|send_back|failed|abandoned>' "
+                            "--evidence '<review|test|owner>:REF'")
+
+
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
@@ -1146,12 +1184,14 @@ def _dispatch(args):
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
         task_input = route["task"]
+        _require_predecessor_result(args, task_input)
     else:
         spec = args.spec_file.read_bytes().decode("utf-8")
         task_json = Path(args.task_json).read_text(encoding="utf-8")
         task_input = json.loads(task_json)
         if not isinstance(task_input, dict):
             raise ValueError("task must be a JSON object")
+        _require_predecessor_result(args, task_input)
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()

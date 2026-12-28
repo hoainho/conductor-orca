@@ -1,8 +1,10 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from conductor_orca import ledger
 from tests.o2_fixtures import OMP_CONFIG
@@ -44,6 +46,94 @@ class LedgerAppendTest(unittest.TestCase):
             ledger.append_record(bad, self.path, self.policy, OMP_CONFIG)
         self.assertFalse(os.path.exists(self.path))
 
+
+class LedgerResultTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.root / "ledger.jsonl"
+        self.fake = self.root / "orca"
+        self.fake.write_text(f"""#!{sys.executable}
+import json, os, sys, time
+from pathlib import Path
+assert sys.argv[1:3] == ["orchestration", "worker-show"]
+assert sys.argv[sys.argv.index("--dispatch") + 1] == "ctx_1"
+if barrier := os.environ.get("RESULT_BARRIER"):
+    path = Path(barrier)
+    (path / str(os.getpid())).touch()
+    deadline = time.monotonic() + 2
+    while len(list(path.iterdir())) < 2:
+        if time.monotonic() >= deadline:
+            sys.exit(1)
+        time.sleep(0.01)
+print(os.environ["WORKER_RECEIPT"])
+""", encoding="utf-8")
+        self.fake.chmod(0o700)
+        self.pending = dict(RECORD, task="task_1", dispatch="ctx_1", lineage="unit", outcome="pending",
+                            dispatch_event="dispatch", model_launched="openai-codex/gpt-test",
+                            ts="2026-12-22T00:00:00Z")
+        self.initial = json.dumps(self.pending) + "\n"
+        self.path.write_text(self.initial, encoding="utf-8")
+        self.receipt = {"ok": True, "result": {"dispatch": {"id": "ctx_1", "taskId": "task_1",
+                        "status": "completed", "completedAt": "2026-12-22T01:12:00Z"},
+                        "worker": {"state": "succeeded", "message": "PRIVATE_RECEIPT_MARKER"}}}
+        self.repo = Path(__file__).resolve().parents[1]
+
+    def command(self, *args):
+        return [sys.executable, "-I", "-B", str(self.repo / "bin/ledger-append"), "result",
+                "--profile", "personal", "--dispatch", "ctx_1", *args]
+
+    def env(self):
+        return dict(os.environ, ORCA_LEDGER=str(self.path), ORCA=str(self.fake),
+                    POLICY_DIR=str(self.repo / "tests/fixtures/policy"),
+                    OMP_CONFIG=str(self.repo / "tests/fixtures/omp.yml"),
+                    WORKER_RECEIPT=json.dumps(self.receipt))
+
+    def run_result(self, *args):
+        return subprocess.run(self.command(*args), env=self.env(), capture_output=True, text=True, timeout=10)
+
+    def test_requires_evidence_and_terminal_orca_state(self):
+        no_evidence = self.run_result("--outcome", "accepted")
+        self.assertNotEqual(no_evidence.returncode, 0)
+        self.receipt["result"]["dispatch"]["status"] = "dispatched"
+        live = self.run_result("--outcome", "accepted", "--evidence", "owner:e42")
+        self.assertEqual(live.returncode, 2)
+        self.assertEqual(self.path.read_text(), self.initial)
+        self.assertNotIn("PRIVATE_RECEIPT_MARKER", live.stderr)
+
+    def test_result_records_distinct_states_and_is_idempotent(self):
+        args = ("--outcome", "send_back", "--evidence", "review:ctx_review")
+        first, again = self.run_result(*args), self.run_result(*args)
+        self.assertEqual((first.returncode, again.returncode), (0, 0), first.stderr + again.stderr)
+        self.assertTrue(self.path.read_text().startswith(self.initial))
+        before, result = (json.loads(line) for line in self.path.read_text().splitlines())
+        self.assertEqual(before, self.pending)
+        self.assertEqual((result["event_type"], result["dispatch_event"], result["run_status"], result["outcome"],
+                          result["result_evidence"], result["completed_at"]),
+                         ("verdict", "result", "succeeded", "send_back", "review:ctx_review",
+                          "2026-12-22T01:12:00Z"))
+        self.assertNotIn("PRIVATE_RECEIPT_MARKER", first.stdout + first.stderr + self.path.read_text())
+        self.assertEqual(self.run_result("--outcome", "accepted", "--evidence", "owner:e42").returncode, 2)
+        self.assertEqual(len(self.path.read_text().splitlines()), 2)
+
+    def test_two_processes_append_a_single_final_result(self):
+        cmd = self.command("--outcome", "abandoned", "--evidence", "owner:e42")
+        barrier = self.root / "barrier"
+        barrier.mkdir()
+        env = dict(self.env(), RESULT_BARRIER=str(barrier))
+        with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as one, \
+                subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as two:
+            a, b = one.communicate(timeout=10), two.communicate(timeout=10)
+        self.assertEqual((one.returncode, two.returncode), (0, 0), (a, b))
+        rows = [json.loads(line) for line in self.path.read_text().splitlines()]
+        self.assertEqual([row["outcome"] for row in rows], ["pending", "abandoned"])
+
+    def test_legacy_verdict_is_not_overwritten(self):
+        with self.path.open("a", encoding="utf-8") as handle:
+            print(json.dumps(dict(self.pending, dispatch_event=None, event_type="verdict",
+                                  outcome="accepted", evidence="owner:e1")), file=handle)
+        final = self.run_result("--outcome", "failed", "--evidence", "test:report")
+        self.assertEqual(final.returncode, 2, final.stderr)
+        self.assertEqual(len(self.path.read_text().splitlines()), 2)
 
 if __name__ == "__main__":
     unittest.main()
