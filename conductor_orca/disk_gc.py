@@ -115,9 +115,10 @@ def dispatch_index(path, contexts):
                     company = row.get("company")
                     company = company.casefold() if isinstance(company, str) else None
                     previous = first.get(checkpoint)
+                    verified = event == "dispatch" and row.get("attempt", 1) == 1
                     if previous is None or stamp is None or (previous[0] is not None and stamp < previous[0]):
-                        first[checkpoint] = (stamp, company)
-                    elif stamp == previous[0] and company != previous[1]:
+                        first[checkpoint] = (stamp, company if verified else None)
+                    elif stamp == previous[0] and (not verified or company != previous[1]):
                         first[checkpoint] = (stamp, None)
             rows.append((item_number(row.get("item")), row.get("bot"), row.get("company"),
                          stamp, row.get("dispatch") if launch else None, launch, row.get("worktree_path")))
@@ -467,13 +468,17 @@ def main(argv=None):
     cmd.add_argument("--apply", action="store_true", help="remove eligible data; owner approval required")
     cmd.add_argument("--retention", type=Path, help="dry-run override for config/retention.json")
     cmd.add_argument("--report", type=Path, help="write a dry-run report to this path instead")
-    cmd.add_argument("--metadata-only", action="store_true", help="dry run without reading payload files")
+    cmd.add_argument("--metadata-only", action="store_true", help="dry run without reading Git metadata")
+    cmd.add_argument("--approve-file", type=Path, help="TSV of unit paths and fingerprints copied from a report")
+    cmd.add_argument("--approved-ref", help="owner approval reference for --approve-file")
     args = parser.parse_args(argv)
     local = Local(Path.home().resolve())
     if args.mode == "sweep":
         from .disk_gc_sweep import sweep
         if args.apply and (args.report is not None or args.retention is not None or args.metadata_only):
             parser.error("--retention, --report and --metadata-only are dry-run only")
+        if bool(args.approve_file) != bool(args.approved_ref and args.approved_ref.strip()):
+            parser.error("--approve-file and --approved-ref must be supplied together")
         return sweep(local, args)
     report = {"mode": args.mode, "apply": args.apply, "items": [], "errors": []}
     if args.apply:

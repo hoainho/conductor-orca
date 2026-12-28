@@ -1,6 +1,8 @@
-"""Read-only Git evidence used by sweep, and self-contained recovery bundles."""
+"""Git evidence for whole-unit retention. No fetch, hooks, or worktree writes."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -9,243 +11,219 @@ import tempfile
 
 from .disk_gc import directory_at
 from .disk_gc_references import Unverified
+from .disk_gc_stage import open_parent
 
-STORE_MARKERS = frozenset(("HEAD", "objects", "refs"))
-OID = re.compile(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
-KINDS = {b"commit", b"tree", b"blob", b"tag"}
-BATCH = ("cat-file", "--batch-check=%(objectname) %(objecttype)")
+OID = re.compile(rb'(?:[a-f0-9]{40}|[a-f0-9]{64})\Z')
+UNSAFE_CONFIG = re.compile(rb'(?im)^\s*\[\s*(?:include|filter)|^\s*(?:partialclone|promisor)\s*=')
+UNSAFE_STATE = ('shallow', 'modules', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'REBASE_HEAD',
+                'rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_START', 'info/grafts')
 
 
 @contextmanager
 def regular_file(path):
     path = Path(os.path.abspath(path))
-    with ExitStack() as stack:
-        parent = stack.enter_context(directory_at(path.anchor))
-        for name in path.parts[1:-1]:
-            parent = stack.enter_context(directory_at(name, parent))
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-    with os.fdopen(fd, "rb") as handle:
+    with directory_at(path.anchor) as root, open_parent(root, path.relative_to(path.anchor)) as (parent, name):
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, 'rb') as handle:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise Unverified("not a regular file")
+            raise Unverified('not a regular file')
         yield handle
 
 
-def git(local, root, *args, input_data=None, reject_stderr=True):
-    return local.run("git", "-c", "core.fsmonitor=false", f"--git-dir={root}", *args,
-                     input_data=input_data, reject_stderr=reject_stderr)
+def read(path):
+    with regular_file(path) as handle:
+        return handle.read()
 
 
-def store(root):
-    return (stat.S_ISDIR(root.lstat().st_mode) and stat.S_ISREG((root / "HEAD").lstat().st_mode)
-            and all(stat.S_ISDIR((root / name).lstat().st_mode) for name in ("objects", "refs")))
+def git(local, root, *args, input_data=None, quiet=True):
+    return local.run('git', '-c', 'core.fsmonitor=false', f'--git-dir={root}', *args, input_data=input_data,
+                     reject_stderr=quiet)
 
 
-def validate_store(root, allowed_alternates=()):
-    if root.resolve() != root or not store(root):
-        raise Unverified("Git store not physical")
-    # Git resolves symlinks and config includes itself, so only give it self-contained
-    # stores with physical metadata, and alternates explicitly named as durable.
-    for name in ("config", "config.worktree", "commondir", "packed-refs", "shallow"):
-        path = root / name
-        if os.path.lexists(path) and (name == "commondir" or not stat.S_ISREG(path.lstat().st_mode)):
-            raise Unverified("unsupported Git metadata")
-        if name.startswith("config") and os.path.lexists(path):
-            with regular_file(path) as handle:
-                if re.search(rb"(?im)^\s*\[\s*(?:include|filter)", handle.read()):
-                    raise Unverified("Git config includes external data or filters")
-    info = root / "objects/info"
-    if os.path.lexists(info) and not stat.S_ISDIR(info.lstat().st_mode):
-        raise Unverified("Git objects/info is not physical")
-    alternates = info / "alternates"
-    if os.path.lexists(alternates):
-        with regular_file(alternates) as handle:
-            paths = [root / "objects" / os.fsdecode(line) for line in handle.read().splitlines() if line]
-        if not paths or any(Path(os.path.normpath(p)) not in allowed_alternates or p.resolve(strict=True) not in allowed_alternates
-                            for p in paths):
-            raise Unverified("Git alternates broken or not durable")
-    if os.path.lexists(info / "http-alternates"):
-        raise Unverified("Git HTTP alternates are not durable")
-    # In a normal store Git only looks in fanout directories, packs and refs.
-    # Reject links there before Git gets a chance to open an outside object.
-    for start in (root / "objects", root / "refs", root / "logs", root / "worktrees"):
-        if not os.path.lexists(start):
+def ref_map(local, root):
+    refs = {}
+    for line in git(local, root, 'for-each-ref', '--format=%(objectname) %(refname)').splitlines():
+        oid, ref = line.split(b' ', 1)
+        if not OID.fullmatch(oid) or not ref.startswith(b'refs/'):
+            raise Unverified('invalid Git ref')
+        refs[ref] = oid
+    return refs
+
+
+def check_metadata(root, stores, *, admin=False):
+    with directory_at(root):
+        pass
+    for name in UNSAFE_STATE:
+        if os.path.lexists(root / name):
+            raise Unverified('git-' + name.partition('/')[0].lower())
+    for name in ('config', 'config.worktree', 'HEAD', 'packed-refs', 'index', 'FETCH_HEAD'):
+        file = root / name
+        if name == 'HEAD' or os.path.lexists(file):
+            if not stat.S_ISREG(file.lstat().st_mode) or name.startswith('config') and UNSAFE_CONFIG.search(read(file)):
+                raise Unverified('unsafe Git metadata')
+    if not admin and os.path.lexists(root / 'commondir'):
+        raise Unverified('unexpected Git commondir')
+    for part in ('objects', 'refs', 'logs', 'worktrees'):
+        start = root / part
+        if not os.path.lexists(start) and (admin or part in ('logs', 'worktrees')):
             continue
         pending = [start]
         while pending:
-            path = pending.pop()
-            if not stat.S_ISDIR(path.lstat().st_mode):
-                raise Unverified("invalid Git store directory")
-            with os.scandir(path) as entries:
-                for child in entries:
-                    if child.is_dir(follow_symlinks=False):
-                        pending.append(Path(child.path))
-                    elif not child.is_file(follow_symlinks=False):
-                        raise Unverified("non-regular Git store member")
+            folder = pending.pop()
+            with directory_at(folder) as fd, os.scandir(fd) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(folder / entry.name)
+                    elif not entry.is_file(follow_symlinks=False) or entry.name.endswith('.promisor') or entry.name == 'http-alternates':
+                        raise Unverified('nonphysical or partial Git store')
+    if os.path.lexists(root / 'objects/info/alternates'):
+        for line in read(root / 'objects/info/alternates').splitlines():
+            alt = Path(os.path.normpath(root / 'objects' / os.fsdecode(line)))
+            if not line or alt.parent not in stores or alt != alt.parent / 'objects' or alt.resolve(strict=True) != alt:
+                raise Unverified('Git alternates outside unit or broken')
+    if os.path.lexists(root / 'logs/refs/stash'):
+        raise Unverified('git-stash')
 
 
-def object_types(local, root, ids):
-    if not ids:
-        return {}
-    lines = git(local, root, *BATCH, input_data=b"\n".join(ids) + b"\n").splitlines()
-    if len(lines) != len(ids):
-        raise Unverified("incomplete Git object check")
-    found = {}
-    for oid, line in zip(ids, lines):
-        parts = line.split()
-        if len(parts) != 2 or parts[0] != oid or parts[1] not in KINDS | {b"missing"}:
-            raise Unverified("invalid Git object check")
-        if parts[1] != b"missing":
-            found[oid] = parts[1]
-    return found
+def history(local, root, tips, objects=False):
+    if not tips:
+        return []
+    flags = ('--objects', '--no-object-names', '--format=') if objects else ()
+    return git(local, root, 'rev-list', *flags, '--stdin', input_data=b'\n'.join(set(tips)) + b'\n').splitlines()
 
 
-class DurableObjects:
-    def __init__(self, local, paths, state, private_name):
-        self.local = local
-        self.stores = []
-        self.known = {}
-        for path in paths:
-            if (not path.is_absolute() or path.resolve() != path or path.is_relative_to(state)
-                    or state.is_relative_to(path) or any(private_name(part) for part in path.parts)):
-                raise Unverified(f"unsafe durable Git path: {path}")
-            root = path / ".git" if os.path.lexists(path / ".git") else path
-            validate_store(root)
-            name = git(local, root, "rev-parse", "--show-object-format").strip().decode("ascii")
-            if name not in ("sha1", "sha256"):
-                raise Unverified("unsupported durable Git object format")
-            self.stores.append((root, name))
-        self.alternates = {root / "objects" for root, _ in self.stores}
+def durable_refs(local, paths, state, private):
+    def reachable(path):
+        if (not path.is_absolute() or path.resolve() != path or path.is_relative_to(state)
+                or state.is_relative_to(path) or any(private(p) for p in path.parts)):
+            raise Unverified('unsafe durable Git path')
+        root = path / '.git' if os.path.lexists(path / '.git') else path
+        check_metadata(root, ())
+        return history(local, root, ref_map(local, root).values())
 
-    def matching(self, expected, *, fresh=False):
-        cache = {} if fresh else self.known
-        pending = {oid: kind for oid, kind in expected.items() if oid not in cache}
-        for root, name in self.stores:
-            ids = [oid for oid in pending if len(oid) == (40 if name == "sha1" else 64)]
-            for oid, kind in object_types(self.local, root, ids).items():
-                if kind != pending.pop(oid):
-                    raise Unverified("unexpected durable Git object type")
-                cache[oid] = kind
-        cache.update(dict.fromkeys(pending))
-        return {oid for oid, kind in expected.items() if cache[oid] == kind}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return {oid for commits in pool.map(reachable, paths) for oid in commits}
 
 
-def identity(info):
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_blocks, info.st_mtime_ns,
-            info.st_ctime_ns, info.st_nlink, getattr(info, "st_flags", 0))
+def gitdir(marker, prefix=b''):
+    value = read(marker).rstrip(b'\r\n')
+    if not value.startswith(prefix) or b'\0' in value or not value[len(prefix):]:
+        raise Unverified('invalid Git worktree metadata')
+    return Path(os.path.normpath(marker.parent / os.fsdecode(value[len(prefix):])))
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class RepoProof:
+@dataclass(slots=True)
+class Proof:
     root: Path
-    durable_needed: dict
-    bundle_refs: dict
-    object_format: str
+    refs: dict
+    missing: set
+    bundle: bool
+    modified: int
+    untracked: int
+
+def git_history(local, stores, markers, durable):
+    linked = {root: {} for root in stores}
+    for marker in markers:
+        admin = gitdir(marker, b'gitdir: ')
+        root = admin.parent.parent
+        if root not in linked or admin.parent != root / 'worktrees' or admin in linked[root]:
+            raise Unverified('Git worktree linked outside unit')
+        linked[root][admin] = marker
+    for root, admins in linked.items():
+        directory = root / 'worktrees'
+        entries = set()
+        if os.path.lexists(directory):
+            with directory_at(directory) as fd:
+                entries = {directory / n for n in os.listdir(fd)}
+        if entries != admins.keys():
+            raise Unverified('Git worktree linked outside unit')
+        check_metadata(root, stores)
+        for admin, marker in admins.items():
+            check_metadata(admin, stores, admin=True)
+            if gitdir(admin / 'gitdir') != marker or gitdir(admin / 'commondir') != root:
+                raise Unverified('invalid Git worktree back-reference')
+    for root, admins in linked.items():
+        refs, extra, staged = {}, set(), set()
+        modified = untracked = 0
+        checkouts = {root: root.parent if root.name == '.git' else None, **{p: m.parent for p, m in admins.items()}}
+        for gitdir_path, checkout in checkouts.items():
+            for ref, oid in ref_map(local, gitdir_path).items():
+                if ref == b'refs/stash':
+                    raise Unverified('git-stash')
+                if refs.setdefault(ref, oid) != oid:
+                    extra.add(oid)
+            extra.add(git(local, gitdir_path, 'rev-parse', '--verify', 'HEAD').strip())
+            extra.update(git(local, gitdir_path, 'rev-list', '--reflog', '--not', '--all').splitlines())
+            if os.path.lexists(gitdir_path / 'FETCH_HEAD'):
+                extra.update(line.split(b'\t', 1)[0] for line in read(gitdir_path / 'FETCH_HEAD').splitlines() if line)
+            if checkout is None:
+                continue
+            index = git(local, gitdir_path, 'ls-files', '--stage', '-z').split(b'\0')[:-1]
+            for line in index:
+                mode, oid, stage = line.split(b'\t', 1)[0].split()
+                if mode == b'160000' or stage != b'0':
+                    raise Unverified('Git submodule or unmerged index')
+                staged.add(oid)
+            for line in git(local, gitdir_path, f'--work-tree={checkout}', 'status', '--porcelain=v1', '-z',
+                            '--untracked-files=all', '--no-renames', '--ignore-submodules=all').split(b'\0')[:-1]:
+                untracked += line.startswith(b'?? ')
+                modified += not line.startswith(b'?? ')
+        extra.update(line.split()[2] for line in git(local, root, 'fsck', '--connectivity-only', '--no-reflogs',
+                                                     '--unreachable').splitlines()
+                     if line.startswith(b'unreachable commit '))
+        if not all(map(OID.fullmatch, extra)):
+            raise Unverified('malformed Git HEAD, reflog or FETCH_HEAD')
+        tips = set(refs.values())
+        refs.update({b'refs/sweep-recovery/' + oid: oid for oid in extra - tips})
+        closure = history(local, root, refs.values(), objects=True)
+        commits = {line[7:] for line in closure if line.startswith(b'commit ')}
+        if not staged.issubset(closure):
+            raise Unverified('Git index has uncommitted staged objects')
+        missing = commits - durable
+        yield Proof(root, refs, missing, bool(missing or set(refs.values()) - commits), modified, untracked)
 
 
-def checkout_clean(local, root):
-    return not git(local, root, f"--work-tree={root.parent}", "status", "--porcelain=v1", "--ignored",
-                   "--untracked-files=normal", "--ignore-submodules=all", "--no-renames")
-
-
-def worktree_gitdir(marker):
-    with regular_file(marker) as handle:
-        raw = handle.read(8193).rstrip(b"\r\n")
-    if not raw.startswith(b"gitdir: ") or len(raw) > 8192 or b"\0" in raw or b"\n" in raw:
-        raise Unverified("invalid linked Git marker")
-    return Path(os.path.normpath(marker.parent / os.fsdecode(raw[8:])))
-
-
-def repo_proof(local, root, durable, *, linked=()):
-    validate_store(root, durable.alternates)
-    if (not linked and os.path.lexists(root / "worktrees")) or os.path.lexists(root / "modules"):
-        raise Unverified("Git store owns linked checkout(s) or submodule(s)")
-    lines = git(local, root, "for-each-ref", "--format=%(objectname) %(refname)").splitlines()
-    refs = {}
-    for line in lines:
-        oid, _, ref = line.partition(b" ")
-        if not OID.fullmatch(oid) or not ref.startswith(b"refs/"):
-            raise Unverified("invalid Git ref")
-        refs[ref] = oid
-    if b"refs/stash" in refs or os.path.lexists(root / "logs/refs/stash"):
-        return None
-    head = git(local, root, "rev-parse", "--verify", "HEAD").strip()
-    if not OID.fullmatch(head):
-        raise Unverified("invalid Git HEAD")
-    # Keep detached HEADs and reflog-only commits, not just branch tips.
-    heads = [head]
-    for marker in linked:
-        oid = git(local, marker, "rev-parse", "--verify", "HEAD").strip()
-        if not OID.fullmatch(oid):
-            raise Unverified("invalid linked Git HEAD")
-        heads.append(oid)
-    for tip in dict.fromkeys(heads):
-        if tip not in refs.values():
-            refs[b"refs/sweep-recovery/HEAD/" + tip] = tip
-    extra = git(local, root, "rev-list", "--reflog", "--not", "--all", *heads).splitlines()
-    for oid in extra:
-        if not OID.fullmatch(oid):
-            raise Unverified("invalid Git reflog")
-        refs.setdefault(b"refs/sweep-recovery/reflog/" + oid, oid)
-    ids = tuple(dict.fromkeys(git(local, root, "rev-list", "--objects", "--no-object-names",
-                                  "--all", "--reflog", *heads).splitlines() + list(refs.values())))
-    if not all(OID.fullmatch(oid) for oid in ids):
-        raise Unverified("invalid Git history")
-    objects = object_types(local, root, ids)
-    if len(objects) != len(ids):
-        raise Unverified("Git history has missing objects")
-    # The index may be the only owner of a staged blob, even if the file in the
-    # checkout no longer has its bytes. Do not remove a store in that situation.
-    staged = {}
-    for gitdir in (root, *linked):
-        if os.path.lexists(gitdir / "index"):
-            if not stat.S_ISREG((gitdir / "index").lstat().st_mode):
-                raise Unverified("Git index is not a regular file")
-            for line in git(local, gitdir, "ls-files", "--stage", "-z").split(b"\0")[:-1]:
-                mode, oid, stage = line.split(b"\t", 1)[0].split()
-                if not OID.fullmatch(oid) or mode == b"160000" or stage != b"0":
-                    raise Unverified("Git index has submodules or unmerged entries")
-                if oid not in objects:
-                    staged[oid] = b"blob"
-    if durable.matching(staged) != staged.keys():
-        raise Unverified("Git index has unique staged data")
-    present = durable.matching(objects)
-    missing = set(objects) - present
-    bundle_refs = {ref: oid for ref, oid in refs.items() if oid in missing}
-    covered = set()
-    if missing:
-        # Most copies only add new tips. Check that those histories cover all missing
-        # objects; fall back to all local refs if a durable store has an incomplete tip.
-        covered = set(git(local, root, "rev-list", "--objects", "--no-object-names", "--stdin",
-                          input_data=b"\n".join(bundle_refs.values()) + b"\n").splitlines()) if bundle_refs else set()
-        covered.update(bundle_refs.values())
-        if not missing <= covered:
-            bundle_refs = refs
-            covered = objects.keys()
-    required = {oid: kind for oid, kind in objects.items() if oid not in covered}
-    return RepoProof(root, required, bundle_refs, "sha1" if len(head) == 40 else "sha256")
-
-
-def create_bundle(local, root, proof, tmp_root, destination):
-    """Create only selected recovery refs without writing to the candidate repository."""
-    with tempfile.TemporaryDirectory(prefix="bundle-", dir=tmp_root) as temp:
-        repo = Path(temp) / "repo"
-        local.run("git", "init", "--bare", "--quiet", f"--object-format={proof.object_format}", str(repo))
-        # The private temporary Git store borrows the original objects. The bundle
-        # itself has no prerequisites and can be restored independently of either store.
-        (repo / "objects/info/alternates").write_bytes(os.fsencode(root / "objects") + b"\n")
-        updates = b"".join(b"create " + name + b" " + oid + b"\n" for name, oid in proof.bundle_refs.items())
-        git(local, repo, "update-ref", "--stdin", input_data=updates)
-        bundle = Path(temp) / "recovery.bundle"
-        git(local, repo, "bundle", "create", str(bundle), "--all", reject_stderr=False)
-        # Verify in an empty repository, independent of the proxy's alternates.
-        verify = Path(temp) / "verify"
-        local.run("git", "init", "--bare", "--quiet", f"--object-format={proof.object_format}", str(verify))
-        git(local, verify, "bundle", "verify", str(bundle), reject_stderr=False)
-        heads = dict((ref, oid) for oid, ref in (line.split(b" ", 1) for line in
-                     git(local, verify, "bundle", "list-heads", str(bundle)).splitlines()))
-        if heads != proof.bundle_refs:
-            raise Unverified("Git bundle refs do not match recovery plan")
-        with regular_file(bundle) as handle:
-            os.fsync(handle.fileno())
-        os.chmod(bundle, 0o600)
-        os.link(bundle, destination, follow_symlinks=False)
+def publish_bundles(local, proofs, folder, state, dest, unit):
+    published = []
+    for proof in proofs:
+        if not proof.bundle:
+            continue
+        updates = b''.join(b'create ' + ref + b' ' + oid + b'\n' for ref, oid in sorted(proof.refs.items()))
+        name = 'sweep-' + sha256(os.fsencode(unit) + b'\0' + os.fsencode(proof.root) + b'\0' + updates).hexdigest() + '.bundle'
+        fmt = 'sha256' if len(next(iter(proof.refs.values()))) == 64 else 'sha1'
+        with tempfile.TemporaryDirectory(prefix='bundle-', dir=folder) as temp, ExitStack() as stack:
+            parent = stack.enter_context(directory_at(state))
+            for part in dest.relative_to(state).parts:
+                try:
+                    os.mkdir(part, 0o700, dir_fd=parent)
+                    os.fsync(parent)
+                except FileExistsError:
+                    pass
+                parent = stack.enter_context(directory_at(part, parent))
+            verify, proxy, bundle = (Path(temp) / n for n in ('verify', 'proxy', 'repo.bundle'))
+            local.run('git', 'init', '--bare', '--quiet', f'--object-format={fmt}', str(verify))
+            existing = dest / name
+            if os.path.lexists(existing):
+                with regular_file(existing):
+                    pass
+                bundle = existing
+            else:
+                local.run('git', 'init', '--bare', '--quiet', f'--object-format={fmt}', str(proxy))
+                if b'\n' in os.fsencode(proof.root):
+                    raise Unverified('newline in Git objects path')
+                (proxy / 'objects/info/alternates').write_bytes(os.fsencode(proof.root / 'objects') + b'\n')
+                git(local, proxy, 'update-ref', '--stdin', input_data=updates)
+                git(local, proxy, 'bundle', 'create', str(bundle), '--all', quiet=False)
+            git(local, verify, 'bundle', 'verify', str(bundle), quiet=False)
+            actual = dict((ref, oid) for oid, ref in (line.split(b' ', 1) for line in
+                          git(local, verify, 'bundle', 'unbundle', str(bundle)).splitlines()))
+            if actual != proof.refs:
+                raise Unverified('wrong refs in recovery bundle')
+            if bundle != existing:
+                with regular_file(bundle) as handle:
+                    os.fchmod(handle.fileno(), 0o600)
+                    os.fsync(handle.fileno())
+                os.link(bundle, name, dst_dir_fd=parent, follow_symlinks=False)
+                os.fsync(parent)
+            published.append(str(existing))
+    return published

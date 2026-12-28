@@ -1,7 +1,7 @@
 """Read-only worker, open-item, and process observations for disk-gc sweep."""
 from bisect import bisect_left
-from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from copy import copy
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import os
@@ -10,7 +10,7 @@ import re
 from urllib.parse import unquote
 
 from .disk_gc import item_number, object_field
-from .disk_gc_references import PATHS, References, Unverified
+from .disk_gc_references import HOME_PREFIX, PATHS, References, Unverified
 from .dispatch import SETTLED_WORKER, TERMINAL_DISPATCH
 
 
@@ -23,15 +23,9 @@ def dispatched_time(value):
 
 @dataclass(frozen=True, slots=True)
 class Worker:
-    ident: str
     roots: frozenset
-    status: str
-    state: str
-    dispatched: datetime | None
-
-    @property
-    def active(self):
-        return self.status not in TERMINAL_DISPATCH or self.state not in SETTLED_WORKER
+    active: bool
+    checkpoint: str | None
 
 
 def workspace_path(value):
@@ -61,8 +55,9 @@ def worker_inventory(local):
             roots = frozenset(path for value in (row.get("worktreeId"), object_field(row, "resource", "worktreeId"),
                                                 object_field(row, "projection", "workspace", "id"))
                               if (path := workspace_path(value)) is not None)
-            stamp = row.get("dispatchedAt") or object_field(row, "dispatch", "dispatchedAt")
-            rows[ident] = Worker(ident, roots, status, state, dispatched_time(stamp) if stamp else None)
+            checkpoint = row.get("checkpointId") or row.get("checkpoint_id") or object_field(row, "dispatch", "checkpointId")
+            rows[ident] = Worker(roots, status not in TERMINAL_DISPATCH or state not in SETTLED_WORKER,
+                                 checkpoint.lower() if isinstance(checkpoint, str) else None)
         cursor = object_field(response, "page", "nextCursor")
         more = object_field(response, "page", "hasMore")
         if not cursor:
@@ -77,25 +72,22 @@ def worker_inventory(local):
 class Workers:
     def __init__(self, rows):
         self.rows = rows
-        self.by_root = defaultdict(set)
-        for row in rows.values():
-            for path in row.roots:
-                self.by_root[path].add(row)
-        self.unbound = any(w.active and not w.roots for w in rows.values())
+        active = [w for w in rows.values() if w.active]
+        self.active_roots = {root for w in active for root in w.roots}
+        self.active_checkpoints = {w.checkpoint for w in active if w.checkpoint}
+        self.unbound = any(not w.roots and not w.checkpoint for w in active)
 
-    def signature(self, path, entry):
-        workspaces = set(entry.workspaces)
-        missing = False
-        for ident in entry.dispatches:
-            row = self.rows.get(ident)
-            if not row or (not row.roots and not workspaces):
-                missing = True
-            if row:
-                workspaces.update(row.roots)
+    def busy(self, path, entry):
+        if self.unbound or not self.active_checkpoints.isdisjoint(entry.checkpoints):
+            return True
         key = References.key(path)
-        workspaces.update(p for p in (key, *key.parents) if p in self.by_root)
-        candidates = frozenset(w for root in workspaces for w in self.by_root.get(root, ()))
-        return self.unbound or missing or any(w.active for w in candidates), candidates, frozenset(workspaces)
+        roots = entry.workspaces | {key, *key.parents}
+        for ident in entry.dispatches:
+            w = self.rows.get(ident)
+            if w is None or w.active or not (w.roots or entry.workspaces):
+                return True
+            roots.update(w.roots)
+        return not roots.isdisjoint(self.active_roots) or any(p.is_relative_to(key) for p in self.active_roots)
 
 
 class Paths:
@@ -111,14 +103,15 @@ class Paths:
         if at < len(self.paths) and self.paths[at] == key:
             return True
         at = bisect_left(self.paths, prefix, at)
-        if at < len(self.paths) and self.paths[at].startswith(prefix):
-            return True
-        return any(text.startswith(key) and (len(text) == len(key) or text[len(key)] in "/ \t\"'`,;:)}]")
-                   for text in self.args)
+        return (at < len(self.paths) and self.paths[at].startswith(prefix)
+                or any(text.startswith(key) and (len(text) == len(key) or text[len(key)] in "/ \t\"'`,;:)}]")
+                       for text in self.args))
 
 
 def process_snapshot(local, state):
-    opened = local.run("lsof", "-nP", "-F0fniD", timeout=30, reject_stderr=True)
+    utf8 = copy(local)
+    utf8.env = local.env | {"LC_ALL": "en_US.UTF-8"}
+    opened = utf8.run("lsof", "-nP", "-F0fniD", timeout=30, reject_stderr=True)
     commands = local.run("ps", "-ww", "-axo", "command=", timeout=10)
     if not opened.startswith(b"p") or not commands.strip():
         raise Unverified("empty process inventory")
@@ -154,17 +147,20 @@ def collect_references(data, state, paths):
             collect_references(value, state, paths)
     elif isinstance(data, str):
         text = unquote(data).replace("file://localhost/", "/").replace("file:///", "/")
-        for raw in (text, *((m["path"] or m[0].rstrip(".!?")) for m in PATHS.finditer(text))):
-            raw = raw.replace("\\ ", " ")
-            if raw.startswith(("~/", "$HOME/", "${HOME}/")):
-                raw = str(state.parent) + raw[raw.index("/"):]
-            path = References.key(Path(os.path.normpath(raw)))
-            if path.is_relative_to(References.key(state)):
-                paths.add(path)
+        text = re.sub(r"(?<!\w)_+(?=(?:~|\$\{?HOME\}?)?/)", " ", text)
+        key = References.key(state)
+        for raw in (text, *(m["path"] or m[0] for m in PATHS.finditer(text))):
+            raw = HOME_PREFIX.sub(lambda _: str(state.parent), raw.replace("\\ ", " ")).rstrip(".!?")
+            if not raw.startswith("/"):
+                continue
+            glob_parent = raw.split("*", 1)[0].rpartition("/")[0] if "*" in raw and not raw.endswith("**") else raw
+            for value in (glob_parent, raw.rstrip("_"), *References.bounded(raw, 1)):
+                path = References.key(Path(os.path.normpath(value)))
+                if path.is_relative_to(key) or key.is_relative_to(path) and value != "/":
+                    paths.add(path)
 
 
 CLOSED = ("done", "canceled", "cancelled")
-
 
 def open_item_paths(local, state):
     paths, opened = set(), set()
@@ -172,7 +168,7 @@ def open_item_paths(local, state):
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise Unverified("local bot list unavailable")
     bots = [row.get("id") for row in rows if row.get("server") is None]
-    if any(not isinstance(bot, str) or not bot for bot in bots):
+    if not bots or any(not isinstance(bot, str) or not bot for bot in bots):
         raise Unverified("invalid local bot ID")
     for bot in bots:
         cursor, seen = None, set()
@@ -183,7 +179,7 @@ def open_item_paths(local, state):
             if not isinstance(items, list):
                 raise Unverified("open item list unavailable")
             for item in items:
-                if not (num := item_number(object_field(item, "number"))):
+                if not (num := item_number(object_field(item, "number"))) or not isinstance(item.get("status"), str):
                     raise Unverified("invalid open item")
                 if item.get("status") not in CLOSED:
                     opened.add(num)

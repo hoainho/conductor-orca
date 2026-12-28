@@ -1,72 +1,44 @@
-"""Seven-day Conductor storage retention. Inventory and policy precede any mutation."""
+"""Whole-unit retention: observe, plan, recheck, then stage exactly one unit."""
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
-import hashlib
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import stat
+import sys
 import time
-from urllib.parse import unquote
-import uuid
 
 from . import common
 from .disk_gc import DAY, directory_at, disk_lock, dispatch_index, ledger_time
-from .disk_gc_git import (DurableObjects, STORE_MARKERS, checkout_clean, create_bundle, identity,
-                          regular_file, repo_proof, worktree_gitdir)
-from .disk_gc_observe import Paths, dispatched_time, open_item_paths, process_snapshot, worker_inventory
+from .disk_gc_git import durable_refs, git_history, publish_bundles, regular_file
+from .disk_gc_observe import dispatched_time, open_item_paths, process_snapshot, worker_inventory
 from .disk_gc_references import References, Unverified
-from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, scope_path
+from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
 
-ROOTS = ("claude-dispatch", "scratch", "checkpoints")
-PRIVATE = ("playpark", "smartosc")
-DEPENDENCIES = frozenset(("node_modules", ".venv", "venv", "_cacache", ".pnpm-store", "__pycache__"))
-LOCKS = frozenset(("package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock",
-                   "bun.lockb", "uv.lock", "poetry.lock", "Pipfile.lock", "requirements.txt", "Cargo.lock"))
-BUILDS = frozenset((".next", "dist", "out", "target", "DerivedData", ".build"))
-BUILD_MARKERS = frozenset(("package.json", "Cargo.toml", "pyproject.toml"))
-EXPORT_MARKERS = BUILD_MARKERS | {"index.html"}
-MEDIA = frozenset((".f32le", ".raw", ".pcm", ".exr", ".png", ".jpg", ".webp", ".gif", ".mp4", ".mov", ".webm"))
-PERMANENT = frozenset(("keep.tsv", "scope.json", "run.json", "hook-flags.jsonl", "orca-ledger.jsonl"))
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'config/retention.json'
+PRIVATE = ('playpark', 'smartosc')
+PERSONAL = ('personal', 'pixelforge')
+UUID = r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+PREFIX = re.compile(rf'^({UUID}|[a-f0-9]{{8}})(?=$|[-_.])', re.I)
+ITEM = re.compile(r'(?:^|[-_])[a-z]*([1-9][0-9]{0,15})(?=$|[-_.])', re.I)
+RANDOM_SUFFIX = re.compile(r'\.[a-z0-9]{6,12}$', re.I)
+FINGERPRINT = re.compile(r'[a-f0-9]{64}\Z')
+ERRORS = (OSError, ValueError, RuntimeError, Unverified)
 BUDGET = 60 * 1024**3
-MAX_LOCK_BYTES = 16 * 1024**2
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config/retention.json"
-LOCAL_SPEC = re.compile(rb'''(?:file|link):(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'#,}\]]+))''')
-ITEM_TOKENS = re.compile(r"(?:^|[-_])(?:[a-z]+)?([1-9][0-9]{0,15})(?=[-_.]|$)", re.I)
-UUID_NAME = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z", re.I)
-TEMP_SUFFIX = re.compile(r"\.[a-zA-Z0-9]{8,10}\Z")
-HASHED_ASSET = re.compile(r".+-[A-Za-z0-9_-]{8,}\.(?:js|css)\Z")
-SOURCE_SUFFIXES = {".ts", ".tsx", ".vue", ".py", ".blend"}
-LEGACY_BUILD = re.compile(r"(?:^(?:dist|build)-|-(?:dist|build)$)")
-HANDLED_ERRORS = (OSError, Unverified, ValueError, RuntimeError)
-
-
-def when(info):
-    return max(info.st_mtime, info.st_ctime)
-
-
-def overlap(left, right):
-    left, right = References.key(left), References.key(right)
-    return left.is_relative_to(right) or right.is_relative_to(left)
-
-
-def json_at(path):
-    with regular_file(path) as handle:
-        return json.load(handle)
 
 
 def atomic_report(destination, data):
-    fd, name = common.exclusive_temp(destination.parent, ".storage-report-")
+    fd, name = common.exclusive_temp(destination.parent, '.storage-report-')
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            os.fchmod(handle.fileno(), 0o600)
-            json.dump(data, handle, ensure_ascii=True, separators=(",", ":"))
-            handle.write("\n")
+        with os.fdopen(fd, 'w') as handle:
+            json.dump(data, handle, separators=(',', ':'))
+            handle.write('\n')
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(name, destination)
@@ -75,978 +47,471 @@ def atomic_report(destination, data):
     finally:
         Path(name).unlink(missing_ok=True)
 
-
-def named_items(name):
-    stem = TEMP_SUFFIX.sub("", name)
-    return frozenset() if UUID_NAME.fullmatch(stem) else frozenset(map(int, ITEM_TOKENS.findall(stem)))
-
-
-@dataclass(frozen=True, slots=True)
-class Keep:
-    paths: frozenset
-    numbers: frozenset
-    problems: tuple
-
-    def matches(self, path, items):
-        return (not self.numbers.isdisjoint(items) or not self.numbers.isdisjoint(named_items(path.name))
-                or any(overlap(path, protected) for protected in self.paths))
-
-
-def read_keep(path):
-    # Keep any valid rows even when another row prevents apply.
-    problems, paths, items = [], set(), set()
-    try:
-        with regular_file(path) as handle:
-            rows = handle.read().decode("utf-8").splitlines()
-        for k, line in enumerate(rows, 1):
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            try:
-                key, why, who, stamp = line.split("\t")
-                if not all(value.strip() for value in (key, why, who, stamp)) or date.fromisoformat(stamp).isoformat() != stamp:
-                    raise ValueError
-                if (match := re.fullmatch(r"item:([1-9][0-9]{0,15})", key)):
-                    items.add(int(match[1]))
-                else:
-                    entry = Path(key)
-                    if not entry.is_absolute() or str(entry) != key or ".." in entry.parts:
-                        raise ValueError
-                    paths.add(entry)
-                    paths.add(entry.resolve(strict=True))
-            except HANDLED_ERRORS:
-                problems.append(f"keep.tsv: invalid or missing target at line {k}")
-    except HANDLED_ERRORS as exc:
-        problems.append(f"keep.tsv: {type(exc).__name__}")
-    if not paths and not items:
-        problems.append("keep.tsv: no valid rows")
-    return Keep(frozenset(paths), frozenset(items), tuple(problems))
-
-
-@dataclass(frozen=True, slots=True)
-class Retention:
+@dataclass(frozen=True)
+class Policy:
     approved: bool
     durable: tuple
     patterns: dict
-    slots_expire_from: datetime | None
-    slot_quiet_days: int
+    expiry: datetime | None
+    days: int
 
-    def private_name(self, name):
-        lower = name.casefold()
-        return next((company for company, patterns in self.patterns.items()
-                     if company in lower or any(pattern.search(name) for pattern in patterns)), None)
-
+    def private(self, value):
+        return next((c for c, ps in self.patterns.items() if c in value.casefold() or any(p.search(value) for p in ps)), None)
 
 def retention(path):
-    raw = json_at(path)
-    if not isinstance(raw, dict):
-        raise Unverified("invalid retention.json")
-    policy = raw.get("report_only_patterns", {})
-    if not isinstance(policy, dict) or set(policy) - set(PRIVATE):
-        raise Unverified("invalid retention privacy patterns")
-
-    def strings(values):
-        if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
-            raise Unverified("invalid retention.json list")
-        return tuple(dict.fromkeys(values))
-
+    with regular_file(path) as handle:
+        raw = json.load(handle)
+    if not isinstance(raw, dict) or not isinstance(patterns := raw.get('report_only_patterns', {}), dict):
+        raise Unverified('invalid retention.json')
+    def strings(rows):
+        if not isinstance(rows, list) or any(not isinstance(s, str) or not s.strip() for s in rows):
+            raise Unverified('invalid retention list')
+        return rows
+    expiry, days = raw.get('slots_expire_from', ''), raw.get('slot_quiet_days', 7)
+    stamp = ledger_time(expiry)
+    if expiry != '' and stamp is None or type(days) is not int or days < 7 or set(patterns) - set(PRIVATE):
+        raise Unverified('invalid retention cutoff, quiet days or privacy patterns')
+    approved = all(isinstance(raw.get(k), str) and raw[k].strip() for k in ('approved_by', 'approved_ref'))
     try:
-        patterns = {company: tuple(re.compile(pattern, re.I) for pattern in strings(policy.get(company, [company])))
-                    for company in PRIVATE}
+        return Policy(approved, tuple(map(Path, strings(raw.get('durable_repos', [])))),
+                      {c: tuple(re.compile(p, re.I) for p in strings(patterns.get(c, []))) for c in PRIVATE}, stamp, days)
     except re.error as exc:
-        raise Unverified("invalid retention privacy pattern") from exc
-    approved = all(isinstance(raw.get(k), str) and raw[k].strip() for k in ("approved_by", "approved_ref"))
-    expiry = raw.get("slots_expire_from", "")
-    days = raw.get("slot_quiet_days", 7)
-    if expiry != "" and ledger_time(expiry) is None:
-        raise Unverified("slots_expire_from must be empty or ISO 8601 with a timezone")
-    if type(days) is not int or days < 7:
-        raise Unverified("slot_quiet_days must be an integer >= 7")
-    return Retention(approved, tuple(map(Path, strings(raw.get("durable_repos", [])))), patterns, ledger_time(expiry), days)
+        raise Unverified('invalid privacy pattern') from exc
 
+def absolute(value):
+    path = Path(value)
+    if not path.is_absolute() or str(path) != value or '..' in path.parts:
+        raise Unverified('expected a canonical absolute path')
+    return path
 
-@dataclass(frozen=True, slots=True)
-class Binding:
+def read_keep(path):
+    paths, items = set(), set()
+    with regular_file(path) as handle:
+        for line in handle.read().decode().split('\n'):
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            key, reason, owner, stamp = line.rstrip('\r').split('\t')
+            if not reason.strip() or not owner.strip() or date.fromisoformat(stamp).isoformat() != stamp:
+                raise Unverified('invalid keep.tsv row')
+            if m := re.fullmatch(r'item:([1-9][0-9]{0,15})', key):
+                items.add(int(m[1]))
+            else:
+                p = absolute(key)
+                paths.update((References.key(p), References.key(p.resolve(strict=True))))
+    if not paths and not items:
+        raise Unverified('empty keep.tsv')
+    return frozenset(paths), frozenset(items)
+
+def approvals(path, units):
+    if not path:
+        return {}
+    with regular_file(path) as handle:
+        rows = handle.read().decode().splitlines()
+    result = {absolute(p): f for p, f in (line.split('\t') for line in rows)}
+    if not result or len(result) != len(rows) or result.keys() - units or not all(map(FINGERPRINT.fullmatch, result.values())):
+        raise Unverified('approval file contains an invalid, duplicate or non-unit row')
+    return result
+
+@dataclass(frozen=True)
+class Owner:
     company: str
-    items: frozenset
-    workspaces: frozenset
-    dispatches: frozenset
-    first_launch: tuple | None
-
+    items: set
+    workspaces: set
+    dispatches: set
+    checkpoints: set
+    first: tuple | None = None
 
 class Bindings:
-    def __init__(self, index, policy):
-        self.index = index
-        self.policy = policy
-        self.by_item, self.by_name = defaultdict(list), {}
+    def __init__(self, policy):
+        self.policy, self.index = policy, dispatch_index(common.ledger_path(), None)
+        self.by_item, self.prefixes = defaultdict(list), defaultdict(set)
         seen = set()
-        for info, dispatches in index.values():
-            key = tuple(dispatches)
-            if key not in seen and dispatches:
+        for context, (info, ids) in self.index.items():
+            if re.fullmatch(UUID, context, re.I) and 'first_launch' in info:
+                self.prefixes[context[:8].lower()].add(context)
+            key = tuple(ids) if ids else id(info)
+            if key not in seen:
                 seen.add(key)
-                for item in info["items"]:
-                    self.by_item[item].append((info, dispatches))
+                for item in info['items']:
+                    self.by_item[item].append((info, ids))
 
-    def get(self, path):
-        name = path.name
-        if name in self.by_name:
-            return self.by_name[name]
-        first, ids = self.index.get(name, ({}, ()))
-        named = named_items(name)
-        linked = [(first, ids)] if first else []
-        if not ids:
-            for num in named:
-                linked.extend(self.by_item.get(num, ()))
-        companies, items, workspaces, dispatches = set(), set(named), set(), set()
-        for info, ids in linked:
-            companies.update(info["companies"])
-            items.update(info["items"])
-            workspaces.update(References.key(Path(name)) for name in info["worktrees"])
-            dispatches.update(ids)
-        private = next((company for company in PRIVATE if company in companies), None) or self.policy.private_name(name)
-        binding = Binding(private or (next(iter(companies)) if len(companies) == 1 else "unknown"),
-                          frozenset(items), frozenset(workspaces), frozenset(dispatches), first.get("first_launch"))
-        self.by_name[name] = binding
-        return binding
+    def owner(self, name):
+        token = PREFIX.match(name)
+        checkpoint, suffix = name, name
+        if token:
+            key, suffix = token[1].lower(), name[token.end():]
+            choices = self.prefixes.get(key, ()) if len(key) == 8 else (key,)
+            checkpoint = next(iter(choices)) if len(choices) == 1 else ''
+        info, ids = self.index.get(checkpoint, ({}, ()))
+        items = set(info.get('items', ())) | set(map(int, ITEM.findall(RANDOM_SUFFIX.sub('', suffix))))
+        sources = [(info, ids)] if info else []
+        sources.extend(source for item in items for source in self.by_item[item])
+        companies = {s.strip().casefold() for value, _ in sources for s in value['companies']}
+        roots = {s for value, _ in sources for s in value['worktrees']}
+        signals = {self.policy.private(s) for s in companies | roots | {name}}
+        company = next((c for c in PRIVATE if c in signals), None)
+        if not company:
+            company = next(iter(companies)) if len(companies) == 1 and (not token or ids) else 'unknown'
+            if company not in PERSONAL:
+                company = 'unknown'
+        return Owner(company, items, {References.key(Path(p)) for p in roots},
+                     {d for _, ds in sources for d in ds}, {checkpoint.lower()} if ids else set(), info.get('first_launch'))
 
-
-def read_bindings(policy):
-    path = Path(common.ledger_path())
-    if not stat.S_ISREG(path.lstat().st_mode):
-        raise Unverified("ledger is not a physical regular file")
-    return Bindings(dispatch_index(path, None), policy)
-
-
-@dataclass(slots=True)
-class Node:
+@dataclass
+class Tree:
     info: os.stat_result
-    children: dict | None = None
-    newest: float = 0
-    git: bool = False
-    complete: bool = True
-    latest: float = 0
+    size: int = 0
+    files: int = 0
+    newest: int = 0
+    unsafe: set = field(default_factory=set)
+    stores: set = field(default_factory=set)
+    markers: set = field(default_factory=set)
+    links: set = field(default_factory=set)
+    signature: bytes = b''
 
-    @property
-    def kind(self):
-        return stat.S_IFMT(self.info.st_mode)
+    def fingerprint(self):
+        return sha256(f'{self.files}:{self.size}:{self.newest}'.encode()).hexdigest()
 
+def mount_points():
+    if not sys.platform.startswith('linux'):
+        return set()
+    with open('/proc/self/mountinfo', 'rb') as handle:
+        return {Path(os.fsdecode(re.sub(rb'\\([0-7]{3})', lambda m: bytes([int(m[1], 8)]), row.split()[4])))
+                for row in handle}
 
-def inventory(path, dev, info=None, parent=None):
-    if info is None:
-        info = os.stat(path, dir_fd=parent, follow_symlinks=False)
-    kind = stat.S_IFMT(info.st_mode)
-    if info.st_dev != dev:
-        return Node(info, complete=False)
-    if kind != stat.S_IFDIR:
-        return Node(info, newest=when(info), latest=when(info))
-    with directory_at(path, parent) as fd, os.scandir(fd) as entries:
-        if identity(os.fstat(fd)) != identity(info):
-            raise Unverified("directory changed at inventory")
-        children = {e.name: inventory(e.name, dev, e.stat(follow_symlinks=False), fd) for e in entries}
-        if identity(os.fstat(fd)) != identity(info):
-            raise Unverified("directory changed during inventory")
-    # An in-scope directory may contain an unrelated bare store, regardless of its name.
-    git_dir = (STORE_MARKERS <= children.keys() and children["HEAD"].kind == stat.S_IFREG
-               and all(children[name].kind == stat.S_IFDIR for name in ("objects", "refs")))
-    newest = max((c.newest for name, c in children.items() if name not in DEPENDENCIES and not c.git and name != ".git"),
-                 default=0) if not git_dir else 0
-    return Node(info, children, newest, git_dir, all(child.complete for child in children.values()),
-                max(when(info), max((child.latest for child in children.values()), default=0)))
+def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    tree, dev = Tree(info), os.fstat(parent).st_dev
+    digest = sha256() if strong else None
 
-
-def targets(state, errors):
-    for name in ROOTS:
-        root = state / name
-        try:
-            if not stat.S_ISDIR(root.lstat().st_mode):
-                raise Unverified("scope is not a physical directory")
-            with os.scandir(root) as entries:
-                yield from sorted(Path(e.path) for e in entries)
-        except FileNotFoundError:
-            pass
-        except HANDLED_ERRORS as exc:
-            errors.append(f"{root}: {exc}")
-    with os.scandir(state) as entries:
-        yield from sorted(Path(e.path) for e in entries if e.name.startswith(("nick-", "nho-")) or hook_state(e.name))
-
-
-def manifest(node, *, relocated=False, link_times=False, excluded=None):
-    # The root ctime can change on rename. Never ignore any child ctime except for
-    # hard links whose sibling name can itself be renamed during this transaction.
-    digest = hashlib.sha256()
-    changed_dirs = {parts[:i] for parts in excluded or () for i in range(len(parts))}
-
-    def collect(n, parts):
-        if excluded is not None and parts in excluded:
+    def walk(fd, leaf, current, s, root=False):
+        key, mode = (s.st_dev, s.st_ino), stat.S_IFMT(s.st_mode)
+        tree.newest = max(tree.newest, s.st_mtime_ns, s.st_ctime_ns)
+        if digest is not None:
+            digest.update(repr(('' if root else leaf, key, s.st_mode, s.st_size, s.st_blocks, s.st_nlink, s.st_mtime_ns,
+                                0 if root else s.st_ctime_ns, getattr(s, 'st_flags', 0))).encode('utf-8', 'backslashreplace'))
+        if s.st_dev != dev or current in mounts:
+            tree.unsafe.add('filesystem-boundary')
             return
-        values = identity(n.info)
-        if parts in changed_dirs:
-            # Removing a direct child changes the parent's directory mtime/ctime,
-            # blocks and link count, but not its identity. Children are checked instead.
-            values = (*values[:3], values[-1])
-        elif (relocated and not parts) or (link_times and n.kind != stat.S_IFDIR and n.info.st_nlink > 1):
-            values = (*values[:6], 0, *values[7:])
-        digest.update(repr((parts[-1] if parts else "", values, n.complete)).encode("utf-8", "backslashreplace"))
-        if n.children is not None:
-            for child, meta in sorted(n.children.items()):
-                collect(meta, (*parts, child))
-
-    collect(node, ())
-    return digest.digest()
-
-
-def allocated(info):
-    return info.st_blocks * 512
-
-
-def node_parts(path, node):
-    yield path, node
-    if node.children is not None:
-        for name, child in node.children.items():
-            yield from node_parts(path / name, child)
-
-
-@dataclass(slots=True, eq=False)
-class Candidate:
-    path: Path
-    node: Node
-    kind: str
-    proof: object = None
-    row: dict = field(init=False)
-    token: str = ""
-    post: bytes = b""
-
-    def __post_init__(self):
-        self.row = {"path": str(self.path), "kind": self.kind, "allocated_bytes": 0, "removed": False}
-
-
-@dataclass(slots=True, eq=False)
-class Entry:
-    path: Path
-    binding: Binding
-    node: Node
-    signatures: tuple
-    row: dict = field(init=False)
-    classified: list = field(default_factory=list)
-    candidates: list = field(default_factory=list)
-
-    def __post_init__(self):
-        self.row = {"path": str(self.path), "company": self.binding.company, "items": sorted(self.binding.items),
-                    "newest_at": (self.node.newest or when(self.node.info)), "allocated_bytes": 0, "keep": False}
-
-
-class Planner:
-    def __init__(self, state, policy, bindings, keep, workers, processes, refs, durable, report, now, metadata_only):
-        self.state, self.policy, self.bindings, self.keep = state, policy, bindings, keep
-        self.workers, self.processes, self.refs, self.durable = workers, processes, refs, durable
-        self.report, self.now, self.cutoff, self.metadata_only = report, now, now - 7 * DAY, metadata_only
-        self.lockfiles = {}
-        self.pinned = set()
-
-    def recent(self, node):
-        return (node.newest or when(node.info)) > self.cutoff
-
-    def keep_tree(self, entry, path, node, why):
-        entry.classified.append((path, node, why, None))
-
-    def add(self, entry, path, node, kind, proof=None):
-        plan = Candidate(path, node, kind, proof)
-        entry.candidates.append(plan)
-        entry.classified.append((path, node, None, plan))
-
-    def lock_targets(self, parent, children):
-        if parent in self.lockfiles:
-            return self.lockfiles[parent]
-        result = None
-        locks = LOCKS & children.keys()
-        if locks and self.metadata_only:
-            result = "payload-not-read"
-        else:
-            for name in sorted(locks):
-                node = children[name]
-                if node.kind != stat.S_IFREG or node.info.st_size > MAX_LOCK_BYTES or name == "bun.lockb":
-                    result = "lockfile-unverified"
-                    continue
-                with regular_file(parent / name) as handle:
-                    if identity(os.fstat(handle.fileno())) != identity(node.info):
-                        raise Unverified("lockfile changed during inventory")
-                    raw = handle.read(MAX_LOCK_BYTES + 1)
-                    if len(raw) > MAX_LOCK_BYTES or identity(os.fstat(handle.fileno())) != identity(node.info):
-                        raise Unverified("lockfile changed during inventory")
-                if name == "package-lock.json" or name == "npm-shrinkwrap.json":
-                    json.loads(raw)
-                matches = list(LOCAL_SPEC.finditer(raw))
-                if len(matches) != len(re.findall(rb"(?:file|link):", raw)):
-                    result = "local-lock-dependency"
-                for match in matches:
-                    text = next(value for value in match.groups() if value is not None)
-                    if not text:
-                        continue
-                    literal = Path(os.path.normpath(parent / unquote(os.fsdecode(text))))
-                    target = literal.resolve()
-                    self.pinned.update((literal, target))
-                    if (not literal.is_relative_to(parent) or not target.is_relative_to(parent)
-                            or b"%" in text or b"\\" in text):
-                        result = "local-lock-dependency"
-        self.lockfiles[parent] = result
-        return result
-
-    def protection(self, path, node, *, symlinks=True):
-        name = path.name
-        if self.policy.private_name(name) or (node.children is not None and self.bindings.get(path).company in PRIVATE):
-            return "report-only-company"
-        if (name in PERMANENT or path.suffix == ".bundle" or name.endswith(".json.lock")
-                or (name == "scratch" and node.children == {})):
-            return "permanent"
-        if node.info.st_dev != self.dev:
-            return "filesystem-boundary"
-        if node.kind not in (stat.S_IFDIR, stat.S_IFREG) and (symlinks or node.kind != stat.S_IFLNK):
-            return "symlink" if node.kind == stat.S_IFLNK else "special-file"
-        if self.keep.matches(path, self.bindings.get(path).items if node.children is not None else ()):
-            return "keep-list"
-        if self.refs is not None and References.key(path) in self.refs:
-            return "open-item-reference"
-        return None
-
-    def classify(self, entry, path, node, parent, exported=None, checkout=False):
-        name, kids = path.name, node.children
-        if reason := self.protection(path, node):
-            self.keep_tree(entry, path, node, reason)
-            return
-        if not node.complete:
-            reason = "filesystem-boundary"
-        elif node.git and (self.metadata_only or not self.durable.stores):
-            reason = "payload-not-read" if self.metadata_only else "no-durable-repos"
-        elif node.git:
-            try:
-                root, tree = (path.parent, Node(node.info, parent)) if name == ".git" else (path, node)
-                if self.directory_fence(root, tree, markers={path}):
-                    reason = "contains-protected-data"
-                elif (proof := self.git_proof(path)) is None:
-                    reason = "git-stash"
-                elif name == ".git" and not checkout_clean(self.durable.local, path):
-                    reason = "checkout-unique-data"
+        if getattr(s, 'st_flags', 0) & (getattr(stat, 'UF_IMMUTABLE', 0) | getattr(stat, 'SF_IMMUTABLE', 0)):
+            tree.unsafe.add('immutable')
+        if mode == stat.S_IFDIR or s.st_nlink < 2 or key not in tree.links:
+            tree.size += s.st_blocks * 512
+        if mode != stat.S_IFDIR:
+            tree.files += 1
+            if s.st_nlink > 1:
+                tree.links.add(key)
+            if leaf == '.git':
+                if mode != stat.S_IFREG:
+                    tree.unsafe.add('git-unverified')
                 else:
-                    self.add(entry, path, node, "git-repo", proof)
-                    return
-            except HANDLED_ERRORS as exc:
-                reason = self.git_failure(path, exc)
-        elif name == ".git":
-            reason = "git-unverified"
-        elif kids is not None:
-            checkout = checkout or ".git" in kids
-            deps = name in DEPENDENCIES
-            hashed_name = LEGACY_BUILD.search(name) is not None
-            hashed = hashed_name and self.hashed_build(node)
-            build = name in BUILDS or hashed
-            if hashed_name and not hashed:
-                exported = "unverified-static-build"
-            elif not exported and self.markers(kids, EXPORT_MARKERS):
-                exported = "exported-source"
-            if checkout and (deps or build):
-                reason = "checkout-data"
-            elif deps and not self.markers(parent, LOCKS):
-                reason = "missing-lockfile"
-            elif build and not hashed and not self.markers(parent, BUILD_MARKERS):
-                reason = "missing-build-manifest"
-            elif deps or build:
-                reason = self.lock_targets(path.parent, parent) or self.directory_fence(path, node)
-                if reason is None:
-                    self.add(entry, path, node, "dependency" if deps else "build")
-                    return
-            else:
-                self.directory(entry, path, node)
-                for child, meta in kids.items():
-                    self.classify(entry, path / child, meta, kids, exported, checkout)
-                return
-        elif hook_state(name):
-            if when(node.info) <= self.cutoff:
-                self.add(entry, path, node, "hook-state")
-                return
-            reason = "recent"
-        elif checkout:
-            reason = "checkout-data"
-        elif name in EXPORT_MARKERS or name in LOCKS:
-            # Keep evidence used to distinguish generated directories and source
-            # exports on the next run, even if the marker's blob exists elsewhere.
-            reason = "source-or-lock-manifest"
-        elif path.suffix.lower() in MEDIA and self.refs is None:
-            reason = "item-references-unverified"
-        elif path.suffix.lower() in MEDIA and not exported:
-            self.add(entry, path, node, "media")
+                    tree.markers.add(current)
+            if mode not in (stat.S_IFREG, stat.S_IFLNK):
+                tree.unsafe.add('special-file')
             return
-        else:
-            reason = exported or "unknown-content"
-        self.keep_tree(entry, path, node, reason)
+        with directory_at(leaf, fd) as sub, os.scandir(sub) as entries:
+            names = set()
+            for entry in sorted(entries, key=lambda e: e.name) if strong else entries:
+                child = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(child.st_mode):
+                    if entry.name in ('objects', 'refs'):
+                        names.add(entry.name)
+                    if leaf != '.git' and policy.private(entry.name):
+                        tree.unsafe.add('report-only-company')
+                walk(sub, entry.name, current / entry.name, child)
+            if leaf == '.git' or len(names) == 2:
+                tree.stores.add(current)
+            end = os.fstat(sub)
+            if (end.st_dev, end.st_ino, end.st_mtime_ns, end.st_ctime_ns) != (*key, s.st_mtime_ns, s.st_ctime_ns):
+                raise Unverified('unit changed during inventory')
 
-    def directory(self, entry, path, node):
-        if allocated(node.info):
-            self.keep_tree(entry, path, Node(node.info), "directory")
+    if stat.S_IFMT(info.st_mode) != (stat.S_IFREG if hook else stat.S_IFDIR):
+        tree.unsafe.add('not-a-physical-unit')
+    walk(parent, name, path, info, True)
+    if digest is not None:
+        tree.signature = digest.digest()
+    return tree
 
-    def git_proof(self, path, linked=()):
-        return repo_proof(self.durable.local, path, self.durable, linked=linked)
-
-    def git_failure(self, path, exc):
-        self.report["errors"].append(f"{path}: {exc}")
-        return "git-unverified"
-
-    def hashed_build(self, node):
-        kids = node.children
-        assets = kids.get("assets")
-        return (self.markers(kids, {"index.html"}) and assets is not None and assets.children is not None
-                and sum(m.kind == stat.S_IFREG and bool(HASHED_ASSET.fullmatch(p.name))
-                        for p, m in node_parts(Path("assets"), assets)) >= 5
-                and not any(p.name in {"package.json", ".git", "src"} or n.git or p.suffix.lower() in SOURCE_SUFFIXES
-                            for p, n in node_parts(Path(), node)))
-
-    @staticmethod
-    def markers(children, names):
-        return any(name in children and children[name].kind == stat.S_IFREG for name in names)
-
-    def directory_fence(self, path, node, *, markers=()):
-        for child, meta in node_parts(path, node):
-            if child == path:
-                continue
-            if (self.protection(child, meta, symlinks=bool(markers))
-                    or ((child.name == ".git" or meta.git) and child not in markers)):
-                return "contains-protected-data"
-            if not markers and (child.name == "scratch" and meta.children is not None
-                                or child.parent == path and path.name in BUILDS
-                                and meta.children and self.markers(meta.children, EXPORT_MARKERS)):
-                return "contains-exported-source"
-        return None
-
-    def slot(self, entry, path, node, first):
-        stamp, company = first
-        reason = (self.protection(path, node) or
-                  ("slot-company-or-launch-unverified" if stamp is None or company not in ("personal", "pixelforge")
-                   or entry.binding.company != company else None) or
-                  ("slot-recent" if node.latest > self.now - self.policy.slot_quiet_days * DAY else None) or
-                  ("item-references-unverified" if self.refs is None else None))
-        if reason:
-            self.keep_tree(entry, path, node, reason)
-            return
-
-        held, stores, linked, plans = {}, {}, defaultdict(dict), {}
-
-        def discover(root, meta):
-            if reason := self.protection(root, meta):
-                held[root] = reason
-            elif meta.git:
-                stores[root] = (root, meta)
-            elif meta.children is not None:
-                marker, gitdir = meta.children.get(".git"), root / ".git"
-                if marker and marker.git:
-                    stores[gitdir] = (root, meta)
-                elif marker and marker.kind == stat.S_IFREG and not self.metadata_only:
-                    try:
-                        admin = worktree_gitdir(gitdir)
-                        peers = linked[admin.parent.parent]
-                        peers[admin] = None if admin in peers else (root, meta)
-                        held[root] = "git-linked-unverified"
-                    except HANDLED_ERRORS as exc:
-                        held[root] = self.git_failure(gitdir, exc)
-                elif marker:
-                    held[root] = "git-unverified"
-                for name, child in meta.children.items():
-                    if name != ".git":
-                        discover(root / name, child)
-
-        discover(path, node)
-        for gitdir, (root, meta) in stores.items():
-            peers = linked.get(gitdir, {})
-            members = [(root, meta), *filter(None, peers.values())]
-            markers = {gitdir, *(p / ".git" for p, _ in members[1:])}
-            try:
-                store = meta if gitdir == root else meta.children[".git"]
-                admins = store.children.get("worktrees")
-                reason = ("payload-not-read" if self.metadata_only else "no-durable-repos" if not self.durable.stores
-                          else "git-linked-outside-slot" if (None in peers.values() or (admins is not None and (
-                              admins.children is None or set(peers) != {gitdir / "worktrees" / k for k in admins.children})))
-                          else "contains-protected-data" if any(self.directory_fence(p, n, markers=markers)
-                                                                for p, n in members) else None)
-                if reason is None:
-                    for admin, (peer, _) in peers.items():
-                        if os.path.lexists(admin / "config.worktree"):
-                            raise Unverified("unsupported linked Git worktree config")
-                        for key, target in (("gitdir", peer / ".git"), ("commondir", gitdir)):
-                            with regular_file(admin / key) as handle:
-                                if Path(os.path.normpath(admin / os.fsdecode(handle.read().rstrip(b"\r\n")))) != target:
-                                    raise Unverified("invalid linked Git back-reference")
-                    proof = self.git_proof(gitdir, tuple(peers))
-                    if proof is None:
-                        reason = "git-stash"
-            except HANDLED_ERRORS as exc:
-                reason = self.git_failure(gitdir, exc)
-            for member, _ in members:
-                if reason:
-                    held[member] = reason
-                else:
-                    held.pop(member, None)
-                    plans[member] = proof
-
-        split = {parent for fence in (held.keys() | plans.keys()) for parent in fence.parents if parent.is_relative_to(path)}
-
-        def emit(root, meta):
-            if root in held:
-                self.keep_tree(entry, root, meta, held[root])
-            elif root != path and (root in plans or root not in split):
-                self.add(entry, root, meta, "slot", plans.get(root))
-            else:
-                self.directory(entry, root, meta)
-                for name, child in meta.children.items():
-                    child_path = root / name
-                    if root in plans:
-                        self.add(entry, child_path, child, "slot", plans[root])
-                    else:
-                        emit(child_path, child)
-
-        emit(path, node)
-
-    def entry(self, path, node, conflicts):
-        bound = self.bindings.get(path)
-        sig = self.workers.signature(path, bound) if self.workers else (True, (), ())
-        entry = Entry(path, bound, node, sig)
-        entry.row["keep"] = self.keep.matches(path, bound.items)
-        reason = None
-        if bound.company in PRIVATE:
-            reason = "report-only-company"
-        elif entry.row["keep"]:
-            reason = "keep-list"
-        elif not scope_path(path.relative_to(self.state)) or (path.parent == self.state / "checkpoints" and node.children is None):
-            reason = "permanent"
-        elif any(overlap(path, conflict) for conflict in conflicts):
-            reason = "stage-conflict"
-        elif sig[0]:
-            reason = "worker-active-or-unverified"
-        elif self.processes is None or self.processes.touches(path):
-            reason = "process-active-or-unverified"
-        if reason:
-            self.keep_tree(entry, path, node, reason)
-            return entry
-        try:
-            first, expiry = bound.first_launch, self.policy.slots_expire_from
-            if (path.parent == self.state / "claude-dispatch" and node.children and "scratch" in node.children
-                    and expiry and first and (first[0] is None or first[0] >= expiry)):
-                self.directory(entry, path, node)
-                for name, child in node.children.items():
-                    if name == "scratch" and child.children is not None:
-                        self.slot(entry, path / name, child, first)
-                    elif self.recent(node):
-                        self.keep_tree(entry, path / name, child, "recent")
-                    else:
-                        self.classify(entry, path / name, child, node.children)
-            elif self.recent(node):
-                self.keep_tree(entry, path, node, "recent")
-            else:
-                self.classify(entry, path, node, {})
-        except HANDLED_ERRORS as exc:
-            self.report["errors"].append(f"{path}: {exc}")
-            entry.classified.clear()
-            entry.candidates.clear()
-            self.keep_tree(entry, path, node, "entry-unverified")
-        return entry
-
-
-def reclassify(entry, candidate, reason):
-    candidate.row["reason"] = reason
-    candidate.row["removed"] = False
-
-
-def candidate_inode_busy(proc, node):
-    if node.kind != stat.S_IFDIR and node.info.st_nlink > 1 and (node.info.st_dev, node.info.st_ino) in proc.inodes:
-        return True
-    return node.children is not None and any(candidate_inode_busy(proc, child) for child in node.children.values())
-
-
-def rollback(stage, entry, candidate, run_fd, hook_locked=False):
-    info = candidate.node.info
-    try:
-        stage.restore(candidate.path.relative_to(stage.root), candidate.token, run_fd, (info.st_dev, info.st_ino),
-                      hook_locked=hook_locked)
-    except HANDLED_ERRORS as exc:
-        stage.log["errors"].append(f"{candidate.path}: stage retained: {exc}")
-
-
-def remaining_changed(entry, removed):
-    if any(c.path == entry.path for c in removed):
-        return os.path.lexists(entry.path)
-    skipped = {c.path.relative_to(entry.path).parts for c in removed}
-    for c in removed:
-        if bundle := c.row.get("bundle"):
-            path = Path(bundle)
-            if path.is_relative_to(entry.path):
-                skipped.add(path.relative_to(entry.path).parts)
-    current = inventory(entry.path, entry.node.info.st_dev)
-    return (manifest(current, excluded=skipped, link_times=True)
-            != manifest(entry.node, excluded=skipped, link_times=True))
-
-
-def synchronize_git_groups(pairs):
-    reasons = {c.proof: c.row["reason"] for _, c in pairs if c.proof and "reason" in c.row}
-    for _, c in pairs:
-        if c.proof in reasons:
-            c.row.setdefault("reason", reasons[c.proof])
-
-
-def execute(planner, stage, entries, config, config_path):
-    candidates = [(e, c) for e in entries for c in e.candidates]
-    local, state = planner.durable.local, planner.state
-    renamed_links, bundled, staged = set(), set(), []
-    for entry, c in candidates:
-        if "reason" in c.row:
+def targets(state, fd):
+    for root in ('claude-dispatch', 'scratch', 'checkpoints'):
+        if present(fd, root) is None:
             continue
-        try:
-            before = inventory(c.path, c.node.info.st_dev)
-            if manifest(c.node) != manifest(before):
-                raise Unverified("changed-before-stage")
-        except HANDLED_ERRORS as exc:
-            reclassify(entry, c, str(exc))
-            stage.log["errors"].append(f"{c.path}: {exc}")
-    synchronize_git_groups(candidates)
-    if all("reason" in c.row for _, c in candidates):
-        return
-    with stage.run() as (folder, run_fd), ExitStack() as locks:
-        for entry, c in candidates:
-            if "reason" in c.row:
-                continue
-            relative = c.path.relative_to(state)
-            lock = ExitStack()
-            try:
-                if c.kind == "hook-state":
-                    with open_parent(stage.root_fd, relative) as (parent, name):
-                        lock.enter_context(hook_lock(parent, name, create=True))
-                before = inventory(c.path, c.node.info.st_dev)
-                if manifest(c.node, link_times=True) != manifest(before, link_times=True):
-                    raise Unverified("changed-before-stage")
-                if c.proof and c.proof.bundle_refs and c.proof not in bundled:
-                    parent = c.path.parent if c.path == entry.path else entry.path
-                    destination = parent / ("sweep-recovery-" + uuid.uuid4().hex + ".bundle")
-                    create_bundle(local, c.proof.root, c.proof, folder, destination)
-                    with directory_at(parent) as fd:
-                        os.fsync(fd)
-                    c.row["bundle"] = str(destination)
-                    bundled.add(c.proof)
-                c.token = uuid.uuid4().hex
-                stage.stage(relative, c.node.info, c.token, run_fd, renamed_links=renamed_links)
-                staged.append((entry, c))
-                locks.enter_context(lock)
-            except HANDLED_ERRORS as exc:
-                lock.close()
-                reclassify(entry, c, str(exc))
-                if str(exc) != "hook-lock-busy":
-                    stage.log["errors"].append(f"{c.path}: {exc}")
-        synchronize_git_groups(candidates)
-        if not staged:
-            return
-        try:
-            for entry, c in staged:
-                try:
-                    after = inventory(folder / c.token, c.node.info.st_dev)
-                    if manifest(c.node, relocated=True, link_times=True) != manifest(after, relocated=True, link_times=True):
-                        raise Unverified("changed-during-stage")
-                    c.post = manifest(after)
-                except HANDLED_ERRORS as exc:
-                    reclassify(entry, c, str(exc))
-            reference_keys = open_item_paths(local, state)
-            fresh_refs = Paths(reference_keys)
-            fresh_keep = read_keep(state / "keep.tsv")
-            fresh_bindings = read_bindings(config)
-            if fresh_keep != planner.keep or config != retention(config_path):
-                raise Unverified("retention or keep list changed during sweep")
-            needed = {}
-            for _, c in staged:
-                if c.proof:
-                    needed.update(c.proof.durable_needed)
-            durable_present = planner.durable.matching(needed, fresh=True)
-            with ThreadPoolExecutor(max_workers=2) as readers:
-                worker_read = readers.submit(worker_inventory, local)
-                process_read = readers.submit(process_snapshot, local, state)
-                fresh_workers, fresh_processes = worker_read.result(), process_read.result()
-        except HANDLED_ERRORS as exc:
-            stage.log["errors"].append(f"sweep recheck: {exc}")
-            for entry, c in staged:
-                reclassify(entry, c, "recheck-unverified")
-                rollback(stage, entry, c, run_fd, hook_locked=c.kind == "hook-state")
-            return
-        # Validate all staged identities before unlinking any name. Removing one hard link
-        # legitimately changes another name's ctime and nlink, even across entries.
-        by_entry = defaultdict(list)
-        for entry, c in staged:
-            by_entry[entry].append(c)
-        for entry, plans in by_entry.items():
-            try:
-                if remaining_changed(entry, plans):
-                    raise Unverified("entry-changed-after-stage")
-            except HANDLED_ERRORS as exc:
-                for c in plans:
-                    reclassify(entry, c, str(exc))
-        for entry, c in staged:
-            try:
-                if "reason" in c.row:
+        with directory_at(root, fd) as folder:
+            for name in sorted(os.listdir(folder)):
+                info = present(folder, name)
+                if not info or not stat.S_ISDIR(info.st_mode):
                     continue
-                if (fresh_bindings.get(entry.path) != entry.binding
-                        or fresh_workers.signature(entry.path, entry.binding) != entry.signatures):
-                    raise Unverified("worker-changed-after-stage")
-                if (fresh_processes.touches(entry.path) or fresh_processes.touches(folder / c.token)
-                        or candidate_inode_busy(fresh_processes, c.node)):
-                    raise Unverified("process-active-after-stage")
-                if fresh_refs.touches(c.path) or any(References.key(p) in reference_keys for p in c.path.parents):
-                    raise Unverified("open-item-reference-after-stage")
-                if any(n.children is not None and (binding := fresh_bindings.get(p)) != planner.bindings.get(p)
-                       and (binding.company in PRIVATE or fresh_keep.matches(p, binding.items))
-                       for p, n in node_parts(c.path, c.node)):
-                    raise Unverified("protection-changed-after-stage")
-                if c.proof and not durable_present.issuperset(c.proof.durable_needed):
-                    raise Unverified("durable-git-history-changed")
-                after = inventory(folder / c.token, c.node.info.st_dev)
-                if c.post != manifest(after):
-                    raise Unverified("changed-after-stage")
-            except HANDLED_ERRORS as exc:
-                reclassify(entry, c, str(exc))
-        synchronize_git_groups(staged)
-        for entry, c in staged:
-            if "reason" not in c.row:
-                try:
-                    stage.delete(c.path.relative_to(state), c.token, run_fd, c.node.kind == stat.S_IFDIR)
-                    c.row["removed"] = True
-                    continue
-                except HANDLED_ERRORS as exc:
-                    reclassify(entry, c, "delete-unconfirmed")
-                    stage.log["errors"].append(f"{c.path}: {exc}")
-            rollback(stage, entry, c, run_fd, hook_locked=c.kind == "hook-state")
-
-
-class Accounting:
-    def __init__(self, now):
-        self.now = now
-        self.summary = {"allocated_bytes": 0, "outside_keep_bytes": 0, "would_delete_by_kind": Counter(),
-                        "kept_by_reason": Counter(), "removed_bytes": 0}
-        self.companies = defaultdict(Counter)
-        self.unknown = defaultdict(Counter)
-        self.old, self.review = [], {}
-        self.hardlinks = defaultdict(list)
-
-    def count(self, path, node, entry, reason, candidate, *, shared=False):
-        size = allocated(node.info)
-        entry.row["allocated_bytes"] += size
-        self.summary["allocated_bytes"] += size
-        self.companies[entry.binding.company]["allocated_bytes"] += size
-        if reason != "keep-list" and not entry.row["keep"]:
-            self.summary["outside_keep_bytes"] += size
-        if candidate is not None and not shared:
-            candidate.row["allocated_bytes"] += size
-            if candidate.row["removed"]:
-                self.summary["removed_bytes"] += size
-        if reason is None and not shared:
-            self.summary["would_delete_by_kind"][candidate.kind] += size
-            self.companies[entry.binding.company]["would_delete_bytes"] += size
-        else:
-            self.summary["kept_by_reason"][reason or "hardlink-retained"] += size
-            self.companies[entry.binding.company]["kept_bytes"] += size
-        if size and not entry.row["keep"] and entry.binding.company not in PRIVATE and reason in {
-            "unknown-content", "exported-source", "checkout-data", "checkout-unique-data", "missing-lockfile",
-            "missing-build-manifest", "unverified-static-build", "no-durable-repos", "git-stash", "git-unverified",
-            "git-linked-outside-slot", "git-linked-unverified", "slot-company-or-launch-unverified",
-        }:
-            relative = path.relative_to(entry.path)
-            group = entry.path / relative.parts[0] if len(relative.parts) > 1 or node.children is not None else entry.path
-            stamp = (entry.node.newest or when(entry.node.info)) if group == entry.path else (
-                entry.node.children[group.name].newest or when(entry.node.children[group.name].info))
-            age = (self.now - stamp) / DAY
-            if age >= 7:
-                row = self.review.setdefault(group, {"path": str(group), "items": entry.row["items"], "age_days": int(age),
-                                                     "allocated_bytes": 0, "reasons": Counter()})
-                row["allocated_bytes"] += size
-                row["reasons"][reason] += size
-        if node.kind == stat.S_IFREG and reason in ("unknown-content", "exported-source", "unverified-static-build"):
-            self.unknown[path.suffix.lower() or "(no extension)"].update(allocated_bytes=size, files=1)
-            if when(node.info) <= self.now - 30 * DAY:
-                self.old.append({"path": str(path), "allocated_bytes": size})
-
-    def entry(self, entry):
-        for path, node, reason, candidate in entry.classified:
-            if candidate is not None:
-                reason = candidate.row.get("reason", reason)
-            for child_path, child in node_parts(path, node):
-                args = (child_path, child, entry, reason, candidate)
-                info = child.info
-                if child.kind == stat.S_IFREG and info.st_nlink > 1:
-                    self.hardlinks[(info.st_dev, info.st_ino)].append(args)
+                path = state / root / name
+                if root != 'claude-dispatch':
+                    yield path
                 else:
-                    self.count(*args)
+                    with directory_at(name, folder) as checkpoint:
+                        if (scratch := present(checkpoint, 'scratch')) and stat.S_ISDIR(scratch.st_mode):
+                            yield path / 'scratch'
+    yield from (state / n for n in sorted(os.listdir(fd)) if hook_state(n))
 
-    def finish(self):
-        for names in self.hardlinks.values():
-            chosen = max(names, key=lambda args: (args[2].row["keep"] or args[3] == "keep-list", args[3] is not None))
-            all_planned = len(names) == chosen[1].info.st_nlink and all(args[3] is None for args in names)
-            self.count(*chosen, shared=not all_planned)
-
-
-def observe(report, label, call, fallback=None):
+def observe(report, label, call, default=None):
     try:
         return call()
-    except HANDLED_ERRORS as exc:
-        report["errors"].append(f"{label}: {exc}")
-        return fallback
+    except ERRORS as exc:
+        report['errors'].append(f'{label}: {exc}')
+        return default
 
+def observations(local, state, policy, report):
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fs = [pool.submit(observe, report, label, call) for label, call in (
+            ('workers', lambda: worker_inventory(local)), ('processes', lambda: process_snapshot(local, state)),
+            ('open items', lambda: open_item_paths(local, state)))]
+        binding = observe(report, 'ledger', lambda: Bindings(policy))
+        keep = observe(report, 'keep.tsv', lambda: read_keep(state / 'keep.tsv'))
+        workers, processes, refs = (f.result() for f in fs)
+    if any(v is None for v in (binding, keep, workers, processes, refs)):
+        report['apply_refused'].append('required observation unavailable')
+    elif not any(ds for _, ds in binding.index.values()):
+        report['apply_refused'].append('ledger has no launches')
+    return binding, keep, workers, processes, refs
 
-def scan(local, args, state, report, config, config_path, keep, now, previous):
-    barriers = report["apply_refused"]
-    if not config.approved:
-        barriers.append("retention.json: owner approval required")
-    barriers.extend(keep.problems)
-    if previous_at := previous.get("generated_at"):
-        elapsed = (datetime.fromtimestamp(now, timezone.utc) - dispatched_time(previous_at)).total_seconds()
-        if not 0 <= elapsed <= 8 * DAY:
-            barriers.append("last sweep older than 8 days or clock moved backwards; review a fresh report first")
-    with (directory_at(state) as fd, ThreadPoolExecutor(max_workers=3) as readers):
-        # Recovery is an apply operation, not a dry-run side effect. Never move
-        # anything before the preconditions (including complete worker/process data).
-        wf = readers.submit(observe, report, "worker inventory", lambda: worker_inventory(local))
-        pf = readers.submit(observe, report, "process inventory", lambda: process_snapshot(local, state))
-        rf = readers.submit(observe, report, "open items", lambda: open_item_paths(local, state))
-        bindings = observe(report, "ledger", lambda: read_bindings(config))
-        if bindings is None:
-            # Company identity is unknown; report metadata, never inspect payloads.
-            barriers.append("ledger unavailable")
-            bindings = Bindings({}, config)
-            args.metadata_only = True
-        durable = observe(report, "durable Git", lambda: DurableObjects(local, () if args.metadata_only else config.durable,
-                                                                        state, config.private_name))
-        if durable is None:
-            durable = DurableObjects(local, (), state, config.private_name)
-        workers, processes, refs = wf.result(), pf.result(), rf.result()
-        if workers is None or processes is None:
-            barriers.append("worker or process inventory unavailable")
-        if refs is None:
-            barriers.append("local bots or open items unavailable")
-        stage = Stage(state, fd, report)
-        conflicts = stage.recover() if args.apply and not barriers else set()
-        conflicts.update(map(Path, report["recovered"]))
-        planner = Planner(state, config, bindings, keep, workers, processes, refs, durable, report, now, args.metadata_only)
-        dev = planner.dev = os.fstat(fd).st_dev
-        entries = []
-        for path in targets(state, report["errors"]):
-            try:
-                relative = path.relative_to(state)
-                with open_parent(fd, relative) as (parent, name):
-                    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                    node = inventory(path, dev, info) if len(relative.parts) == 1 else inventory(name, dev, info, parent)
-                entries.append(planner.entry(path, node, conflicts))
-            except FileNotFoundError:
-                report["errors"].append(f"{path}: disappeared during inventory")
-            except HANDLED_ERRORS as exc:
-                report["errors"].append(f"{path}: {exc}")
-        pinned = Paths(planner.pinned)
-        for entry in entries:
-            for candidate in entry.candidates:
-                if pinned.touches(candidate.path) or any(overlap(candidate.path, path) for path in planner.pinned):
-                    reclassify(entry, candidate, "local-lock-dependency")
-                elif processes and candidate_inode_busy(processes, candidate.node):
-                    reclassify(entry, candidate, "process-active-or-unverified")
-                elif candidate.kind == "hook-state":
-                    try:
-                        with open_parent(fd, candidate.path.relative_to(state)) as (parent, name):
-                            with hook_lock(parent, name, create=False):
-                                pass
-                    except HANDLED_ERRORS as exc:
-                        reclassify(entry, candidate, str(exc))
-        if args.apply and not barriers:
-            execute(planner, stage, entries, config, config_path)
+def plan(path, tree, state, policy, obs, approved, now):
+    bindings, keep, workers, processes, refs = obs
+    hook = path.parent == state
+    slot = path.parent.parent == state / 'claude-dispatch'
+    item = path.parent.name if slot else path.name
+    owner = bindings.owner(item) if bindings else Owner(policy.private(item) or 'unknown', set(), set(), set(), set())
+    company = 'system' if hook else owner.company
+    reasons = set(tree.unsafe)
+    if company in PRIVATE or 'report-only-company' in reasons:
+        reasons.add('report-only-company')
+    elif not hook and company == 'unknown':
+        reasons.add('unknown-company')
+    age = (now - tree.newest / 1e9) / DAY
+    source = 'hook-state' if hook else 'approval' if path in approved else None
+    if slot and policy.expiry is not None and owner.first:
+        stamp, first_company = owner.first
+        if first_company in PERSONAL and company == first_company and stamp is not None and stamp >= policy.expiry:
+            source = source or 'slot'
+    if age < (policy.days if source == 'slot' else 7):
+        reasons.add('recent')
+    if source == 'approval' and approved[path] != tree.fingerprint():
+        reasons.add('approval-changed')
+    key = References.key(path)
+    if keep and (not owner.items.isdisjoint(keep[1]) or any(key.is_relative_to(p) or p.is_relative_to(key) for p in keep[0])):
+        reasons.add('keep-list')
+    if workers is None or not hook and workers.busy(path, owner):
+        reasons.add('worker-active-or-unverified')
+    if processes is None or processes.touches(path) or not processes.inodes.isdisjoint(tree.links):
+        reasons.add('process-active-or-unverified')
+    if refs is None or any(p.is_relative_to(key) or key.is_relative_to(p) for p in refs):
+        reasons.add('open-item-reference')
+    count = None if tree.stores or tree.markers else 0
+    row = dict(path=str(path), company=company, items=sorted(owner.items), age_days=age,
+               allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source,
+               git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
+               removed=False, reasons=sorted(reasons))
+    return row
+
+def git_visible(tree, row):
+    return (bool(tree.stores or tree.markers) and row['company'] in PERSONAL and not {
+        'report-only-company', 'filesystem-boundary', 'not-a-physical-unit', 'git-unverified',
+    }.intersection(row['reasons']))
+
+def evidence(local, tree, row, durable, metadata=False):
+    if not git_visible(tree, row):
+        return []
+    if metadata:
+        row['reasons'].append('git-not-inspected')
+        return []
+    try:
+        proofs = list(git_history(local, tree.stores, tree.markers, durable()))
+    except ERRORS as exc:
+        row['reasons'].append('git-unverified')
+        row['git_reason'] = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+        return []
+    row.update(unbacked_commits=len(set().union(*(p.missing for p in proofs))),
+               modified_files=sum(p.modified for p in proofs), untracked_files=sum(p.untracked for p in proofs))
+    return proofs
+
+def apply_one(local, state, stage, original, row, policy, config_path, approved, approval_path, units, report):
+    path = Path(row['path'])
+    relative = path.relative_to(state)
+    now = time.time()
+    if retention(config_path) != policy or approvals(approval_path, units) != approved:
+        raise Unverified('retention or approval changed during sweep')
+    obs = observations(local, state, policy, report)
+    if report['apply_refused']:
+        return ['required-observation-changed']
+    mounts = mount_points()
+    with open_parent(stage.root, relative) as (parent, name):
+        hook = hook_state(name) and path.parent == state
+        with hook_lock(parent, name, True) if hook else nullcontext():
+            tree = inventory(path, parent, name, policy, mounts, strong=True, hook=hook)
+            fresh = plan(path, tree, state, policy, obs, approved, now)
+            if tree.signature != original.signature or tree.newest != original.newest:
+                return [*fresh['reasons'], 'changed-before-stage']
+            if fresh['reasons'] or fresh['kind'] != row['kind']:
+                return fresh['reasons'] or ['source-changed']
+            proofs = evidence(local, tree, fresh, lambda: durable_refs(local, policy.durable, state, policy.private))
+            if fresh['reasons']:
+                return fresh['reasons']
+            with stage.transaction() as (folder, fd):
+                bundles_at = path.parent if relative.parts[0] == 'claude-dispatch' else state / 'bundles' / name
+                if bundles := publish_bundles(local, proofs, folder, state, bundles_at, relative):
+                    row['bundles'] = bundles
+                check = inventory(path, parent, name, policy, mount_points(), strong=True, hook=hook)
+                if check.signature != tree.signature or check.newest != tree.newest or check.unsafe:
+                    return ['changed-before-stage']
+                inode = [tree.info.st_dev, tree.info.st_ino]
+                with open_parent(stage.root, relative) as (current_parent, _):
+                    if os.fstat(current_parent).st_ino != os.fstat(parent).st_ino:
+                        return ['changed-before-stage']
+                    stage.move(parent, name, relative, inode, fd)
+                try:
+                    last = observations(local, state, policy, report)
+                    final = plan(path, tree, state, policy, last, approved, time.time())
+                    after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook)
+                    reasons = final['reasons']
+                    if retention(config_path) != policy or report['apply_refused'] or final['kind'] != row['kind']:
+                        reasons.append('protection-changed-after-stage')
+                    if last[3] and last[3].touches(folder):
+                        reasons.append('process-active-after-stage')
+                    if tree.signature != after.signature or after.unsafe or present(parent, name):
+                        reasons.append('changed-after-stage')
+                except ERRORS:
+                    stage.restore(parent, name, fd)
+                    raise
+                if reasons:
+                    stage.restore(parent, name, fd)
+                    return reasons
+                stage.mark(fd)
+                wipe(fd, 'payload')
+                row['removed'] = True
+    return []
+
+def summarize(report, state, previous):
+    deleted, kept = Counter(), Counter()
+    sizes = Counter(allocated_bytes=0)
+    for row in report['entries']:
+        size = row['allocated_bytes']
+        sizes['allocated_bytes'] += size
+        if row['company'] not in PRIVATE and not {'report-only-company', 'keep-list'}.intersection(row['reasons']):
+            sizes['budget_bytes'] += size
+        if row['company'] == 'unknown':
+            sizes['unknown_bytes'] += size
+        if row['kind'] and not row['reasons']:
+            deleted[row['kind']] += size
+            report['deletions'].append(row)
+            if row['removed']:
+                sizes['removed_bytes'] += size
         else:
-            synchronize_git_groups([(entry, c) for entry in entries for c in entry.candidates if c.proof])
-        return entries
-
+            row['reason'] = next(iter(row['reasons']), 'no-removal-source')
+            kept[row['reason']] += size
+            if (not row['kind'] and row['company'] in PERSONAL and row['age_days'] >= 7
+                    and size >= 20 * 1024**2 and 'report-only-company' not in row['reasons']):
+                report['owner_review'].append(row)
+    report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'], budget_bytes=sizes['budget_bytes'],
+                             unknown_bytes=sizes['unknown_bytes'], would_delete_by_kind=deleted, kept_by_reason=kept)
+    report['free_bytes'] = shutil.disk_usage(state if state.is_dir() else state.parent).free
+    old = previous.get('budget')
+    budget = dict(outside_keep_over=sizes['budget_bytes'] > BUDGET, free_under=report['free_bytes'] < BUDGET)
+    report['budget'] = dict(budget, changed=any(v != (old.get(k, False) if isinstance(old, dict) else False)
+                                               for k, v in budget.items()))
 
 def sweep(local, args):
     start, now = time.monotonic(), time.time()
-    state = local.home / ".conductor"
-    local.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS="1",
-                     GIT_ATTR_NOSYSTEM="1")
-    destination = args.report or state / "storage-report.json"
-    config_path = args.retention or DEFAULT_CONFIG
-    report = {"mode": "sweep", "apply": args.apply, "metadata_only": args.metadata_only,
-              "generated_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
-              "units": "allocated bytes (st_blocks × 512); APFS clones may reclaim less", "entries": [],
-              "deletions": [], "errors": [], "apply_refused": [], "recovered": []}
+    state = local.home / '.conductor'
+    destination, config_path = args.report or state / 'storage-report.json', args.retention or DEFAULT_CONFIG
+    approval_path, ref = getattr(args, 'approve_file', None), getattr(args, 'approved_ref', None)
+    report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=ref,
+                  generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(), units='allocated bytes; APFS may reclaim less',
+                  entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], stage_leftovers=[])
+    local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
+    previous = {}
     try:
-        with disk_lock(state, args.apply):
-            entries, previous = [], {}
-            try:
-                if os.path.lexists(destination):
-                    previous = json_at(destination)
-                    if not isinstance(previous, dict):
-                        raise Unverified("invalid previous storage report")
-                config = retention(config_path)
-                report["durable_repos_configured"] = len(config.durable)
-                keep = read_keep(state / "keep.tsv")
-                report["keep_paths"] = sorted(map(str, keep.paths))
-                report["keep_items"] = sorted(keep.numbers)
-                entries = scan(local, args, state, report, config, config_path, keep, now, previous)
-            except HANDLED_ERRORS as exc:
-                report["errors"].append(f"sweep: {exc}")
-            summarize(report, entries, previous if isinstance(previous, dict) else {}, now, start, state)
-            try:
-                if destination.parent.resolve() != destination.parent.absolute():
-                    raise Unverified("report directory is not physical")
-                atomic_report(destination, report)
-            except HANDLED_ERRORS as exc:
-                report["errors"].append(f"write storage report: {exc}")
-    except HANDLED_ERRORS as exc:
-        report["errors"].append(f"sweep lock: {exc}")
-        summarize(report, [], {}, now, start, state)
-    print_summary(report, destination)
-    return int(bool(report["errors"] or (args.apply and report["apply_refused"])))
+        with disk_lock(state, args.apply), directory_at(state) as fd:
+            policy = retention(config_path)
+            if not policy.approved:
+                report['apply_refused'].append('owner approval required')
+            if bool(approval_path) != bool(isinstance(ref, str) and ref.strip()):
+                report['apply_refused'].append('approval file and reference required together')
+            if os.path.lexists(destination):
+                with regular_file(destination) as handle:
+                    previous = json.load(handle)
+                if not isinstance(previous, dict):
+                    raise Unverified('invalid previous report')
+                if stamp := previous.get('generated_at'):
+                    age = (datetime.fromtimestamp(now, timezone.utc) - dispatched_time(stamp)).total_seconds()
+                    if not 0 <= age <= 8 * DAY:
+                        report['apply_refused'].append('previous sweep older than 8 days or clock reversed')
+            obs = observations(local, state, policy, report)
+            if obs[1]:
+                report['keep_paths'], report['keep_items'] = sorted(map(str, obs[1][0])), sorted(obs[1][1])
+            stage = Stage(state, fd)
+            apply = args.apply and not report['apply_refused']
+            pending, _ = stage.leftovers(False, None)
+            units = set(targets(state, fd))
+            staged = {state / r['source'] for r in pending if r.get('source')}
+            approved = observe(report, 'approval file',
+                               lambda: approvals(approval_path, {p for p in units | staged if p.parent != state}))
+            if approved is None:
+                report['apply_refused'].append('invalid approval file')
+                approved, apply = {}, False
+            leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
+            report['stage_leftovers'] = leftovers
+            conflicts = {state / r['source'] for r in leftovers if r.get('source')}
+            mounts = mount_points()
+            plans = []
+            for path in sorted(units | restored):
+                try:
+                    with open_parent(fd, path.relative_to(state)) as (parent, name):
+                        hook = path.parent == state
+                        tree = inventory(path, parent, name, policy, mounts, strong=apply, hook=hook)
+                        row = plan(path, tree, state, policy, obs, approved, now)
+                        if hook and not row['reasons']:
+                            try:
+                                with hook_lock(parent, name, False):
+                                    pass
+                            except BlockingIOError:
+                                row['reasons'].append('hook-lock-busy')
+                    if path in conflicts or path in restored:
+                        row['reasons'].append('stage-conflict' if path in conflicts else 'recovered-stage')
+                    report['entries'].append(row)
+                    if apply and row['kind'] or tree.stores or tree.markers:
+                        plans.append((tree, row))
+                except ERRORS as exc:
+                    report['errors'].append(f'{path}: {exc}')
+            with ThreadPoolExecutor(max_workers=4) as readers:
+                def durable():
+                    return reachable.result() or set()
 
-
-def summarize(report, entries, previous, now, start, state):
-    account = Accounting(now)
-    for entry in entries:
-        account.entry(entry)
-    account.finish()
-    all_entries = [entry.row for entry in entries]
-    report["entries"] = all_entries
-    report["deletions"] = [c.row for entry in entries for c in entry.candidates if "reason" not in c.row]
-    report["deferred"] = [c.row for entry in entries for c in entry.candidates if "reason" in c.row]
-    report["summary"] = summary = account.summary
-    report["by_company"] = dict(account.companies)
-    report["unknown_by_extension"] = dict(account.unknown)
-    def largest(row):
-        return -row["allocated_bytes"], row["path"]
-
-    report["over_30_days"] = sorted(account.old, key=largest)
-    report["owner_review"] = sorted((row for row in account.review.values() if row["allocated_bytes"] >= 20 * 1024**2),
-                                    key=largest)
-    report["top_10"] = sorted(all_entries, key=largest)[:10]
-    free = shutil.disk_usage(state if state.is_dir() and not state.is_symlink() else state.parent).free
-    budget = {"limit_bytes": BUDGET, "outside_keep_over": summary["outside_keep_bytes"] > BUDGET,
-              "free_under": free < BUDGET}
-    old_budget = previous.get("budget")
-    old_budget = old_budget if isinstance(old_budget, dict) else {}
-    budget["changed"] = any(budget[k] != old_budget.get(k, False) for k in ("outside_keep_over", "free_under"))
-    report["budget"], report["free_bytes"] = budget, free
-    report["elapsed_seconds"] = round(time.monotonic() - start, 3)
-
-
-def print_summary(report, destination):
-    def gib(size):
-        return f"{size / 1024**3:.3f} GiB"
-
-    def breakdown(counter):
-        return ", ".join(f"{k}={gib(v)}" for k, v in counter.most_common() if v) or "không"
-
-    totals, budget = report["summary"], report["budget"]
-    print(f"Sweep: {gib(totals['allocated_bytes'])} cấp phát; APFS có thể thu hồi ít hơn; "
-          f"đã xóa {gib(totals['removed_bytes'])}; {report['elapsed_seconds']:.2f} s.")
-    print("Sẽ xóa theo loại: " + breakdown(totals["would_delete_by_kind"]))
-    print("Giữ theo lý do: " + breakdown(totals["kept_by_reason"]))
-    print("10 mục lớn nhất: " + ", ".join(f"{Path(e['path']).name}={gib(e['allocated_bytes'])}" for e in report["top_10"]))
-    print("Tệp chưa rõ: " + breakdown(Counter({k: v["allocated_bytes"] for k, v in report["unknown_by_extension"].items()}))
-          + f"; quá 30 ngày (chỉ báo cáo): {len(report['over_30_days'])}; "
-          f"nhóm cần owner duyệt: {len(report['owner_review'])}.")
-    print(f"Ổ trống: {gib(report['free_bytes'])}; ngoài keep: {gib(totals['outside_keep_bytes'])}; "
-          f"ngân sách: vượt={budget['outside_keep_over']}, thiếu chỗ={budget['free_under']}. {destination}")
-    if budget["changed"] and (budget["outside_keep_over"] or budget["free_under"]):
-        print("Cảnh báo: trạng thái ngân sách lưu trữ vừa đổi.")
-    if report["errors"] or report["apply_refused"]:
-        print(f"Lỗi: {len(report['errors'])}; chặn apply: " + ("; ".join(report["apply_refused"]) or "không"))
+                needs_git = not args.metadata_only and any(git_visible(t, r) for t, r in plans)
+                reachable = readers.submit(observe, report, 'durable Git',
+                                           lambda: durable_refs(local, policy.durable, state, policy.private)) if needs_git else None
+                for _ in readers.map(lambda pair: evidence(local, *pair, durable, args.metadata_only), plans):
+                    pass
+                if reachable is not None and reachable.result() is None:
+                    report['apply_refused'].append('durable Git unavailable')
+            for tree, row in plans if apply and not report['apply_refused'] else ():
+                if report['apply_refused']:
+                    break
+                if not row['kind'] or row['reasons']:
+                    continue
+                try:
+                    row['reasons'] = apply_one(local, state, stage, tree, row, policy, config_path, approved,
+                                               approval_path, units | staged | restored, report)
+                except BlockingIOError:
+                    row['reasons'].append('hook-lock-busy')
+                except ERRORS as exc:
+                    row['reasons'].append('apply-error')
+                    report['errors'].append(f"{row['path']}: {exc}")
+            if apply:
+                report['stage_leftovers'], _ = stage.leftovers(False, None)
+    except ERRORS as exc:
+        report['errors'].append(str(exc))
+    summarize(report, state, previous if isinstance(previous, dict) else {})
+    report['elapsed_seconds'] = round(time.monotonic() - start, 3)
+    observe(report, 'report', lambda: atomic_report(destination, report))
+    for key in ('would_delete_by_kind', 'kept_by_reason'):
+        print(key + ': ' + ', '.join(f'{k}={v/1024**3:.3f} GiB' for k, v in report['summary'][key].most_common()))
+    print(f"APFS: cấp phát, không phải chỗ thu hồi; {report['elapsed_seconds']:.2f}s; {destination}")
+    if report['budget']['changed'] and (report['budget']['outside_keep_over'] or report['budget']['free_under']):
+        print('Cảnh báo: ngân sách lưu trữ vừa đổi.')
+    return int(bool(report['errors'] or args.apply and report['apply_refused']))

@@ -1,4 +1,4 @@
-"""Journaled, no-overwrite moves for disk-gc sweep."""
+"""One same-volume move per unit; the durable delete marker commits the move."""
 from contextlib import contextmanager, ExitStack
 import ctypes
 import errno
@@ -6,210 +6,180 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import shutil
 import stat
 import sys
 import uuid
 
 from .disk_gc import directory_at
 from .disk_gc_references import Unverified
-from .disk_gc_git import identity
 
-STAGE = ".sweep-stage"
-
-
-def scope_path(path):
-    parts = path.parts
-    if not parts or path.is_absolute() or ".." in parts:
-        return False
-    root = parts[0]
-    if root in ("claude-dispatch", "scratch", "checkpoints"):
-        return len(parts) >= 2 and not (root == "checkpoints" and len(parts) == 2 and path.suffix == ".md")
-    return root.startswith(("nick-", "nho-")) or (len(parts) == 1 and hook_state(root))
-
+STAGE = '.sweep-stage'
 
 def hook_state(name):
-    return name.startswith("hook-flags.jsonl.calls-") and name.endswith(".json")
+    return name.startswith('hook-flags.jsonl.calls-') and name.endswith('.json')
+
+def scope_path(path, *, hooks=True):
+    p = path.parts
+    return bool(p and not path.is_absolute() and '..' not in p and (
+        len(p) == 3 and p[0] == 'claude-dispatch' and p[2] == 'scratch'
+        or len(p) == 2 and p[0] in ('scratch', 'checkpoints')
+        or hooks and len(p) == 1 and hook_state(p[0])))
 
 
 @contextmanager
 def open_parent(base, relative):
     with ExitStack() as stack:
-        parent = base
         for part in relative.parts[:-1]:
-            parent = stack.enter_context(directory_at(part, parent))
-        yield parent, relative.name
+            base = stack.enter_context(directory_at(part, base))
+        yield base, relative.name
 
 
 def move_exclusive(src, dst, src_fd, dst_fd):
-    # os.rename() can silently overwrite a recreated original during rollback.
-    # The no-replace variants make the vacancy check and the move one operation.
     libc = ctypes.CDLL(None, use_errno=True)
-    if sys.platform == "darwin":
-        move, flag = libc.renameatx_np, 0x00000004  # RENAME_EXCL
-    elif sys.platform.startswith("linux"):
-        move, flag = libc.renameat2, 1  # RENAME_NOREPLACE
+    if sys.platform == 'darwin':
+        move, flag = libc.renameatx_np, 4
+    elif sys.platform.startswith('linux'):
+        move, flag = libc.renameat2, 1
     else:
-        raise Unverified("no no-replace rename on this platform")
+        raise Unverified('no exclusive rename on this platform')
     if move(src_fd, os.fsencode(src), dst_fd, os.fsencode(dst), flag):
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), dst)
+    os.fsync(dst_fd)
+    if src_fd != dst_fd:
+        os.fsync(src_fd)
 
 
-def mkdir_at(parent, name):
+def present(parent, name):
     try:
-        os.mkdir(name, mode=0o700, dir_fd=parent)
-        os.fsync(parent)
-    except FileExistsError:
-        pass
-
-
-def owned_stage(fd):
-    info = os.fstat(fd)
-    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise Unverified("sweep stage must be owned and private")
-
-
-def regular_fd(parent, name, flags):
-    fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent)
-    info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_nlink != 1:
-        os.close(fd)
-        raise Unverified("unsafe sweep journal or hook lock")
-    return fd
-
-
-def present(fd, name):
-    try:
-        return os.stat(name, dir_fd=fd, follow_symlinks=False)
+        return os.stat(name, dir_fd=parent, follow_symlinks=False)
     except FileNotFoundError:
         return None
 
-
 @contextmanager
-def hook_lock(parent, name, *, create):
+def hook_lock(parent, name, create):
     try:
-        fd = regular_fd(parent, name + ".lock", os.O_RDWR | (os.O_CREAT if create else 0))
+        fd = os.open(name + '.lock', os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW | (os.O_CREAT if create else 0),
+                     0o600, dir_fd=parent)
     except FileNotFoundError:
         if create:
             raise
         yield
         return
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise Unverified("hook-lock-busy") from exc
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_uid != os.geteuid() or s.st_nlink != 1:
+            raise Unverified('unsafe hook lock')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
     finally:
         os.close(fd)
 
 
+def wipe(parent, name):
+    info = present(parent, name)
+    if info is None:
+        return
+    if info.st_dev != os.fstat(parent).st_dev:
+        raise Unverified('mount inside staged unit')
+    if not stat.S_ISDIR(info.st_mode):
+        os.unlink(name, dir_fd=parent)
+        return
+    with directory_at(name, parent) as fd:
+        if os.fstat(fd).st_ino != info.st_ino:
+            raise Unverified('staged directory changed')
+        if info.st_mode & 0o700 != 0o700:
+            os.fchmod(fd, stat.S_IMODE(info.st_mode) | 0o700)
+        for child in os.listdir(fd):
+            wipe(fd, child)
+    os.rmdir(name, dir_fd=parent)
+
+
+@contextmanager
+def private_dir(name, parent):
+    with directory_at(name, parent) as fd:
+        info = os.fstat(fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise Unverified('stage must be owned and private')
+        yield fd
+
+
 class Stage:
-    def __init__(self, root, root_fd, report):
-        self.root = root
-        self.root_fd = root_fd
-        self.log = report
-
-    def restore(self, relative, token, run_fd, expected, *, hook_locked=False):
-        info = present(run_fd, token)
-        if info is not None:
-            if (info.st_dev, info.st_ino) != tuple(expected):
-                raise Unverified("staged inode changed")
-            with open_parent(self.root_fd, relative) as (parent, name):
-                if hook_state(name) and not hook_locked:
-                    with hook_lock(parent, name, create=True):
-                        move_exclusive(token, name, run_fd, parent)
-                else:
-                    move_exclusive(token, name, run_fd, parent)
-                os.fsync(parent)
-        os.unlink(token + ".json", dir_fd=run_fd)
-        os.fsync(run_fd)
-
-    def recover(self):
-        conflicts = set()
-        if present(self.root_fd, STAGE) is None:
-            return conflicts
-        with directory_at(STAGE, self.root_fd) as stage_fd:
-            owned_stage(stage_fd)
-            for name in os.listdir(stage_fd):
-                try:
-                    with directory_at(name, stage_fd) as run_fd:
-                        owned_stage(run_fd)
-                        for journal in os.listdir(run_fd):
-                            if not journal.endswith(".json"):
-                                continue
-                            token = journal.removesuffix(".json")
-                            relative = None
-                            try:
-                                with os.fdopen(regular_fd(run_fd, journal, os.O_RDONLY), "rb") as handle:
-                                    record = json.load(handle)
-                                relative = Path(record["source"])
-                                expected = record["inode"]
-                                if not scope_path(relative) or not isinstance(expected, list) or len(expected) != 2:
-                                    raise Unverified("invalid sweep journal record")
-                                self.restore(relative, token, run_fd, expected)
-                                self.log["recovered"].append(str(self.root / relative))
-                            except (OSError, Unverified, ValueError, KeyError, TypeError) as exc:
-                                if relative and scope_path(relative):
-                                    conflicts.add(self.root / relative)
-                                self.log["errors"].append(f"stage recovery {name}/{journal}: {exc}")
-                    try:
-                        os.rmdir(name, dir_fd=stage_fd)
-                    except OSError as exc:
-                        if exc.errno != errno.ENOTEMPTY:
-                            raise
-                except (OSError, Unverified) as exc:
-                    self.log["errors"].append(f"stage recovery {name}: {exc}")
-        return conflicts
+    def __init__(self, state, root):
+        self.state, self.root = state, root
 
     @contextmanager
-    def run(self):
-        mkdir_at(self.root_fd, STAGE)
-        with directory_at(STAGE, self.root_fd) as stage_fd:
-            owned_stage(stage_fd)
+    def transaction(self):
+        if present(self.root, STAGE) is None:
+            os.mkdir(STAGE, 0o700, dir_fd=self.root)
+            os.fsync(self.root)
+        with private_dir(STAGE, self.root) as stage:
             name = uuid.uuid4().hex
-            mkdir_at(stage_fd, name)
-            path = self.root / STAGE / name
-            with directory_at(name, stage_fd) as run_fd:
-                owned_stage(run_fd)
-                yield path, run_fd
-            try:
-                os.rmdir(name, dir_fd=stage_fd)
-                os.fsync(stage_fd)
-            except OSError as exc:
-                if exc.errno != errno.ENOTEMPTY:
-                    raise
+            os.mkdir(name, 0o700, dir_fd=stage)
+            os.fsync(stage)
+            with private_dir(name, stage) as fd:
+                try:
+                    yield self.state / STAGE / name, fd
+                finally:
+                    if not present(fd, 'payload'):
+                        wipe(stage, name)
+                        os.fsync(stage)
 
-    def stage(self, relative, info, token, run_fd, *, renamed_links):
-        with open_parent(self.root_fd, relative) as (parent, name):
-            current = os.stat(name, dir_fd=parent, follow_symlinks=False)
-            key = info.st_dev, info.st_ino
-            old, new = identity(info), identity(current)
-            if (old != new and not (key in renamed_links and old[:6] == new[:6] and old[7:] == new[7:])):
-                raise Unverified("changed-before-stage")
-            if current.st_dev != os.fstat(run_fd).st_dev:
-                raise Unverified("different filesystem")
-            with os.fdopen(regular_fd(run_fd, token + ".json", os.O_WRONLY | os.O_CREAT | os.O_EXCL), "w") as handle:
-                json.dump({"source": str(relative), "inode": key}, handle)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.fsync(run_fd)
-            move_exclusive(name, token, parent, run_fd)
-            os.fsync(run_fd)
-            os.fsync(parent)
-            if info.st_nlink > 1 and not stat.S_ISDIR(info.st_mode):
-                renamed_links.add(key)
+    def move(self, parent, name, path, inode, fd):
+        current = present(parent, name)
+        if current is None or list((current.st_dev, current.st_ino)) != inode or current.st_dev != os.fstat(fd).st_dev:
+            raise Unverified('unit changed before staging')
+        with os.fdopen(os.open('intent', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd), 'w') as journal:
+            json.dump({'source': str(path), 'inode': inode}, journal)
+            journal.flush()
+            os.fsync(journal.fileno())
+        os.fsync(fd)
+        move_exclusive(name, 'payload', parent, fd)
 
-    def delete(self, relative, token, run_fd, is_dir):
-        with open_parent(self.root_fd, relative) as (parent, name):
-            if present(parent, name) is not None:
-                raise Unverified("original recreated during sweep")
-            if is_dir:
-                if not shutil.rmtree.avoids_symlink_attacks:
-                    raise Unverified("fd-safe rmtree unavailable")
-                shutil.rmtree(token, dir_fd=run_fd)
-            else:
-                os.unlink(token, dir_fd=run_fd)
-        os.unlink(token + ".json", dir_fd=run_fd)
-        os.fsync(run_fd)
+    @staticmethod
+    def mark(fd):
+        move_exclusive('intent', 'delete', fd, fd)
+
+    @staticmethod
+    def restore(parent, name, fd):
+        move_exclusive('payload', name, fd, parent)
+
+    def leftovers(self, apply, processes):
+        remaining, restored = [], set()
+        if present(self.root, STAGE) is None:
+            return remaining, restored
+        with private_dir(STAGE, self.root) as stage:
+            for name in os.listdir(stage):
+                folder, relative = self.state / STAGE / name, None
+                try:
+                    with private_dir(name, stage) as fd:
+                        marker = 'delete' if present(fd, 'delete') else 'intent'
+                        if info := present(fd, 'payload'):
+                            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+                            with os.fdopen(os.open(marker, flags, dir_fd=fd), 'rb') as handle:
+                                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                                    raise Unverified('not a regular stage journal')
+                                record = json.load(handle)
+                            relative = Path(record['source'])
+                            if not scope_path(relative) or [info.st_dev, info.st_ino] != record['inode']:
+                                raise Unverified('stage journal does not match payload')
+                            if not apply or processes.touches(folder):
+                                remaining.append({'path': str(folder), 'state': marker, 'source': str(relative)})
+                                continue
+                            if marker == 'intent':
+                                with open_parent(self.root, relative) as (parent, leaf):
+                                    self.restore(parent, leaf, fd)
+                                restored.add(self.state / relative)
+                        elif any(n not in ('delete', 'intent', 'intent.tmp') and not n.startswith('bundle-')
+                                 and not n.endswith('.json') for n in os.listdir(fd)):
+                            raise Unverified('unrecognized stage payload')
+                    if apply:
+                        wipe(stage, name)
+                    else:
+                        remaining.append({'path': str(folder), 'state': 'temporary'})
+                except (OSError, ValueError, KeyError, TypeError, Unverified) as exc:
+                    remaining.append({'path': str(folder), 'state': 'retained', 'reason': str(exc),
+                                      'source': str(relative) if relative and scope_path(relative) else None})
+            if apply:
+                os.fsync(stage)
+        return remaining, restored
