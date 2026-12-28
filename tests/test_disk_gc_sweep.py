@@ -1,5 +1,5 @@
 from contextlib import redirect_stdout
-from datetime import timezone
+from datetime import datetime, timezone
 import fcntl
 import io
 import json
@@ -14,7 +14,7 @@ import time
 import unittest
 from unittest import mock
 
-from conductor_orca import disk_gc
+from conductor_orca import disk_gc, dispatch
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / 'bin' / 'disk-gc'
@@ -464,6 +464,72 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(disk_gc.dispatch_index(self.ledger, ['new-lane'])['new-lane'][1], ['ctx_new'])
         from conductor_orca.disk_gc_observe import dispatched_time
         self.assertEqual(dispatched_time('2026-09-03 08:15:00').tzinfo, timezone.utc)
+
+    def test_dispatch_gpt_and_claude_handoff_share_one_sweep_slot(self):
+        checkpoint = '47d34a2d-92e0-490f-9bc3-005952014653'
+        gpt, claude = 'openai-codex/gpt-6.2-sol:high', 'anthropic/claude-sonnet-5-6:high'
+        first, handoff = (datetime.fromisoformat(stamp) for stamp in
+                          ('2026-12-01T06:00:00+00:00', '2026-12-03T06:00:00+00:00'))
+        worktree = self.home / 'worktree'
+        worktree.mkdir()
+        worktree_id = f'fixture::{worktree}'
+        row = dict(dispatch_event='dispatch', company='personal', item=101, bot='boss', role='implement',
+                   quota_task='fixture', checkpoint_id=checkpoint, model_requested=gpt, attempt=1)
+
+        def orca(cmd, spec=None):
+            if cmd[3] == str(ROOT / 'bin/install-claude-hooks'):
+                return subprocess.CompletedProcess(cmd, 0, '')
+            if cmd[1:3] == ['agent', 'list']:
+                result = dict(agents=[], truncated=False)
+            else:
+                self.assertEqual(cmd[1:3], ['orchestration', 'worker-start'])
+                result = dict(dispatchId='ctx_claude' if '--retry-of' in cmd else 'ctx_gpt',
+                              taskId='fixture', state='ready',
+                              launch={'effective': {'agent': cmd[cmd.index('--agent') + 1],
+                                                    'model': cmd[cmd.index('--model') + 1]}})
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(dict(ok=True, result=result)))
+
+        def flags(agent, model):
+            return ['--agent', agent, '--model', model]
+
+        # Exercise the actual launch/storage boundary with preselected routes; quota policy is not under test.
+        with (mock.patch.object(dispatch.model_route, 'state_directory', return_value=self.state),
+              mock.patch.object(dispatch, '_run', side_effect=orca),
+              mock.patch.object(dispatch.ledger, '_provenance', return_value={}),
+              mock.patch.object(dispatch, 'datetime') as clock, redirect_stdout(io.StringIO())):
+            clock.now.side_effect = (first, handoff)
+            dispatch._start(flags, row, gpt, existing_worktree=worktree_id)
+            [original] = [json.loads(line) for line in self.ledger.read_text().splitlines()]
+            self.assertNotIn('hook_context_id', original)
+            self.assertNotIn('hook_flags_start', original)
+            scratch = self.state / 'claude-dispatch' / original['checkpoint_id'] / 'scratch'
+            self.assertTrue(scratch.is_dir())
+            inode = scratch.stat().st_ino
+            evidence = self.put(scratch / 'evidence.txt', 'original attempt')
+            self.workers.append(self.worker(original['dispatch'], worktree=str(worktree)))
+            self.settings['slots_expire_from'] = first.isoformat()
+            self.assertEqual(self.deletions(self.sweep()), {evidence: 'slot'})
+
+            hook_log = self.put('hook-flags.jsonl', '{}\n').stat()
+            successor = dict(row, dispatch_event='handoff', attempt=2, retry_of=original['dispatch'])
+            dispatch._start(lambda a, m: [*flags(a, m), '--retry-of', original['dispatch']], successor, claude,
+                            existing_worktree=worktree_id, claude_scope=dispatch._scope_bytes(
+                                {'role': 'implement', 'scope': ['src/example.py']}))
+
+        predecessor, replacement = [json.loads(line) for line in self.ledger.read_text().splitlines()]
+        self.assertEqual((predecessor['ts'], replacement['ts']), (first.isoformat(), handoff.isoformat()))
+        self.assertEqual(replacement['hook_context_id'], predecessor['checkpoint_id'])
+        self.assertEqual(replacement['hook_flags_start'], [hook_log.st_dev, hook_log.st_ino, hook_log.st_size])
+        self.assertEqual(scratch.stat().st_ino, inode)
+        self.workers.append(self.worker(replacement['dispatch'], worktree=str(worktree)))
+        self.settings['slots_expire_from'] = '2026-12-02T06:00:00+00:00'
+        self.assertFalse(self.deletions(self.sweep()))  # Only the handoff falls after this cutoff.
+        self.settings['slots_expire_from'] = first.isoformat()
+        report = self.sweep()
+        self.assertEqual(self.deletions(report), {evidence: 'slot'})
+        [entry] = report['entries']
+        self.assertEqual((entry['path'], entry['company'], entry['items']), (str(scratch.parent), 'personal', [101]))
+        self.assertEqual({p.name for p in scratch.parent.iterdir()}, {'scratch', 'scope.json', 'run.json'})
 
     def enable_slots(self):
         self.settings['slots_expire_from'] = '2026-12-01T06:00:00+00:00'
