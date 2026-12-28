@@ -151,7 +151,7 @@ class DiskGcTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         return payload, [json.loads(l) for l in (self.home / "orca.calls").read_text().splitlines()]
 
-    def scratch(self, name, *dispatches, hook=True, item=101):
+    def scratch(self, name, *dispatches, hook=True, item=101, launched=True):
         context = str(uuid.uuid5(uuid.NAMESPACE_OID, name))
         folder = self.home / ".conductor" / "claude-dispatch" / context
         for rel in ("run.json", "scope.json", "scratch/scope.json", "scratch/run.json"):
@@ -159,7 +159,8 @@ class DiskGcTests(unittest.TestCase):
         self.put(folder / "scratch/media", b"\0media")
         with self.ledger.open("a") as handle:
             for i, dispatch in enumerate(dispatches):
-                row = dict(checkpoint_id=context, dispatch=dispatch, dispatch_event="handoff" if i else "dispatch",
+                row = dict(checkpoint_id=context, dispatch=dispatch,
+                           dispatch_event=("handoff" if i else "dispatch") if launched else "result",
                            item=item, bot="nho", company="fixture", ts="2026-10-01T00:00:00Z")
                 if not i and hook:
                     row["hook_context_id"] = context
@@ -202,7 +203,7 @@ class DiskGcTests(unittest.TestCase):
         recent = self.scratch("recent", "ctx_recent")
         lost = self.scratch("lost", "ctx_lost")
         unknown = self.scratch("unknown", "ctx_unknown")
-        unproven = self.scratch("no-launch", "ctx_ended", hook=False)
+        unproven = self.scratch("no-launch", "ctx_ended", hook=False, launched=False)
         for path, data in [(old / "proof-no-extension", "bằng chứng nhỏ\n"), (old / "large.txt", b"a" * 1_000_000),
                            (old / "nested" / "spoof.txt", b"\0\0binary"), (old / "small.txt", b"a" * 999_999)]:
             self.put(path, data)
@@ -239,6 +240,12 @@ class DiskGcTests(unittest.TestCase):
         self.assertEqual((old.parent / "scope.json").read_bytes(), b"\0metadata")
         self.assertEqual((old.parent / "run.json").read_bytes(), b"\0metadata")
         self.assertEqual([row["run_id"] for row in self.audit_rows()], [applied["ledger_run_id"]])
+
+    def test_scratch_maps_an_omp_launch_without_a_claude_hook_id(self):
+        scratch = self.scratch("omp", "ctx_omp", hook=False)
+        self.dispatch("ctx_omp")
+        row = self.report_scratch()[scratch]
+        self.assertEqual((row["reason"], row["dispatches"]), ("eligible", ["ctx_omp"]))
 
     def test_scratch_joins_item_via_run_and_dispatch_and_totals_open_checks(self):
         scratch = self.scratch("linked-item", "ctx_link", item=None)
