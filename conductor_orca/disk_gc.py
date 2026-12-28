@@ -1,10 +1,9 @@
-"""Report and, only on request, reclaim local Conductor scratch and Orca worktrees."""
+"""Report and, only on request, reclaim local Conductor storage and Orca worktrees."""
 import argparse
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
-from hashlib import sha256
 from heapq import nsmallest
 import json
 import os
@@ -18,10 +17,8 @@ import uuid
 
 from . import common, ledger
 from .disk_gc_references import Unverified, protection_sources
-from .dispatch import SETTLED_WORKER, TERMINAL_DISPATCH
 
 DAY = 86400
-TEXT_LIMIT = 1_000_000
 REMOVABLE = frozenset(("clean-pushed", "clean-unpushed", "tool-artifacts-only"))
 ARTIFACT_DIRS = (b".claude/", b".omc/", b".omp/", b".conductor/", b"node_modules/", b".serena/")
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -36,14 +33,17 @@ class Local:
         self.env.update(GIT_ALLOW_PROTOCOL="none", GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0",
                         GIT_NO_LAZY_FETCH="1")
 
-    def run(self, *argv, cwd=None, timeout=60):
+    def run(self, *argv, cwd=None, timeout=60, input_data=None, reject_stderr=False):
+        stdin = {"stdin": subprocess.DEVNULL} if input_data is None else {"input": input_data}
         try:
             result = subprocess.run(argv, cwd=self.home if cwd is None else cwd, env=self.env,
-                                    stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+                                    **stdin, capture_output=True, timeout=timeout)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Unverified(f"{Path(argv[0]).name}: {type(exc).__name__}") from exc
         if result.returncode:
             raise Unverified(f"{Path(argv[0]).name}: exit {result.returncode}")
+        if reject_stderr and result.stderr:
+            raise Unverified(f"{Path(argv[0]).name}: diagnostic on stderr")
         return result.stdout
 
     def orca(self, group, verb, *args, timeout=60, action=None):
@@ -67,26 +67,6 @@ def object_field(value, *keys):
     return value
 
 
-def old_dispatch(local, dispatch_id, cutoff):
-    shown = local.orca("orchestration", "worker-show", "--dispatch", dispatch_id, "--full")
-    ctx, worker = shown.get("dispatch"), shown.get("worker")
-    if (object_field(ctx, "id") != dispatch_id or object_field(worker, "dispatchId") != dispatch_id
-            or object_field(ctx, "hostScope", "kind") != "local"):
-        return "dispatch-unverified"
-    status, state = ctx.get("status"), worker.get("state")
-    if (not isinstance(status, str) or status not in TERMINAL_DISPATCH or
-            not isinstance(state, str) or state not in SETTLED_WORKER or
-            object_field(shown, "projection", "liveness", "verdict") != "exited"):
-        return "dispatch-not-proven-exited"
-    try:
-        ended = datetime.fromisoformat(ctx["completedAt"].replace("Z", "+00:00"))
-    except (AttributeError, KeyError, ValueError):
-        return "dispatch-completion-unverified"
-    if ended.tzinfo is None:
-        return "dispatch-completion-unverified"
-    return "recent" if ended.timestamp() > cutoff else None
-
-
 def item_number(value):
     if type(value) is int:
         return value if value > 0 else None
@@ -104,11 +84,14 @@ def ledger_time(value):
 
 
 def dispatch_index(path, contexts):
-    """Join ledger evidence by run/dispatch keys, but require a recorded hook launch for deletion."""
+    """Join ledger rows by checkpoint, hook, run and dispatch ID, including non-hook launches."""
     rows, keys = [], []
     by_key = defaultdict(list)
     launches = set()
-    with path.open(encoding="utf-8") as handle:
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), encoding="utf-8") as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise Unverified("ledger is not a regular file")
         for line in handle:
             row = json.loads(line)  # An unreadable row could hide a retry. Do not skip it.
             if not isinstance(row, dict):
@@ -121,14 +104,16 @@ def dispatch_index(path, contexts):
                 by_key[value].append(len(rows))
             keys.append(ids)
             event = row.get("dispatch_event")
-            if event in ("dispatch", "handoff") and isinstance(hook := row.get("hook_context_id"), str):
-                launches.add(hook)
+            launch = event in ("dispatch", "handoff")
+            if launch:
+                launches.update(value for key in ("hook_context_id", "checkpoint_id")
+                                if isinstance(value := row.get(key), str) and value)
             rows.append((item_number(row.get("item")), row.get("bot"), row.get("company"),
-                         ledger_time(row.get("ts")), row.get("dispatch") if event in ("dispatch", "handoff") else None,
-                         event in ("dispatch", "handoff")))
+                         ledger_time(row.get("ts")), row.get("dispatch") if launch else None,
+                         launch, row.get("worktree_path")))
 
     index, components = {}, {}
-    for context in contexts:
+    for context in by_key if contexts is None else contexts:
         if context not in by_key:
             continue
         if context not in components:
@@ -143,45 +128,30 @@ def dispatch_index(path, contexts):
                     seen_keys.update(extra)
             # Latest values are chosen by timestamp, not append order (imported rows can be out of order).
             order = sorted(seen_rows, key=lambda i: (rows[i][3] is not None, rows[i][3], i), reverse=True)
-            items, dispatches = set(), set()
+            items, dispatches, companies, worktrees = set(), set(), set(), set()
             bot = company = last = None
             for i in order:
-                item, row_bot, row_company, when, dispatch, launch_event = rows[i]
+                item, row_bot, row_company, when, dispatch, launch_event, worktree = rows[i]
                 if item is not None:
                     items.add(item)
                 if launch_event:
                     dispatches.add(dispatch if isinstance(dispatch, str) else "")
+                    if isinstance(worktree, str) and Path(worktree).is_absolute():
+                        worktrees.add(worktree)
                 bot = bot or (row_bot if isinstance(row_bot, str) else None)
                 company = company or (row_company if isinstance(row_company, str) else None)
+                if isinstance(row_company, str):
+                    companies.add(row_company.casefold())
                 last = last or when
             info = {"item": next(iter(items)) if len(items) == 1 else None, "bot": bot, "company": company,
-                    "last_activity_at": last.isoformat() if last else None}
+                    "last_activity_at": last.isoformat() if last else None, "items": frozenset(items),
+                    "companies": frozenset(companies), "worktrees": frozenset(worktrees)}
             component = (info, sorted(dispatches))
             for key in seen_keys:
                 components[key] = component
         info, dispatches = components[context]
         index[context] = (info, dispatches if context in launches else [])
     return index
-
-
-def lookup_item(local, number):
-    try:
-        shown = local.orca("bot", "item", str(number), action="show", timeout=10).get("item")
-        status = object_field(shown, "status")
-        if item_number(object_field(shown, "number")) == number and isinstance(status, str) and status.strip():
-            return status
-    except Unverified:
-        pass
-    return None
-
-
-def is_text(raw):
-    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-    try:
-        text = raw.decode(encoding)
-    except UnicodeError:
-        return False
-    return all(ch.isprintable() or ch in "\t\r\n\f\v\x1b" for ch in text)
 
 
 @contextmanager
@@ -191,240 +161,6 @@ def directory_at(name, parent=None):
         yield fd
     finally:
         os.close(fd)
-
-
-def raise_walk_error(exc):
-    raise exc
-
-
-def file_identity(info):
-    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_blocks
-
-
-def dir_identity(info):
-    if not stat.S_ISDIR(info.st_mode):
-        raise Unverified("scratch-directory-changed")
-    return info.st_dev, info.st_ino
-
-
-def hash_record(record):
-    return json.dumps(record, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
-
-
-def scratch_manifest(run_fd, row, capture):
-    run = dir_identity(os.fstat(run_fd))
-    digest = sha256(hash_record(run))
-    dirs, files = {}, {}
-    with directory_at("scratch", run_fd) as scratch_fd:
-        for folder, children, names, parent in os.fwalk(".", dir_fd=scratch_fd, onerror=raise_walk_error):
-            children.sort()
-            directory = dir_identity(os.fstat(parent))
-            digest.update(hash_record((folder, directory)))
-            if capture:
-                dirs[folder] = directory
-            # fwalk lists symlinks to directories in children without traversing them.
-            for name in children:
-                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                if stat.S_ISLNK(info.st_mode):
-                    digest.update(hash_record((folder, name, info.st_mode, file_identity(info))))
-            for name in sorted(names):
-                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-                digest.update(hash_record((folder, name, info.st_mode, file_identity(info))))
-                if name in ("scope.json", "run.json") or not stat.S_ISREG(info.st_mode):
-                    continue
-                if info.st_size < TEXT_LIMIT:
-                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-                    with os.fdopen(fd, "rb") as handle:
-                        if file_identity(info) != file_identity(os.fstat(handle.fileno())):
-                            raise Unverified("scratch-file-changed")
-                        if is_text(handle.read(TEXT_LIMIT)):
-                            continue
-                if capture:
-                    files.setdefault(folder, {})[name] = file_identity(info)
-                row["files"] += 1
-                row["size_bytes"] += info.st_blocks * 512
-    return digest.hexdigest(), (run, dirs, files)
-
-
-def approval_rows(path, root):
-    if path is None:
-        raise Unverified("scratch-approval-required: use --approve-file")
-    approved = {}
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), encoding="utf-8") as handle:
-        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-            raise Unverified("scratch-approval-not-a-regular-file")
-        for line_no, line in enumerate(handle, 1):
-            fields = line.rstrip("\n").split("\t")
-            if len(fields) != 2 or not fields[0] or not re.fullmatch(r"[0-9a-f]{64}", fields[1]):
-                raise Unverified(f"scratch-approval-invalid-tsv: line {line_no}; expected path<TAB>sha256")
-            raw, digest = fields
-            entry = Path(raw)
-            if (str(entry) != raw or not entry.is_relative_to(root) or
-                    ".." in entry.parts or entry == root):
-                raise Unverified(f"scratch-approval-outside-root: {raw!r}")
-            if raw in approved:
-                raise Unverified(f"scratch-approval-duplicate-path: {raw!r}")
-            approved[raw] = digest
-    if not approved:
-        raise Unverified("scratch-approval-empty")
-    return approved
-
-
-def scratch_row(root, name, index, item_status):
-    info, ids = index.get(name, ({}, ()))
-    item = info.get("item")
-    return {"path": str(root / name / "scratch"), "files": 0, "size_bytes": 0,
-            "item": item, "item_status": item_status(item) if item is not None else None,
-            "bot": info.get("bot"), "company": info.get("company"), "last_activity_at": info.get("last_activity_at"),
-            "dispatches": ids, "removed": False}
-
-
-def inspect_scratch(run_fd, row, dispatch_reason, capture=False):
-    tree_sha, plan = scratch_manifest(run_fd, row, capture)
-    if row["item_status"] is None:
-        row["reason"] = "item-unverified"
-    elif row["item_status"].strip().casefold() != "done":
-        row["reason"] = "item-open"
-    elif not row["dispatches"] or any(not re.fullmatch(r"ctx_[\w-]+", d) for d in row["dispatches"]):
-        row["reason"] = "dispatch-mapping-unverified"
-    else:
-        for dispatch_id in row["dispatches"]:
-            reason = dispatch_reason(dispatch_id)
-            if reason:
-                row.update(reason=reason, dispatch=dispatch_id)
-                break
-        else:
-            row["reason"] = "eligible" if row["files"] else "nothing-to-reclaim"
-    row["sha256"] = sha256(hash_record((row, tree_sha))).hexdigest()
-    return plan
-
-
-def scratch_checks(local, cutoff):
-    statuses, dispatches = {}, {}
-
-    def item_status(item):
-        if item not in statuses:
-            statuses[item] = lookup_item(local, item)
-        return statuses[item]
-
-    def dispatch_reason(dispatch):
-        if dispatch not in dispatches:
-            try:
-                dispatches[dispatch] = old_dispatch(local, dispatch, cutoff)
-            except Unverified as exc:
-                dispatches[dispatch] = str(exc)
-        return dispatches[dispatch]
-
-    return item_status, dispatch_reason
-
-
-def remove_scratch(root_fd, name, plan, row, check_root):
-    run, dirs, files = plan
-    row.update(removed_files=0, removed_bytes=0)
-    with directory_at(name, root_fd) as run_fd, directory_at("scratch", run_fd) as scratch_fd:
-        if dir_identity(os.fstat(run_fd)) != run or dir_identity(os.fstat(scratch_fd)) != dirs["."]:
-            raise Unverified("scratch-directory-changed")
-        for folder, _, _, parent in os.fwalk(".", dir_fd=scratch_fd, onerror=raise_walk_error):
-            if folder not in files:
-                continue
-            check_root()
-            if (dir_identity(os.stat(name, dir_fd=root_fd, follow_symlinks=False)) != run or
-                    dir_identity(os.stat("scratch", dir_fd=run_fd, follow_symlinks=False)) != dirs["."] or
-                    dir_identity(os.fstat(parent)) != dirs[folder] or
-                    dir_identity(os.stat(folder, dir_fd=scratch_fd, follow_symlinks=False)) != dirs[folder]):
-                raise Unverified("scratch-directory-changed")
-            before = row["removed_files"]
-            try:
-                for filename, expected in files[folder].items():
-                    info = os.stat(filename, dir_fd=parent, follow_symlinks=False)
-                    if not stat.S_ISREG(info.st_mode) or file_identity(info) != expected:
-                        raise Unverified("scratch-file-changed")
-                    os.unlink(filename, dir_fd=parent)
-                    row["removed_files"] += 1
-                    row["removed_bytes"] += info.st_blocks * 512
-                    row["removed"] = True
-            finally:
-                if row["removed_files"] != before:
-                    os.fsync(parent)
-    if (row["removed_files"], row["removed_bytes"]) != (row["files"], row["size_bytes"]):
-        raise Unverified("scratch-removal-count-changed")
-
-
-def apply_scratch(local, cutoff, root, root_fd, approved, report, check_root):
-    # Reject the entire list before the first unlink, including a bad entry after a valid one.
-    rows = {row["path"]: row for row in report["items"]}
-    for path, digest in approved.items():
-        row = rows.get(path)
-        if row is None:
-            raise Unverified(f"scratch-approval-path-not-reported: {path!r}")
-        if row["reason"] != "eligible":
-            raise Unverified(f"scratch-approval-ineligible: {path!r}: {row['reason']}")
-        if row["sha256"] != digest:
-            raise Unverified(f"scratch-approval-report-changed: {path!r}")
-    if report["errors"]:
-        raise Unverified("scratch-approval-scan-incomplete")
-
-    paths = {path: Path(path).parent.name for path in approved}
-    index = dispatch_index(Path(common.ledger_path()), paths.values())
-    item_status, dispatch_reason = scratch_checks(local, cutoff)
-    plans = {}
-    check_root()
-    for path, name in paths.items():
-        before = scratch_row(root, name, index, item_status)
-        with directory_at(name, root_fd) as run_fd:
-            plans[name] = inspect_scratch(run_fd, before, dispatch_reason, capture=True)
-        if before["sha256"] != approved[path]:
-            raise Unverified(f"scratch-approval-report-changed: {path!r}: {before['reason']}")
-    for path, name in paths.items():
-        try:
-            remove_scratch(root_fd, name, plans[name], rows[path], check_root)
-        except (OSError, Unverified) as exc:
-            raise Unverified(f"scratch-incomplete: {path!r}: {exc}") from exc
-
-
-def scratch(local, args, report):
-    cutoff = time.time() - args.days * DAY
-    root = local.home / ".conductor" / "claude-dispatch"
-    approved = approval_rows(args.approve_file, root) if args.apply else None
-    try:
-        with directory_at(root.parent) as state_fd, directory_at(root.name, state_fd) as root_fd:
-            names = sorted(os.listdir(root_fd))
-            if not names and approved is None:
-                return
-            try:
-                index = dispatch_index(Path(common.ledger_path()), names)
-            except (OSError, ValueError):
-                index = {}
-                report["errors"].append("scratch-ledger-unverified")
-            item_status, dispatch_reason = scratch_checks(local, cutoff)
-            for name in names:
-                row = scratch_row(root, name, index, item_status)
-                try:
-                    with directory_at(name, root_fd) as run_fd:
-                        inspect_scratch(run_fd, row, dispatch_reason)
-                except FileNotFoundError:
-                    if not row["files"] and not (root / name / "scratch").exists():
-                        continue
-                    row["reason"] = "scratch-changed"
-                    report["errors"].append(f"scratch-changed: {name}")
-                except (OSError, Unverified) as exc:
-                    row["reason"] = "unsafe-or-unreadable-scratch" if isinstance(exc, OSError) else str(exc)
-                    report["errors"].append(f"scratch-incomplete: {name}: {exc}")
-                if "sha256" not in row:
-                    row["sha256"] = sha256(hash_record((row, None))).hexdigest()
-                report["items"].append(row)
-
-            if approved is not None:
-                state_id, root_id = dir_identity(os.fstat(state_fd)), dir_identity(os.fstat(root_fd))
-
-                def check_root():
-                    if dir_identity(root.parent.lstat()) != state_id or dir_identity(root.lstat()) != root_id:
-                        raise Unverified("scratch-directory-changed")
-
-                apply_scratch(local, cutoff, root, root_fd, approved, report, check_root)
-    except FileNotFoundError as exc:
-        if approved is not None:
-            raise Unverified(f"scratch-approval-path-not-reported-or-changed: {exc}") from exc
 
 
 def worktree_inventory(local):
@@ -650,24 +386,37 @@ def worktrees(local, args, report):
 
 
 @contextmanager
-def apply_lock(home):
-    state = home / ".conductor"
-    state.mkdir(mode=0o700, exist_ok=True)
+def disk_lock(state, apply):
+    if apply:
+        state.mkdir(mode=0o700, exist_ok=True)
     with directory_at(state) as parent:
-        fd = os.open("disk-gc.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent)
-        with os.fdopen(fd, "rb+") as handle:
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_RDWR | os.O_CREAT if apply else os.O_RDONLY)
+        try:
+            fd = os.open("disk-gc.lock", flags, 0o600, dir_fd=parent)
+        except FileNotFoundError:
+            if apply:
+                raise
+            yield
+            return
+        with os.fdopen(fd, "rb") as handle:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                raise Unverified("apply lock is not a regular file")
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            path = Path(common.ledger_path())
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-            try:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise Unverified("ledger is not a regular file")
-            finally:
-                os.close(fd)
-            yield path
+                raise Unverified("disk-gc.lock is not a regular file")
+            fcntl.flock(handle, (fcntl.LOCK_EX if apply else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+            yield
+
+
+@contextmanager
+def apply_lock(home):
+    with disk_lock(home / ".conductor", True):
+        path = Path(common.ledger_path())
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise Unverified("ledger is not a regular file")
+        finally:
+            os.close(fd)
+        yield path
 
 
 def summarize(report):
@@ -691,7 +440,7 @@ def summarize(report):
 
 def scan(local, args, report):
     try:
-        (scratch if args.mode == "scratch" else worktrees)(local, args, report)
+        worktrees(local, args, report)
     except (OSError, Unverified, ValueError, RuntimeError) as exc:
         report["errors"].append(str(exc))
 
@@ -699,24 +448,20 @@ def scan(local, args, report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
-    for mode in ("scratch", "worktrees"):
-        cmd = modes.add_parser(mode)
-        cmd.add_argument("--apply", action="store_true",
-                         help=("remove only approved scratch for Done items; requires --approve-file" if mode == "scratch"
-                               else "actually remove data; owner approval required"))
-        if mode == "scratch":
-            cmd.epilog = ("Save the report from stdout as JSON, then copy path and sha256 from its approved eligible rows "
-                          "into the TSV. Do not type them by hand. A stale or invalid entry rejects the whole list.")
-            cmd.add_argument("--days", type=int, default=2, help="minimum days since dispatch completion (default: 2)")
-            cmd.add_argument("--approve-file", type=Path, metavar="TSV",
-                             help="owner-approved path<TAB>sha256 per line, copied from a saved scratch JSON report")
+    cmd = modes.add_parser("worktrees")
+    cmd.add_argument("--apply", action="store_true", help="actually remove data; owner approval required")
+    cmd = modes.add_parser("sweep", help="report storage quiet for at least seven days")
+    cmd.add_argument("--apply", action="store_true", help="remove eligible data; owner approval required")
+    cmd.add_argument("--retention", type=Path, help="dry-run override for config/retention.json")
+    cmd.add_argument("--report", type=Path, help="write a dry-run report to this path instead")
+    cmd.add_argument("--metadata-only", action="store_true", help="dry run without reading payload files")
     args = parser.parse_args(argv)
-    if args.mode == "scratch":
-        if not 1 <= args.days <= 36500:
-            parser.error("--days must be between 1 and 36500")
-        if args.approve_file is not None and not args.apply:
-            parser.error("--approve-file requires --apply")
     local = Local(Path.home().resolve())
+    if args.mode == "sweep":
+        from .disk_gc_sweep import sweep
+        if args.apply and (args.report is not None or args.retention is not None or args.metadata_only):
+            parser.error("--retention, --report and --metadata-only are dry-run only")
+        return sweep(local, args)
     report = {"mode": args.mode, "apply": args.apply, "items": [], "errors": []}
     if args.apply:
         run_id = str(uuid.uuid4())

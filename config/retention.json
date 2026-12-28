@@ -1,0 +1,10 @@
+{
+  "approved_by": "",
+  "approved_ref": "",
+  "durable_repos": [],
+  "report_only_patterns": {
+    "playpark": ["playpark|zoey|azur|(?:^|[-_])(?:sb[0-9]+|wp[0-9]+|spa|vesper)(?:[-_.]|$)"],
+    "smartosc": ["smart[-_ ]?osc"]
+  },
+  "item_bots": ["boss"]
+}
