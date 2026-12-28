@@ -211,6 +211,10 @@ if verb == "worker-start":
         snapshot = {"settings": settings, "scope": json.loads(scope.read_text()) if scope else None,
                     "scope_mode": scope.stat().st_mode & 0o777 if scope else None}
         Path(os.environ["GUARD_AT_START"]).write_text(json.dumps(snapshot))
+        if flag := os.environ.get("FAKE_FLAG_AT_START"):
+            with (Path(os.environ["HOME"]) / ".conductor/hook-flags.jsonl").open("a") as handle:
+                print(json.dumps(dict(schema_version=1, task=env["CONDUCTOR_TASK_ID"],
+                                      dispatch=env["CONDUCTOR_DISPATCH_ID"], flag=flag)), file=handle)
     d = "ctx_new" if "--retry-of" in args else "ctx_old"
     state = os.environ.get("FAKE_START_STATE", "ready") if d == "ctx_old" else "ready"
     effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
@@ -253,6 +257,10 @@ elif verb == "show":
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": repo,
         "path": path, "hostId": os.environ.get("FAKE_WORKTREE_HOST", "local")}}}))
 elif verb == "worker-stop":
+    if scratch := os.environ.get("FAKE_PRIVATE_AT_STOP"):
+        scratch = Path(scratch)
+        assert scratch.stat().st_mode & 0o777 == 0o700
+        assert scratch.parent.stat().st_mode & 0o777 == 0o700
     if os.environ.get("FAKE_STOP") == "fail":
         print(json.dumps({"ok": False, "error": {"code": "stop_unknown"}}))
         sys.exit(1)
@@ -450,6 +458,61 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(sum("unowned_storage" in line for line in result.stderr.splitlines()), 1)
         self.assertIs(self.records("ORCA_LEDGER")[-1]["unowned_storage"], True)
 
+    def test_unowned_storage_allows_existing_input_and_trailing_punctuation(self):
+        with patch.object(dispatch.common, "HOME", str(self.root)):
+            base = self.root / ".conductor/scratch/job"
+            inputs = base / "input"
+            inputs.mkdir(parents=True)
+            (base / "report.md").touch()
+            (inputs / "spec with spaces.md").touch()
+            for text in ("~/.conductor/scratch/job/input", "${HOME}/.conductor/scratch/job/input/",
+                         "$HOME/.conductor/scratch/job/input/not-yet-listed/subdir",
+                         "“~/.conductor/scratch/job/report.md”",
+                         "~/.conductor/scratch/job/report.md…", "**~/.conductor/scratch/job/report.md**",
+                         "'~/.conductor/scratch/job/input/spec with spaces.md'"):
+                with self.subTest(text=text):
+                    self.assertFalse(dispatch._unowned_storage(text))
+            for text in ("~/.conductor/scratch/other/input", "~/.conductor/scratch/job/new.md…"):
+                with self.subTest(text=text):
+                    self.assertTrue(dispatch._unowned_storage(text))
+        nested_home = self.root / "input" / "home"
+        nested_home.mkdir(parents=True)
+        with patch.object(dispatch.common, "HOME", str(nested_home)):
+            self.assertTrue(dispatch._unowned_storage("~/.conductor/scratch/other/input"))
+
+    def test_independent_roles_never_request_or_receive_recall(self):
+        policy = json.loads(self.providers.read_text())
+        policy["roles"]["security"] = "check security"
+        policy["providers"]["anthropic"]["allowed_roles"].append("security")
+        self.write_json(self.providers, policy)
+        calls = []
+
+        class NanoBrainFixture(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                calls.append(handler.path)
+                handler.send_response(200)
+                handler.end_headers()
+                handler.wfile.write(b'{"results":[],"total":0,"query_ms":1}')
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), NanoBrainFixture) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.env["FIXTURE_RECALL_PORT"] = str(server.server_port)
+            try:
+                for role in RULES["independent_roles"]:
+                    with self.subTest(role=role):
+                        self.write_json(self.task, {"id": f"T-{role}", "role": role, "tier": "S", "writer_model": SOL})
+                        result = self.launch()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        spec = self.records("CALLS")[-1]["spec"]
+                        self.assertNotRegex(spec, "NanoBrain|không có kết quả cũ")
+                self.assertEqual(calls, [])
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff(self):
         self.gpt_task()
         self.gpt_usage(codex=.9)
@@ -458,8 +521,10 @@ class DispatchTest(unittest.TestCase):
         original = self.spec.read_bytes()
         source = f"session://conductor/{uuid.uuid4()}"
         calls = []
-        payload = {"results": [{"source_path": source, "created_at": "2026-12-20T00:00:00Z",
-                               "tags": ["item:12", "company:personal", "conductor_run"]}]}
+        timestamp = "2026-12-13T11:25:51.503018+07:00"
+        payload = {"results": [{"source_path": source, "created_at": timestamp, "updated_at": timestamp,
+                               "tags": ["item:12", "company:personal", "conductor_run"]}],
+                   "total": 1, "query_ms": 3}
 
         class NanoBrainFixture(BaseHTTPRequestHandler):
             def do_POST(handler):
@@ -2799,6 +2864,95 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(Path(self.env["QUOTA_STATE"]).read_bytes(), state)
         self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
         self.assertFalse((self.root / "checkpoints").exists())
+
+    def test_p11_scratch_wrong_mode_made_by_worker(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        scratch = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"] / "scratch"
+        evidence = scratch / "keep"
+        evidence.write_text("worker evidence")
+        scratch.chmod(0o755)
+        scratch.parent.chmod(0o775)
+        self.env["FAKE_PRIVATE_AT_STOP"] = str(scratch)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(evidence.read_text(), "worker evidence")
+        self.assertEqual([stat.S_IMODE(path.stat().st_mode) for path in (scratch.parent, scratch)], [0o700, 0o700])
+
+    def test_handoff_rejects_symlinked_storage_before_worker_stop(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        directory = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"]
+        outside = self.root / "outside"
+        outside.mkdir(mode=0o755)
+        for path in (directory / "scratch", directory):
+            with self.subTest(path=path):
+                moved = path.with_name("moved")
+                path.rename(moved)
+                path.symlink_to(outside)
+                result = self.retry()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("symlink", result.stderr)
+                self.assertFalse(Path(self.env["STOPPED"]).exists())
+                self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o755)
+                path.unlink()
+                moved.rename(path)
+
+    def test_handoff_storage_preflight_refuses_a_foreign_owner(self):
+        scratch = self.root / ".conductor/claude-dispatch/run/scratch"
+        scratch.mkdir(parents=True, mode=0o755)
+        scratch.parent.chmod(0o755)
+        lstat = Path.lstat
+        for path in (scratch.parent, scratch):
+            with self.subTest(path=path):
+                def foreign_owner(candidate):
+                    info = lstat(candidate)
+                    if candidate == path:
+                        return os.stat_result((*info[:4], os.geteuid() + 1, *info[5:]))
+                    return info
+                with patch.object(Path, "lstat", foreign_owner):
+                    with self.assertRaisesRegex(dispatch.DispatchError, "owned by the current user"):
+                        dispatch._prepare_scratch(scratch, True, False, preflight=True)
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o755)
+
+    def test_p20_flags_accumulate(self):
+        self.env["FAKE_FLAG_AT_START"] = "test_weakening"
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        flags = self.root / ".conductor/hook-flags.jsonl"
+
+        def hop(*args):
+            result = self.retry(*args)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rows = self.records("ORCA_LEDGER")
+            newest = rows[-1]
+            for i, row in enumerate(rows[:-1]):
+                if row["dispatch"] == "ctx_old":
+                    row["dispatch"] = f"ctx_hist{i}"
+            rows[-1] = dict(newest, dispatch="ctx_old")
+            Path(self.env["ORCA_LEDGER"]).write_text("".join(json.dumps(row) + "\n" for row in rows))
+            Path(self.env["STOPPED"]).unlink()
+            Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+            return newest
+
+        self.assertEqual(hop()["flags"], ["test_weakening"])
+        self.env.pop("FAKE_FLAG_AT_START")
+        for flag in (None, "guard_tamper"):
+            with self.subTest(flag=flag):
+                raw = self.native_usage()
+                for report in raw["reports"]:
+                    if report["provider"] == "devin":
+                        report["metadata"]["overageBalanceUsd"] = -.2
+                self.write_json(self.env["USAGE"], raw)
+                if flag:
+                    self.env["FAKE_FLAG_AT_START"] = flag
+                claude = hop("--running-credential", "101")
+                self.assertNotIn("flags", claude)
+                self.assertEqual(claude["hook_context_id"], initial["hook_context_id"])
+                self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+                self.assertEqual(hop().get("flags", []), [flag] if flag else [])
+        self.assertEqual([json.loads(line)["flag"] for line in flags.read_text().splitlines()],
+                         ["test_weakening", "guard_tamper"])
 
     def test_handoff_back_to_claude_reuses_writable_checkpoint_and_scratch(self):
         self.prepare_retry()

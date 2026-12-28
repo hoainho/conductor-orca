@@ -381,10 +381,17 @@ def _unowned_storage(spec):
     state = home / ".conductor"
     checkpoints, scratch = state / "checkpoints", state / "scratch"
     for match in PATHS.finditer(spec):
-        token = (match["path"] or match[0].rstrip(".!?")).replace(r"\ ", " ")
+        token = (match["path"] or match[0].rstrip(".!?*…“”‘’—–。！？")).replace(r"\ ", " ")
         path = Path(os.path.normpath(HOME_PREFIX.sub(lambda _: str(home), token)))
         if not (path.is_relative_to(scratch) or path.is_relative_to(checkpoints)):
             continue
+        try:
+            if (path.name == "input" and path.is_dir()) or (
+                    "input" in path.parts and any(p.name == "input" and p.is_relative_to(state) and p.is_dir()
+                                                  for p in path.parents)):
+                continue
+        except (OSError, ValueError):
+            pass
         if not token.endswith("/"):
             if path.parent == checkpoints and re.fullmatch(
                     r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\.md", path.name):
@@ -765,17 +772,29 @@ def _local_worktree(placement, existing, row, dry_run, lane="Claude"):
     return worktree, Path(path)
 
 
-def _prepare_scratch(scratch, reuse, dry_run):
+def _prepare_scratch(scratch, reuse, dry_run, *, preflight=False):
     if dry_run:
         print(f"mkdir {'-p ' if reuse else ''}{shlex.quote(str(scratch))} (0700)", flush=True)
         return
     parent = scratch.parent
-    for path, existing in ((parent.parent, True), (parent, reuse), (scratch, reuse)):
-        path.mkdir(mode=0o700, parents=path == parent.parent, exist_ok=existing)
-        if path.is_symlink():
-            raise DispatchError("dispatch scratch directory must not be a symlink")
-    if stat.S_IMODE(scratch.stat().st_mode) != 0o700:
-        raise DispatchError("dispatch scratch directory must have mode 0700")
+    root = parent.parent
+    for path, existing in ((root, True), (parent, reuse), (scratch, reuse)):
+        if not preflight:
+            path.mkdir(mode=0o700, parents=path == root, exist_ok=existing)
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if preflight:
+                return  # Missing directories can be made after the stop.
+            raise
+        if stat.S_ISLNK(info.st_mode):
+            raise DispatchError(f"dispatch scratch directory must not be a symlink: {path}")
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+            raise DispatchError(f"dispatch scratch directory must be a directory owned by the current user: {path}")
+        if path != root and stat.S_IMODE(info.st_mode) != 0o700:
+            if not reuse:
+                raise DispatchError(f"dispatch scratch directory must have mode 0700: {path}")
+            os.chmod(path, 0o700, follow_symlinks=False)
 
 
 def _prepare_claude(path, row, scope, scratch, dry_run):
@@ -1153,6 +1172,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         route_decision.consume(decision, dry_run=dry_run)
                     if dry_run:
                         return
+                    if claude_scope is not None:
+                        row["hook_flags_start"] = _hook_flags_start()
                     result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
@@ -1295,7 +1316,8 @@ def _dispatch(args):
         if _unowned_storage(spec):
             print("dispatch: unowned_storage: use the dispatch scratch directory for new files", file=sys.stderr)
             row["unowned_storage"] = True
-        evidence = "" if args.dry_run else recall.appendix(args.item, profile["company"])
+        evidence = "" if args.dry_run or owner_review or role in rules["independent_roles"] else recall.appendix(
+            args.item, profile["company"])
         return _checkpoint_spec(spec, _checkpoint_path(checkpoint_id), _scratch_path(checkpoint_id), evidence)
 
     if route_decision.requires_exact_lane(role, requested):
@@ -1450,23 +1472,51 @@ def _record_weekly_signal(old, failed_id, reason=devin.WEEKLY_EXHAUSTED):
         pass
 
 
+@contextmanager
+def _hook_flags_file():
+    dir_fd = os.open(Path(common.HOME) / ".conductor", os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+    try:
+        info = os.fstat(dir_fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise OSError("untrusted hook-flags directory")
+        fd = os.open("hook-flags.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise OSError("untrusted hook-flags file")
+        yield handle, info
+
+
+def _hook_flags_start():
+    # A hook may write before the Orca receipt or the dispatch ledger row exists.
+    try:
+        with _hook_flags_file() as (_, info):
+            return [info.st_dev, info.st_ino, info.st_size]
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        print(f"dispatch: could not mark start of Claude hook flags: {exc}", file=sys.stderr)
+        return None
+
+
 def _handoff_hook_flags(old):
     context_id = old.get("hook_context_id")
     if not context_id:
         return []
+    # Older attempts with a unique context can still be attributed. A legacy
+    # retry sharing its checkpoint UUID has no reliable start boundary.
+    start = old.get("hook_flags_start", [] if old["attempt"] == 1 or context_id != old["checkpoint_id"] else None)
+    if start is None:
+        return []
     try:
-        dir_fd = os.open(Path(common.HOME) / ".conductor", os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
-        try:
-            info = os.fstat(dir_fd)
-            if info.st_uid != os.geteuid() or info.st_mode & 0o022:
-                raise OSError("untrusted hook-flags directory")
-            fd = os.open("hook-flags.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
-        finally:
-            os.close(dir_fd)
-        with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
-            info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022:
-                raise OSError("untrusted hook-flags file")
+        with _hook_flags_file() as (handle, info):
+            if start:
+                device, inode, offset = start
+                if (device, inode) != (info.st_dev, info.st_ino) or not 0 <= offset <= info.st_size:
+                    return []
+                handle.seek(offset)
             return sorted({row["flag"] for row in ledger.jsonl_records(handle)
                            if row.get("schema_version") == 1 and row.get("dispatch") == context_id
                            and row.get("task") == old["quota_task"] and isinstance(row.get("flag"), str)
@@ -1639,6 +1689,8 @@ def _handoff(args):
                 else:
                     selected = None  # an existing OMP attempt does not authorize an unscoped Claude launch
     path = _checkpoint_path(old["checkpoint_id"])
+    if selected is not None and not args.dry_run:
+        _prepare_scratch(_scratch_path(old["checkpoint_id"]), True, False, preflight=True)
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
     if args.dry_run:
@@ -1689,8 +1741,8 @@ def _handoff(args):
     row.update({key: old[key] for key in fields if key in old})
     if route_decision.is_native_astra_plan(old["role"], selected):
         row["route_lane"] = _PLAN_LANE
-    if hook_flags := _handoff_hook_flags(old):
-        row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
+    if not args.dry_run and (hook_flags := _handoff_hook_flags(old)):
+        row["flags"] = hook_flags  # These describe retry_of, not the replacement process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]

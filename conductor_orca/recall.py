@@ -9,6 +9,7 @@ from queue import Empty, Queue
 import re
 from threading import Thread
 from time import monotonic
+from unicodedata import category
 
 WORKSPACE = "091ae88e9ebe5d413472e7b92ae366657e889550ae47b447f7b3140d365bb88c"
 TIMEOUT = 1.95  # Leave 50 ms of the 2 s launch budget for scheduler wakeup.
@@ -38,24 +39,36 @@ def _post(endpoint, body, deadline):
 
 
 def _evidence(text):
-    lines, fence = [], None
-    for raw in text.splitlines():
-        line = re.sub(r"^(?: {0,3}>[ \t]?)+", "", raw)
-        marker = re.sub(r"^ {0,3}(?:(?:[-+*]|\d+[.)])[ \t]+)?", "", line)
+    lines, fence, paragraph_quote = [], None, None
+    for raw in text.split("\n"):
+        if not raw.isprintable():
+            raw = "".join(ch if ch == "\t" or ch.isprintable() else " " if category(ch) == "Zs" else "" for ch in raw)
+        quote = re.match(r"(?: {0,3}>[ \t]?)*+", raw)
+        line = raw[quote.end():]
+        prefix = re.match(r" {0,3}(?:(?:>[ \t]?|(?:[-+*]|\d{1,9}[.)])[ \t]+) {0,3})*+", line)
+        marker = line[prefix.end():]
+        nested = bool(prefix[0].strip(" \t"))
+        quote_depth, previous = raw.count(">", 0, quote.end()), paragraph_quote
+        paragraph_quote = None  # Only the immediately preceding paragraph line can be underlined.
         if fence:
             if marker.startswith(fence) and not marker.lstrip(fence[0]).strip():
                 fence = None
+        elif line.startswith(("    ", "\t")):
+            continue
         elif match := re.match(r"`{3,}|~{3,}", marker):
             fence = match[0]
-        elif line.startswith(("    ", "\t")) or re.match(r"^#{1,6}(?:\s|$)", marker):
-            continue
+        elif match := re.match(r"#{1,6}(?:[ \t]+|$)", marker):
+            if nested and (title := re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", marker[match.end():])):
+                lines.append(prefix[0] + title)
         elif re.fullmatch(r"(?:=+|-+)[ \t]*", marker):
-            # A Setext underline makes the preceding paragraph a heading.
-            while lines and lines[-1]:
+            if not nested and previous == quote_depth:
                 lines.pop()
         else:
-            lines.append(line.strip())
-    return "\n".join("> " + escape(line, quote=False) if line else ">" for line in "\n".join(lines).strip().splitlines())
+            lines.append(line.strip(" "))
+            if marker and not prefix.end() and not marker.startswith("|") and not re.fullmatch(r"[*_]{3,}", marker):
+                paragraph_quote = quote_depth
+    body = "\n".join(lines).strip("\n")
+    return "\n".join("> " + escape(line, quote=False) if line else ">" for line in body.split("\n")) if body else ""
 
 
 def _fetch(item, company, deadline):

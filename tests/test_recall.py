@@ -60,6 +60,44 @@ class RecallTests(unittest.TestCase):
         self.assertGreater(len(appendix.encode()), 1480)
         self.assertLessEqual(len(appendix.encode()), 1500)
 
+    def test_setext_preserves_prior_evidence_and_list_items(self):
+        for text, expected in (
+            ("Kết quả\nĐạt 12/12\nHEAD abc\n---\nCòn lại: x", "> Kết quả\n> Đạt 12/12\n> Còn lại: x"),
+            ("- item one\n- item two\n---\nafter", "> - item one\n> - item two\n> after"),
+            ("one\n\n---\nafter", "> one\n>\n> after"),
+            ("one\n# heading\n---\nafter", "> one\n> after"),
+            ("one\nTitle\n===\n---\nafter", "> one\n> after"),
+            ("- item\n  ===\nafter", "> - item\n> after"),
+            ("one\n> ---\nafter", "> one\n> after"),
+            ("> one\n> Title\n> ===\n> after", "> one\n> after"),
+            ("- item\n  continuation\n---\nafter", "> - item\n> continuation\n> after"),
+            ("| a | b |\n|---|---|\n| 1 | 2 |", "> | a | b |\n> |---|---|\n> | 1 | 2 |"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(recall._evidence(text), expected)
+
+    def test_nested_headings_keep_text_and_quote_every_line(self):
+        for text, expected in (
+            ("- - # nested list head", "> - - nested list head"),
+            ("1. 2. # nested num head", "> 1. 2. nested num head"),
+            ("* > # list quote head", "> * &gt; list quote head"),
+            ("> - > # x ##", "> - &gt; x"),
+            ("#\u00a0nbsp", ""),
+            ("\ufeff# bom head", ""),
+            ("\u200b# zwsp head", ""),
+            ("- - ```\n# fenced\n```\nafter", "> after"),
+            ("x\u2028# ls\u2029# ps\u0085# nel\x0b# vt\x0c# ff\x1c# fs\x1d# gs\x1e# rs\r\nnext", None),
+        ):
+            with self.subTest(text=text):
+                evidence = recall._evidence(text)
+                if expected is not None:
+                    self.assertEqual(evidence, expected)
+                self.assertTrue(all(line.startswith(">") for line in evidence.splitlines()))
+
+    def test_control_bidi_and_nonprintable_characters_are_removed(self):
+        text = "Đạt\t12\x00\x1b[2J\x07\x7f\x9b31m \u202e\u2066\u200b\ufeff\ud800🤖\r\nCòn lại"
+        self.assertEqual(recall._evidence(text), "> Đạt\t12[2J31m 🤖\n> Còn lại")
+
     def test_excluded_companies_do_not_make_any_request(self):
         with patch.object(recall, "_post", side_effect=AssertionError("excluded company contacted NanoBrain")) as post:
             for company in ("playpark", "smartosc"):
