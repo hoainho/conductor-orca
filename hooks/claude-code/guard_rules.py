@@ -1361,14 +1361,14 @@ def _dedupe(findings):
 
 
 # ------------------------------------------------------------------ entry points
-def evaluate_pre(payload, env):
+def evaluate_pre(payload, env, *, paths=None):
     tool = payload.get("tool_name")
     tool_input = payload.get("tool_input")
     if tool not in POST_TOOLS:
         return []
     if not isinstance(tool_input, dict):
         raise TypeError("tool_input is not an object")
-    paths = Paths(payload, env)
+    paths = paths if paths is not None else Paths(payload, env)
     scope, scope_error = load_scope(env, paths.worktree)
     if tool == "Bash":
         command = tool_input.get("command")
@@ -1378,61 +1378,229 @@ def evaluate_pre(payload, env):
     return _dedupe(edit_findings(tool, tool_input, paths, scope, scope_error))
 
 
-def _digest(path):
-    try:
-        if not os.path.isfile(path):
-            return "D"
-        if os.path.getsize(path) > 5 * 1024 * 1024:
-            return "big:%d:%d" % (os.path.getsize(path), os.stat(path).st_mtime_ns)
-        with open(path, "rb") as handle:
-            return hashlib.sha1(handle.read()).hexdigest()
-    except OSError:
-        return "?"
-
-
+# Ordinary files get a per-snapshot budget for both bytes and opens. Protected files
+# are hashed in full before any ordinary files; only the bounded text cache persists.
+SNAPSHOT_READ_BYTES = 64 * 1024 * 1024
+SNAPSHOT_READ_FILES = 2048
+MAX_ORDINARY_FILE = 5 * 1024 * 1024
 MAX_KEPT_TEXT = 256 * 1024
 MAX_KEPT_FILES = 100
+
+
+def _stamp(info):
+    return "%d:%d:%d:%d:%d:%d" % (info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                                  info.st_ino, info.st_dev, info.st_mode)
+
+
+def _open_snapshot_file(path):
+    return os.fdopen(os.open(os.path.realpath(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+
+
+def _hash_file(path, info, stamp, keep_text):
+    try:
+        with _open_snapshot_file(path) as handle:
+            if _stamp(os.fstat(handle.fileno())) != stamp:
+                return "?", None
+            digest = hashlib.sha1()
+            left = info.st_size
+            raw = b"" if keep_text else None
+            while left:
+                block = handle.read(min(left, MAX_KEPT_TEXT))
+                if not block:
+                    return "?", None
+                digest.update(block)
+                left -= len(block)
+                if keep_text:  # at most one block
+                    raw = block
+            if _stamp(os.fstat(handle.fileno())) != stamp:
+                return "?", None
+        return digest.hexdigest(), _decode_text(raw)
+    except OSError:
+        return "?", None
+
+
+def _decode_text(raw):
+    return None if raw is None or b"\0" in raw else raw.decode("utf-8", "replace")
+
+
+def _files(snap):
+    # Before the cache was introduced, states had only a path-to-hash map.
+    return snap.get("files", snap.get("digests", {})) if snap else {}
+
+
+def _content(entry):
+    return entry[1] if isinstance(entry, list) else entry
+
+
+def _change_key(entry):
+    if isinstance(entry, list):
+        stamp, digest = entry[0], entry[1]
+        return stamp if digest in (None, "N", "?") or ";" in stamp else digest
+    return entry or "D"
+
+
+def _scope_change_key(old, new):
+    # The same bytes recreated after a deletion are a new scope violation, not a retry.
+    if old in (None, "D") and isinstance(new, list):
+        return "created:" + new[0]
+    if new in (None, "D") and isinstance(old, list):
+        return "deleted:" + old[0]
+    return _change_key(new)
+
+
+def _same_file(old, new):
+    if old == new:
+        return True
+    if old is None or new is None:
+        return False
+    if isinstance(old, list) and isinstance(new, list):
+        if "?" in (old[1], new[1]):
+            return old[1] == new[1] and old[0] == new[0]
+        if old[1] in (None, "N") or new[1] in (None, "N"):
+            return old[0] == new[0]
+        # For a link, observe replacement of the link as well as edits to its target.
+        if ";" in old[0] or ";" in new[0]:
+            if old[0].split(";", 1)[0] != new[0].split(";", 1)[0]:
+                return False
+        return old[1] == new[1]
+    if isinstance(old, str) and old.startswith("big:") and isinstance(new, list):
+        return old[4:] == new[0].rsplit(";", 1)[-1].rsplit(":", 4)[0]
+    if isinstance(old, str) and old not in ("D", "N", "?") and _content(new) is None:
+        # An older hash has no metadata to compare with a budget-limited observation.
+        return None
+    return _content(old) == _content(new)
+
+
+def snapshot_delta(previous, current):
+    old, new = _files(previous), _files(current)
+    changed, unknown = [], []
+    for path in old.keys() | new.keys():
+        same = _same_file(old.get(path), new.get(path))
+        if same is False:
+            changed.append(path)
+        elif same is None:
+            unknown.append(path)
+    return sorted(changed), sorted(unknown)
 
 
 def _relevant(rel):
     return is_test_path(rel) or bool(CONFIG_RE.search(rel)) or bool(SNAPSHOT_RE.search(rel))
 
 
-def _base_ref(wt, env):
-    if env.get("CONDUCTOR_BASE_SHA"):
-        return env["CONDUCTOR_BASE_SHA"]
-    rc, _ = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
-    if rc == 0:
-        return "HEAD"
+def _base_ref(wt, env, head):
+    if env.get("CONDUCTOR_BASE_SHA") or head:
+        return env.get("CONDUCTOR_BASE_SHA") or head
     rc, out = run_git(wt, ["hash-object", "-t", "tree", "/dev/null"], env)  # repository without commits: compare with the empty tree
     return out.strip() if rc == 0 and out.strip() else "HEAD"
 
 
-def snapshot(payload, env):
-    """State of the changed files right now: {"digests": {path: digest}, "texts": {path: text of tests/config/snapshots}}.
+def _reflog_mark(wt, env):
+    """[newest HEAD reflog entry, how many entries look the same], or None when there is no reflog."""
+    rc, out = run_git(wt, ["log", "-g", "--no-show-signature", "--date=raw", "--format=%H %gd", "HEAD", "--"], env)
+    rows = out.splitlines() if rc == 0 else []
+    return [rows[0], rows.count(rows[0])] if rows else None
 
-    An isolated call is compared with its own PreToolUse snapshot. None when the worktree cannot be inspected.
-    """
-    paths = Paths(payload, env)
+
+def _marks(snap):
+    """{worktree: mark or None} from a saved snapshot, or None without a usable map (as from an older guard)."""
+    marks = snap.get("marks")
+    if not isinstance(marks, dict):
+        return None
+    return {wt: mark if isinstance(mark, list) and [type(part) for part in mark] == [str, int] and mark[1] > 0 else None
+            for wt, mark in marks.items()}
+
+
+def snapshot(paths, env, previous=None):
+    """Observe current changes and paths leaving the diff, including those just committed."""
     wt = paths.worktree
-    rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
-    if rc != 0:
-        return None
+    rc, head = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
+    head = head.strip() if rc == 0 else None
+    if head is None and run_git(wt, ["rev-parse", "--git-dir"], env)[0] != 0:
+        return None, None, (), set()
+    base = _base_ref(wt, env, head)
+    # Where the HEAD reflog stood when this session first looked at the worktree.
+    marks = _marks(previous) if previous else {}
+    if marks is None:
+        marks = {wt: None}  # the session may have committed before this point
+    elif wt not in marks:
+        marks[wt] = _reflog_mark(wt, env)
+    same_tree = previous and previous.get("worktree", wt) == wt
+    before_base = previous.get("base", base) if same_tree else base
     try:
-        changed, _ = _report.git_changes(wt, _base_ref(wt, env))
+        changed, _ = _report.git_changes(wt, base)
+        against_before = changed if before_base == base else _report.git_changes(wt, before_base)[0]
     except (ValueError, OSError):
-        return None
-    digests = {p: _digest(os.path.join(wt, p)) for p in sorted(changed)}
-    texts = {}
-    for rel in sorted(changed):
-        if len(texts) >= MAX_KEPT_FILES:
-            break
-        absolute = os.path.join(wt, rel)
-        if _relevant(rel) and os.path.isfile(absolute) and os.path.getsize(absolute) <= MAX_KEPT_TEXT:
-            text = _text(absolute)
+        return None, base, (), set()
+    old_files = _files(previous) if same_tree else {}
+    old_texts = previous.get("texts", {}) if same_tree else {}
+    # Observe disappearing paths once more: untracked deletions are not in Git's
+    # new list, and a commit can remove a path from the list without modifying it.
+    dropped = old_files.keys() - changed
+    if against_before is not changed:
+        dropped.update(against_before - changed)
+    protected, hashed, ordinary = [], [], []
+    for rel in sorted(changed | dropped):
+        if _relevant(rel) or is_tamper_path(rel):
+            protected.append(rel)
+        elif _content(old_files.get(rel)) not in (None, "D", "N", "?"):
+            hashed.append(rel)
+        else:
+            ordinary.append(rel)
+    files, texts = {}, {}
+    bytes_left, opens_left = SNAPSHOT_READ_BYTES, SNAPSHOT_READ_FILES
+    metadata_only = False
+    for group in (protected, hashed, ordinary):
+        is_protected = group is protected
+        for rel in group:
+            absolute = os.path.join(wt, rel)
+            try:
+                info = os.lstat(absolute)
+            except (FileNotFoundError, NotADirectoryError):
+                files[rel] = "D"
+                continue
+            except OSError:
+                files[rel] = "?"
+                continue
+            stamp = read_stamp = _stamp(info)
+            if stat.S_ISLNK(info.st_mode):
+                try:
+                    info = os.stat(absolute)
+                except OSError:  # dangling, a loop or not permitted: there is no content behind the link
+                    files[rel] = [stamp, "N"]
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    files[rel] = [stamp, "N"]
+                    continue
+                read_stamp = _stamp(info)
+                stamp += ";" + read_stamp
+            prior = old_files.get(rel)
+            keep_text = (is_protected and rel in changed and len(texts) < MAX_KEPT_FILES
+                         and info.st_size <= MAX_KEPT_TEXT and _relevant(rel))
+            text = None
+            if not stat.S_ISREG(info.st_mode):
+                entry = [stamp, "N"]
+            elif (isinstance(prior, list) and prior[0] == stamp and prior[1] != "?"
+                  and (not keep_text or len(prior) > 2 or rel in old_texts)):
+                entry = prior
+                if keep_text:
+                    text = old_texts.get(rel)
+            elif is_protected or (opens_left and info.st_size <= min(bytes_left, MAX_ORDINARY_FILE)):
+                if not is_protected:
+                    bytes_left -= info.st_size
+                    opens_left -= 1
+                digest, text = _hash_file(absolute, info, read_stamp, keep_text)
+                entry = [stamp, digest]
+                if keep_text and text is None and digest != "?":
+                    # A binary result is not a cache miss and does not use a text slot.
+                    entry.append(False)
+            else:
+                entry = [stamp, None]
+            files[rel] = entry
+            metadata_only |= entry[1] is None
             if text is not None:
                 texts[rel] = text
-    return {"digests": digests, "texts": texts}
+    return {"worktree": wt, "base": base, "head": head, "marks": marks, "files": files, "texts": texts,
+            "metadata_only": metadata_only}, base, dropped, against_before
 
 
 def unavailable_finding(reason):
@@ -1447,16 +1615,113 @@ def _in_test_dir(rel):
 
 def _text(path):
     try:
-        with open(path, "rb") as handle:
-            raw = handle.read(2 * 1024 * 1024)
+        info = os.stat(path)
+        if stat.S_ISREG(info.st_mode):
+            with _open_snapshot_file(path) as handle:
+                if _stamp(os.fstat(handle.fileno())) == _stamp(info):
+                    return _decode_text(handle.read(2 * 1024 * 1024))
     except OSError:
         return None
-    return None if b"\0" in raw else raw.decode("utf-8", "replace")
 
 
 def _base_text(wt, base, rel, env):
-    rc, out = run_git(wt, ["show", "%s:%s" % (base, rel)], env)
-    return out if rc == 0 else None
+    try:
+        rc, out = run_git(wt, ["show", "%s:%s" % (base, rel)], env)
+    except UnicodeError:
+        return None
+    return out if rc == 0 and "\0" not in out else None
+
+
+def _rollback_paths(wt, env, base, current, mine, against_before):
+    """Return exact Git restorations and deletions of paths absent from the pre-call base."""
+    gone = {p for p in mine if current.get(p) == "D"}
+    clean = {p for p in mine if p not in against_before and isinstance(current.get(p), list)}
+    if not (gone or clean):
+        return set(), set()
+    try:
+        rc, tree = run_git(wt, ["ls-tree", "-rz", base], env)
+    except UnicodeError:
+        return set(), set()
+    if rc != 0:
+        return set(), set()
+    restored = set()
+    for row in tree.split("\0"):
+        meta, _, path = row.partition("\t")
+        gone.discard(path)
+        if path in clean:
+            stamp = current[path][0].split(";", 1)[0]
+            mode = int(stamp.rsplit(":", 1)[1])
+            git_mode = ("120000" if stat.S_ISLNK(mode) else "100755" if mode & stat.S_IXUSR else "100644")
+            if (stat.S_ISREG(mode) or stat.S_ISLNK(mode)) and git_mode == meta.split(" ", 1)[0]:
+                restored.add(path)
+    return restored, gone
+
+
+# HEAD reflog entries that move to an existing commit; every other entry made a new one.
+_HEAD_MOVE_RE = re.compile(r"(checkout|reset): moving |(merge|pull)\b.*: Fast-forward$|(rebase|pull)\b[^()]*\((start|finish|abort)\): ")
+
+
+def _from_remote(wt, env, before, after, mark):
+    """Paths that the move of HEAD took from commits on a remote and that are on disk as HEAD has them.
+    Commits this session made in this worktree (after `mark`; without one, all in the reflog) are never
+    exempt, even once pushed. When Git cannot tell, the set is empty."""
+    def git(*args):
+        rc, out = run_git(wt, args, env)
+        if rc != 0:
+            raise ValueError(args[0])
+        return out
+
+    def paths(*args):
+        return {p for p in git(*args).split("\0") if p}
+
+    def on_disk_as_in_head(path):
+        # git diff does not list an untracked or ignored file, so look for one where HEAD has none.
+        kind = tree.get(path)
+        if kind == "blob" or kind == "commit":
+            return True  # git diff compared it
+        try:
+            info = os.lstat(os.path.join(wt, path))
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+        except OSError:
+            return False
+        return kind == "tree" and stat.S_ISDIR(info.st_mode)
+
+    diff = ("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
+    try:
+        parents = {row.split()[0]: row.split()[1:] for row in git("rev-list", "--parents", before + ".." + after).splitlines()}
+        moves = [row.partition("\x1f") for row in git("log", "-g", "--no-show-signature", "--date=raw", "--format=%H %gd%x1f%gs",
+                                                       "HEAD", "--").splitlines()]
+        if mark:
+            same = [i for i, move in enumerate(moves) if move[0] == mark[0]]
+            if len(same) < mark[1]:
+                return set()  # the entry is gone, and commits of this session may be gone with it
+            moves = moves[:same[-mark[1]]]
+        if not moves:
+            return set()  # HEAD moved but the reflog does not say how
+        own = set(git("rev-list", before + ".." + after, "--not", "--remotes").split())
+        for entry, _, subject in moves:
+            sha = entry.split(" ", 1)[0]
+            if sha in parents and not _HEAD_MOVE_RE.match(subject):
+                own.add(sha)
+        if after in own:
+            # What each remote commit below ours added since it left the old HEAD.
+            tips = {p for sha in own for p in parents[sha]} - own - {before}
+            incoming = set().union(*(paths(*diff, before + "..." + tip) for tip in tips))
+        elif parents or not git("rev-list", "-n1", after, "--not", "--remotes"):
+            incoming = paths(*diff, before, after)
+        else:
+            return set()  # back to an older commit that exists only here
+        if not incoming:
+            return set()
+        if own:  # for a merge commit, -c lists only the files that differ from every parent
+            incoming -= paths("log", "--no-show-signature", "--no-walk", "--root", "--format=", "--name-only", "-z", "-c", "--no-renames", *own)
+        incoming -= paths(*diff, after)
+        rows = [row.partition("\t") for row in git("ls-tree", "-rtz", after).split("\0")]
+        tree = {path: meta.split(" ")[1] for meta, _, path in rows if path}
+        return {path for path in incoming if on_disk_as_in_head(path)}
+    except (ValueError, UnicodeError):
+        return set()
 
 
 def _post_tw_reason(listed):
@@ -1465,62 +1730,91 @@ def _post_tw_reason(listed):
             "test itself is wrong, say so and do not edit it yourself." % listed)
 
 
-def evaluate_post(payload, env, baseline=None):
-    """Backstop after an isolated tool call, even if it failed. Compare tests/config with their PreToolUse
-    content, not with HEAD, so earlier damage is not charged again."""
+def evaluate_post(payload, env, baseline=None, *, observation=None, scope_warnings=None):
+    """Backstop after an isolated tool call, even if it failed. Reuse the observation
+    that will be persisted; compare with PreToolUse content, not earlier damage."""
     tool = payload.get("tool_name")
     if tool not in POST_TOOLS:
         return []
-    paths = Paths(payload, env)
+    if observation is None:
+        paths = Paths(payload, env)
+        snap, base, _, against_before = snapshot(paths, env, baseline)
+    else:
+        paths, snap, base, against_before = observation
     wt = paths.worktree
-    rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
-    if rc != 0:
-        return [unavailable_finding("%s is not a git worktree" % wt)]
+    if snap is None:
+        reason = "git diff against %s failed" % base if base else "%s is not a git worktree" % wt
+        return [unavailable_finding(reason)]
     findings = []
-    base = _base_ref(wt, env)
     scope, scope_error = load_scope(env, wt)
-    try:
-        changed, _ = _report.git_changes(wt, base)
-    except (ValueError, OSError) as exc:
-        return [unavailable_finding("git diff against %s failed: %s" % (base, str(exc)[:120]))]
-    digests = (baseline or {}).get("digests")
-    kept = (baseline or {}).get("texts") or {}
-    current = {p: _digest(os.path.join(wt, p)) for p in changed}
-    mine = sorted(p for p in current if digests is None or digests.get(p) != current[p])
+    baseline = baseline or {}
+    before_base = baseline.get("base", base)
+    old_files = _files(baseline)
+    kept = baseline.get("texts") or {}
+    current = snap["files"]
+    mine, incomparable = snapshot_delta(baseline, snap)
     mine = [p for p in mine if not p.startswith((".claude/settings", ".claude/hooks/", ".claude/conductor-guard"))]
+    if incomparable:
+        findings.append(unavailable_finding("no comparable metadata in the older snapshot for %d file(s), including %s"
+                                            % (len(incomparable), ", ".join(incomparable[:5]))))
+
+    gone = set()
+    if baseline.get("worktree", wt) == wt:
+        restored, gone = _rollback_paths(wt, env, before_base, current, mine, against_before)
+        old_head, head = baseline.get("head"), snap["head"]
+        if mine and old_head and head and old_head != head:
+            restored = restored | _from_remote(wt, env, old_head, head, (_marks(baseline) or {}).get(wt))
+        if restored:
+            mine = [p for p in mine if p not in restored]
 
     def before(rel):
         """(text before this call, known?)"""
-        if digests is not None and rel in digests:
-            return (kept[rel], True) if rel in kept else (None, False)
-        return _base_text(wt, base, rel, env), True
+        if rel in old_files:
+            if _content(old_files[rel]) == "D":
+                original = _base_text(wt, before_base, rel, env)
+                return original, original is not None
+            return kept.get(rel), rel in kept
+        return _base_text(wt, before_base, rel, env), True
 
     if scope is not None:
         rogue = [p for p in mine if not paths.in_scope(p, scope)]
+        if scope_warnings is not None and gone.intersection(rogue):
+            warned = scope_warnings()
+            rogue = [p for p in rogue if p not in gone or p not in warned]
         if rogue:
             listed = ", ".join(rogue[:12]) + (" ..." if len(rogue) > 12 else "")
             findings.append(_finding("file_out_of_scope", "scope-guard",
                                      "FLAGGED (file_out_of_scope): these files changed during this call and are outside the task's files_in_scope: %s. "
                                      "If you made those changes, undo your own edits to them; if you did not, say so in your report. If a change is "
                                      "truly needed, ask your coordinator to widen the scope (name the file and why)." % listed,
-                                     path=rogue[0], paths=rogue, keys=["file_out_of_scope|%s|%s" % (p, current[p]) for p in rogue]))
+                                     path=rogue[0], paths=rogue, keys=["file_out_of_scope|%s|%s" % (
+                                         p, _scope_change_key(old_files.get(p), current.get(p))) for p in rogue]))
     elif scope_error:
         findings.append(_finding("file_out_of_scope", "scope-guard", "FLAGGED (file_out_of_scope): " + scope_error, keys=["scope_error"]))
     notes, deleted, unknown = [], [], []
     for rel in mine:
-        if not _relevant(rel):
+        if rel in gone or not _relevant(rel):
             continue
-        absolute = os.path.join(wt, rel)
         old, known = before(rel)
         if not known:
             unknown.append(rel)
             continue
-        if not os.path.isfile(absolute):
+        digest = _content(current.get(rel, "D"))
+        if digest in ("D", "N"):
             if old is not None and is_test_path(rel) and not SNAPSHOT_RE.search(rel):
                 deleted.append((rel, old))
+            elif digest == "N":
+                unknown.append(rel)
             continue
-        new = _text(absolute)
+        if digest == "?":
+            unknown.append(rel)
+            continue
+        new = snap["texts"].get(rel)
         if new is None:
+            new = _text(os.path.join(wt, rel))
+        if new is None:
+            if _content(old_files.get(rel)) == "D":
+                unknown.append(rel)
             continue
         if SNAPSHOT_RE.search(rel):
             if old is not None and old != new:
@@ -1530,7 +1824,7 @@ def evaluate_post(payload, env, baseline=None):
                 notes.append((rel, reason))
     for rel, old in deleted:
         wanted = hashlib.sha1(old.encode("utf-8", "replace")).hexdigest()
-        twins = [q for q in mine if q != rel and _digest(os.path.join(wt, q)) == wanted]
+        twins = [q for q in mine if q != rel and _content(current.get(q)) == wanted]
         if not twins:
             notes.append((rel, "the test file was deleted"))
         elif not any(is_test_path(q) and _in_test_dir(q) == _in_test_dir(rel) for q in twins):
@@ -1538,9 +1832,10 @@ def evaluate_post(payload, env, baseline=None):
     if notes:
         listed = "; ".join("%s: %s" % item for item in notes[:8])
         findings.append(_finding("test_weakening", "test-guard", _post_tw_reason(listed), path=notes[0][0], paths=sorted({p for p, _ in notes}),
-                                 keys=["test_weakening|%s|%s|%s" % (p, d, current.get(p, "D")) for p, d in notes]))
+                                 keys=["test_weakening|%s|%s|%s" % (p, d, _change_key(current.get(p))) for p, d in notes]))
     if unknown:
-        findings.append(unavailable_finding("no earlier content is recorded for %s (too large or not captured)" % ", ".join(unknown[:5])))
+        findings.append(unavailable_finding("no comparable text is available for %s (too large, not captured or unreadable)"
+                                            % ", ".join(unknown[:5])))
     if tool == "Bash" and isinstance((payload.get("tool_input") or {}).get("command"), str) and re.search(r"\bgit\b.*\bcommit\b", payload["tool_input"]["command"]):
         rc, message = run_git(wt, ["log", "-1", "--format=%H%n%B"], env)
         if rc == 0 and message.strip():
