@@ -421,7 +421,7 @@ class DispatchTest(unittest.TestCase):
         self.gpt_task()
         self.gpt_usage(codex=.9)
         self.env["FAKE_CHECK_SCRATCH"] = "1"
-        root = self.root / ".conductor/claude-dispatch"
+        root = self.root.resolve() / ".conductor/claude-dispatch"
         preview = self.launch("--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stderr)
         self.assertRegex(preview.stdout, rf"mkdir {re.escape(str(root))}/[0-9a-f-]+/scratch \(0700\)")
@@ -2980,7 +2980,7 @@ class DispatchTest(unittest.TestCase):
             self.assertEqual((replacement["model_launched"], replacement["hook_context_id"]), (SONNET, checkpoint_id))
             self.assertEqual((old_scope.read(), old_run.read()), ("old", "old"))
         self.assertEqual(evidence.read_text(), "keep")
-        checkpoint = self.root / "checkpoints" / f"{checkpoint_id}.md"
+        checkpoint = self.root.resolve() / "checkpoints" / f"{checkpoint_id}.md"
         self.assertEqual(json.loads(run.read_text()), dict(schema_version=1, dispatch_id=checkpoint_id,
                                                             checkpoint=str(checkpoint)))
         self.assertEqual(json.loads(scope.read_text())["files_in_scope"], ["src/fixture.py"])
@@ -3346,9 +3346,9 @@ else:
         self.assertIn("Original assignment.", start["spec"])
         [row] = self.records("ORCA_LEDGER")
         self.assertIn(row["checkpoint_id"] + ".md", start["spec"])
-        scratch = self.root / ".conductor/claude-dispatch" / row["checkpoint_id"] / "scratch"
+        scratch = self.root.resolve() / ".conductor/claude-dispatch" / row["checkpoint_id"] / "scratch"
         self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
-        self.assertIn(str(scratch), start["spec"])
+        self.assertIn(f"`{scratch}`", start["spec"])
         self.assertNotIn("hook_context_id", row)
         self.assertEqual((row["model_launched"], row["model_actual"], row["decision_id"]), (EXACT, "unknown", receipt))
         self.assertEqual(saved.read_bytes(), original)
