@@ -491,10 +491,10 @@ def sweep(local, args):
                         plans.append((tree, row))
                 except ERRORS as exc:
                     report['errors'].append(f'{path}: {exc}')
-            visible = {Path(row['path']): tree for tree, row in plans if git_visible(tree, row)}
-            def unit_for(path):
-                parts = path.relative_to(state).parts
-                return state.joinpath(*parts[:3 if parts and parts[0] == 'claude-dispatch' else 2])
+            visible = {Path(row['path']) for tree, row in plans if git_visible(tree, row)}
+            def unit_for(path, base=state):
+                parts = path.relative_to(base).parts
+                return base.joinpath(*parts[:3 if parts and parts[0] == 'claude-dispatch' else 2])
             def allowed(path):
                 return (not any(map(policy.private, path.parts)) and
                         (not path.is_relative_to(state) or unit_for(path) in visible))
@@ -506,13 +506,17 @@ def sweep(local, args):
                 for _ in readers.map(lambda pair: evidence(local, *pair, durable or set(), allowed, args.metadata_only), plans):
                     pass
             if not args.metadata_only and visible:
-                lenders = {unit_for(alt) for unit, tree in visible.items() for root in tree.stores
-                           for alt in alternate_sources(root) if alt.is_relative_to(state) and not alt.is_relative_to(unit)}
-                blind = any(os.path.lexists(root / 'objects/info/alternates') for tree, row in plans
-                            if Path(row['path']) not in visible for root in tree.stores)
-                for tree, row in plans:
+                base, lenders, blind = References.key(state), set(), False
+                for root, origin in ((r, References.key(Path(row['path']))) for tree, row in plans for r in tree.stores):
+                    try:
+                        lenders.update(unit_for(p, base) for alt in alternate_sources(root)
+                                       if (p := References.key(alt)).is_relative_to(base) and not p.is_relative_to(origin))
+                    except ERRORS:
+                        blind = True  # Never report pointer contents or paths.
+                for _, row in plans:
                     unit = Path(row['path'])
-                    if reason := ('git-lends-objects' if unit in lenders else 'git-lending-unverified' if blind and unit in visible else None):
+                    if reason := ('git-lends-objects' if References.key(unit) in lenders else
+                                  'git-lending-unverified' if blind and unit in visible else None):
                         row['reasons'].append(reason)
                         row['git_reason'] = '; '.join(filter(None, (row['git_reason'], reason)))
             for tree, row in plans if apply else ():

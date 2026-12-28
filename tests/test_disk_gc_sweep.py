@@ -141,9 +141,10 @@ class SweepTests(unittest.TestCase):
               redirect_stdout(io.StringIO()) as output):
             code = disk_gc.main(['sweep', *args])
         data = json.loads(self.report.read_text()) if self.report.exists() else {}
-        self.assertEqual(code, status, (output.getvalue(), data.get('errors')))
+        self.stdout = output.getvalue()
+        self.assertEqual(code, status, (self.stdout, data.get('errors')))
         if data:
-            self.assertIn('APFS', output.getvalue())
+            self.assertIn('APFS', self.stdout)
         return data
 
     def entries(self, doc):
@@ -429,20 +430,70 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(self.git(recovered, 'cat-file', '-t', commit.decode()), b'commit')
 
     def test_private_alternate_holds_public_lender_without_reading_it(self):
-        from conductor_orca import disk_gc_sweep as sweep
+        from conductor_orca import disk_gc_git as git_ops
         self.enable_slots()
-        lender = self.slot('lender', item=101).parent
+        lender, transitive, unrelated = (self.slot(name, item=101).parent for name in ('lender', 'transitive', 'unrelated'))
         private = self.slot('private', item=102, company='playpark').parent
-        self.init(str(lender / 'repo'))
+        for unit in (lender, transitive, unrelated):
+            self.init(str(unit / 'repo'))
         self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(private / 'repo'))
-        sources = sweep.alternate_sources
-        def read(root):
-            self.assertFalse(root.is_relative_to(private))
-            return sources(root)
-        with mock.patch.object(sweep, 'alternate_sources', side_effect=read):
+        private_pointer = private / 'repo/.git/objects/info/alternates'
+        objects = lender / 'repo/.git/objects'
+        hop = self.home / 'private-pointer-value/objects'
+        self.put(hop / 'info/alternates', str(transitive / 'repo/.git/objects') + '\n')
+        private_pointer.write_text(f'{objects}\n{hop}\n')
+        calls, open_real, observe = [], git_ops.regular_file, self.observation
+
+        def open_file(path):
+            if path.is_relative_to(private):
+                self.assertEqual(path, private_pointer)
+                calls.append(path)
+            return open_real(path)
+
+        def run(local, *argv, **kwargs):
+            if argv[0] == 'git':
+                self.assertFalse(any(str(private) in str(arg) for arg in (*argv, kwargs.get('cwd'))))
+            return observe(local, *argv, **kwargs)
+
+        with (mock.patch.object(git_ops, 'regular_file', side_effect=open_file),
+              mock.patch.object(self, 'observation', side_effect=run)):
             doc = self.sweep('--apply')
-        self.assertEqual(self.entries(doc)[lender]['git_reason'], 'git-lending-unverified')
-        self.assertFalse(self.deletions(doc))
+        self.assertEqual(calls, [private_pointer])
+        for unit in (lender, transitive):
+            self.assertEqual(self.entries(doc)[unit]['git_reason'], 'git-lends-objects')
+        self.assertEqual(self.deletions(doc), {unrelated: 'slot'})
+        for value in (private_pointer, hop, objects, transitive / 'repo/.git/objects'):
+            self.assertNotIn(str(value), self.stdout)
+            self.assertNotIn(str(value), self.report.read_text())
+
+    def test_private_alternate_unreadable_falls_back_to_protecting_all(self):
+        from conductor_orca import disk_gc_git as git_ops
+        self.enable_slots()
+        lender, unrelated = (self.slot(name, item=101).parent for name in ('lender', 'unrelated'))
+        private = self.slot('private', item=102, company='playpark').parent
+        for unit in (lender, unrelated):
+            self.init(str(unit / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(private / 'repo'))
+        pointer = private / 'repo/.git/objects/info/alternates'
+        open_real = git_ops.regular_file
+
+        def deny(path):
+            if path == pointer:
+                raise PermissionError('private alternate contents must not reach logs')
+            return open_real(path)
+
+        with mock.patch.object(git_ops, 'regular_file', side_effect=deny):
+            denied = self.sweep('--apply')
+        self.assertNotIn('private alternate contents', self.stdout + self.report.read_text())
+        target = self.put(self.home / 'private-symlink-target', str(lender / 'repo/.git/objects') + '\n')
+        pointer.unlink()
+        pointer.symlink_to(target)
+        linked = self.sweep('--apply')
+        for doc in (denied, linked):
+            self.assertFalse(self.deletions(doc))
+            for unit in (lender, unrelated):
+                self.assertIn('git-lending-unverified', self.entries(doc)[unit]['reasons'])
+        self.assertNotIn(str(target), self.stdout + self.report.read_text())
 
     def test_socket_and_fifo_are_unlinked(self):
         import socket

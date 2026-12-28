@@ -1,6 +1,6 @@
 """Git evidence for whole-unit retention. No fetch, hooks, or worktree writes."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 import os
@@ -29,16 +29,13 @@ def regular_file(path):
             raise Unverified('not a regular file')
         yield handle
 
-
-def read(path):
+def read(path, limit=-1):
     with regular_file(path) as handle:
-        return handle.read()
-
+        return handle.read(limit)
 
 def git(local, root, *args, input_data=None, quiet=True):
     return local.run('git', '-c', 'core.fsmonitor=false', f'--git-dir={root}', *args, input_data=input_data,
                      reject_stderr=quiet)
-
 
 def ref_map(local, root):
     refs = {}
@@ -50,16 +47,25 @@ def ref_map(local, root):
     return refs
 
 
-def alternates(root):
+def alternates(objects):
     try:
-        data = read(root / 'objects/info/alternates')
+        data = read(objects / 'info/alternates', 1_048_577)
     except FileNotFoundError:
         return ()
-    return tuple(Path(os.path.normpath(root / 'objects' / os.fsdecode(line))) for line in data.split(b'\n') if line)
+    if len(data) > 1_048_576 or b'\0' in data:
+        raise Unverified('invalid Git alternate pointer')
+    return (Path(os.path.normpath(objects / os.fsdecode(line))) for line in data.split(b'\n') if line and not line.startswith(b'#'))
 
-def alternate_sources(root):
-    with suppress(OSError, ValueError, Unverified):
-        yield from (Path(os.path.realpath(alt)) for alt in alternates(root))
+def alternate_sources(root, resolve=os.path.realpath):
+    seen, pending = {objects := root / 'objects'}, list(alternates(objects))
+    while pending:
+        alt = Path(resolve(pending.pop()))
+        if alt not in seen:
+            if alt.name != 'objects':
+                raise Unverified('invalid Git alternate directory')
+            seen.add(alt)
+            yield alt
+            pending.extend(alternates(alt))
 
 def physical_git_tree(start):
     pending = [start]
@@ -84,27 +90,18 @@ def check_metadata(root, allowed, *, admin=False):
     if not admin and os.path.lexists(root / 'commondir'):
         raise Unverified('unexpected Git commondir')
     for part in ('objects', 'refs', 'logs', 'worktrees'):
-        start = root / part
-        if not os.path.lexists(start) and (admin or part in ('logs', 'worktrees')):
-            continue
-        physical_git_tree(start)
-    pending, seen = list(alternates(root)), {root / 'objects'}
-    while pending:
-        alt = pending.pop()
-        if alt.name != 'objects' or not allowed(alt) or alt.resolve(strict=True) != alt:
+        if os.path.lexists(start := root / part) or not (admin or part in ('logs', 'worktrees')):
+            physical_git_tree(start)
+    for alt in alternate_sources(root, Path):
+        if not allowed(alt) or alt.resolve(strict=True) != alt:
             raise Unverified('Git alternate is private, unknown or not physical')
-        if alt not in seen:
-            physical_git_tree(alt)
-            seen.add(alt)
-            pending.extend(alternates(alt.parent))
-
+        physical_git_tree(alt)
 
 def history(local, root, tips, objects=False):
     if not tips:
         return []
     flags = ('--objects', '--no-object-names', '--format=') if objects else ()
     return git(local, root, 'rev-list', *flags, '--stdin', input_data=b'\n'.join(set(tips)) + b'\n').splitlines()
-
 
 def durable_refs(local, paths, state, private):
     def reachable(path):
@@ -118,13 +115,11 @@ def durable_refs(local, paths, state, private):
     with ThreadPoolExecutor(max_workers=4) as pool:
         return {oid for commits in pool.map(reachable, paths) for oid in commits}
 
-
 def gitdir(marker, prefix=b''):
     value = read(marker).rstrip(b'\r\n')
     if not value.startswith(prefix) or b'\0' in value or not value[len(prefix):]:
         raise Unverified('invalid Git worktree metadata')
     return Path(os.path.normpath(marker.parent / os.fsdecode(value[len(prefix):])))
-
 
 @dataclass(slots=True)
 class Proof:
@@ -198,7 +193,6 @@ def prove(local, root, admins, durable, allowed):
     missing = commits - durable
     reason = 'git-shallow-unpushed' if missing and (root / 'shallow').exists() else 'git-stash' if stashed else None
     return Proof(root, refs, missing, bool(missing or set(refs.values()) - commits), modified, untracked, reason)
-
 
 def publish_bundles(local, proofs, folder, state, dest, unit, row):
     published = []
