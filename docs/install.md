@@ -43,7 +43,7 @@ Authority is unchanged: exit codes of `policy-check`, `pick`, `alias-guard`, `re
 
 | Need | Check | Missing means |
 |---|---|---|
-| Python >= 3.8 (tested 3.12) with PyYAML | `python3 -c 'import yaml'` | exit 3, nothing written |
+| Python >= 3.11 (tested 3.12) with PyYAML | `python3 --version`; `python3 -c 'import yaml'` | Older Python is unsupported; missing PyYAML: exit 3, nothing written |
 | git on PATH; the toolkit is its own `git clone` of the repository | `git -C "$TK" rev-parse --show-toplevel` prints the toolkit path itself | exit 3 (`toolkit ... is not a git checkout`) when there is no Git metadata above it, nothing written |
 | Policy dir with `providers.json`, `aliases.json` | `--policy-dir` / `$POLICY_DIR`; the toolkit default is `$HOME` plus `common.POLICY_SUBPATH` | exit 3 |
 | omp config with a `modelRoles` object | `--omp-config` / `$OMP_CONFIG` (default `$HOME/.omp/agent/config.yml`) | exit 3 |

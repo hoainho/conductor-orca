@@ -23,6 +23,7 @@
     "task": {"type": "string"},
     "lineage": {"type": "string", "minLength": 1},
     "hook_context_id": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "hook_flags_start": {"type": ["array", "null"], "maxItems": 3, "items": {"type": "integer", "minimum": 0}},
     "harness": {"enum": ["omp", "claude"]},
     "account": {"type": ["string", "null"]},
     "credential_id": {"type": "integer", "minimum": 1},

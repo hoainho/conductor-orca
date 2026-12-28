@@ -1,4 +1,5 @@
 """Run route CLI entrypoints with a disposable OS-account home, independent of the child's HOME."""
+import http.client
 import os
 import platform
 import pwd
@@ -15,6 +16,17 @@ def main():
     sys.path.insert(0, str(root))
     if command == "dispatch":
         from conductor_orca import dispatch
+
+        connect = http.client.HTTPConnection.connect
+
+        def local_connect(connection):
+            if (connection.host, connection.port) == ("127.0.0.1", 3101):
+                if "FIXTURE_RECALL_PORT" not in os.environ:
+                    raise ConnectionRefusedError("No fixture NanoBrain")
+                connection.port = int(os.environ["FIXTURE_RECALL_PORT"])
+            return connect(connection)
+
+        http.client.HTTPConnection.connect = local_connect
 
         run = dispatch._run
 
