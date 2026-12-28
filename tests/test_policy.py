@@ -74,6 +74,16 @@ class PolicyCheckTest(unittest.TestCase):
         omp["retry"]["fallbackChains"]["devin/*"].append("minimax-code/MiniMax-M3.1-Flash:high")
         self.assertTrue(any(e["code"] == "minimax_fallback" for e in self.errors(omp)))
 
+    def test_profile_outcome_cutoff_validation(self):
+        self.write("profiles/personal.json", dict(PROFILE, require_outcome_from="2026-12-21T00:00:00Z"))
+        self.assertEqual(self.errors(), [])
+        for bad in ("2026-02-30", "", None, 42):
+            with self.subTest(cutoff=bad):
+                self.write("profiles/personal.json", dict(PROFILE, require_outcome_from=bad))
+                errors = self.errors()
+                self.assertTrue(any(e["source"] == "profiles/personal.json" and "require_outcome_from" in e["message"]
+                                    for e in errors), errors)
+
     def test_schema_error_is_reported(self):
         profile = clone(PROFILE)
         profile.pop("schema_version")

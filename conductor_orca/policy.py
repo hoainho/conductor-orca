@@ -4,6 +4,7 @@ import os
 import sys
 
 from .common import load_omp_config, load_policy, policy_dir, provider_of, selectors_of
+from .ledger import timestamp
 from .schema import validate
 
 
@@ -114,7 +115,12 @@ def check_policy(path=None, omp_config=None):
     _schema_errors("providers", providers, errors, "providers.json")
     _schema_errors("aliases", aliases, errors, "aliases.json")
     for name, profile in sorted(data["profiles"].items()):
-        _schema_errors("profile", profile, errors, "profiles/%s.json" % name)
+        source = f"profiles/{name}.json"
+        _schema_errors("profile", profile, errors, source)
+        cutoff = profile.get("require_outcome_from")
+        if isinstance(cutoff, str) and cutoff and timestamp(cutoff) is None:
+            _error(errors, "schema", f"{source}: require_outcome_from must be an ISO-8601 timestamp or date",
+                   source=source)
     _alias_owners(aliases, errors)
     omp_config = omp_config if omp_config is not None else load_omp_config()
     _minimax_policy(providers, omp_config, errors)
