@@ -1,7 +1,6 @@
 """Read-only Git evidence used by sweep, and self-contained recovery bundles."""
 from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -52,8 +51,8 @@ def validate_store(root, allowed_alternates=()):
             raise Unverified("unsupported Git metadata")
         if name.startswith("config") and os.path.lexists(path):
             with regular_file(path) as handle:
-                if re.search(rb"(?im)^\s*\[\s*include", handle.read()):
-                    raise Unverified("Git config includes external data")
+                if re.search(rb"(?im)^\s*\[\s*(?:include|filter)", handle.read()):
+                    raise Unverified("Git config includes external data or filters")
     info = root / "objects/info"
     if os.path.lexists(info) and not stat.S_ISDIR(info.lstat().st_mode):
         raise Unverified("Git objects/info is not physical")
@@ -68,7 +67,7 @@ def validate_store(root, allowed_alternates=()):
         raise Unverified("Git HTTP alternates are not durable")
     # In a normal store Git only looks in fanout directories, packs and refs.
     # Reject links there before Git gets a chance to open an outside object.
-    for start in (root / "objects", root / "refs", root / "logs"):
+    for start in (root / "objects", root / "refs", root / "logs", root / "worktrees"):
         if not os.path.lexists(start):
             continue
         pending = [start]
@@ -104,7 +103,6 @@ class DurableObjects:
     def __init__(self, local, paths, state, private_name):
         self.local = local
         self.stores = []
-        self.sizes = {}
         self.known = {}
         for path in paths:
             if (not path.is_absolute() or path.resolve() != path or path.is_relative_to(state)
@@ -130,53 +128,36 @@ class DurableObjects:
         cache.update(dict.fromkeys(pending))
         return {oid for oid, kind in expected.items() if cache[oid] == kind}
 
-    def blob_sizes(self):
-        if not self.sizes:
-            for root, name in self.stores:
-                sizes = self.sizes.setdefault(name, set())
-                lines = git(self.local, root, "cat-file", "--batch-all-objects",
-                            "--batch-check=%(objecttype) %(objectsize)", "--unordered").splitlines()
-                sizes.update(int(line[5:]) for line in lines if line.startswith(b"blob "))
-        return self.sizes
-
-    def blob_ids(self, path, info):
-        return blob_ids(path, info, (name for name, sizes in self.blob_sizes().items() if info.st_size in sizes))
-
-
-def blob_ids(path, info, formats):
-    digests = [hashlib.new(name, usedforsecurity=False) for name in formats]
-    if not digests:
-        return ()
-    header = b"blob %d\0" % info.st_size
-    for digest in digests:
-        digest.update(header)
-    with regular_file(path) as handle:
-        if identity(os.fstat(handle.fileno())) != identity(info):
-            raise Unverified("file changed before Git hash")
-        while data := handle.read(1024 * 1024):
-            for digest in digests:
-                digest.update(data)
-        if identity(os.fstat(handle.fileno())) != identity(info):
-            raise Unverified("file changed during Git hash")
-    return tuple(digest.hexdigest().encode("ascii") for digest in digests)
-
 
 def identity(info):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_blocks, info.st_mtime_ns,
             info.st_ctime_ns, info.st_nlink, getattr(info, "st_flags", 0))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class RepoProof:
+    root: Path
     durable_needed: dict
     bundle_refs: dict
     object_format: str
-    checkout_index: dict
 
 
-def repo_proof(local, root, durable):
+def checkout_clean(local, root):
+    return not git(local, root, f"--work-tree={root.parent}", "status", "--porcelain=v1", "--ignored",
+                   "--untracked-files=normal", "--ignore-submodules=all", "--no-renames")
+
+
+def worktree_gitdir(marker):
+    with regular_file(marker) as handle:
+        raw = handle.read(8193).rstrip(b"\r\n")
+    if not raw.startswith(b"gitdir: ") or len(raw) > 8192 or b"\0" in raw or b"\n" in raw:
+        raise Unverified("invalid linked Git marker")
+    return Path(os.path.normpath(marker.parent / os.fsdecode(raw[8:])))
+
+
+def repo_proof(local, root, durable, *, linked=()):
     validate_store(root, durable.alternates)
-    if os.path.lexists(root / "worktrees") or os.path.lexists(root / "modules"):
+    if (not linked and os.path.lexists(root / "worktrees")) or os.path.lexists(root / "modules"):
         raise Unverified("Git store owns linked checkout(s) or submodule(s)")
     lines = git(local, root, "for-each-ref", "--format=%(objectname) %(refname)").splitlines()
     refs = {}
@@ -190,16 +171,23 @@ def repo_proof(local, root, durable):
     head = git(local, root, "rev-parse", "--verify", "HEAD").strip()
     if not OID.fullmatch(head):
         raise Unverified("invalid Git HEAD")
-    # Include detached HEAD and reflog-only commits, not just branch tips.
-    if head not in refs.values():
-        refs[b"refs/sweep-recovery/HEAD"] = head
-    extra = git(local, root, "rev-list", "--reflog", "--not", "--all", "HEAD").splitlines()
+    # Keep detached HEADs and reflog-only commits, not just branch tips.
+    heads = [head]
+    for marker in linked:
+        oid = git(local, marker, "rev-parse", "--verify", "HEAD").strip()
+        if not OID.fullmatch(oid):
+            raise Unverified("invalid linked Git HEAD")
+        heads.append(oid)
+    for tip in dict.fromkeys(heads):
+        if tip not in refs.values():
+            refs[b"refs/sweep-recovery/HEAD/" + tip] = tip
+    extra = git(local, root, "rev-list", "--reflog", "--not", "--all", *heads).splitlines()
     for oid in extra:
         if not OID.fullmatch(oid):
             raise Unverified("invalid Git reflog")
         refs.setdefault(b"refs/sweep-recovery/reflog/" + oid, oid)
     ids = tuple(dict.fromkeys(git(local, root, "rev-list", "--objects", "--no-object-names",
-                                  "--all", "--reflog", "HEAD").splitlines() + list(refs.values())))
+                                  "--all", "--reflog", *heads).splitlines() + list(refs.values())))
     if not all(OID.fullmatch(oid) for oid in ids):
         raise Unverified("invalid Git history")
     objects = object_types(local, root, ids)
@@ -207,22 +195,19 @@ def repo_proof(local, root, durable):
         raise Unverified("Git history has missing objects")
     # The index may be the only owner of a staged blob, even if the file in the
     # checkout no longer has its bytes. Do not remove a store in that situation.
-    index = {}
-    if os.path.lexists(root / "index"):
-        if not stat.S_ISREG((root / "index").lstat().st_mode):
-            raise Unverified("Git index is not a regular file")
-        names = git(local, root, "ls-files", "--stage", "-z").split(b"\0")
-        index_blobs = {}
-        for line in names[:-1]:
-            header, path = line.split(b"\t", 1)
-            mode, oid, stage = header.split()
-            if not OID.fullmatch(oid) or mode == b"160000" or stage != b"0":
-                raise Unverified("Git index has submodules or unmerged entries")
-            index[path] = (mode, oid)
-            if oid not in objects:
-                index_blobs[oid] = b"blob"
-        if len(durable.matching(index_blobs)) != len(index_blobs):
-            raise Unverified("Git index has unique staged data")
+    staged = {}
+    for gitdir in (root, *linked):
+        if os.path.lexists(gitdir / "index"):
+            if not stat.S_ISREG((gitdir / "index").lstat().st_mode):
+                raise Unverified("Git index is not a regular file")
+            for line in git(local, gitdir, "ls-files", "--stage", "-z").split(b"\0")[:-1]:
+                mode, oid, stage = line.split(b"\t", 1)[0].split()
+                if not OID.fullmatch(oid) or mode == b"160000" or stage != b"0":
+                    raise Unverified("Git index has submodules or unmerged entries")
+                if oid not in objects:
+                    staged[oid] = b"blob"
+    if durable.matching(staged) != staged.keys():
+        raise Unverified("Git index has unique staged data")
     present = durable.matching(objects)
     missing = set(objects) - present
     bundle_refs = {ref: oid for ref, oid in refs.items() if oid in missing}
@@ -237,7 +222,7 @@ def repo_proof(local, root, durable):
             bundle_refs = refs
             covered = objects.keys()
     required = {oid: kind for oid, kind in objects.items() if oid not in covered}
-    return RepoProof(required, bundle_refs, "sha1" if len(head) == 40 else "sha256", index)
+    return RepoProof(root, required, bundle_refs, "sha1" if len(head) == 40 else "sha256")
 
 
 def create_bundle(local, root, proof, tmp_root, destination):

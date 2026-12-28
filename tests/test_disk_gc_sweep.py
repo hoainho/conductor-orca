@@ -30,8 +30,9 @@ class SweepTests(unittest.TestCase):
         self.state.mkdir()
         self.report = self.state / 'storage-report.json'
         self.settings = {'approved_by': 'owner', 'approved_ref': 'item:393', 'durable_repos': [],
-                         'report_only_patterns': {'playpark': ['playpark|zoey'], 'smartosc': ['smartosc']},
-                         'item_bots': ['boss']}
+                         'report_only_patterns': {'playpark': ['playpark|zoey'], 'smartosc': ['smartosc']}}
+        self.bots = [{'id': 'boss', 'name': 'BOSS'}, {'id': 'studio', 'name': 'Studio', 'server': None},
+                     {'id': 'remote', 'name': 'Remote', 'server': {'on': 'mini'}}]
         self.config = self.home / 'retention.json'
         self.ledger = self.put('orca-ledger.jsonl', '')
         self.keep = self.put('keep.tsv', '# fixture\nitem:300\ttest\towner\t2026-12-28\n')
@@ -63,9 +64,12 @@ class SweepTests(unittest.TestCase):
         path.write_bytes(value if isinstance(value, bytes) else value.encode())
         return path
 
-    def launch(self, name, ident, item=101, company='personal', worktree='/workspace/shared', hook=False):
-        row = dict(checkpoint_id=name, dispatch=ident, dispatch_event='dispatch', item=item,
-                   company=company, bot='boss', worktree_path=worktree, ts='2026-12-01T06:00:00Z')
+    def launch(self, name, ident, item=101, company='personal', worktree='/workspace/shared', hook=False,
+               ts='2026-12-01T06:00:00Z', event='dispatch'):
+        row = dict(checkpoint_id=name, dispatch=ident, dispatch_event=event, item=item,
+                   bot='boss', worktree_path=worktree, ts=ts)
+        if company is not None:
+            row['company'] = company
         if hook:
             row['hook_context_id'] = name
         with self.ledger.open('a') as out:
@@ -95,8 +99,15 @@ class SweepTests(unittest.TestCase):
                 result = dict(workers=page, scope={'source': self.scope},
                               page={'total': len(workers) + self.total_delta, 'hasMore': bool(next_cursor),
                                     'nextCursor': next_cursor})
+            elif args[:2] == ['bot', 'list']:
+                if self.bots is None:
+                    raise disk_gc.Unverified('bot list unavailable')
+                result = {'bots': self.bots}
             elif args[:3] == ['bot', 'item', 'list']:
-                result = {'items': [row for row in self.items.values() if row['status'] == 'in_progress'],
+                bot = args[args.index('--bot') + 1].lower()
+                self.assertIn(bot, ('boss', 'studio'))
+                result = {'items': [row for row in self.items.values()
+                                    if row.get('bot', 'boss') == bot and row['status'] == 'in_progress'],
                           'nextCursor': None}
             elif args[:3] == ['bot', 'item', 'show']:
                 row = self.items[int(args[args.index("--environment") + 2])]
@@ -168,7 +179,6 @@ class SweepTests(unittest.TestCase):
         for ext in ('.f32le', '.raw', '.pcm', '.exr', '.png', '.jpg', '.webp', '.gif', '.mp4', '.mov', '.webm'):
             expected[self.put('scratch/captures/capture' + ext)] = 'media'
         dupe = self.put('scratch/content/copy.txt', (durable / 'proof.txt').read_bytes())
-        expected[dupe] = 'git-blob'
         unique = self.put('scratch/content/private.bin')
         repo = self.state / 'scratch/copy/archived-store'
         repo.parent.mkdir(parents=True)
@@ -180,14 +190,14 @@ class SweepTests(unittest.TestCase):
         blank.mkdir()
         doc = self.sweep()
         self.assertEqual(self.deletions(doc), expected)
-        self.assertTrue(all(p.exists() for p in (*expected, unique, *reserved, blank)))
+        self.assertTrue(all(p.exists() for p in (*expected, dupe, unique, *reserved, blank)))
         self.assertFalse((self.state / '.sweep-stage').exists())
         self.assertFalse((self.state / 'disk-gc.lock').exists())
         self.assertEqual(stat.S_IMODE(self.report.stat().st_mode), 0o600)
         applied = self.sweep('--apply')
         self.assertEqual(self.deletions(applied), expected)
         self.assertTrue(all(not p.exists() for p in expected))
-        self.assertTrue(all(p.exists() for p in (unique, *reserved, blank)))
+        self.assertTrue(all(p.exists() for p in (dupe, unique, *reserved, blank)))
 
     def test_apply_gates_and_missing_orca(self):
         media = self.put('scratch/folder/capture.png')
@@ -452,8 +462,196 @@ class SweepTests(unittest.TestCase):
     def test_checkpoint_dispatch_and_utc(self):
         self.launch('new-lane', 'ctx_new')
         self.assertEqual(disk_gc.dispatch_index(self.ledger, ['new-lane'])['new-lane'][1], ['ctx_new'])
-        from conductor_orca.disk_gc_sweep import dispatched_time
+        from conductor_orca.disk_gc_observe import dispatched_time
         self.assertEqual(dispatched_time('2026-09-03 08:15:00').tzinfo, timezone.utc)
+
+    def enable_slots(self):
+        self.settings['slots_expire_from'] = '2026-12-01T06:00:00+00:00'
+
+    def slot(self, name, filename='notes.txt', **launch):
+        self.launch(name, name, **launch)
+        self.workers.append(self.worker(name))
+        return self.put(f'claude-dispatch/{name}/scratch/{filename}')
+
+    def test_slots_first_launch_and_whole_tree_clock(self):
+        self.enable_slots()
+        self.settings['slot_quiet_days'] = 8
+        before = self.slot('before', ts='2026-12-01T12:59:59+07:00')
+        self.launch('before', 'handoff-before', ts='2026-12-04T00:00:00Z', event='handoff')
+        self.workers.append(self.worker('handoff-before'))
+        after = self.slot('after')
+        self.launch('after', 'handoff-after', ts='2026-12-03T00:00:00Z', event='handoff')
+        self.workers.append(self.worker('handoff-after'))
+        recent = self.slot('recent')
+        dependency = self.put(recent.parent / 'node_modules/new-entry')
+        os.utime(dependency, (self.clock - 7 * DAY, self.clock - 7 * DAY))
+        result = self.sweep('--apply')
+        self.assertEqual(self.deletions(result), {after: 'slot'})
+        self.assertTrue(before.exists() and recent.exists() and dependency.exists())
+        self.assertTrue(after.parent.is_dir() and not after.exists())
+
+    def test_slots_ledger_privacy_keep_and_cross_bot_exact_path(self):
+        self.enable_slots()
+        protected = self.slot('open', 'nested/keep me.txt', company='pixelforge')
+        sibling = self.put(protected.with_name('keep me.txt-copy'))
+        loose = self.put(protected.parent / 'scope.json')
+        run = self.put(protected.parent / 'run.json')
+        self.items[299] = {'number': 299, 'bot': 'studio', 'status': 'in_progress',
+                           'events': [{'body': f'Keep `{protected}`.'}]}
+        kept = self.slot('kept', item=300)
+        keep_path = self.slot('kept-path', item=301)
+        with self.keep.open('a') as out:
+            out.write(f'{keep_path}\tproof\towner\t2026-12-28\n')
+        private = self.slot('private', 'legacy.png', company='playpark')
+        missing = self.slot('missing-company', 'legacy.png', company=None)
+        result = self.sweep('--apply')
+        self.assertEqual(self.deletions(result), {sibling: 'slot'})
+        self.assertTrue(all(p.exists() for p in (protected, loose, run, kept, keep_path, private, missing)))
+
+    def test_slot_reopened_worker_and_late_open_item_restore(self):
+        self.enable_slots()
+        target = self.slot('reopened')
+        self.late_workers.append(self.worker('resumed', active=True))
+        report = self.sweep('--apply')
+        self.assertTrue(target.is_file())
+        self.assertEqual(report['deferred'][0]['reason'], 'worker-changed-after-stage')
+        self.late_workers.clear()
+        self.clock += 1
+        orig = self.observation
+        def add_reference(local, *argv, **kwargs):
+            if argv[1:3] == ('bot', 'list') and not target.exists():
+                self.items[299] = {'number': 299, 'bot': 'studio', 'status': 'in_progress', 'path': str(target)}
+            return orig(local, *argv, **kwargs)
+        with mock.patch.object(self, 'observation', side_effect=add_reference):
+            report = self.sweep('--apply')
+        self.assertTrue(target.is_file())
+        self.assertEqual(report['deferred'][0]['reason'], 'open-item-reference-after-stage')
+
+    def test_slot_clone_bundle_round_trip_and_stash(self):
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        scope = self.put('claude-dispatch/git/scope.json')
+        scratch = self.slot('git').parent
+        repo, stashed = scratch / 'clone', scratch / 'stashed'
+        for path in (repo, stashed):
+            self.git(self.home, 'clone', str(durable), str(path))
+        (repo / 'proof.txt').write_text('not on origin\n')
+        self.git(repo, 'commit', '-am', 'unpublished')
+        tip = self.git(repo, 'rev-parse', 'HEAD')
+        (stashed / 'proof.txt').write_text('stash payload')
+        self.git(stashed, 'stash', 'push')
+        result = self.sweep('--apply')
+        self.assertEqual(self.deletions(result)[repo], 'slot')
+        self.assertFalse(repo.exists())
+        self.assertEqual(self.git(stashed, 'show', 'stash:proof.txt'), b'stash payload')
+        [bundle] = scope.parent.glob('*.bundle')
+        restored = self.home / 'restored'
+        self.git(self.home, 'clone', '-b', 'main', str(bundle), str(restored))
+        self.assertEqual(self.git(restored, 'rev-parse', 'HEAD'), tip)
+        self.assertEqual((restored / 'proof.txt').read_text(), 'not on origin\n')
+
+    def test_slot_linked_worktrees_all_inside_or_all_held(self):
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        scratch = self.slot('linked').parent
+        for label in ('internal', 'external', 'protected'):
+            primary = scratch / label
+            self.git(self.home, 'clone', str(durable), str(primary))
+            linked = (self.home if label == 'external' else scratch) / f'{label}-linked'
+            self.git(primary, 'worktree', 'add', '-b', label, str(linked))
+        nested = scratch / 'internal/subtrees/nested'
+        self.git(scratch / 'internal', 'worktree', 'add', '--detach', str(nested))
+        self.git(nested, 'commit', '--allow-empty', '-m', 'linked checkout detached commit')
+        oid = self.git(nested, 'rev-parse', 'HEAD')
+        pinned = scratch / 'protected-linked/proof.txt'
+        self.items[299] = {'number': 299, 'status': 'in_progress', 'path': str(pinned)}
+        self.sweep('--apply')
+        self.assertFalse((scratch / 'internal').exists() or (scratch / 'internal-linked').exists())
+        [bundle] = scratch.parent.glob('*.bundle')
+        self.assertIn(oid, self.git(durable, 'bundle', 'list-heads', str(bundle)))
+        for path in (scratch / 'external', self.home / 'external-linked',
+                     scratch / 'protected', pinned.parent):
+            self.assertEqual(self.git(path, 'show', 'HEAD:proof.txt'), b'committed source')
+
+    def test_slot_process_and_bad_git_leave_other_slots_eligible(self):
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        busy = self.slot('busy')
+        self.process_paths.append(busy.parent)
+        scratch = self.slot('mixed').parent
+        repo = scratch / 'broken-git'
+        self.git(self.home, 'clone', str(durable), str(repo))
+        (repo / '.git/HEAD').write_text('broken head\n')
+        report = self.sweep('--apply', status=1)
+        self.assertEqual(self.deletions(report), {scratch / 'notes.txt': 'slot'})
+        self.assertTrue(busy.exists() and (repo / 'proof.txt').exists())
+        self.assertTrue(any(str(repo) in error for error in report['errors']))
+
+    def test_retention_slot_validation_and_bot_discovery_gate(self):
+        for key, value in [('slots_expire_from', '2026-12-01T06:00'), ('slots_expire_from', False),
+                           ('slot_quiet_days', 6), ('slot_quiet_days', 7.5), ('slot_quiet_days', True)]:
+            with self.subTest(key=key, value=value):
+                self.settings[key] = value
+                self.sweep(status=1)
+                del self.settings[key]
+        media = self.put('scratch/legacy/capture.png')
+        self.bots = None
+        report = self.sweep('--apply', status=1)
+        self.assertTrue(media.exists() and report['apply_refused'])
+
+    def test_hashed_legacy_build_requires_every_signal(self):
+        self.enable_slots()
+        cases = ('base-dist', 'dist-cand', 'build-release', 'final-build', 'package-dist',
+                 'dist-source', 'shallow-dist', 'dist-no-index', 'dist-index-src', 'git-dist', 'finaldist')
+        for name in cases:
+            root = self.state / 'scratch/snapshot' / name
+            if name != 'dist-no-index':
+                self.put(root / 'index.html')
+            else:
+                self.put(root / 'capture.png')
+            for i in range(4 if name == 'shallow-dist' else 5):
+                self.put(root / f'assets/app{i}-B3kd9QxZ.{"js" if i % 2 else "css"}')
+            extra = {'package-dist': 'nested/package.json', 'dist-source': 'nested/source.blend',
+                     'dist-index-src': 'src/file.js', 'git-dist': 'nested/.git'}
+            if name in extra:
+                self.put(root / extra[name])
+        result = self.sweep('--apply')
+        self.assertEqual(self.deletions(result), {self.state / 'scratch/snapshot' / name: 'build' for name in cases[:4]})
+
+    def test_item_token_exact_uuid_and_mktemp_suffix(self):
+        uuid = self.put('scratch/53e7300c-3000-4bd1-8888-000000000000/capture.png')
+        ledger_uuid = self.put('scratch/caa52397-b7ab-4e52-a5d4-55130496f70e/capture.png')
+        self.launch(ledger_uuid.parent.name, 'ledger-uuid', item=300)
+        self.workers.append(self.worker('ledger-uuid'))
+        kept = [self.put(f'scratch/{name}/capture.png') for name in ('wp300-abc', 'nick-300-x')]
+        other = self.put('scratch/nick-1300-x/capture.png')
+        mktemp = self.put('scratch/475-independent.jlAFH0D3/capture.png')
+        with self.keep.open('a') as out:
+            out.write('item:3\tproof\towner\t2026-12-28\n')
+        report = self.sweep('--apply')
+        self.assertEqual(self.deletions(report), dict.fromkeys((uuid, other, mktemp), 'media'))
+        self.assertEqual(self.entries(report)[mktemp.parent]['items'], [475])
+        self.assertTrue(all(p.exists() for p in (*kept, ledger_uuid)))
+
+    def test_owner_review_groups_old_unknown_and_omits_protected(self):
+        base = self.state / 'scratch/475-old'
+        for filename in ('visuals/scene.a', 'visuals/nested/scene.b', 'outside/small.a'):
+            self.put(base / filename, b'a' * 11 * 1024**2)
+        for name in ('playpark-old', 'smartosc-old', '300-old'):
+            self.put(f'scratch/{name}/known/big.a', b'x' * 20 * 1024**2)
+        media = self.put(base / 'visuals/snapshot.png', b'x' * 20 * 1024**2)
+        result = self.sweep()
+        self.assertIn(media, self.deletions(result))
+        [row] = result['owner_review']
+        self.assertEqual(Path(row['path']), base / 'visuals')
+        self.assertEqual(row['items'], [475])
+        self.assertGreaterEqual(row['age_days'], 7)
+        self.assertEqual(row['allocated_bytes'], sum((base / p).stat().st_blocks * 512
+                                                    for p in ('visuals/scene.a', 'visuals/nested/scene.b')))
+        self.assertEqual(row['reasons'], {'unknown-content': row['allocated_bytes']})
 
     def test_old_mode_rejected_and_launch_agent_is_uninstalled_template(self):
         result = subprocess.run([sys.executable, BIN, 'scratch'], capture_output=True, text=True)

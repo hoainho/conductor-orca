@@ -88,6 +88,7 @@ def dispatch_index(path, contexts):
     rows, keys = [], []
     by_key = defaultdict(list)
     launches = set()
+    first = {}
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), encoding="utf-8") as handle:
         if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
@@ -105,12 +106,21 @@ def dispatch_index(path, contexts):
             keys.append(ids)
             event = row.get("dispatch_event")
             launch = event in ("dispatch", "handoff")
+            stamp = ledger_time(row.get("ts"))
             if launch:
                 launches.update(value for key in ("hook_context_id", "checkpoint_id")
                                 if isinstance(value := row.get(key), str) and value)
+                checkpoint = row.get("checkpoint_id")
+                if isinstance(checkpoint, str) and checkpoint:
+                    company = row.get("company")
+                    company = company.casefold() if isinstance(company, str) else None
+                    previous = first.get(checkpoint)
+                    if previous is None or stamp is None or (previous[0] is not None and stamp < previous[0]):
+                        first[checkpoint] = (stamp, company)
+                    elif stamp == previous[0] and company != previous[1]:
+                        first[checkpoint] = (stamp, None)
             rows.append((item_number(row.get("item")), row.get("bot"), row.get("company"),
-                         ledger_time(row.get("ts")), row.get("dispatch") if launch else None,
-                         launch, row.get("worktree_path")))
+                         stamp, row.get("dispatch") if launch else None, launch, row.get("worktree_path")))
 
     index, components = {}, {}
     for context in by_key if contexts is None else contexts:
@@ -151,6 +161,9 @@ def dispatch_index(path, contexts):
                 components[key] = component
         info, dispatches = components[context]
         index[context] = (info, dispatches if context in launches else [])
+        if context in first:
+            # The shared component tracks all handoffs; expiration belongs to this checkpoint alone.
+            index[context] = (info | {"first_launch": first[context]}, index[context][1])
     return index
 
 
