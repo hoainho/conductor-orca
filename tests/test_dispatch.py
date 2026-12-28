@@ -441,6 +441,15 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("has no final outcome", result.stderr)
 
+    def test_human_outcome_on_harness_row_satisfies_the_gate(self):
+        row = self.outcome_predecessor()
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp",
+                                  review="accepted", outcome="accepted")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
     def test_append_only_result_replacement_satisfies_the_gate(self):
         self.outcome_predecessor()
         command = [sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result", "--profile",

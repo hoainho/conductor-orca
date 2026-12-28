@@ -186,6 +186,13 @@ else:
             self.assertNotIn("success", groups[role])
         self.assertEqual(result["overdue"][0]["run_status"], "succeeded")
 
+    def test_human_outcome_on_harness_row_counts_in_report(self):
+        row = launch("review", self.work, role="review")
+        self.assertEqual(self.run_report([row, dict(row, dispatch_event=None, harness="omp",
+                                                   review="send_back", outcome="send_back")],
+                                         {"review": "completed"})["total"]["review"],
+                         {"accepted": 0, "send_back": 1, "missing": 0})
+
     def test_overdue_excludes_handoff_predecessor_but_not_unresolved_retry(self):
         first = launch("first", self.work, lineage="work")
         retry = dict(launch("retry", self.work, lineage="work", ts=fmt(1500)), dispatch_event="handoff", retry_of="first")
