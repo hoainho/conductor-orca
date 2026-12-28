@@ -22,6 +22,8 @@ import stat
 SCHEMA_VERSION = 1
 MAX_COMMAND = 300
 SEEN_LIMIT = 500
+SCOPE_HISTORY = "scope-warned|"
+SCOPE_FINDING = "file_out_of_scope|"
 _SECRETS = (
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (re.compile(r"\b(?:gh[oprsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b"), "[REDACTED]"),
@@ -242,15 +244,29 @@ def session_token(session_id):
 def peek_unseen(session_id, keys, env=None, path=None):
     """Keys not yet reported for this session. Nothing is recorded until mark_seen()."""
     state = load_state("seen", env, path) or {}
-    seen = state.get(session_id or "-", [])
+    seen = set(state.get(session_id or "-", ()))
     return [k for k in keys if k not in seen]
+
+
+def scope_warnings(session_id, env=None):
+    state = load_state("seen", env) or {}
+    keys = state.get(session_id or "-", ())
+    return {k[len(SCOPE_HISTORY):] if k.startswith(SCOPE_HISTORY) else k[len(SCOPE_FINDING):].rsplit("|", 1)[0]
+            for k in keys if k.startswith((SCOPE_HISTORY, SCOPE_FINDING))}
 
 
 def mark_seen(session_id, keys, env=None, path=None):
     with _Locked(env, path, ".seen.json") as box:
         state = _read_json(box.dirfd, box.name) or {}
         seen = state.get(session_id or "-", [])
-        state[session_id or "-"] = (seen + [k for k in keys if k not in seen])[-SEEN_LIMIT:]
+        known = set(seen)
+        recent = [k for k in seen if not k.startswith(SCOPE_HISTORY)]
+        recent.extend(k for k in keys if k not in known)
+        # Keep only the path of evicted scope findings, for later undo detection.
+        history = {k for k in seen if k.startswith(SCOPE_HISTORY)}
+        history.update(SCOPE_HISTORY + k[len(SCOPE_FINDING):].rsplit("|", 1)[0]
+                       for k in recent[:-SEEN_LIMIT] if k.startswith(SCOPE_FINDING))
+        state[session_id or "-"] = recent[-SEEN_LIMIT:] + sorted(history)
         while len(state) > 50:
             state.pop(next(iter(state)))
         _write_json(box.dirfd, box.name, state)
