@@ -61,6 +61,18 @@ Confinement: from the environment the flag path must stay under `<HOME>/.conduct
 
 Post checks pair each isolated tool call with its own `PreToolUse` snapshot (session ID and tool use ID), so previously dirty files and already-weakened tests are not blamed on a later call. Changes between calls, during overlapping calls, or without a matching Pre snapshot are written only as `unattributed_change` notes (`decision: note`): the shared worktree diff does not establish who made them. `PostToolBatch` retires calls listed in the batch. `Stop` and `UserPromptSubmit` close the current agent's remaining calls, such as permission denials or interruptions with no Post event, and note any outstanding drift once. If those hooks do not run, the next Pre retires entries at least 15 minutes old before testing for overlap. An isolated failed call is checked through `PostToolUseFailure`. If the worktree cannot be inspected, the hook reports `check_unavailable` once per session.
 
+A change that restores a file to its pre-call Git base contents and mode is not a violation. Removing a file absent from the base is not test weakening; for an out-of-scope path, the first removal is still flagged unless the session already received a scope warning for that path. A protected file that was deleted and then recreated is checked against its base text. Committing a weakening in the same call does not hide it.
+
+### Snapshot read limits
+* `snapshot_metadata_only` is a ledger note (`decision: note`), not a block or a scope violation. It is written once per session when an ordinary file cannot be hashed within the snapshot read limits: 5 MiB per file, up to 64 MiB and 2,048 ordinary file opens per snapshot. The hook compares those files by size, modification/change times, device, inode and mode instead. Metadata-only comparisons can report a `chmod` or replace-and-restore as a change even when bytes are the same.
+* Tests, test config and snapshots are hashed in full outside that budget. The hook caches at most 100 protected texts of up to 256 KiB each and can read up to 2 MiB of the current text for a comparison when needed. For symlinks already in Git's changed-path set, the snapshot observes regular targets even if they are ignored or outside the worktree. A clean tracked symlink is not in that set. Special files and directories are not read as file content.
+* If a background process still holds an open `mmap` when Post runs, the bytes can change before the file metadata does. The hook may miss the change at Post and only record unattributed drift on a later hook.
+
+### Downgrade the guard during a session
+Start a new Claude session, or wait for all active tool calls to finish and move **only that session's** `hook-flags.jsonl.calls-<token>.json` aside before running the older hook. If `CONDUCTOR_HOOK_FLAGS` is set, use that path as the prefix instead. `<token>` is the first 16 lowercase hex characters of the SHA-256 of the exact Claude session ID. Do not move the ledger, the de-duplication file, another session's snapshot or any lock file. This resets only the saved snapshot for that session; the next Pre starts a fresh baseline.
+
+Older hooks expect a `digests` field in the saved snapshot. The newer snapshot format has `files` instead, so the older hook fails closed with `KeyError: 'digests'` on Pre (and can fail on a pending Post with `KeyError: 'before'`). Removing and reinstalling the hook settings does not migrate the snapshot.
+
 ## Install into a worktree (never global)
 ```sh
 bin/install-claude-hooks /path/to/worktree --scope-file /path/to/scope.json            # dry run: prints the settings that would be written

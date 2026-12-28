@@ -81,6 +81,14 @@ def _observe(state, payload, env, snap, dropped, stderr):
     state["observed"] = snap
 
 
+def _scope_warnings(payload, env, stderr):
+    try:
+        return flag_writer.scope_warnings(payload.get("session_id"), env)
+    except OSError as exc:
+        print("conductor guard: could not read prior scope warnings (%s)" % exc, file=stderr)
+        return set()
+
+
 def _track(payload, mode, env, stderr, *, paths=None):
     """Pair Pre/Post by tool ID; a shared worktree diff cannot prove authorship within an overlap."""
     event = payload.get("hook_event_name")
@@ -108,7 +116,7 @@ def _track(payload, mode, env, stderr, *, paths=None):
                     del calls[key]
                 before = previous
                 if expired or not calls:
-                    before, _, dropped = guard_rules.snapshot(paths, env, previous)
+                    before, _, dropped, _ = guard_rules.snapshot(paths, env, previous)
                     window = "before open tool calls expired" if expired else "between tool calls"
                     _note_unattributed(payload, env, previous, before, window, stderr)
                     _observe(state, payload, env, before, dropped, stderr)
@@ -159,7 +167,7 @@ def _track(payload, mode, env, stderr, *, paths=None):
                 window = "without a matching Pre snapshot"
 
             paths = guard_rules.Paths(payload, env)
-            snap, base, dropped = guard_rules.snapshot(paths, env, previous)
+            snap, base, dropped, against_before = guard_rules.snapshot(paths, env, previous)
             if window:
                 drift = _note_unattributed(payload, env, previous or {}, snap, window, stderr)
                 if orphan and calls and drift:
@@ -173,7 +181,8 @@ def _track(payload, mode, env, stderr, *, paths=None):
                         calls[key] = {"uses_observed": True}
                 findings = [] if snap is not None or cleanup else [guard_rules.unavailable_finding("no worktree snapshot")]
             else:
-                findings = guard_rules.evaluate_post(payload, env, before, observation=(paths, snap, base))
+                findings = guard_rules.evaluate_post(payload, env, before, observation=(paths, snap, base, against_before),
+                                                     scope_warnings=lambda: _scope_warnings(payload, env, stderr))
             if not cleanup and matched and call_id:
                 state["last_finding"] = {"id": call_id, "findings": findings}
             _observe(state, payload, env, snap, dropped, stderr)

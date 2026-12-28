@@ -4,11 +4,16 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import unittest
 from time import monotonic
 from unittest.mock import patch
 
-from tests.test_claude_hooks import Sandbox, flag_writer, guard_rules
+from tests.test_claude_hooks import GIT_ID, Sandbox, flag_writer, guard_rules
+
+
+STRONG = "def test_cart():\n    assert cart() == 3\n"
+WEAK = "def test_cart():\n    pass\n"
 
 
 class SnapshotCacheTest(unittest.TestCase):
@@ -35,6 +40,24 @@ class SnapshotCacheTest(unittest.TestCase):
 
     def post(self, call_id, **extra):
         return self.event("PostToolUse", call_id, **extra)
+
+    def git(self, *args):
+        return subprocess.run(["git", *GIT_ID, *args], cwd=self.wt, env=self.box.env,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def put(self, rel, text):
+        path = self.wt / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def commit(self, *paths):
+        self.git("add", "--", *paths)
+        self.git("commit", "-qm", "fixture")
+
+    def assert_flag_paths(self, flag, *paths):
+        self.assertEqual(self.box.flag_lines()[-1]["flag"], flag)
+        self.assertEqual(self.box.flag_lines()[-1]["paths"], list(paths))
 
     def budget(self, bytes_, files=100):
         for name, value in (("SNAPSHOT_READ_BYTES", bytes_), ("SNAPSHOT_READ_FILES", files)):
@@ -80,7 +103,7 @@ class SnapshotCacheTest(unittest.TestCase):
         self.pre("next")
         self.assertEqual(self.box.flag_lines(), [])
 
-    def test_metadata_only_file_edit_delete_and_recreate_are_flagged_once_each(self):
+    def test_metadata_only_edits_and_recreation_flag_but_warned_undo_does_not(self):
         self.budget(6)
         (self.wt / "a-fills-budget").write_bytes(b"abcdef")
         with patch("hashlib.sha1", wraps=hashlib.sha1) as sha:
@@ -92,7 +115,7 @@ class SnapshotCacheTest(unittest.TestCase):
         self.assertIn("rogue.txt", self.post("rewrite"))
         self.pre("delete")
         self.rogue.unlink()
-        self.assertIn("rogue.txt", self.post("delete"))
+        self.assertEqual(self.post("delete"), "")
         self.pre("recreate")
         self.rogue.write_bytes(b"change")
         self.assertIn("rogue.txt", self.post("recreate"))
@@ -100,7 +123,7 @@ class SnapshotCacheTest(unittest.TestCase):
         self.assertEqual(self.post("quiet"), "")
         self.assertEqual([(r["flag"], r["decision"]) for r in self.box.flag_lines()], [
             ("snapshot_metadata_only", "note"), ("file_out_of_scope", "flag"),
-            ("file_out_of_scope", "flag"), ("file_out_of_scope", "flag"),
+            ("file_out_of_scope", "flag"),
         ])
 
     def test_file_modified_while_both_snapshots_are_over_budget_is_attributed(self):
@@ -116,25 +139,244 @@ class SnapshotCacheTest(unittest.TestCase):
         self.assertEqual([r["session_id"] for r in self.box.flag_lines() if r["flag"] == "snapshot_metadata_only"],
                          ["snapshot", "other"])
 
-    def test_restore_that_removes_a_file_from_the_git_diff_is_still_attributed(self):
-        tracked = self.wt / "src" / "a.py"
-        tracked.write_text("previous edit\n")
-        self.box.env["CONDUCTOR_FILES_IN_SCOPE"] = "rogue.txt"
+    def test_restoring_a_dirty_test_to_base_does_not_flag_scope_or_weakening(self):
+        self.box.env["CONDUCTOR_FILES_IN_SCOPE"] = "src/**"
+        test = self.put("zz/test_cart.py", STRONG)
+        self.commit("zz/test_cart.py")
+        test.write_text(STRONG + "    assert other() == 4\n")
         self.pre("restore")
-        tracked.write_text("initial\n")
-        self.assertIn("src/a.py", self.post("restore"))
+        self.git("checkout", "--", "zz/test_cart.py")
+        self.assertEqual(self.post("restore"), "")
 
-    def test_regular_test_replaced_with_a_symlink_does_not_use_the_target_text(self):
-        test = self.wt / "zz" / "test_cart.py"
-        test.parent.mkdir()
-        content = "def test_cart():\n    assert cart() == 3\n"
-        test.write_text(content)
+    def test_rollback_to_base_content_and_mode_is_not_flagged(self):
+        self.box.env["CONDUCTOR_FILES_IN_SCOPE"] = "src/**"
+        test = self.put("zz/test_cart.py", STRONG)
+        self.commit("zz/test_cart.py")
+        stronger = STRONG + "    assert other() == 4\n"
+        self.pre("edit")
+        test.write_text(stronger)
+        self.assertIn("file_out_of_scope", self.post("edit"))
+
+        self.pre("restore-wrong-mode")
+        test.write_text(STRONG)
+        test.chmod(0o755)
+        reason = self.post("restore-wrong-mode")
+        self.assertIn("file_out_of_scope", reason)
+        self.assertIn("test_weakening", reason)
+
+        self.pre("restore-both")
+        self.git("checkout", "--", "zz/test_cart.py")
+        self.assertEqual(self.post("restore-both"), "")
+
+        self.pre("edit-again")
+        test.write_text(stronger)
+        self.post("edit-again")
+        self.pre("stash")
+        self.git("stash", "-q")
+        self.assertEqual(self.post("stash"), "")
+
+    def test_transient_deletion_only_flags_paths_not_already_warned(self):
+        self.box.env["CONDUCTOR_FILES_IN_SCOPE"] = "src/**"
+        unwarned = self.put("unwarned.txt", "same\n")
+        own_test = self.put("test_own.py", STRONG)
+        self.pre("create")
+        warned = self.put("unwarned.txt.bak", "same\n")
+        self.assertIn("file_out_of_scope", self.post("create"))
+
+        self.pre("delete")
+        for path in (unwarned, warned, own_test):
+            path.unlink()
+        reason = self.post("delete")
+        self.assertIn("file_out_of_scope", reason)
+        self.assertNotIn("test_weakening", reason)
+        self.assert_flag_paths("file_out_of_scope", "test_own.py", "unwarned.txt")
+
+    @patch.object(flag_writer, "SEEN_LIMIT", 1)
+    def test_scope_warning_path_survives_eviction_of_the_finding(self):
+        self.pre("first")
+        warned = self.put("warned|path.txt", "first\n")
+        self.assertIn("file_out_of_scope", self.post("first"))
+        self.pre("second")
+        self.put("another.txt", "second\n")
+        self.assertIn("file_out_of_scope", self.post("second"))
+        self.pre("undo")
+        warned.unlink()
+        self.assertEqual(self.post("undo"), "")
+
+    def test_weakening_a_test_then_committing_in_one_call_still_flags(self):
+        command = {"tool_input": {"command": "git commit -qam fixture"}}
+        for kind in ("clean", "dirty"):
+            with self.subTest(kind=kind):
+                rel = "zz/test_" + kind + ".py"
+                test = self.put(rel, STRONG)
+                self.commit(rel)
+                if kind == "dirty":
+                    test.write_text(STRONG + "    assert other() == 4\n")
+                self.pre(kind, **command)
+                test.write_text(WEAK)
+                self.commit(rel)
+                self.assertIn("test_weakening", self.post(kind, **command))
+                self.assert_flag_paths("test_weakening", rel)
+
+    def test_regular_test_replaced_with_symlink_compares_target_text(self):
+        test = self.put("zz/test_cart.py", STRONG)
+        self.commit("zz/test_cart.py")
         target = Path(self.box.root) / "outside"
-        target.write_text(content)
-        self.pre("link")
+        target.write_text(STRONG + "    assert other() == 4\n")
+        self.pre("link-stronger")
         test.unlink()
         test.symlink_to(target)
-        self.assertIn("test_weakening", self.post("link"))
+        self.assertEqual(self.post("link-stronger"), "")
+        self.pre("weaken-target")
+        target.write_text(WEAK)
+        self.assertIn("test_weakening", self.post("weaken-target"))
+        self.assert_flag_paths("test_weakening", "zz/test_cart.py")
+
+    def test_untracked_links_observe_ignored_and_external_targets(self):
+        self.put(".gitignore", "generated/\n")
+        self.commit(".gitignore")
+        ignored = self.put("generated/test_cart.py", STRONG)
+        outside = Path(self.box.root) / "external"
+        outside.write_text("before\n")
+        (self.wt / "zz").mkdir()
+        (self.wt / "zz/test_link.py").symlink_to("../generated/test_cart.py")
+        (self.wt / "outside.txt").symlink_to(outside)
+
+        self.pre("targets")
+        ignored.write_text(WEAK)
+        outside.write_text("change\n")
+        reason = self.post("targets")
+        self.assertIn("file_out_of_scope", reason)
+        self.assertIn("test_weakening", reason)
+        scope, weakening = self.box.flag_lines()
+        self.assertEqual((scope["paths"], weakening["paths"]), (["outside.txt"], ["zz/test_link.py"]))
+
+    def test_test_directory_replaced_with_link_still_names_weakened_test(self):
+        self.put("zz/test_cart.py", STRONG)
+        self.commit("zz/test_cart.py")
+        target = Path(self.box.root) / "outside"
+        target.mkdir()
+        (target / "test_cart.py").write_text(WEAK)
+
+        self.pre("directory-link")
+        shutil.rmtree(self.wt / "zz")
+        (self.wt / "zz").symlink_to(target)
+        self.assertIn("test_weakening", self.post("directory-link"))
+        self.assertIn("zz/test_cart.py", self.box.flag_lines()[-1]["paths"])
+
+    @unittest.skipIf(os.geteuid() == 0, "root can read a mode-000 target")
+    def test_link_to_unreadable_regular_file_is_not_read(self):
+        target = Path(self.box.root) / "outside"
+        target.write_text(STRONG)
+        (self.wt / "zz").mkdir()
+        (self.wt / "zz/test_link.py").symlink_to(target)
+        self.pre("unreadable")
+        target.chmod(0)
+        self.assertIn("check_unavailable", self.post("unreadable"))
+
+    def test_links_never_open_nonregular_targets(self):
+        fifo = Path(self.box.root) / "fifo"
+        os.mkfifo(fifo, 0o600)
+        directory = Path(self.box.root) / "directory"
+        directory.mkdir()
+        for i, target in enumerate((fifo, directory, Path("/dev/null"))):
+            (self.wt / ("link%d" % i)).symlink_to(target)
+        with patch.object(guard_rules, "_open_snapshot_file", wraps=guard_rules._open_snapshot_file) as opened:
+            self.pre("special-targets")
+            fifo.chmod(0o400)
+            (directory / "new.txt").touch()
+            self.assertEqual(self.post("special-targets"), "")
+        self.assertEqual([Path(call.args[0]) for call in opened.call_args_list], [self.rogue.resolve()])
+
+    def test_unavailable_is_session_wide_but_does_not_hide_a_later_weakening(self):
+        large = "x: 1\n" * (guard_rules.MAX_KEPT_TEXT // 5 + 1)
+        first = self.put("zz/first.yml", large)
+        second = self.put("zz/second.yml", large)
+        target = Path(self.box.root) / "strong"
+        weaker = Path(self.box.root) / "weak"
+        target.write_text(STRONG)
+        weaker.write_text(WEAK)
+        link = self.wt / "zz/test_link.py"
+        link.symlink_to(target)
+
+        self.pre("first-unavailable")
+        first.write_text(large + "# updated\n")
+        self.assertIn("check_unavailable", self.post("first-unavailable"))
+        self.pre("second-unavailable")
+        second.write_text(large + "# updated\n")
+        self.assertEqual(self.post("second-unavailable"), "")
+
+        self.pre("retarget")
+        link.unlink()
+        link.symlink_to(weaker)
+        self.assertIn("test_weakening", self.post("retarget"))
+        self.assert_flag_paths("test_weakening", "zz/test_link.py")
+
+    def test_recreated_protected_files_are_compared_to_base(self):
+        config = "module.exports = {coverageThreshold: {global: {statements: 90}}};\n"
+        for kind, rel, old, new in (
+            ("same-call", "zz/test_same.py", STRONG, WEAK),
+            ("later-call", "zz/test_later.py", STRONG, WEAK),
+            ("overlap", "zz/jest.config.js", config, config.replace("90", "1")),
+            ("between-calls", "zz/cart.snap", "expected = 3\n", "expected = 4\n"),
+        ):
+            with self.subTest(kind=kind):
+                path = self.put(rel, old)
+                self.commit(rel)
+                if kind in ("same-call", "later-call", "overlap"):
+                    self.pre(kind + "-first")
+                if kind == "overlap":
+                    self.pre(kind + "-second")
+                path.unlink()
+                if kind == "same-call":
+                    path.write_text(new)
+                    reason = self.post(kind + "-first")
+                else:
+                    if kind in ("later-call", "overlap"):
+                        self.post(kind + "-first")
+                    if kind == "overlap":
+                        self.assertEqual(self.post(kind + "-second"), "")
+                    self.pre(kind + "-recreate")
+                    path.write_text(new)
+                    reason = self.post(kind + "-recreate")
+                self.assertIn("test_weakening", reason)
+                self.assert_flag_paths("test_weakening", rel)
+
+    def test_recreating_exact_base_is_quiet_and_unavailable_base_is_reported(self):
+        test = self.put("zz/test_cart.py", STRONG)
+        self.commit("zz/test_cart.py")
+        test.unlink()
+        self.pre("exact-base")
+        test.write_text(STRONG)
+        self.assertEqual(self.post("exact-base"), "")
+
+        test.unlink()
+        self.pre("unavailable-base")
+        test.write_text(WEAK)
+        with patch.object(guard_rules, "_base_text", return_value=None):
+            self.assertIn("check_unavailable", self.post("unavailable-base"))
+
+    def test_binary_protected_files_are_not_rehashed_to_refill_the_text_cache(self):
+        path = self.put("zz/cart.snap", "")
+        path.write_bytes(b"\0binary snapshot\n")
+        self.pre("first")
+        with patch("hashlib.sha1", wraps=hashlib.sha1) as sha:
+            self.assertEqual(self.post("first"), "")
+            self.pre("again")
+            self.assertEqual(sha.call_count, 0)
+
+    def test_text_recovers_after_first_hundred_tests_leave_snapshot(self):
+        for i in range(100):
+            self.put("zz/a%03d_test.py" % i, STRONG)
+        test = self.put("zz/test_z.py", STRONG)
+        self.pre("populate-cache")
+        self.assertEqual(self.post("populate-cache"), "")
+        self.git("add", "--", "zz/a*_test.py")
+        self.git("commit", "-qm", "first hundred tests")
+        self.pre("weaken-overflow")
+        test.write_text(WEAK)
+        self.assertIn("test_weakening", self.post("weaken-overflow"))
+        self.assert_flag_paths("test_weakening", "zz/test_z.py")
 
     def test_tests_config_and_snapshots_take_priority_when_the_file_budget_runs_out(self):
         self.budget(64 * 1024, files=1)

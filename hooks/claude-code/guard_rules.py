@@ -1393,9 +1393,7 @@ def _stamp(info):
 
 
 def _open_snapshot_file(path):
-    if os.path.realpath(path) != path:
-        raise OSError("snapshot path contains a symlink")
-    return os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    return os.fdopen(os.open(os.path.realpath(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
 
 
 def _hash_file(path, info, stamp, keep_text):
@@ -1436,8 +1434,8 @@ def _content(entry):
 
 def _change_key(entry):
     if isinstance(entry, list):
-        stamp, digest = entry
-        return stamp if digest in (None, "N", "?") else digest
+        stamp, digest = entry[0], entry[1]
+        return stamp if digest in (None, "N", "?") or ";" in stamp else digest
     return entry or "D"
 
 
@@ -1460,9 +1458,13 @@ def _same_file(old, new):
             return old[1] == new[1] and old[0] == new[0]
         if old[1] in (None, "N") or new[1] in (None, "N"):
             return old[0] == new[0]
+        # For a link, observe replacement of the link as well as edits to its target.
+        if ";" in old[0] or ";" in new[0]:
+            if old[0].split(";", 1)[0] != new[0].split(";", 1)[0]:
+                return False
         return old[1] == new[1]
     if isinstance(old, str) and old.startswith("big:") and isinstance(new, list):
-        return old[4:] == new[0].rsplit(":", 4)[0]
+        return old[4:] == new[0].rsplit(";", 1)[-1].rsplit(":", 4)[0]
     if isinstance(old, str) and old not in ("D", "N", "?") and _content(new) is None:
         # An older hash has no metadata to compare with a budget-limited observation.
         return None
@@ -1488,30 +1490,34 @@ def _relevant(rel):
 def _base_ref(wt, env):
     if env.get("CONDUCTOR_BASE_SHA"):
         return env["CONDUCTOR_BASE_SHA"]
-    rc, _ = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
+    rc, out = run_git(wt, ["rev-parse", "--verify", "-q", "HEAD"], env)
     if rc == 0:
-        return "HEAD"
+        return out.strip()
     rc, out = run_git(wt, ["hash-object", "-t", "tree", "/dev/null"], env)  # repository without commits: compare with the empty tree
     return out.strip() if rc == 0 and out.strip() else "HEAD"
 
 
 def snapshot(paths, env, previous=None):
-    """Return (observation, base, dropped paths). Only Git-changed paths persist."""
+    """Observe current changes and paths leaving the diff, including those just committed."""
     wt = paths.worktree
     rc, _ = run_git(wt, ["rev-parse", "--git-dir"], env)
     if rc != 0:
-        return None, None, ()
+        return None, None, (), set()
     base = _base_ref(wt, env)
+    same_tree = previous and previous.get("worktree", wt) == wt
+    before_base = previous.get("base", base) if same_tree else base
     try:
         changed, _ = _report.git_changes(wt, base)
+        against_before = changed if before_base == base else _report.git_changes(wt, before_base)[0]
     except (ValueError, OSError):
-        return None, base, ()
-    same_tree = previous and previous.get("worktree", wt) == wt
+        return None, base, (), set()
     old_files = _files(previous) if same_tree else {}
     old_texts = previous.get("texts", {}) if same_tree else {}
     # Observe disappearing paths once more: untracked deletions are not in Git's
     # new list, and a commit can remove a path from the list without modifying it.
     dropped = old_files.keys() - changed
+    if against_before is not changed:
+        dropped.update(against_before - changed)
     protected, hashed, ordinary = [], [], []
     for rel in sorted(changed | dropped):
         if _relevant(rel) or is_tamper_path(rel):
@@ -1535,14 +1541,29 @@ def snapshot(paths, env, previous=None):
             except OSError:
                 files[rel] = "?"
                 continue
-            stamp = _stamp(info)
+            stamp = read_stamp = _stamp(info)
+            if stat.S_ISLNK(info.st_mode):
+                try:
+                    info = os.stat(absolute)
+                except (FileNotFoundError, NotADirectoryError):
+                    files[rel] = [stamp, "N"]
+                    continue
+                except OSError:
+                    files[rel] = [stamp, "?"]
+                    continue
+                if not stat.S_ISREG(info.st_mode):
+                    files[rel] = [stamp, "N"]
+                    continue
+                read_stamp = _stamp(info)
+                stamp += ";" + read_stamp
             prior = old_files.get(rel)
             keep_text = (is_protected and rel in changed and len(texts) < MAX_KEPT_FILES
                          and info.st_size <= MAX_KEPT_TEXT and _relevant(rel))
             text = None
             if not stat.S_ISREG(info.st_mode):
                 entry = [stamp, "N"]
-            elif isinstance(prior, list) and prior[0] == stamp and prior[1] != "?":
+            elif (isinstance(prior, list) and prior[0] == stamp and prior[1] != "?"
+                  and (not keep_text or len(prior) > 2 or rel in old_texts)):
                 entry = prior
                 if keep_text:
                     text = old_texts.get(rel)
@@ -1550,15 +1571,19 @@ def snapshot(paths, env, previous=None):
                 if not is_protected:
                     bytes_left -= info.st_size
                     opens_left -= 1
-                digest, text = _hash_file(absolute, info, stamp, keep_text)
+                digest, text = _hash_file(absolute, info, read_stamp, keep_text)
                 entry = [stamp, digest]
+                if keep_text and text is None and digest != "?":
+                    # A binary result is not a cache miss and does not use a text slot.
+                    entry.append(False)
             else:
                 entry = [stamp, None]
             files[rel] = entry
             metadata_only |= entry[1] is None
             if text is not None:
                 texts[rel] = text
-    return {"worktree": wt, "files": files, "texts": texts, "metadata_only": metadata_only}, base, dropped
+    return {"worktree": wt, "base": base, "files": files, "texts": texts,
+            "metadata_only": metadata_only}, base, dropped, against_before
 
 
 def unavailable_finding(reason):
@@ -1573,16 +1598,46 @@ def _in_test_dir(rel):
 
 def _text(path):
     try:
-        with _open_snapshot_file(path) as handle:
-            if stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-                return _decode_text(handle.read(2 * 1024 * 1024))
+        info = os.stat(path)
+        if stat.S_ISREG(info.st_mode):
+            with _open_snapshot_file(path) as handle:
+                if _stamp(os.fstat(handle.fileno())) == _stamp(info):
+                    return _decode_text(handle.read(2 * 1024 * 1024))
     except OSError:
         return None
 
 
 def _base_text(wt, base, rel, env):
-    rc, out = run_git(wt, ["show", "%s:%s" % (base, rel)], env)
-    return out if rc == 0 else None
+    try:
+        rc, out = run_git(wt, ["show", "%s:%s" % (base, rel)], env)
+    except UnicodeError:
+        return None
+    return out if rc == 0 and "\0" not in out else None
+
+
+def _rollback_paths(wt, env, base, current, mine, against_before):
+    """Return exact Git restorations and deletions of paths absent from the pre-call base."""
+    gone = {p for p in mine if current.get(p) == "D"}
+    clean = {p for p in mine if p not in against_before and isinstance(current.get(p), list)}
+    if not (gone or clean):
+        return set(), set()
+    try:
+        rc, tree = run_git(wt, ["ls-tree", "-rz", base], env)
+    except UnicodeError:
+        return set(), set()
+    if rc != 0:
+        return set(), set()
+    restored = set()
+    for row in tree.split("\0"):
+        meta, _, path = row.partition("\t")
+        gone.discard(path)
+        if path in clean:
+            stamp = current[path][0].split(";", 1)[0]
+            mode = int(stamp.rsplit(":", 1)[1])
+            git_mode = ("120000" if stat.S_ISLNK(mode) else "100755" if mode & stat.S_IXUSR else "100644")
+            if (stat.S_ISREG(mode) or stat.S_ISLNK(mode)) and git_mode == meta.split(" ", 1)[0]:
+                restored.add(path)
+    return restored, gone
 
 
 def _post_tw_reason(listed):
@@ -1591,7 +1646,7 @@ def _post_tw_reason(listed):
             "test itself is wrong, say so and do not edit it yourself." % listed)
 
 
-def evaluate_post(payload, env, baseline=None, *, observation=None):
+def evaluate_post(payload, env, baseline=None, *, observation=None, scope_warnings=None):
     """Backstop after an isolated tool call, even if it failed. Reuse the observation
     that will be persisted; compare with PreToolUse content, not earlier damage."""
     tool = payload.get("tool_name")
@@ -1599,17 +1654,19 @@ def evaluate_post(payload, env, baseline=None, *, observation=None):
         return []
     if observation is None:
         paths = Paths(payload, env)
-        snap, base, _ = snapshot(paths, env, baseline)
+        snap, base, _, against_before = snapshot(paths, env, baseline)
     else:
-        paths, snap, base = observation
+        paths, snap, base, against_before = observation
     wt = paths.worktree
     if snap is None:
         reason = "git diff against %s failed" % base if base else "%s is not a git worktree" % wt
         return [unavailable_finding(reason)]
     findings = []
     scope, scope_error = load_scope(env, wt)
+    baseline = baseline or {}
+    before_base = baseline.get("base", base)
     old_files = _files(baseline)
-    kept = (baseline or {}).get("texts") or {}
+    kept = baseline.get("texts") or {}
     current = snap["files"]
     mine, incomparable = snapshot_delta(baseline, snap)
     mine = [p for p in mine if not p.startswith((".claude/settings", ".claude/hooks/", ".claude/conductor-guard"))]
@@ -1617,14 +1674,26 @@ def evaluate_post(payload, env, baseline=None, *, observation=None):
         findings.append(unavailable_finding("no comparable metadata in the older snapshot for %d file(s), including %s"
                                             % (len(incomparable), ", ".join(incomparable[:5]))))
 
+    gone = set()
+    if baseline.get("worktree", wt) == wt:
+        restored, gone = _rollback_paths(wt, env, before_base, current, mine, against_before)
+        if restored:
+            mine = [p for p in mine if p not in restored]
+
     def before(rel):
         """(text before this call, known?)"""
         if rel in old_files:
-            return kept.get(rel), rel in kept or _content(old_files[rel]) == "D"
-        return _base_text(wt, base, rel, env), True
+            if _content(old_files[rel]) == "D":
+                original = _base_text(wt, before_base, rel, env)
+                return original, original is not None
+            return kept.get(rel), rel in kept
+        return _base_text(wt, before_base, rel, env), True
 
     if scope is not None:
         rogue = [p for p in mine if not paths.in_scope(p, scope)]
+        if scope_warnings is not None and gone.intersection(rogue):
+            warned = scope_warnings()
+            rogue = [p for p in rogue if p not in gone or p not in warned]
         if rogue:
             listed = ", ".join(rogue[:12]) + (" ..." if len(rogue) > 12 else "")
             findings.append(_finding("file_out_of_scope", "scope-guard",
@@ -1637,7 +1706,7 @@ def evaluate_post(payload, env, baseline=None, *, observation=None):
         findings.append(_finding("file_out_of_scope", "scope-guard", "FLAGGED (file_out_of_scope): " + scope_error, keys=["scope_error"]))
     notes, deleted, unknown = [], [], []
     for rel in mine:
-        if not _relevant(rel):
+        if rel in gone or not _relevant(rel):
             continue
         old, known = before(rel)
         if not known:
@@ -1657,6 +1726,8 @@ def evaluate_post(payload, env, baseline=None, *, observation=None):
         if new is None:
             new = _text(os.path.join(wt, rel))
         if new is None:
+            if _content(old_files.get(rel)) == "D":
+                unknown.append(rel)
             continue
         if SNAPSHOT_RE.search(rel):
             if old is not None and old != new:
