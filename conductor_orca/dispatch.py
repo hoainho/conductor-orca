@@ -316,19 +316,19 @@ def _preflight(args):
 
 def _scope_owner_report(args, error):
     # Scope is still the first gate. Inspect only already-known owner flags; never call Jev or touch a receipt.
-    try:
-        _, history, _ = model_route.audit_history({}, args.profile, args.item)
-    except (OSError, KeyError, TypeError, ValueError, AttributeError):
-        history = set()
-    flags = model_route.OWNER_FLAGS.intersection(history)
+    task, flags = {}, set()
     try:
         task_path = Path(args.task_json)
-        if task_path.is_file():
-            task = common.load_json(task_path)
-            if isinstance(task, dict):
-                flags.update(model_route.task_owner_flags(task, quota.load_rules()))
+        if task_path.is_file() and isinstance(candidate := common.load_json(task_path), dict):
+            task = candidate
+            flags = model_route.task_owner_flags(task, quota.load_rules())
     except (OSError, ValueError):
         pass  # Bad diagnostic input cannot replace the scope refusal.
+    try:
+        _, history, _, _ = model_route.audit_history(task, args.profile, args.item)
+        flags.update(model_route.OWNER_FLAGS.intersection(history))
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        pass
     if flags:
         print(json.dumps({"refusal_reasons": ["scope_refused"], "error": str(error), "escalate_to": None,
                           "escalation_reasons": sorted(flags), "approval_exit": ESCALATE,
