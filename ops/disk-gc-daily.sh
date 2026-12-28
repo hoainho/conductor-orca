@@ -71,11 +71,14 @@ with tempfile.TemporaryDirectory(prefix=".disk-gc-daily-", dir=state) as work:
         with report.open() as handle:
             if os.fstat(handle.fileno()).st_mtime_ns >= start:
                 info = json.load(handle)
-    source = next(iter(info.get("apply_refused", [])), "") or next(iter(info.get("errors", [])), "").partition(":")[0]
+    refused = [entry for entry in info.get("apply_refused", []) if entry != "required observation unavailable"]
+    sources = set(refused or [error.partition(":")[0] for error in info.get("errors", [])])
     labels = {"owner approval required": "owner chưa duyệt cấu hình retention", "keep.tsv": "không đọc được keep.tsv",
-              "processes": "không đọc được tiến trình", "workers": "không đọc được worker", "open items": "không đọc được việc", "ledger": "không đọc được ledger"}
+              "workers": "không đọc được worker", "open items": "không đọc được việc",
+              "processes": "không đọc được tiến trình", "ledger": "không đọc được ledger"}
 rc = 128 + (interrupted or -rc) if interrupted or rc < 0 else rc
-reason = ("lượt quét bị ngắt" if interrupted else labels.get(source) or ("còn dữ liệu trong stage" if info.get("stage_leftovers")
+details = "; ".join(label for key, label in labels.items() if key in sources)
+reason = ("lượt quét bị ngắt" if interrupted else details or ("còn dữ liệu trong stage" if info.get("stage_leftovers")
           else "quét lỗi hoặc bị từ chối; xem log và báo cáo")) if rc else ""
 reason = "; ".join(filter(None, (reason, "ngân sách lưu trữ vừa đổi" if warning else "",
                    "còn đơn vị để lại lượt sau" if info.get("deferred_units") else "",

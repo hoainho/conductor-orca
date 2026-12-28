@@ -14,13 +14,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'ops/disk-gc-daily.sh'
 ORCA = '''#!/usr/bin/env python3
 import json, sys
+from pathlib import Path
 args = sys.argv[1:]
+fixture = Path.home() / 'source-faults.json'
+faults = json.loads(fixture.read_text()) if fixture.exists() else ()
 if args[:2] == ['bot', 'list']:
+    if 'open items' in faults:
+        sys.exit(90)
     result = {'bots': [{'id': 'nho'}]}
 elif args[:3] == ['bot', 'item', 'list']:
     result = {'items': []}
 elif args[:2] == ['orchestration', 'worker-list']:
-    from pathlib import Path
+    if fixture.exists():
+        with (Path.home() / 'calls').open('a') as calls:
+            calls.write('sweep\\n')
+    if 'workers' in faults:
+        sys.exit(90)
     source = Path.home() / 'workers.json'
     workers = json.loads(source.read_text()) if source.exists() else []
     result = {'workers': workers, 'scope': {'source': 'all'}, 'page': {'total': len(workers)}}
@@ -218,6 +227,48 @@ class DailySweepTests(unittest.TestCase):
         repeated = self.run_daily()
         self.assertEqual((repeated.returncode, repeated.stdout), (1, ''))
         self.finished(3)
+
+    def test_daily_alerts_changed_real_observation_failures_once(self):
+        self.old_slots(('candidate',))
+        fault_file = self.home / 'source-faults.json'
+        keep = self.state / 'keep.tsv'
+        valid_keep = keep.read_text()
+        keep.write_text('broken\n')
+        fault_file.write_text('[]')
+        self.assertEqual(self.run_daily().returncode, 1)
+        self.finished(1)
+
+        keep.write_text(valid_keep)
+        fault_file.write_text('["workers"]')
+        keep_alert = self.run_daily()
+        self.finished(2)
+        worker_alert = self.run_daily()
+        self.finished(3)
+        keep.write_text('broken\n')
+        (self.state / 'orca-ledger.jsonl').write_text('{broken\n')
+        self.fake('lsof', '#!/bin/sh\nexit 1\n')
+        fault_file.write_text('["open items", "workers"]')
+        repeated_worker = self.run_daily()
+        self.finished(4)
+
+        multiple = self.run_daily()
+        self.finished(5)
+        report = json.loads((self.state / 'storage-report.json').read_text())
+        self.assertEqual(report['apply_refused'], ['required observation unavailable'])
+        self.assertEqual({line.partition(':')[0] for line in report['errors']},
+                         {'keep.tsv', 'workers', 'open items', 'processes', 'ledger'})
+        repeated_multiple = self.run_daily()
+        self.finished(6)
+
+        self.assertEqual(keep_alert.returncode, 0)
+        self.assertIn('không đọc được keep.tsv', keep_alert.stdout)
+        self.assertEqual(worker_alert.returncode, 0)
+        self.assertIn('không đọc được worker', worker_alert.stdout)
+        self.assertEqual((repeated_worker.returncode, repeated_worker.stdout), (1, ''))
+        self.assertEqual(multiple.returncode, 0)
+        self.assertIn('không đọc được keep.tsv; không đọc được worker; không đọc được việc; '
+                      'không đọc được tiến trình; không đọc được ledger', multiple.stdout)
+        self.assertEqual((repeated_multiple.returncode, repeated_multiple.stdout), (1, ''))
 
     def install_real_sweep(self):
         config = json.loads((ROOT / 'config/retention.json').read_text())
