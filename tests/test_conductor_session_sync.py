@@ -395,14 +395,23 @@ class ConductorCase(fixtures.CliCase):
                 self.assertNotIn(secret, self.project(line))
 
     def test_conductor_password_words_veto_hashes(self):
-        for word in ("passwd", "passphrase", "pass", "apiToken"):
+        for word in ("passwd", "passphrase", "apiToken"):
             for value in ("a1b2c3d4e5" * 4, "0f1e2d3c" * 8):
                 with self.subTest(word=word):
                     self.assertNotIn(value, self.project(f"{word} sha: {value}"))
+        line = f"12 ca pass, HEAD {'a1b2c3d4e5' * 4}"
+        self.assertEqual(self.project(line), line)
+
+    def test_conductor_redacts_short_numbers_after_password_labels(self):
+        for label in ("password: ", "DB_PASSWORD=", "**Password:** ", "passwd: ", "passphrase: ", "mật khẩu: ", "mật khẩu là ",
+                      "khóa: ", "khóa là ", "credential: ", "Authorization: ", "password:\n", "password_key: ",
+                      "| password | ", "--password ", "Bearer "):
+            with self.subTest(label=label):
+                self.assertNotIn("123456", self.project(label + "123456"))
 
     def test_conductor_keeps_short_status_values(self):
         for line in ("token: 12000", "Quét secret: 0 lỗi", "test_secret_key: ok", "secret: không", "password: none",
-                     "test_token=pass, 12 ca", "**Token:** 12000.", "| secret | 0 |", '{"token": 999999}',
+                     "test_token=pass, 12 ca", "**Token:** 12000.", "| secret | 0 |", "tokens: 5000", "key: 3", "API_TOKEN=\"42\"", "--token 5", "token:\n12000", '{"token": 999999}',
                      "$API_TOKEN | grep x", "| token | | trống |"):
             with self.subTest(line=line):
                 self.assertEqual(self.project(line), line)

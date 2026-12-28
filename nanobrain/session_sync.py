@@ -206,7 +206,8 @@ def _project_text(text: str, *, budget: int | None = COMPACT_MESSAGE_BYTES,
     text = _PROSE_URL.sub(lambda m: m[0].split("?", 1)[0].split("#", 1)[0], text)
     text = _AUTH_BEARER.sub("[credential omitted]", text)
     text = (_CONDUCTOR_TOKEN if conductor else _TOKEN).sub("[credential omitted]", text)
-    text = (_CONDUCTOR_LABELED if conductor else _CREDENTIAL).sub("[credential omitted]", text)
+    text = (_CONDUCTOR_LABELED.sub(_conductor_omit, text) if conductor
+            else _CREDENTIAL.sub("[credential omitted]", text))
     if redactions is not None and text != before:
         redactions.append(True)
     text = _OPAQUE.sub("[opaque payload omitted]", text)
@@ -1091,15 +1092,19 @@ _CONDUCTOR_TOKEN_PREFIX = re.compile(
 # Atomic (Python 3.11+): a key always runs to the end of its word, so retrying other splits is only slow.
 _CONDUCTOR_SECRET_KEY = (
     r"(?>(?<![\w-])(?:[\w-]*(?:[_-]|(?-i:(?<=[^\W_])(?=[A-Z][a-z]))))?"
-    r"(?:token|secret|password|passwd|private[ \t]+key|key|credentials?"
+    r"(?:token|secret|password|passwd|passphrase|private[ \t]+key|key|credentials?"
     r"|apikey|accesstoken|refreshtoken|clientsecret|privatekey|secretkey"
     r"|mật[ \t]+khẩu|khóa)(?:[_-][\w-]+)?(?![\w-]))"
 )
-_CONDUCTOR_SECRET_NAME = re.compile(_CONDUCTOR_SECRET_KEY + r"|\b(?:authorization|passphrase|pass)\b", re.I)
+_CONDUCTOR_SECRET_NAME = re.compile(_CONDUCTOR_SECRET_KEY + r"|\bauthorization\b", re.I)
 _CONDUCTOR_MARKS = r"(?:\\*[\"'`*])*"  # Markdown emphasis, quotes, or escaped JSON quotes around a label.
-# Counts and statuses are not credentials.
-_CONDUCTOR_NOT_STATUS = r"(?![\"'`* \t]*(?:\d{1,6}|ok|không|none|pass)[.\"'`*)}\]|]*(?![^\s,;]))"
-_CONDUCTOR_LABELED = re.compile(_CREDENTIAL.pattern.replace(r"[:=]\s*", r"[:=]\s*" + _CONDUCTOR_NOT_STATUS))
+# Statuses are not credentials; short numbers are counts only after a token, secret or key label.
+_CONDUCTOR_NOT_STATUS = r"(?![\"'`* \t]*(?:ok|không|none|pass)[.\"'`*)}\]|]*(?![^\s,;]))"
+_CONDUCTOR_COUNT = re.compile(
+    r"[\s\"'`*]*(?![\w-]*(?:passw|passphrase|khẩu|khóa|credential|authorization))(?=[\w-]*(?:token|secret|key))[\w-]++"
+    r"[\s:=|,\"'`*\\]*\d{1,6}[.\"'`*)}\]|]*", re.I
+)
+_CONDUCTOR_LABELED = re.compile(_CREDENTIAL.pattern.replace(r"[:=]\s*", r"[:=][\s*`]*" + _CONDUCTOR_NOT_STATUS))
 _CONDUCTOR_NEXT_LINE_BEARER = re.compile(
     r"\bauthorization\b" + _CONDUCTOR_MARKS + r"[ \t]*[:=]?[ \t]*[\"']?bearer[ \t]*\n[\s>]*[^\s,;\"']+", re.I
 )
@@ -1181,6 +1186,10 @@ def _conductor_attachment(match: re.Match) -> str:
     return _CONDUCTOR_ATTACHMENT if _CONDUCTOR_ATTACHMENT in match[0] else ""
 
 
+def _conductor_omit(match: re.Match) -> str:
+    return match[0] if _CONDUCTOR_COUNT.fullmatch(match[0]) else "[credential omitted]"
+
+
 def _conductor_redact(text: str, redactions: list[bool] | None) -> str:
     before = text
     omitted = "[credential omitted]"
@@ -1188,7 +1197,7 @@ def _conductor_redact(text: str, redactions: list[bool] | None) -> str:
     def values(line: str) -> str:
         # Redact userinfo before the shared URL filter strips ? or # in a password.
         line = _CONDUCTOR_URL_USERINFO.sub(r"\1", line)
-        line = _CONDUCTOR_CREDENTIAL.sub(omitted, line)
+        line = _CONDUCTOR_CREDENTIAL.sub(_conductor_omit, line)
         return _CONDUCTOR_TOKEN_PREFIX.sub(omitted, line)
 
     def hashes(line: str) -> str:
