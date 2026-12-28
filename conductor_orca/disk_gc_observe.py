@@ -8,10 +8,11 @@ import os
 from pathlib import Path
 import re
 import time
+from unicodedata import normalize
 from urllib.parse import unquote
 
 from .disk_gc import item_number, object_field
-from .disk_gc_references import HOME_PREFIX, PATHS, References, Unverified
+from .disk_gc_references import CASEFOLD, HOME_PREFIX, PATHS, References, Unverified
 from .dispatch import SETTLED_WORKER, TERMINAL_DISPATCH
 
 
@@ -108,7 +109,7 @@ class Workers:
 
 class Paths:
     def __init__(self, paths, args=(), inodes=()):
-        self.paths = sorted(str(References.key(path)) for path in paths)
+        self.paths = sorted(paths)
         self.args = args
         self.inodes = inodes
 
@@ -127,13 +128,12 @@ class Paths:
 def process_snapshot(local, state):
     utf8 = copy(local)
     utf8.env = local.env | {"LC_ALL": "en_US.UTF-8"}
-    opened = utf8.run("lsof", "-nP", "-F0fniD", timeout=30, reject_stderr=True)
+    opened = utf8.run("lsof", "-nP", "-p", f"^{os.getpid()}", "-F0fniD", timeout=30, reject_stderr=True)
     commands = local.run("ps", "-ww", "-axo", "command=", timeout=10)
     if not opened.startswith(b"p") or not commands.strip():
         raise Unverified("empty process inventory")
-    state_key = References.key(state)
-    paths, inodes = set(), set()
-    ino = dev = None
+    key = str(References.key(state))
+    prefix, paths, inodes, ino, dev = key + "/", set(), set(), None, None
     for field in opened.split(b"\0"):
         field = field.removeprefix(b"\n")
         if field.startswith(b"f"):
@@ -145,13 +145,13 @@ def process_snapshot(local, state):
         elif field.startswith(b"n/"):
             value = os.fsdecode(field[1:]).removesuffix(" (deleted)")
             # lsof renders newline and tab as ^J/^I; include literal and decoded names.
-            for name in (value, value.replace("^J", "\n").replace("^I", "\t")):
-                path = Path(name)
-                if References.key(path).is_relative_to(state_key):
-                    paths.add(path)
+            names = (value, value.replace("^J", "\n").replace("^I", "\t")) if "^" in value else (value,)
+            for name in names:
+                if (text := normalize("NFD", name).casefold() if CASEFOLD else name).startswith(prefix) or text == key:
+                    paths.add(text)
             if dev is not None and ino is not None:
                 inodes.add((dev, ino))
-    starts = re.compile(re.escape(str(state_key)) + r"(?=/|$)")
+    starts = re.compile(re.escape(key) + r"(?=/|$)")
     args = [text[m.start():] for line in os.fsdecode(commands).splitlines()
             for text in (str(References.key(Path(line.replace("\\ ", " ")))),) for m in starts.finditer(text)]
     return Paths(paths, args, inodes)

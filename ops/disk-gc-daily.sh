@@ -9,15 +9,18 @@ script = Path(sys.argv[1]).resolve()
 (state := Path.home() / ".conductor").mkdir(exist_ok=True)
 child_fd = os.environ.pop("DISK_GC_DAILY_FD", None)
 fd = int(child_fd) if child_fd else os.open(state / "disk-gc-daily.state", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+run = sys.argv[2:] == ["run"]
 try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except BlockingIOError: sys.exit(1)
+except BlockingIOError:
+    if not run: print("Disk-gc hằng ngày: lượt trước vẫn chưa xong.")
+    sys.exit(int(run))
 control = os.fdopen(fd, "r+")
 control.seek(0)
 try:
     old = json.loads(control.read() or "{}")
-except ValueError:
-    old = {"running": True}
+except ValueError: old = None
+if not isinstance(old, dict): old = {"running": True}
 def save(**value):
     control.seek(0)
     json.dump(value, control, ensure_ascii=False)
@@ -25,7 +28,7 @@ def save(**value):
     control.flush()
     os.fsync(fd)
 sent = old.get("sent")
-if sys.argv[2:] != ["run"]:
+if not run:
     issue = [1, "lượt trước bị ngắt trước khi ghi kết quả"] if old.get("running") else old.get("issue")
     alert = bool(issue and issue != sent)
     save(running=True, sent=issue if alert else sent)
@@ -74,7 +77,9 @@ with tempfile.TemporaryDirectory(prefix=".disk-gc-daily-", dir=state) as work:
 rc = 128 + (interrupted or -rc) if interrupted or rc < 0 else rc
 reason = ("lượt quét bị ngắt" if interrupted else labels.get(source) or ("còn dữ liệu trong stage" if info.get("stage_leftovers")
           else "quét lỗi hoặc bị từ chối; xem log và báo cáo")) if rc else ""
-reason = "; ".join(filter(None, (reason, "ngân sách lưu trữ vừa đổi" if warning else "")))
+reason = "; ".join(filter(None, (reason, "ngân sách lưu trữ vừa đổi" if warning else "",
+                   "còn đơn vị để lại lượt sau" if info.get("deferred_units") else "",
+                   "không đọc được một số kho Git bền" if info.get("durable_unavailable") else "")))
 save(running=False, exit=rc, issue=[rc, reason] if reason else None, sent=sent if reason else None)
 sys.exit(rc)
 ' "$0" "$@"

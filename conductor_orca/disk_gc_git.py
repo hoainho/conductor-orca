@@ -120,9 +120,8 @@ def durable_refs(local, paths, state, private):
             if os.path.lexists(root / 'index') and any(line.startswith(b'160000 ') for line in
                                                       git(local, root, 'ls-files', '--stage', '-z').split(b'\0')):
                 raise Unverified('durable Git has submodules')
-            refs, remote = ref_map(local, root), git(local, root, 'remote').strip()
-            tips = {oid for ref, oid in refs.items() if not remote or ref.startswith(b'refs/remotes/')}
-            return root / 'objects', git(local, root, 'rev-parse', '--show-object-format').strip().decode(), history(local, root, tips)
+            return (root / 'objects', git(local, root, 'rev-parse', '--show-object-format').strip().decode(),
+                    history(local, root, ref_map(local, root).values()))
         except (OSError, ValueError, Unverified):
             return None
 

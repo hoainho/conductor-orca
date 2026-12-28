@@ -4,9 +4,11 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from contextlib import ExitStack
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'ops/disk-gc-daily.sh'
@@ -18,7 +20,10 @@ if args[:2] == ['bot', 'list']:
 elif args[:3] == ['bot', 'item', 'list']:
     result = {'items': []}
 elif args[:2] == ['orchestration', 'worker-list']:
-    result = {'workers': [], 'scope': {'source': 'all'}, 'page': {'total': 0}}
+    from pathlib import Path
+    source = Path.home() / 'workers.json'
+    workers = json.loads(source.read_text()) if source.exists() else []
+    result = {'workers': workers, 'scope': {'source': 'all'}, 'page': {'total': len(workers)}}
 else:
     sys.exit(90)
 print(json.dumps({'ok': True, 'result': result}))
@@ -60,8 +65,6 @@ class DailySweepTests(unittest.TestCase):
         shutil.copyfile(SCRIPT, self.daily)
         self.fake(self.toolkit / 'bin/disk-gc', SWEEP)
         self.fake('orca', ORCA)
-        self.fake('lsof', "#!/bin/sh\nprintf 'p100\\000\\n'\n")
-        self.fake('ps', "#!/bin/sh\nprintf 'sleep 100\\n'\n")
         self.env = os.environ | dict(HOME=str(self.home), ORCA=str(self.home / 'orca'),
                                       PATH=f"{self.home}:{os.environ['PATH']}")
         self.configure()
@@ -72,18 +75,20 @@ class DailySweepTests(unittest.TestCase):
         dest.write_text(data)
         dest.chmod(0o700)
 
-    def configure(self, status=0, *, reason='', warning=False, label='fixture log', wait=False):
+    def configure(self, status=0, *, reason='', warning=False, label='fixture log', wait=False, **extra):
         report = dict(mode='sweep', apply=True, errors=[reason] if reason else [], apply_refused=[],
-                      summary={'removed_bytes': 0}, stage_leftovers=[])
+                      summary={'removed_bytes': 0}, stage_leftovers=[], **extra)
         (self.home / 'run.json').write_text(json.dumps({'exit': status, 'label': label, 'warning': warning,
                                                        'report': report, 'wait': wait}))
 
     def run_daily(self, *args):
-        command = ['/bin/sh', self.daily, *args]
-        with subprocess.Popen(command, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        return self.command(['/bin/sh', self.daily, *args], timeout=45 if args else 5)
+
+    def command(self, command, timeout=45):
+        with subprocess.Popen(command, env=self.env, cwd='/', stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               text=True, start_new_session=True) as proc:
             try:
-                output, errors = proc.communicate(timeout=5)
+                output, errors = proc.communicate(timeout=timeout)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
@@ -161,7 +166,8 @@ class DailySweepTests(unittest.TestCase):
                     self.assertNotEqual(os.getsid(runner), os.getsid(0))
                     self.assertFalse(stale.exists())
                     another = self.run_daily()
-                    self.assertEqual((another.returncode, another.stdout), (1, ''))
+                    self.assertEqual(another.returncode, 0)
+                    self.assertIn('chưa xong', another.stdout)
                     self.assertEqual(len((self.home / 'calls').read_text().splitlines()), index + 1)
                 finally:
                     os.kill(runner, sig)
@@ -188,16 +194,94 @@ class DailySweepTests(unittest.TestCase):
         self.finished(1)
         self.assertFalse(stale.exists())
 
-    def test_v7_approval_uses_blank_and_populated_config_copies(self):
+    def test_v8_invalid_state_types_recover(self):
+        for count, invalid in enumerate(('[]', '42', 'null'), 1):
+            with self.subTest(invalid=invalid):
+                (self.state / 'disk-gc-daily.state').write_text(invalid)
+                result = self.run_daily()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('bị ngắt', result.stdout)
+                self.finished(count)
+
+    def test_v8_partial_sweep_reports_once_without_counts_or_paths(self):
+        self.configure(deferred_units=17, durable_unavailable=['/Playpark/private'])
+        self.assertEqual(self.run_daily('run').returncode, 0)
+        self.configure(deferred_units=19, durable_unavailable=['/SmartOSC/private'])
+        first = self.run_daily()
+        self.assertEqual(first.returncode, 0)
+        self.assertIn('đơn vị', first.stdout)
+        self.assertIn('kho Git bền', first.stdout)
+        for hidden in ('Playpark', 'SmartOSC', '17', '19'):
+            self.assertNotIn(hidden, first.stdout)
+        self.finished(2)
+        repeated = self.run_daily()
+        self.assertEqual((repeated.returncode, repeated.stdout), (1, ''))
+        self.finished(3)
+
+    def install_real_sweep(self):
         config = json.loads((ROOT / 'config/retention.json').read_text())
         shutil.copytree(ROOT / 'conductor_orca', self.toolkit / 'conductor_orca', ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copyfile(ROOT / 'bin/disk-gc', self.toolkit / 'bin/disk-gc')
         (self.toolkit / 'config').mkdir()
+        (self.state / 'keep.tsv').write_text('item:300\ttest\towner\t2026-12-28\n')
+        return config
+
+    def old_slots(self, names):
+        config = self.install_real_sweep()
+        config.update(approved_by='owner', approved_ref='item:393', slots_expire_from='2000-01-01T00:00:00Z', durable_repos=[])
+        (self.toolkit / 'config/retention.json').write_text(json.dumps(config))
+        # Directory ctime cannot be backdated. Advance only the fixture copy's eligibility clock.
+        core = self.toolkit / 'conductor_orca/disk_gc_sweep.py'
+        code = core.read_text()
+        stamp = 'time.time()'
+        self.assertEqual(code.count(stamp), 2)
+        core.write_text(code.replace(stamp, '(time.time() + 9 * DAY)'))
+        slots, ledger, workers = [], [], []
+        for name in names:
+            path = self.state / 'claude-dispatch' / name / 'scratch'
+            path.mkdir(parents=True)
+            (path / 'payload').write_text('fixture')
+            slots.append(path)
+            workspace = f'/work/{name}'
+            ledger.append(dict(checkpoint_id=name, dispatch=name, dispatch_event='dispatch', company='personal',
+                               item=301, ts='2026-12-01T06:00:00Z', worktree_path=workspace))
+            workers.append(dict(dispatchId=name, dispatchStatus='completed', workerState='succeeded',
+                                worktreeId=workspace))
+        (self.home / 'workers.json').write_text(json.dumps(workers))
+        (self.state / 'orca-ledger.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in ledger))
+        return slots
+
+    def test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids(self):
+        first, second, fd, cwd = self.old_slots(('delete-one', 'delete-two', 'open-file', 'cwd'))
+        with ExitStack() as keepers:
+            for script, working_dir in (
+                ('import os; f = open(os.environ["HOLD"]); print("ready", flush=True); __import__("time").sleep(60)', '/'),
+                ('print("ready", flush=True); __import__("time").sleep(60)', cwd),
+            ):
+                proc = keepers.enter_context(subprocess.Popen([sys.executable, '-IB', '-c', script], cwd=working_dir,
+                    env=self.env | {'HOLD': str(fd / 'payload')}, stdout=subprocess.PIPE, text=True))
+                keepers.callback(proc.terminate)
+                self.assertEqual(proc.stdout.readline().strip(), 'ready')
+            result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', '--apply'])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([p.exists() for p in (first, second, fd, cwd)], [False, False, True, True], result.stdout)
+        report = json.loads((self.state / 'storage-report.json').read_text())
+        for row in report['entries']:
+            if Path(row['path']) in (fd, cwd):
+                self.assertIn('process-active-or-unverified', row['reasons'])
+
+    def test_v8_daily_run_removes_two_slots_with_real_lsof(self):
+        slots = self.old_slots(('delete-one', 'delete-two'))
+        result = self.run_daily('run')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([p.exists() for p in slots], [False, False], (self.state / 'disk-gc-daily.log').read_text())
+
+    def test_v7_approval_uses_blank_and_populated_config_copies(self):
+        config = self.install_real_sweep()
         marker = self.state / 'hook-flags.jsonl.calls-old.json'
         marker.write_text('{}')
         old = time.time() - 8 * 86400
         os.utime(marker, (old, old))
-        (self.state / 'keep.tsv').write_text('item:300\ttest\towner\t2026-12-28\n')
         launch = dict(checkpoint_id='seed', dispatch='seed', dispatch_event='dispatch', company='personal', item=301)
         (self.state / 'orca-ledger.jsonl').write_text(json.dumps(launch) + '\n')
         for approved in (False, True):

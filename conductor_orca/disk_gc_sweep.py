@@ -580,7 +580,8 @@ def sweep(local, args):
                                   'git-lending-unverified' if blind and unit in visible else None):
                         row['reasons'].append(reason)
                         row['git_reason'] = '; '.join(filter(None, (row['git_reason'], reason)))
-            candidates = [(tree, row) for tree, row in plans if apply and row['kind'] and not row['reasons']]
+            candidates = sorted(((tree, row) for tree, row in plans if apply and row['kind'] and not row['reasons']),
+                                key=lambda pair: (pair[1]['kind'] != 'hook-state', -pair[1]['allocated_bytes']))
             for index, (tree, row) in enumerate(candidates):
                 if report['apply_refused']:
                     break

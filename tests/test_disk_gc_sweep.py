@@ -473,21 +473,17 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(self.deletions(doc), {plain: 'slot'})
         self.assertTrue(untouched.exists())
 
-    def test_v7_remote_durable_local_tip_requires_bundle(self):
+    def test_v8_local_tip_in_durable_repo_with_remote_is_backed_up(self):
         self.enable_slots()
         upstream = self.init('upstream')
         durable = self.home / 'durable-remote'
         self.git(self.home, 'clone', str(upstream), str(durable))
         self.git(durable, 'commit', '--allow-empty', '-m', 'local only')
-        oid = self.git(durable, 'rev-parse', 'HEAD')
         self.settings['durable_repos'] = [str(durable)]
         unit = self.slot('local-ref').parent
         self.git(self.home, 'clone', str(durable), str(unit / 'repo'))
-        doc = self.sweep('--apply')
-        row = self.entries(doc)[unit]
-        self.assertEqual(row['unbacked_commits'], 1)
-        [path] = row['bundles']
-        self.assertIn(oid, self.git(upstream, 'bundle', 'list-heads', path))
+        doc = self.sweep()
+        self.assertEqual(self.entries(doc)[unit]['unbacked_commits'], 0)
 
     def test_v7_thin_bundle_round_trip_from_only_durable_objects_under_1mb(self):
         import random
@@ -979,6 +975,43 @@ class SweepTests(unittest.TestCase):
             doc = self.sweep(*args)
             self.assertEqual(self.deletions(doc), {eligible: 'slot'})
             self.assertIn('git_modified_files=1 git_untracked_files=1', self.stdout)
+
+    def test_v8_apply_prioritizes_hooks_then_largest_units(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        small = self.slot('a-small').parent
+        large = self.slot('z-large').parent
+        self.put(large / 'larger', bytes(512 * 1024))
+        hook = self.put('hook-flags.jsonl.calls-old.json', '{}')
+        order = []
+        def record(local, state, stage, tree, row, *args):
+            order.append(Path(row['path']))
+            return []
+        with mock.patch.object(sweep, 'apply_one', side_effect=record):
+            self.sweep('--apply')
+        self.assertEqual(order, [hook, large, small])
+
+    def test_v8_process_paths_case_unicode_escape_deleted_and_external_inodes(self):
+        import unicodedata
+        from conductor_orca.disk_gc_observe import process_snapshot
+        from conductor_orca.disk_gc_references import CASEFOLD
+        local = disk_gc.Local(self.home)
+        base = str(self.state)
+        spelling = (base.upper() + '/CAFE\u0301') if CASEFOLD else base + '/Café'
+        entries = [spelling + '/foot^Jline^Iend (deleted)', base + '-other/foreign', '/outside/link']
+        fields = b''.join(b'f7\0i42\0D0x1\0n' + os.fsencode(path) + b'\0\n' for path in entries)
+        def run(cmd, *args, **kwargs):
+            if cmd == 'lsof':
+                self.assertIn(f'^{os.getpid()}', args)
+                return b'p42\0\n' + fields
+            return b'command\n'
+        directory = self.state / unicodedata.normalize('NFC', 'Cafe\u0301')
+        with mock.patch.object(local, 'run', side_effect=run):
+            snapshot = process_snapshot(local, self.state)
+        for name in ('foot\nline\tend', 'foot^Jline^Iend'):
+            self.assertTrue(snapshot.touches(directory / name))
+        self.assertFalse(snapshot.touches(Path(base + '-other')))
+        self.assertEqual(snapshot.inodes, {(1, 42)})
 
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot
