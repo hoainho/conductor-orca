@@ -270,6 +270,8 @@ class SnapshotCacheTest(unittest.TestCase):
             self.put("zz/test_up.py", STRONG)
             self.put("lib/up.txt", "one\n")
             self.put("lib/removed.txt", "one\n")
+            self.put("lib/swap", "one\n")
+            self.put("zz/test_gone.py", STRONG)
             self.commit("zz", "lib")
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
             if base:
@@ -279,6 +281,10 @@ class SnapshotCacheTest(unittest.TestCase):
                 (other / "lib/up.txt").write_text("two\n")
                 (other / "lib/new.txt").write_text("new\n")
                 (other / "lib/removed.txt").unlink()
+                (other / "zz/test_gone.py").unlink()
+                (other / "lib/swap").unlink()  # a directory takes the place of the file
+                (other / "lib/swap").mkdir()
+                (other / "lib/swap/in.txt").write_text("new\n")
                 (other / "zz/test_up.py").write_text(WEAK)
                 (other / "zz/test_cart.py").write_text(strong.replace("cart(0) == 3", "cart(0) == 4"))
             self.upstream(edit)
@@ -364,6 +370,78 @@ class SnapshotCacheTest(unittest.TestCase):
                     self.assertIn(flag, self.post("move"))
                     self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()}[flag], [path])
 
+    def test_file_recreated_after_upstream_deleted_it_is_charged(self):
+        def recreate(path, kind):
+            if kind == "dangling":
+                path.symlink_to("nowhere")
+            else:
+                path.write_text(WEAK)
+
+        for move, kind in (("pull", None), ("pull", "untracked"), ("pull", "ignored"), ("pull", "dangling"),
+                           ("reset", None), ("reset", "untracked")):
+            for base, _ in self.head_move_boxes():
+                with self.subTest(move=move, kind=kind, base=base):
+                    if move == "pull":
+                        self.git("reset", "-q", "--hard", "HEAD~1")
+                    if kind == "ignored":
+                        with open(self.wt / ".git/info/exclude", "a") as handle:
+                            handle.write("removed.txt\ntest_gone.py\n")
+                    self.pre("move")
+                    self.git(*(("merge", "-q", "--ff-only", "origin/main") if move == "pull" else ("reset", "-q", "--hard", "origin/main")))
+                    if kind:
+                        recreate(self.wt / "lib/removed.txt", kind)
+                        recreate(self.wt / "zz/test_gone.py", kind)
+                    self.post("move")
+                    self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()},
+                                     {"file_out_of_scope": ["lib/removed.txt"], "test_weakening": ["zz/test_gone.py"]} if kind else {})
+
+    def test_own_pushed_commit_is_charged_after_head_returns_to_the_old_commit(self):
+        own = {"file_out_of_scope": ["lib/up.txt"], "test_weakening": ["zz/test_own.py"]}
+        for how in ("switch", "reset", "earlier-call", "merged-upstream", "before-session", "lost-mark", "first-reflog-entry"):
+            for base, _ in self.head_move_boxes():
+                with self.subTest(how=how, base=base):
+                    before = self.git("rev-parse", "HEAD")
+                    if how == "first-reflog-entry":
+                        # The commit a worktree was created at is not one the worker made.
+                        linked = Path(self.box.root) / "linked"
+                        self.git("worktree", "add", "-q", "-b", "linked", str(linked), "origin/main")
+                        self.wt = linked
+                        self.box.payload["cwd"] = str(linked)
+                        self.git("checkout", "-q", "--detach", "HEAD~1")
+                        self.pre("move")
+                        self.git("checkout", "-q", "linked")
+                        self.assertEqual((self.post("move"), self.box.flag_lines()), ("", []))
+                        continue
+                    if how not in ("before-session", "lost-mark"):
+                        self.pre("move")
+                    if how != "reset":
+                        self.git("checkout", "-q", "-b", "side")
+                    self.put("zz/test_own.py", WEAK)
+                    self.put("lib/up.txt", "mine\n")
+                    self.commit("zz/test_own.py", "lib/up.txt")
+                    pushed = self.git("rev-parse", "HEAD")
+                    self.git("update-ref", "refs/remotes/origin/side", pushed)
+                    self.git(*(("reset", "-q", "--hard", before) if how == "reset" else ("checkout", "-q", "-")))
+                    if how in ("earlier-call", "merged-upstream"):
+                        self.assertEqual(self.post("move"), "")
+                        self.pre("pull")
+                    if how == "merged-upstream":
+                        # Files of other people's commits in the same pull stay exempt.
+                        other = Path(self.box.root) / "upstream"
+                        self.git("worktree", "add", "-q", "--detach", str(other), pushed)
+                        self.git("-C", str(other), "merge", "-q", "--no-edit", "-X", "ours", "origin/main")
+                        self.git("update-ref", "refs/remotes/origin/side", self.git("-C", str(other), "rev-parse", "HEAD"))
+                    if how in ("before-session", "lost-mark"):
+                        self.pre("move")
+                    if how == "lost-mark":  # a state from an older guard, or an expired reflog entry
+                        with flag_writer.edit_state(self.state_name, env=self.box.env) as (state, save):
+                            state["observed"].pop("marks", None)
+                            save(state)
+                    self.git("merge", "-q", "--ff-only", "origin/side")
+                    self.post("pull" if how in ("earlier-call", "merged-upstream") else "move")
+                    # A commit from before this session came from the remote as far as this worker is concerned.
+                    self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()}, {} if how == "before-session" else own)
+
     def test_untracked_file_deleted_during_a_merge_is_charged(self):
         for base, _ in self.head_move_boxes():
             with self.subTest(base=base):
@@ -402,6 +480,8 @@ class SnapshotCacheTest(unittest.TestCase):
             return real(cwd, args, env)
         for base, _ in self.head_move_boxes():
             with self.subTest(base=base), patch.object(guard_rules, "run_git", counted):
+                self.pre("first")  # reads the reflog once per session
+                self.post("first")
                 calls.clear()
                 self.pre("edit")
                 self.put("zz/more.txt", "x\n")

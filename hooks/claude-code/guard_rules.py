@@ -1494,6 +1494,13 @@ def _base_ref(wt, env, head):
     return out.strip() if rc == 0 and out.strip() else "HEAD"
 
 
+def _reflog_mark(wt, env):
+    """[newest HEAD reflog entry, how many entries look the same], or None when there is no reflog."""
+    rc, out = run_git(wt, ["log", "-g", "--no-show-signature", "--date=raw", "--format=%H %gd", "HEAD", "--"], env)
+    rows = out.splitlines() if rc == 0 else []
+    return [rows[0], rows.count(rows[0])] if rows else None
+
+
 def snapshot(paths, env, previous=None):
     """Observe current changes and paths leaving the diff, including those just committed."""
     wt = paths.worktree
@@ -1502,6 +1509,10 @@ def snapshot(paths, env, previous=None):
     if head is None and run_git(wt, ["rev-parse", "--git-dir"], env)[0] != 0:
         return None, None, (), set()
     base = _base_ref(wt, env, head)
+    # Where the HEAD reflog stood when this session first looked at the worktree.
+    marks = dict(previous.get("marks", {})) if previous else {}
+    if wt not in marks:
+        marks[wt] = _reflog_mark(wt, env)
     same_tree = previous and previous.get("worktree", wt) == wt
     before_base = previous.get("base", base) if same_tree else base
     try:
@@ -1577,7 +1588,7 @@ def snapshot(paths, env, previous=None):
             metadata_only |= entry[1] is None
             if text is not None:
                 texts[rel] = text
-    return {"worktree": wt, "base": base, "head": head, "files": files, "texts": texts,
+    return {"worktree": wt, "base": base, "head": head, "marks": marks, "files": files, "texts": texts,
             "metadata_only": metadata_only}, base, dropped, against_before
 
 
@@ -1639,9 +1650,10 @@ def _rollback_paths(wt, env, base, current, mine, against_before):
 _HEAD_MOVE_RE = re.compile(r"(checkout|reset): moving |(merge|pull)\b.*: Fast-forward$|(rebase|pull)\b[^()]*\((start|finish|abort)\): ")
 
 
-def _from_remote(wt, env, before, after):
-    """Clean paths that the move of HEAD took from commits on a remote. Commits this call made
-    remain its own, even if it pushed them too. When Git cannot tell, the set is empty."""
+def _from_remote(wt, env, before, after, mark):
+    """Paths that the move of HEAD took from commits on a remote and that are on disk as HEAD has them.
+    Commits this session made in this worktree (after `mark`; without one, all in the reflog) are never
+    exempt, even once pushed. When Git cannot tell, the set is empty."""
     def git(*args):
         rc, out = run_git(wt, args, env)
         if rc != 0:
@@ -1651,19 +1663,36 @@ def _from_remote(wt, env, before, after):
     def paths(*args):
         return {p for p in git(*args).split("\0") if p}
 
+    def on_disk_as_in_head(path):
+        # git diff does not list an untracked or ignored file, so look for one where HEAD has none.
+        kind = tree.get(path)
+        if kind == "blob" or kind == "commit":
+            return True  # git diff compared it
+        try:
+            info = os.lstat(os.path.join(wt, path))
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+        except OSError:
+            return False
+        return kind == "tree" and stat.S_ISDIR(info.st_mode)
+
     diff = ("diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv")
     try:
         parents = {row.split()[0]: row.split()[1:] for row in git("rev-list", "--parents", before + ".." + after).splitlines()}
-        moves = [row.partition(" ") for row in git("log", "-g", "--no-show-signature", "--format=%H %gs", "HEAD", "--").splitlines()]
+        moves = [row.partition("\x1f") for row in git("log", "-g", "--no-show-signature", "--date=raw", "--format=%H %gd%x1f%gs",
+                                                       "HEAD", "--").splitlines()]
+        if mark:
+            same = [i for i, move in enumerate(moves) if move[0] == mark[0]]
+            if len(same) >= mark[1]:
+                moves = moves[:same[-mark[1]]]
         if not moves:
-            return set()
+            return set()  # HEAD moved but the reflog does not say how
         own = set(git("rev-list", before + ".." + after, "--not", "--remotes").split())
-        for sha, _, subject in moves:
-            if sha == before:
-                break
+        for entry, _, subject in moves:
+            sha = entry.split(" ", 1)[0]
             if sha in parents and not _HEAD_MOVE_RE.match(subject):
                 own.add(sha)
-        if own:
+        if after in own:
             # What each remote commit below ours added since it left the old HEAD.
             tips = {p for sha in own for p in parents[sha]} - own - {before}
             incoming = set().union(*(paths(*diff, before + "..." + tip) for tip in tips))
@@ -1675,7 +1704,10 @@ def _from_remote(wt, env, before, after):
             return set()
         if own:  # for a merge commit, -c lists only the files that differ from every parent
             incoming -= paths("log", "--no-show-signature", "--no-walk", "--root", "--format=", "--name-only", "-z", "-c", "--no-renames", *own)
-        return incoming - paths(*diff, after)
+        incoming -= paths(*diff, after)
+        rows = [row.partition("\t") for row in git("ls-tree", "-rtz", after).split("\0")]
+        tree = {path: meta.split(" ")[1] for meta, _, path in rows if path}
+        return {path for path in incoming if on_disk_as_in_head(path)}
     except (ValueError, UnicodeError):
         return set()
 
@@ -1719,7 +1751,7 @@ def evaluate_post(payload, env, baseline=None, *, observation=None, scope_warnin
         restored, gone = _rollback_paths(wt, env, before_base, current, mine, against_before)
         old_head, head = baseline.get("head"), snap["head"]
         if mine and old_head and head and old_head != head:
-            restored = restored | _from_remote(wt, env, old_head, head)
+            restored = restored | _from_remote(wt, env, old_head, head, baseline.get("marks", {}).get(wt))
         if restored:
             mine = [p for p in mine if p not in restored]
 
