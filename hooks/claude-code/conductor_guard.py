@@ -46,8 +46,7 @@ def _record(finding, payload, mode, env):
 def _note_unattributed(payload, env, previous, snap, window, stderr):
     if previous is None or snap is None:
         return False
-    old, new = previous["digests"], snap["digests"]
-    drift = sorted(p for p in old.keys() | new.keys() if old.get(p) != new.get(p))
+    drift, _ = guard_rules.snapshot_delta(previous, snap)
     if not drift:
         return False
     try:
@@ -62,7 +61,27 @@ def _note_unattributed(payload, env, previous, snap, window, stderr):
     return True
 
 
-def _track(payload, mode, env, stderr):
+def _observe(state, payload, env, snap, dropped, stderr):
+    if snap is None:
+        return
+    if snap["metadata_only"] and not state.get("metadata_only_noted"):
+        try:
+            flag_writer.append_flag({
+                "flag": "snapshot_metadata_only", "rule": "post-check", "decision": "note",
+                "hook_event": payload.get("hook_event_name"), "session_id": payload.get("session_id"), "cwd": payload.get("cwd"),
+                "reason": "The snapshot read limit was reached. Some ordinary files are compared by metadata (size, timestamps "
+                          "and inode) instead of content; tests, configs and snapshots are still hashed in full.",
+            }, env=env)
+            state["metadata_only_noted"] = True
+        except OSError as exc:
+            print("conductor guard: could not record metadata-only snapshot comparison (%s)" % exc, file=stderr)
+    for path in dropped:
+        del snap["files"][path]
+        snap["texts"].pop(path, None)
+    state["observed"] = snap
+
+
+def _track(payload, mode, env, stderr, *, paths=None):
     """Pair Pre/Post by tool ID; a shared worktree diff cannot prove authorship within an overlap."""
     event = payload.get("hook_event_name")
     batch, boundary = event == "PostToolBatch", event in TURN_BOUNDARIES
@@ -75,8 +94,11 @@ def _track(payload, mode, env, stderr):
         with flag_writer.edit_state(name, env=env) as (stored, save):
             state = stored or {"calls": {}, "observed": None, "overlap": False}
             calls, previous = state["calls"], state["observed"]
+            for call in calls.values():
+                if call and "started" in call and call.get("before") is not None:
+                    if state["overlap"] or call["before"] == previous:
+                        del call["before"]
             if mode == "pre":
-                before = guard_rules.snapshot(payload, env)
                 now = monotonic()
                 # Retire old IDs before deciding whether this call overlaps another. Untimed snapshots
                 # from older installs are also stale; their lifetimes cannot be established.
@@ -84,17 +106,22 @@ def _track(payload, mode, env, stderr):
                            if call is None or "started" not in call or not 0 <= now - call["started"] < CALL_TTL_SECONDS]
                 for key in expired:
                     del calls[key]
+                before = previous
                 if expired or not calls:
+                    before, _, dropped = guard_rules.snapshot(paths, env, previous)
                     window = "before open tool calls expired" if expired else "between tool calls"
                     _note_unattributed(payload, env, previous, before, window, stderr)
-                    if before is not None:
-                        state["observed"] = before
+                    _observe(state, payload, env, before, dropped, stderr)
                 if not calls:
                     state["overlap"] = False
                 elif not call_id or call_id not in calls:
                     state["overlap"] = True
                 if not call_id or call_id not in calls:
-                    calls[call_id] = {"started": now, "before": before, "agent_id": payload.get("agent_id")}
+                    # An isolated call's baseline is `observed`; overlapping calls are
+                    # never attributed. Do not serialize another copy of the snapshot.
+                    calls[call_id] = {"started": now, "agent_id": payload.get("agent_id")}
+                    if before is None:
+                        calls[call_id]["before"] = None
                 save(state)
                 return []
 
@@ -123,7 +150,7 @@ def _track(payload, mode, env, stderr):
                 window = "while tool calls overlapped"
             elif matched:
                 call = calls.pop(call_id)
-                before = call["before"] if call is not None and "started" in call else call
+                before = call.get("before", previous) if call and ("started" in call or "uses_observed" in call) else call
                 window = None if before is not None or not call_id else "without a usable Pre snapshot"
             elif not call_id and not calls:
                 before, window = previous, None  # older payloads without a tool ID
@@ -131,25 +158,25 @@ def _track(payload, mode, env, stderr):
                 orphan = True
                 window = "without a matching Pre snapshot"
 
-            snap = guard_rules.snapshot(payload, env)
+            paths = guard_rules.Paths(payload, env)
+            snap, base, dropped = guard_rules.snapshot(paths, env, previous)
             if window:
-                drift = _note_unattributed(payload, env, previous or {"digests": {}}, snap, window, stderr)
+                drift = _note_unattributed(payload, env, previous or {}, snap, window, stderr)
                 if orphan and calls and drift:
                     # This Post proves no overlap interval. Keep its observed drift unattributed, but
                     # let the one still-open call be checked for changes after this observation.
                     key = next(iter(calls))
                     call = calls[key]
                     if call is not None and "started" in call:
-                        call["before"] = snap
+                        call.pop("before", None)
                     else:
-                        calls[key] = snap
+                        calls[key] = {"uses_observed": True}
                 findings = [] if snap is not None or cleanup else [guard_rules.unavailable_finding("no worktree snapshot")]
             else:
-                findings = guard_rules.evaluate_post(payload, env, before)
+                findings = guard_rules.evaluate_post(payload, env, before, observation=(paths, snap, base))
             if not cleanup and matched and call_id:
                 state["last_finding"] = {"id": call_id, "findings": findings}
-            if snap is not None:
-                state["observed"] = snap
+            _observe(state, payload, env, snap, dropped, stderr)
             if not calls:
                 state["overlap"] = False
             save(state)
@@ -173,9 +200,12 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
         if not isinstance(payload, dict):
             raise ValueError("hook input is not a JSON object")
         if mode == "pre":
-            findings = guard_rules.evaluate_pre(payload, env)
+            if payload.get("tool_name") not in guard_rules.POST_TOOLS:
+                return 0
+            paths = guard_rules.Paths(payload, env)
+            findings = guard_rules.evaluate_pre(payload, env, paths=paths)
             if not any(f.get("decision") != "ask" for f in findings):
-                _track(payload, mode, env, stderr)
+                _track(payload, mode, env, stderr, paths=paths)
         else:
             findings = _track(payload, mode, env, stderr)
             findings, fresh_keys = _unseen(findings, payload, env, stderr)
