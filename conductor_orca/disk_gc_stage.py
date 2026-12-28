@@ -1,7 +1,6 @@
 """One same-volume move per unit; the durable delete marker commits the move."""
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, suppress
 import ctypes
-import errno
 import fcntl
 import json
 import os
@@ -27,9 +26,13 @@ def scope_path(path, *, hooks=True):
 
 
 @contextmanager
-def open_parent(base, relative):
+def open_parent(base, relative, *, create=False):
     with ExitStack() as stack:
         for part in relative.parts[:-1]:
+            if create:
+                with suppress(FileExistsError):
+                    os.mkdir(part, 0o700, dir_fd=base)
+                    os.fsync(base)
             base = stack.enter_context(directory_at(part, base))
         yield base, relative.name
 

@@ -149,16 +149,20 @@ def collect_references(data, state, paths):
         text = unquote(data).replace("file://localhost/", "/").replace("file:///", "/")
         text = re.sub(r"(?<!\w)_+(?=(?:~|\$\{?HOME\}?)?/)", " ", text)
         key = References.key(state)
-        for raw in (text, *(m["path"] or m[0] for m in PATHS.finditer(text))):
+        roots = {key, *(key / n for n in ("scratch", "checkpoints", "claude-dispatch"))}
+        for raw in (m["path"] or m[0] for m in PATHS.finditer(text)):
+            raw = raw[:-2] if raw.endswith("**") and "**" + raw in text else raw
             raw = HOME_PREFIX.sub(lambda _: str(state.parent), raw.replace("\\ ", " ")).rstrip(".!?")
-            if not raw.startswith("/"):
-                continue
-            glob_parent = raw.split("*", 1)[0].rpartition("/")[0] if "*" in raw and not raw.endswith("**") else raw
-            for value in (glob_parent, raw.rstrip("_"), *References.bounded(raw, 1)):
+            literal, star, _ = raw.partition("*")
+            for value in References.bounded(literal.rstrip("_"), 1):
                 path = References.key(Path(os.path.normpath(value)))
-                if path.is_relative_to(key) or key.is_relative_to(path) and value != "/":
-                    paths.add(path)
+                if path.is_relative_to(key) and path not in roots:
+                    paths.add((str(path) + ("/" if value.endswith("/") else ""), bool(star) and value == literal))
 
+def mentions(refs, key):
+    unit = str(key)
+    return any((wild and unit.startswith(value)) or unit == value or unit.startswith(value + "/")
+               or value.startswith(unit + "/") for value, wild in refs)
 
 CLOSED = ("done", "canceled", "cancelled")
 

@@ -14,10 +14,10 @@ import stat
 import sys
 import time
 
-from . import common
-from .disk_gc import DAY, directory_at, disk_lock, dispatch_index, ledger_time
-from .disk_gc_git import durable_refs, git_history, publish_bundles, regular_file
-from .disk_gc_observe import dispatched_time, open_item_paths, process_snapshot, worker_inventory
+from . import common, ledger
+from .disk_gc import DAY, atomic_report, directory_at, disk_lock, dispatch_index, ledger_time
+from .disk_gc_git import alternate_sources, durable_refs, git_history, publish_bundles, regular_file
+from .disk_gc_observe import dispatched_time, mentions, open_item_paths, process_snapshot, worker_inventory
 from .disk_gc_references import References, Unverified
 from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
 
@@ -31,21 +31,6 @@ RANDOM_SUFFIX = re.compile(r'\.[a-z0-9]{6,12}$', re.I)
 FINGERPRINT = re.compile(r'[a-f0-9]{64}\Z')
 ERRORS = (OSError, ValueError, RuntimeError, Unverified)
 BUDGET = 60 * 1024**3
-
-
-def atomic_report(destination, data):
-    fd, name = common.exclusive_temp(destination.parent, '.storage-report-')
-    try:
-        with os.fdopen(fd, 'w') as handle:
-            json.dump(data, handle, separators=(',', ':'))
-            handle.write('\n')
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(name, destination)
-        with directory_at(destination.parent) as parent:
-            os.fsync(parent)
-    finally:
-        Path(name).unlink(missing_ok=True)
 
 @dataclass(frozen=True)
 class Policy:
@@ -103,13 +88,18 @@ def read_keep(path):
     return frozenset(paths), frozenset(items)
 
 def approvals(path, units):
-    if not path:
+    if path is None:
         return {}
     with regular_file(path) as handle:
         rows = handle.read().decode().splitlines()
-    result = {absolute(p): f for p, f in (line.split('\t') for line in rows)}
-    if not result or len(result) != len(rows) or result.keys() - units or not all(map(FINGERPRINT.fullmatch, result.values())):
-        raise Unverified('approval file contains an invalid, duplicate or non-unit row')
+    result = {}
+    for p, f, *flags in (line.split('\t') for line in rows):
+        unit = absolute(p)
+        if unit not in units or unit in result or not FINGERPRINT.fullmatch(f) or flags not in ([], ['drop-git']):
+            raise Unverified('approval file contains an invalid, duplicate or non-unit row')
+        result[unit] = (f, bool(flags))
+    if not result:
+        raise Unverified('empty approval file')
     return result
 
 @dataclass(frozen=True)
@@ -206,8 +196,8 @@ def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
                     tree.unsafe.add('git-unverified')
                 else:
                     tree.markers.add(current)
-            if mode not in (stat.S_IFREG, stat.S_IFLNK):
-                tree.unsafe.add('special-file')
+            if mode in (stat.S_IFCHR, stat.S_IFBLK):
+                tree.unsafe.add('device-node')
             return
         with directory_at(leaf, fd) as sub, os.scandir(sub) as entries:
             names = set()
@@ -238,8 +228,7 @@ def targets(state, fd):
             continue
         with directory_at(root, fd) as folder:
             for name in sorted(os.listdir(folder)):
-                info = present(folder, name)
-                if not info or not stat.S_ISDIR(info.st_mode):
+                if not (info := present(folder, name)) or not stat.S_ISDIR(info.st_mode):
                     continue
                 path = state / root / name
                 if root != 'claude-dispatch':
@@ -257,24 +246,31 @@ def observe(report, label, call, default=None):
         report['errors'].append(f'{label}: {exc}')
         return default
 
-def observations(local, state, policy, report):
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        fs = [pool.submit(observe, report, label, call) for label, call in (
-            ('workers', lambda: worker_inventory(local)), ('processes', lambda: process_snapshot(local, state)),
-            ('open items', lambda: open_item_paths(local, state)))]
-        binding = observe(report, 'ledger', lambda: Bindings(policy))
-        keep = observe(report, 'keep.tsv', lambda: read_keep(state / 'keep.tsv'))
-        workers, processes, refs = (f.result() for f in fs)
-    if any(v is None for v in (binding, keep, workers, processes, refs)):
-        report['apply_refused'].append('required observation unavailable')
-    elif not any(ds for _, ds in binding.index.values()):
-        report['apply_refused'].append('ledger has no launches')
-    return binding, keep, workers, processes, refs
+class Observations:
+    def __init__(self, local, state, policy, report):
+        self.local, self.state, self.policy, self.report = local, state, policy, report
+        self.read_at, self.slow = float('-inf'), (None, None)
+
+    def read(self, after=None):
+        local, state, report = self.local, self.state, self.report
+        calls = [('workers', lambda: worker_inventory(local)), ('processes', lambda: process_snapshot(local, state))]
+        if after is None:
+            calls.append(('keep.tsv', lambda: read_keep(state / 'keep.tsv')))
+            if (now := time.monotonic()) - self.read_at >= 60:
+                calls.extend((('open items', lambda: open_item_paths(local, state)), ('ledger', lambda: Bindings(self.policy))))
+        with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+            workers, processes, *fresh = pool.map(lambda pair: observe(report, *pair), calls)
+        if len(fresh) == 3:
+            self.read_at, self.slow = now, tuple(fresh[1:])
+        refs, binding = self.slow
+        obs = binding, fresh[0] if fresh else after[1], workers, processes, refs
+        if None in obs or not any(ds for _, ds in binding.index.values()):
+            report['apply_refused'].append('required observation unavailable' if None in obs else 'ledger has no launches')
+        return obs
 
 def plan(path, tree, state, policy, obs, approved, now):
     bindings, keep, workers, processes, refs = obs
-    hook = path.parent == state
-    slot = path.parent.parent == state / 'claude-dispatch'
+    hook, slot = path.parent == state, path.parent.parent == state / 'claude-dispatch'
     item = path.parent.name if slot else path.name
     owner = bindings.owner(item) if bindings else Owner(policy.private(item) or 'unknown', set(), set(), set(), set())
     company = 'system' if hook else owner.company
@@ -291,7 +287,8 @@ def plan(path, tree, state, policy, obs, approved, now):
             source = source or 'slot'
     if age < (policy.days if source == 'slot' else 7):
         reasons.add('recent')
-    if source == 'approval' and approved[path] != tree.fingerprint():
+    fingerprint, drop = approved.get(path, (None, False))
+    if fingerprint and fingerprint != tree.fingerprint():
         reasons.add('approval-changed')
     key = References.key(path)
     if keep and (not owner.items.isdisjoint(keep[1]) or any(key.is_relative_to(p) or p.is_relative_to(key) for p in keep[0])):
@@ -300,43 +297,51 @@ def plan(path, tree, state, policy, obs, approved, now):
         reasons.add('worker-active-or-unverified')
     if processes is None or processes.touches(path) or not processes.inodes.isdisjoint(tree.links):
         reasons.add('process-active-or-unverified')
-    if refs is None or any(p.is_relative_to(key) or key.is_relative_to(p) for p in refs):
+    if refs is None or mentions(refs, key):
         reasons.add('open-item-reference')
     count = None if tree.stores or tree.markers else 0
-    row = dict(path=str(path), company=company, items=sorted(owner.items), age_days=age,
-               allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source,
-               git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
-               removed=False, reasons=sorted(reasons))
-    return row
+    git_reason = 'nonphysical .git marker' if 'git-unverified' in reasons else None
+    if drop:
+        reasons.discard('git-unverified')
+    return dict(path=str(path), company=company, items=sorted(owner.items), age_days=age, drop_git=drop, git_reason=git_reason,
+                allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source,
+                git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
+                removed=False, reasons=sorted(reasons))
 
 def git_visible(tree, row):
     return (bool(tree.stores or tree.markers) and row['company'] in PERSONAL and not {
-        'report-only-company', 'filesystem-boundary', 'not-a-physical-unit', 'git-unverified',
+        'report-only-company', 'filesystem-boundary', 'not-a-physical-unit',
     }.intersection(row['reasons']))
 
-def evidence(local, tree, row, durable, metadata=False):
+def evidence(local, tree, row, durable, allowed, metadata=False):
     if not git_visible(tree, row):
         return []
     if metadata:
         row['reasons'].append('git-not-inspected')
         return []
-    try:
-        proofs = list(git_history(local, tree.stores, tree.markers, durable()))
-    except ERRORS as exc:
-        row['reasons'].append('git-unverified')
-        row['git_reason'] = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
-        return []
-    row.update(unbacked_commits=len(set().union(*(p.missing for p in proofs))),
+    proofs, errors = [], []
+    for proof in git_history(local, tree.stores, tree.markers, durable, allowed):
+        if isinstance(proof, Exception):
+            errors.append((str(proof) or type(proof).__name__).splitlines()[0])
+        else:
+            proofs.append(proof)
+    git_reasons = {p.reason for p in proofs if p.reason}
+    if errors or git_reasons:
+        reason = 'git-shallow-unpushed' if git_reasons == {'git-shallow-unpushed'} and not errors else 'git-unverified'
+        row['git_reason'] = '; '.join(filter(None, (row['git_reason'], *sorted(set(errors) | git_reasons))))
+        if not row['drop_git'] and reason not in row['reasons']:
+            row['reasons'].append(reason)
+    row.update(unbacked_commits=len(set().union(*(p.missing for p in proofs))) if proofs else None,
                modified_files=sum(p.modified for p in proofs), untracked_files=sum(p.untracked for p in proofs))
     return proofs
 
-def apply_one(local, state, stage, original, row, policy, config_path, approved, approval_path, units, report):
+def apply_one(local, state, stage, original, row, policy, config_path, approved, approval_path, units, report,
+              cache, allowed):
     path = Path(row['path'])
-    relative = path.relative_to(state)
-    now = time.time()
+    relative, now = path.relative_to(state), time.time()
     if retention(config_path) != policy or approvals(approval_path, units) != approved:
         raise Unverified('retention or approval changed during sweep')
-    obs = observations(local, state, policy, report)
+    obs = cache.read()
     if report['apply_refused']:
         return ['required-observation-changed']
     mounts = mount_points()
@@ -349,15 +354,22 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                 return [*fresh['reasons'], 'changed-before-stage']
             if fresh['reasons'] or fresh['kind'] != row['kind']:
                 return fresh['reasons'] or ['source-changed']
-            proofs = evidence(local, tree, fresh, lambda: durable_refs(local, policy.durable, state, policy.private))
+            proofs = []
+            if git_visible(tree, fresh):
+                durable = observe(report, 'durable Git', lambda: durable_refs(local, policy.durable, state, policy.private))
+                if durable is None:
+                    report['apply_refused'].append('durable Git unavailable')
+                    return ['required-observation-changed']
+                proofs = evidence(local, tree, fresh, durable, allowed)
+                row.update({key: fresh[key] for key in ('git_reason', 'unbacked_commits', 'modified_files', 'untracked_files')})
             if fresh['reasons']:
                 return fresh['reasons']
             with stage.transaction() as (folder, fd):
                 bundles_at = path.parent if relative.parts[0] == 'claude-dispatch' else state / 'bundles' / name
-                if bundles := publish_bundles(local, proofs, folder, state, bundles_at, relative):
+                if bundles := publish_bundles(local, proofs, folder, state, bundles_at, relative, row):
                     row['bundles'] = bundles
                 check = inventory(path, parent, name, policy, mount_points(), strong=True, hook=hook)
-                if check.signature != tree.signature or check.newest != tree.newest or check.unsafe:
+                if check.signature != tree.signature or check.newest != tree.newest or check.unsafe - tree.unsafe:
                     return ['changed-before-stage']
                 inode = [tree.info.st_dev, tree.info.st_ino]
                 with open_parent(stage.root, relative) as (current_parent, _):
@@ -365,16 +377,20 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                         return ['changed-before-stage']
                     stage.move(parent, name, relative, inode, fd)
                 try:
-                    last = observations(local, state, policy, report)
-                    final = plan(path, tree, state, policy, last, approved, time.time())
+                    last = cache.read(after=obs)
+                    final = plan(path, tree, state, policy, last, approved, now)
                     after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook)
                     reasons = final['reasons']
-                    if retention(config_path) != policy or report['apply_refused'] or final['kind'] != row['kind']:
+                    if report['apply_refused']:
                         reasons.append('protection-changed-after-stage')
                     if last[3] and last[3].touches(folder):
                         reasons.append('process-active-after-stage')
-                    if tree.signature != after.signature or after.unsafe or present(parent, name):
+                    if tree.signature != after.signature or after.unsafe - tree.unsafe or present(parent, name):
                         reasons.append('changed-after-stage')
+                    if not reasons and row['drop_git']:
+                        ledger.append_once(common.ledger_path(), dict(event_type='disk_gc_sweep', ts=datetime.now(timezone.utc).isoformat(),
+                                           drop_git=True, path=row['path'], fingerprint=row['fingerprint'], git_reason=row['git_reason'],
+                                           approved_ref=report['approved_ref']))
                 except ERRORS:
                     stage.restore(parent, name, fd)
                     raise
@@ -387,8 +403,7 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
     return []
 
 def summarize(report, state, previous):
-    deleted, kept = Counter(), Counter()
-    sizes = Counter(allocated_bytes=0)
+    deleted, kept, sizes = Counter(), Counter(), Counter(allocated_bytes=0)
     for row in report['entries']:
         size = row['allocated_bytes']
         sizes['allocated_bytes'] += size
@@ -396,16 +411,16 @@ def summarize(report, state, previous):
             sizes['budget_bytes'] += size
         if row['company'] == 'unknown':
             sizes['unknown_bytes'] += size
-        if row['kind'] and not row['reasons']:
+        if row['kind'] and not row['reasons'] and (not report['apply'] or row['removed']):
             deleted[row['kind']] += size
             report['deletions'].append(row)
             if row['removed']:
                 sizes['removed_bytes'] += size
         else:
-            row['reason'] = next(iter(row['reasons']), 'no-removal-source')
+            row['reason'] = next(iter(row['reasons']), 'apply-not-run' if row['kind'] else 'no-removal-source')
             kept[row['reason']] += size
-            if (not row['kind'] and row['company'] in PERSONAL and row['age_days'] >= 7
-                    and size >= 20 * 1024**2 and 'report-only-company' not in row['reasons']):
+            if (row['company'] in PERSONAL and row['age_days'] >= 7 and size >= 20 * 1024**2 and
+                    not {'report-only-company', 'keep-list', 'worker-active-or-unverified'}.intersection(row['reasons'])):
                 report['owner_review'].append(row)
     report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'], budget_bytes=sizes['budget_bytes'],
                              unknown_bytes=sizes['unknown_bytes'], would_delete_by_kind=deleted, kept_by_reason=kept)
@@ -419,8 +434,8 @@ def sweep(local, args):
     start, now = time.monotonic(), time.time()
     state = local.home / '.conductor'
     destination, config_path = args.report or state / 'storage-report.json', args.retention or DEFAULT_CONFIG
-    approval_path, ref = getattr(args, 'approve_file', None), getattr(args, 'approved_ref', None)
-    report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=ref,
+    approval_path = args.approve_file
+    report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=args.approved_ref,
                   generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(), units='allocated bytes; APFS may reclaim less',
                   entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], stage_leftovers=[])
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
@@ -430,8 +445,6 @@ def sweep(local, args):
             policy = retention(config_path)
             if not policy.approved:
                 report['apply_refused'].append('owner approval required')
-            if bool(approval_path) != bool(isinstance(ref, str) and ref.strip()):
-                report['apply_refused'].append('approval file and reference required together')
             if os.path.lexists(destination):
                 with regular_file(destination) as handle:
                     previous = json.load(handle)
@@ -441,7 +454,8 @@ def sweep(local, args):
                     age = (datetime.fromtimestamp(now, timezone.utc) - dispatched_time(stamp)).total_seconds()
                     if not 0 <= age <= 8 * DAY:
                         report['apply_refused'].append('previous sweep older than 8 days or clock reversed')
-            obs = observations(local, state, policy, report)
+            cache = Observations(local, state, policy, report)
+            obs = cache.read()
             if obs[1]:
                 report['keep_paths'], report['keep_items'] = sorted(map(str, obs[1][0])), sorted(obs[1][1])
             stage = Stage(state, fd)
@@ -457,8 +471,7 @@ def sweep(local, args):
             leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
             report['stage_leftovers'] = leftovers
             conflicts = {state / r['source'] for r in leftovers if r.get('source')}
-            mounts = mount_points()
-            plans = []
+            mounts, plans = mount_points(), []
             for path in sorted(units | restored):
                 try:
                     with open_parent(fd, path.relative_to(state)) as (parent, name):
@@ -478,25 +491,38 @@ def sweep(local, args):
                         plans.append((tree, row))
                 except ERRORS as exc:
                     report['errors'].append(f'{path}: {exc}')
+            visible = {Path(row['path']): tree for tree, row in plans if git_visible(tree, row)}
+            def unit_for(path):
+                parts = path.relative_to(state).parts
+                return state.joinpath(*parts[:3 if parts and parts[0] == 'claude-dispatch' else 2])
+            def allowed(path):
+                return (not any(map(policy.private, path.parts)) and
+                        (not path.is_relative_to(state) or unit_for(path) in visible))
+            durable = (observe(report, 'durable Git', lambda: durable_refs(local, policy.durable, state, policy.private))
+                       if visible and not args.metadata_only else set())
+            if durable is None:
+                report['apply_refused'].append('durable Git unavailable')
             with ThreadPoolExecutor(max_workers=4) as readers:
-                def durable():
-                    return reachable.result() or set()
-
-                needs_git = not args.metadata_only and any(git_visible(t, r) for t, r in plans)
-                reachable = readers.submit(observe, report, 'durable Git',
-                                           lambda: durable_refs(local, policy.durable, state, policy.private)) if needs_git else None
-                for _ in readers.map(lambda pair: evidence(local, *pair, durable, args.metadata_only), plans):
+                for _ in readers.map(lambda pair: evidence(local, *pair, durable or set(), allowed, args.metadata_only), plans):
                     pass
-                if reachable is not None and reachable.result() is None:
-                    report['apply_refused'].append('durable Git unavailable')
-            for tree, row in plans if apply and not report['apply_refused'] else ():
+            if not args.metadata_only and visible:
+                lenders = {unit_for(alt) for unit, tree in visible.items() for root in tree.stores
+                           for alt in alternate_sources(root) if alt.is_relative_to(state) and not alt.is_relative_to(unit)}
+                blind = any(os.path.lexists(root / 'objects/info/alternates') for tree, row in plans
+                            if Path(row['path']) not in visible for root in tree.stores)
+                for tree, row in plans:
+                    unit = Path(row['path'])
+                    if reason := ('git-lends-objects' if unit in lenders else 'git-lending-unverified' if blind and unit in visible else None):
+                        row['reasons'].append(reason)
+                        row['git_reason'] = '; '.join(filter(None, (row['git_reason'], reason)))
+            for tree, row in plans if apply else ():
                 if report['apply_refused']:
                     break
                 if not row['kind'] or row['reasons']:
                     continue
                 try:
                     row['reasons'] = apply_one(local, state, stage, tree, row, policy, config_path, approved,
-                                               approval_path, units | staged | restored, report)
+                                               approval_path, units | staged | restored, report, cache, allowed)
                 except BlockingIOError:
                     row['reasons'].append('hook-lock-busy')
                 except ERRORS as exc:

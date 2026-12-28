@@ -459,6 +459,21 @@ def scan(local, args, report):
         report["errors"].append(str(exc))
 
 
+def atomic_report(destination, data):
+    fd, name = common.exclusive_temp(destination.parent, '.storage-report-')
+    try:
+        with os.fdopen(fd, 'w') as handle:
+            json.dump(data, handle, separators=(',', ':'))
+            handle.write('\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(name, destination)
+        with directory_at(destination.parent) as parent:
+            os.fsync(parent)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -469,7 +484,7 @@ def main(argv=None):
     cmd.add_argument("--retention", type=Path, help="dry-run override for config/retention.json")
     cmd.add_argument("--report", type=Path, help="write a dry-run report to this path instead")
     cmd.add_argument("--metadata-only", action="store_true", help="dry run without reading Git metadata")
-    cmd.add_argument("--approve-file", type=Path, help="TSV of unit paths and fingerprints copied from a report")
+    cmd.add_argument("--approve-file", type=Path, help="TSV: unit path, fingerprint, optional drop-git")
     cmd.add_argument("--approved-ref", help="owner approval reference for --approve-file")
     args = parser.parse_args(argv)
     local = Local(Path.home().resolve())

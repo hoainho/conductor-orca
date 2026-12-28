@@ -45,6 +45,7 @@ class SweepTests(unittest.TestCase):
         self.after_stage = None
         self.worker_reads = 0
         self.process_reads = 0
+        self.bot_reads = 0
         self.scope = 'all'
         self.total_delta = 0
         self.orca_error = False
@@ -100,6 +101,7 @@ class SweepTests(unittest.TestCase):
                               page={'total': len(workers) + self.total_delta, 'hasMore': bool(next_cursor),
                                     'nextCursor': next_cursor})
             elif args[:2] == ['bot', 'list']:
+                self.bot_reads += 1
                 if self.bots is None:
                     raise disk_gc.Unverified('bot list unavailable')
                 result = {'bots': self.bots}
@@ -357,6 +359,194 @@ class SweepTests(unittest.TestCase):
         for unit in units:
             self.assertIn('open-item-reference', self.entries(doc)[unit]['reasons'])
 
+    def test_open_item_roots_and_literal_glob_prefix(self):
+        self.enable_slots()
+        slot = self.slot('clean').parent
+        matched = self.put('scratch/nho393-101-keep/notes.txt').parent
+        scratch = self.put('scratch/nho394-101-clean/notes.txt').parent
+        checkpoint = self.put('checkpoints/nho393-101-keep/notes.txt').parent
+        flags = self.approval(matched, scratch, checkpoint)
+        self.items[800] = dict(number=800, status='in_progress',
+                               description=' '.join(('~', '~/.conductor', '~/.conductor/*',
+                                   '~/.conductor/scratch', '~/.conductor/scratch/*',
+                                   '~/.conductor/checkpoints/*', '~/.conductor/claude-dispatch',
+                                   '~/.conductor/scratch/nho393-*')))
+        doc = self.sweep('--apply', *flags)
+        self.assertEqual(self.deletions(doc), {slot: 'slot', scratch: 'approval', checkpoint: 'approval'})
+        self.assertEqual(self.entries(doc)[matched]['reasons'], ['open-item-reference'])
+
+    def test_shallow_durable_proof_and_unpushed(self):
+        self.enable_slots()
+        donor = self.init('donor')
+        self.git(donor, 'commit', '--allow-empty', '-m', 'second commit')
+        durable = self.home / 'durable'
+        self.git(self.home, 'clone', '--depth=1', donor.as_uri(), str(durable))
+        self.settings['durable_repos'] = [str(durable)]
+        backed, unpushed = (self.slot(name).parent for name in ('backed', 'unpushed'))
+        for unit in (backed, unpushed):
+            self.git(self.home, 'clone', '--depth=1', donor.as_uri(), str(unit / 'repo'))
+        self.git(unpushed / 'repo', 'commit', '--allow-empty', '-m', 'only here')
+        excluded_history = self.slot('older-than-durable').parent
+        self.git(self.home, 'clone', str(donor), str(excluded_history / 'repo'))
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {backed: 'slot', excluded_history: 'slot'})
+        self.assertEqual(self.entries(doc)[unpushed]['reasons'], ['git-shallow-unpushed'])
+        self.assertEqual(self.entries(doc)[unpushed]['unbacked_commits'], 1)
+
+    def test_shared_clone_bundle_and_cross_unit_lender(self):
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        borrower, lender = (self.slot(name).parent for name in ('a-borrower', 'z-lender'))
+        self.git(self.home, 'clone', str(durable), str(lender / 'repo'))
+        self.git(lender / 'repo', 'commit', '--allow-empty', '-m', 'held by alternate')
+        shared = borrower / 'repo'
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(shared))
+        self.git(shared, 'commit', '--allow-empty', '-m', 'only in borrower')
+        oid = self.git(shared, 'rev-parse', 'HEAD')
+        external = self.slot('external').parent
+        self.git(self.home, 'clone', '--shared', str(durable), str(external / 'repo'))
+        self.git(external / 'repo', 'commit', '--allow-empty', '-m', 'only in external borrower')
+        external_oid = self.git(external / 'repo', 'rev-parse', 'HEAD')
+        aliased, indirect = (self.slot(name).parent for name in ('alias-lender', 'alias-borrower'))
+        self.init(str(aliased / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(aliased / 'repo'), str(indirect / 'repo'))
+        alias = self.home / 'objects-link'
+        alias.symlink_to(aliased / 'repo/.git/objects')
+        (indirect / 'repo/.git/objects/info/alternates').write_text(str(alias) + '\n')
+        doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {borrower: 'slot', external: 'slot'})
+        self.assertEqual(self.entries(doc)[lender]['git_reason'], 'git-lends-objects')
+        self.assertEqual(self.entries(doc)[aliased]['git_reason'], 'git-lends-objects')
+        self.assertIn('git-unverified', self.entries(doc)[indirect]['reasons'])
+        durable.rename(self.home / 'offline')
+        lender.rename(self.home / 'lender-offline')
+        for unit, commit in ((borrower, oid), (external, external_oid)):
+            recovered = self.home / (unit.parent.name + '-restored')
+            self.git(self.home, 'init', '--bare', str(recovered))
+            [bundle] = unit.parent.glob('*.bundle')
+            self.git(recovered, 'fetch', str(bundle), '+refs/*:refs/*')
+            self.assertEqual(self.git(recovered, 'cat-file', '-t', commit.decode()), b'commit')
+
+    def test_private_alternate_holds_public_lender_without_reading_it(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        lender = self.slot('lender', item=101).parent
+        private = self.slot('private', item=102, company='playpark').parent
+        self.init(str(lender / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(private / 'repo'))
+        sources = sweep.alternate_sources
+        def read(root):
+            self.assertFalse(root.is_relative_to(private))
+            return sources(root)
+        with mock.patch.object(sweep, 'alternate_sources', side_effect=read):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.entries(doc)[lender]['git_reason'], 'git-lending-unverified')
+        self.assertFalse(self.deletions(doc))
+
+    def test_socket_and_fifo_are_unlinked(self):
+        import socket
+        self.enable_slots()
+        unit = self.slot('ipc').parent
+        os.mkfifo(unit / 'fifo')
+        with socket.socket(socket.AF_UNIX) as sock:
+            # AF_UNIX uses a short address on macOS; bind relative to the unit.
+            fd = os.open('.', os.O_RDONLY)
+            try:
+                os.chdir(unit)
+                sock.bind('socket')
+            finally:
+                os.fchdir(fd)
+                os.close(fd)
+        self.assertEqual(self.deletions(self.sweep('--apply')), {unit: 'slot'})
+        self.assertFalse(unit.exists())
+
+    def test_drop_git_scope_bundle_and_ledger(self):
+        self.enable_slots()
+        durable = self.init('durable')
+        self.settings['durable_repos'] = [str(durable)]
+        clean = self.slot('clean', item=101).parent
+        private = self.slot('private', company='playpark', item=102).parent
+        kept = self.slot('kept', item=300).parent
+        busy = self.slot('busy', item=103, worktree='/workspace/busy').parent
+        recent = self.slot('recent', item=104).parent
+        for unit in (clean, private, kept, busy, recent):
+            self.git(self.home, 'clone', str(durable), str(unit / 'bad'))
+            (unit / 'bad/.git/HEAD').unlink()
+        self.git(self.home, 'clone', str(durable), str(clean / 'good'))
+        self.git(clean / 'good', 'commit', '--allow-empty', '-m', 'still bundle me')
+        self.git(self.home, 'clone', str(durable), str(clean / 'stashed'))
+        (clean / 'stashed/proof.txt').write_text('stash-only edits')
+        self.git(clean / 'stashed', 'stash', 'push')
+        stash = self.git(clean / 'stashed', 'rev-parse', 'refs/stash')
+        self.workers.append(self.worker('active', active=True, worktree='/workspace/busy'))
+        for ident in ('clean', 'private', 'kept', 'busy', 'recent'):
+            self.workers = [self.worker(ident, worktree='/workspace/busy' if ident == 'busy' else '/workspace/shared')
+                            if row['dispatchId'] == ident else row for row in self.workers]
+        os.utime(recent, (self.clock - DAY, self.clock - DAY))
+        flags = self.approval(clean, private, kept, busy, recent)
+        tsv = Path(flags[1])
+        content = tsv.read_text()
+        tsv.write_text(content.replace('\n', '\tbad-flag\n'))
+        self.assertTrue(self.sweep('--apply', *flags, status=1)['apply_refused'])
+        tsv.write_text(content.replace('\n', '\tdrop-git\n'))
+        doc = self.sweep('--apply', *flags)
+        self.assertEqual(self.deletions(doc), {clean: 'approval'})
+        row = self.entries(doc)[clean]
+        self.assertTrue(row['drop_git'])
+        self.assertTrue(row['git_reason'])
+        self.assertEqual(len(row['bundles']), 2)
+        self.assertTrue(any(stash + b' refs/stash' in self.git(durable, 'bundle', 'list-heads', p) for p in row['bundles']))
+        audits = [r for line in self.ledger.read_text().splitlines() if (r := json.loads(line)).get('drop_git')]
+        self.assertEqual([(r['path'], r['approved_ref']) for r in audits], [(str(clean), 'item:393')])
+
+    def test_owner_review_reports_held_expiry_git_not_keep_or_worker(self):
+        self.enable_slots()
+        broken = self.slot('broken', item=101).parent
+        kept = self.slot('keep', item=300).parent
+        busy = self.slot('busy', item=102).parent
+        for unit in (broken, kept, busy):
+            self.put(unit / 'large', b'x' * 20 * 1024**2)
+        self.init(str(broken / 'repo'))
+        (broken / 'repo/.git/HEAD').unlink()
+        self.workers.append(dict(self.worker('active', active=True, worktree='/other'), checkpointId='busy'))
+        [row] = self.sweep()['owner_review']
+        self.assertEqual(row['path'], str(broken))
+        self.assertTrue(row['git_reason'])
+
+    def test_apply_ttl_and_fast_sources_for_fifty_units(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        for i in range(50):
+            self.slot(f'ttl-{i:02d}')
+        start = time.perf_counter()
+        with (mock.patch.object(sweep, 'retention', wraps=sweep.retention) as retention,
+              mock.patch.object(sweep, 'read_keep', wraps=sweep.read_keep) as keep,
+              mock.patch.object(sweep, 'Bindings', wraps=sweep.Bindings) as ledger):
+            doc = self.sweep('--apply')
+        print(f'50 units: {(time.perf_counter() - start) * 1000 / 50:.2f} ms/unit')
+        self.assertEqual(len(self.deletions(doc)), 50)
+        self.assertEqual((self.worker_reads, self.process_reads), (101, 101))
+        self.assertEqual((retention.call_count, keep.call_count), (51, 51))
+        self.assertEqual((ledger.call_count, self.bot_reads), (1, 1))
+
+    def test_apply_refreshes_slow_sources_after_sixty_seconds(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        a, b = (self.slot(name).parent for name in ('a', 'b'))
+        ticks = [1000]
+        def remove(*args):
+            self.items[800] = dict(number=800, status='in_progress', description=str(b))
+            ticks[0] += 61
+            return wipe(*args)
+        wipe = sweep.wipe
+        with (mock.patch.object(time, 'monotonic', side_effect=lambda: ticks[0]),
+              mock.patch.object(sweep, 'wipe', side_effect=remove)):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {a: 'slot'})
+        self.assertEqual(self.entries(doc)[b]['reasons'], ['open-item-reference'])
+        self.assertEqual(self.bot_reads, 2)
+
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot
         unit = self.put('scratch/việc-ảnh/dữ liệu').parent
@@ -412,10 +602,10 @@ class SweepTests(unittest.TestCase):
     def test_v2_git_failures_hold_whole_unit(self):
         self.enable_slots()
         donor = self.init('donor')
-        for tag in ('borrow', 'stash', 'rebase', 'free', 'mount', 'linked', 'broken', 'shallow', 'partial'):
+        for tag in ('stash', 'rebase', 'free', 'mount', 'linked', 'broken', 'partial'):
             unit = self.slot(tag).parent
             repo = unit / 'repo'
-            self.git(self.home, 'clone', *(['--shared'] if tag == 'borrow' else []), str(donor), str(repo))
+            self.git(self.home, 'clone', str(donor), str(repo))
             if tag == 'stash':
                 (repo / 'proof.txt').write_text('stash')
                 self.git(repo, 'stash', 'push')
@@ -425,8 +615,6 @@ class SweepTests(unittest.TestCase):
                 self.git(repo, 'worktree', 'add', '--detach', str(self.home / 'external-worktree'))
             elif tag == 'broken':
                 (repo / '.git/HEAD').unlink()
-            elif tag == 'shallow':
-                (repo / '.git/shallow').write_bytes(self.git(repo, 'rev-parse', 'HEAD') + b'\n')
             elif tag == 'partial':
                 self.git(repo, 'config', 'remote.origin.promisor', 'true')
         mount = self.put('claude-dispatch/mount/scratch/nested/marker').parent
@@ -434,7 +622,7 @@ class SweepTests(unittest.TestCase):
             report = self.sweep('--apply')
         self.assertEqual({p.name for p in self.deletions(report)}, {'scratch'})
         self.assertEqual(len(self.deletions(report)), 1)
-        for tag in ('borrow', 'stash', 'rebase', 'mount', 'linked', 'broken', 'shallow', 'partial'):
+        for tag in ('stash', 'rebase', 'mount', 'linked', 'broken', 'partial'):
             self.assertTrue((self.state / 'claude-dispatch' / tag / 'scratch/notes.txt').exists())
 
     def test_git_fetch_head_and_durable_dangling_commit_round_trip(self):
