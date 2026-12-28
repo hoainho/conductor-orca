@@ -2290,6 +2290,30 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(json.loads(stopped.stdout)["escalation_reasons"], reasons)
         self.assertEqual(self.starts(), [])
 
+    def test_scope_refusal_reports_item_flags_with_malformed_task(self):
+        self.write_json(self.task, {"id": "T-old", "lineage": "first", "role": "implement",
+                                    "tags": ["new_permission", "prod"]})
+        self.assertEqual(self.launch().returncode, 4)
+        history = Path(self.env["ROUTE_LOG"]).read_bytes()
+        judge = self.records("JEV_LOG")
+        for raw in ('{"id":"T-next","lineage":"","role":"implement","tags":["waive_review"]}',
+                    '{"id":"T-next","lineage":3,"role":"implement"}',
+                    '{"id":"T-next","lineage":"second","role":"implement","tags":5}',
+                    '{"id":"T-next","lineage":"second","role":"implement","tags":[5]}', '[1]', '{bad'):
+            with self.subTest(raw=raw):
+                self.task.write_text(raw, encoding="utf-8")
+                stopped = self.launch("--repo", "id:other")
+                self.assertEqual(stopped.returncode, 10, stopped.stderr)
+                report = json.loads(stopped.stdout)
+                self.assertEqual(report["refusal_reasons"], ["scope_refused"])
+                expected = ["new_permission", "prod"]
+                if "waive_review" in raw:
+                    expected.append("waive_review")
+                self.assertEqual(report["escalation_reasons"], expected)
+        self.assertEqual(self.starts(), [])
+        self.assertEqual(self.records("JEV_LOG"), judge)
+        self.assertEqual(Path(self.env["ROUTE_LOG"]).read_bytes(), history)
+
     def test_budget_refusal_reports_pending_owner_gate_without_masking_refusal(self):
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "budget_exceeded": True, "tags": ["prod"]})
         stopped = self.launch()

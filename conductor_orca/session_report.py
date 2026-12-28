@@ -305,6 +305,8 @@ def _report(rows, args, since, until, roots, home):
         item, lineage = ledger.work_key(launch)
         state, final = statuses[d], finals.get(d, {})
         ended = _epoch(state.completed_at) if state else None
+        if ended is None and state and state.run_status is not None:
+            state = None  # A terminal run without an end cannot bound transcript usage.
         dispatched = _epoch(state.dispatched_at) if state else None
         ended_in_window = ended is not None and ended <= until
         run_status = NA if not state else (state.run_status or "in_progress")
@@ -349,7 +351,8 @@ def _report(rows, args, since, until, roots, home):
             unknown += 1
         if not final and d not in retried:
             if state is None:
-                overdue_unknown += 1
+                if until - _epoch(launch["ts"]) > 86400:
+                    overdue_unknown += 1
             elif ended_in_window and until - ended > 86400:
                 overdue.append({key: a[key] for key in ("dispatch", "item", "lineage", "role", "run_status", "completed_at")})
     if unknown:

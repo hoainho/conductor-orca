@@ -285,6 +285,35 @@ else:
         self.assertEqual(result["overdue_unknown"], 1)
         self.assertEqual([r["dispatch"] for r in result["overdue"]], ["overdue"])
 
+    def test_overdue_unknown_counts_only_launches_older_than_one_day(self):
+        rows = [launch(name, self.work / name, ts=ts) for name, ts in (
+            ("older", "2026-12-26T23:59:59Z"), ("boundary", "2026-12-27T00:00:00Z"),
+            ("fresh", "2026-12-27T23:00:00Z"))]
+        result = self.run_report(rows, status_warning="session-report: warning: Orca status unknown for 3 dispatches; "
+                                 "usage and time excluded; overdue status unknown for 1")
+        self.assertEqual(result["overdue_unknown"], 1)
+        self.assertEqual(result["overdue"], [])
+
+    def test_terminal_status_without_end_time_excludes_usage_and_time(self):
+        usage = dict(input=1000, output=2, cacheRead=0, cacheWrite=0)
+        self.omp_session(self.work, messages=[
+            omp_msg(1, "user", content=MARKER),
+            omp_msg(1600, "assistant", usage=usage, model="continued-manually", content=MARKER)])
+        for status, completed_at in (("completed", None), ("failed", ""), ("cancelled", "invalid")):
+            with self.subTest(status=status, completed_at=completed_at):
+                result = self.run_report([launch("a", self.work)],
+                    {"a": {"status": status, "completedAt": completed_at}},
+                    status_warning="session-report: warning: Orca status unknown for 1 dispatches; "
+                    "usage and time excluded; overdue status unknown for 1")
+                [attempt] = result["attempts"]
+                self.assertEqual((attempt["match"], attempt["run_status"], attempt["completed_at"]),
+                                 ("status_unknown", "NA", "NA"))
+                total = result["total"]
+                self.assertEqual(total["metrics"]["input_tokens"]["total"], "NA")
+                self.assertEqual((total["active_s"]["samples"], total["wall_s"]["samples"]), (0, 0))
+                self.assertEqual(result["overdue_unknown"], 1)
+                self.assertEqual(result["overdue"], [])
+
     def test_review_and_test_rows_do_not_propose_outcomes(self):
         ended = launch("ended", self.work)
         future = launch("future", self.work / "future")
