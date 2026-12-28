@@ -421,8 +421,8 @@ current step, write the checkpoint, and stop. Never start a second writer.
 
 ## Thư mục tạm của lượt này
 Đặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `{scratch}`.
-Thư mục này được dọn sau 7 ngày không dùng. Thứ cần giữ thì commit,
-đính kèm vào việc hoặc ghi vào checkpoint.
+`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục
+đã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.
 Không tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.
 """ + evidence
 

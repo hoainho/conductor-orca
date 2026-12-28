@@ -2879,6 +2879,16 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(evidence.read_text(), "worker evidence")
         self.assertEqual([stat.S_IMODE(path.stat().st_mode) for path in (scratch.parent, scratch)], [0o700, 0o700])
 
+    def test_handoff_recreates_scratch_removed_by_sweep(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        scratch = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"] / "scratch"
+        shutil.rmtree(scratch)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["checkpoint_id"], initial["checkpoint_id"])
+        self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
+
     def test_handoff_rejects_symlinked_storage_before_worker_stop(self):
         self.prepare_retry()
         [initial] = self.records("ORCA_LEDGER")
