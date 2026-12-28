@@ -477,9 +477,9 @@ class SnapshotCacheTest(unittest.TestCase):
     def test_malformed_reflog_marks_count_as_missing(self):
         # The own commit is older than the mark: only a guard that drops the malformed mark still charges it.
         malformed = {
-            "null": lambda row: None, "list": lambda row: [], "string": lambda row: "bad",
-            "no count": lambda row: {str(self.wt): [row]}, "text count": lambda row: {str(self.wt): [row, "1"]},
-            "zero count": lambda row: {str(self.wt): [row, 0]}, "boolean count": lambda row: {str(self.wt): [row, True]},
+            "null": lambda wt, row: None, "list": lambda wt, row: [], "string": lambda wt, row: "bad",
+            "no count": lambda wt, row: {wt: [row]}, "text count": lambda wt, row: {wt: [row, "1"]},
+            "zero count": lambda wt, row: {wt: [row, 0]}, "boolean count": lambda wt, row: {wt: [row, True]},
         }
         for base, _ in self.head_move_boxes():
             before = self.git("rev-parse", "HEAD")
@@ -500,8 +500,9 @@ class SnapshotCacheTest(unittest.TestCase):
 
                         def corrupt():
                             with flag_writer.edit_state(name, env=self.box.env) as (state, save):
-                                row = state["observed"]["marks"][str(self.wt)][0]
-                                state["observed"]["marks"] = make(row)
+                                wt = str(self.wt.resolve())  # the guard's key; the macOS temp directory is a symlink
+                                row = state["observed"]["marks"][wt][0]
+                                state["observed"]["marks"] = make(wt, row)
                                 save(state)
 
                         self.pre("first", session_id=session)
