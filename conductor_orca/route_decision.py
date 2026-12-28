@@ -133,7 +133,7 @@ def _copied_waiver(task, flags):
 
 
 def _audit(task, profile, item):
-    latest, flags, observed = model_route.audit_history(task, profile, item)
+    latest, flags, observed, _ = model_route.audit_history(task, profile, item)
     if latest is None:
         raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
     if block := model_route.repair_block(task, observed):

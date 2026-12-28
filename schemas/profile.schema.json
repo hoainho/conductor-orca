@@ -16,6 +16,7 @@
     "nano_brain_workspace": {"type": "string"},
     "nano_brain_default_workspace": {"type": "string"},
     "high_risk_extra": {"type": "array", "items": {"type": "string"}},
+    "require_outcome_from": {"type": "string", "minLength": 1, "description": "ISO-8601 outcome gate rollout timestamp or date"},
     "repos": {
       "type": "array",
       "items": {

@@ -55,7 +55,7 @@ def work_key(row):
 
 def final_outcome(row):
     return (row.get("outcome") in FINAL_OUTCOMES and not launch_event(row) and row.get("run_status") != "quota"
-            and not ("harness" in row and event_type(row) == "run"))
+            and not ("harness" in row and "exit" in row and event_type(row) == "run"))
 
 
 def _iso(value):

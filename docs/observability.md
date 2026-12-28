@@ -317,9 +317,11 @@ auxiliary model requests and persisted subagents are counted; unpersisted
 activity cannot be measured. Usage counts and USD estimates are based on
 recorded data, not invoices or subscription limits; missing estimates are `NA`.
 
-Set `CONDUCTOR_REQUIRE_OUTCOME_FROM=<UTC rollout timestamp>` in the bot's
-dispatch environment to require a final result before starting another
-implement/repair on the same item and lineage. Unset it to disable the gate.
+To require a final result before starting another implement/repair on the same
+item and lineage, add `"require_outcome_from": "<UTC rollout timestamp>"` to
+`profiles/<profile>.json` in the policy directory. A set
+`CONDUCTOR_REQUIRE_OUTCOME_FROM` overrides the profile, even when set to an
+empty string to disable the gate. With neither setting, the gate is disabled.
 Pre-cutoff launches, review dispatches, and quota handoffs are not blocked.
 A future cutoff warns and leaves the gate inactive. A missing lineage warns and
 falls back to the task ID when present; set an explicit lineage to match after
@@ -356,9 +358,13 @@ already replaced the named line makes a second correction fail as stale.
 Counts use the latest launch per job (item, lineage and role) in each view.
 Only `implement` and `fix` role/model groups show a `success` fraction:
 `accepted / final`, with `final` and `missing` shown alongside it. Review
-conclusions are separate `accepted` and `send_back` counts, not successes.
+conclusions show `accepted`, `send_back`, and `missing` counts, not successes.
 `overdue` lists dispatches confirmed ended over 24 hours ago without a result
-or a successor linked by `retry_of`. Repair rounds report the highest recorded
+or a successor linked by `retry_of`. `overdue_unknown` counts otherwise eligible
+dispatches whose Orca status could not be confirmed. The report warns once with
+the total number of unknown statuses and excludes those attempts from usage and
+time metrics; an otherwise matching session is marked `status_unknown`.
+Repair rounds report the highest recorded
 round per writer lineage in each group, without counting its quota handoffs.
 
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
@@ -439,5 +445,6 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 * N4: A zero-token OMP call with zero recorded cost can make a session's estimated cost `NA`.
 * N6: Parallel reviews for the same item and lineage collapse to the latest review in a summary.
 * N8: Session matching by cwd and time can include an unrelated manually opened session even if the model differs.
-* N13: The report's 30-second Orca query deadline can leave run status `NA` without a separate warning.
+* N13: The 30-second Orca query deadline can leave run status `NA`. Metrics and
+  the confirmed overdue list are incomplete when the report warns about unknown status.
 * N14: Cost recorded only on a pending run row is not reflected in the report's `paid_usd`.

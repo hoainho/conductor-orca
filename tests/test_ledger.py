@@ -194,5 +194,13 @@ print(os.environ["WORKER_RECEIPT"])
         self.assertEqual(final.returncode, 2, final.stderr)
         self.assertEqual(len(self.path.read_text().splitlines()), 2)
 
+    def test_human_outcome_on_harness_row_is_not_overwritten(self):
+        with self.path.open("a", encoding="utf-8") as handle:
+            print(json.dumps(dict(self.pending, dispatch_event=None, harness="omp",
+                                  review="send_back", outcome="send_back")), file=handle)
+        result = self.run_result("--outcome", "accepted", "--evidence", "owner:e42")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(len(self.path.read_text().splitlines()), 2)
+
 if __name__ == "__main__":
     unittest.main()

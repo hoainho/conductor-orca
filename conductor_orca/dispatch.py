@@ -316,19 +316,19 @@ def _preflight(args):
 
 def _scope_owner_report(args, error):
     # Scope is still the first gate. Inspect only already-known owner flags; never call Jev or touch a receipt.
-    try:
-        _, history, _ = model_route.audit_history({}, args.profile, args.item)
-    except (OSError, KeyError, TypeError, ValueError, AttributeError):
-        history = set()
-    flags = model_route.OWNER_FLAGS.intersection(history)
+    task, flags = {}, set()
     try:
         task_path = Path(args.task_json)
-        if task_path.is_file():
-            task = common.load_json(task_path)
-            if isinstance(task, dict):
-                flags.update(model_route.task_owner_flags(task, quota.load_rules()))
+        if task_path.is_file() and isinstance(candidate := common.load_json(task_path), dict):
+            task = candidate
+            flags = model_route.task_owner_flags(task, quota.load_rules())
     except (OSError, ValueError):
         pass  # Bad diagnostic input cannot replace the scope refusal.
+    try:
+        _, history, _, _ = model_route.audit_history(task, args.profile, args.item)
+        flags.update(model_route.OWNER_FLAGS.intersection(history))
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        pass
     if flags:
         print(json.dumps({"refusal_reasons": ["scope_refused"], "error": str(error), "escalate_to": None,
                           "escalation_reasons": sorted(flags), "approval_exit": ESCALATE,
@@ -1138,16 +1138,24 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
-def _require_predecessor_result(args, task):
+def _require_predecessor_result(args, task, profile):
     # The owner sets the timestamp at rollout; historical launches stay out of the gate.
-    cutoff = os.environ.get("CONDUCTOR_REQUIRE_OUTCOME_FROM")
-    if not cutoff or task.get("role") not in ledger.WRITER_ROLES:
+    if task.get("role") not in ledger.WRITER_ROLES:
+        return
+    source = "CONDUCTOR_REQUIRE_OUTCOME_FROM"
+    cutoff = os.environ.get(source)
+    if cutoff is None:
+        if "require_outcome_from" not in profile:
+            return
+        cutoff = profile["require_outcome_from"]
+        source = f"profiles/{args.profile}.json: require_outcome_from"
+    elif not cutoff:
         return
     since = ledger.timestamp(cutoff)
     if since is None:
-        raise DispatchError("CONDUCTOR_REQUIRE_OUTCOME_FROM must be an ISO-8601 timestamp or date")
+        raise DispatchError(f"{source} must be an ISO-8601 timestamp or date")
     if since > datetime.now(timezone.utc):
-        print("dispatch: warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future; gate inactive", file=sys.stderr)
+        print(f"dispatch: warning: {source} is in the future; gate inactive", file=sys.stderr)
         return
     lineage = model_route.task_lineage(task)
     if "lineage" not in task:
@@ -1190,14 +1198,14 @@ def _dispatch(args):
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
         task_input = route["task"]
-        _require_predecessor_result(args, task_input)
+        _require_predecessor_result(args, task_input, profile)
     else:
         spec = args.spec_file.read_bytes().decode("utf-8")
         task_json = Path(args.task_json).read_text(encoding="utf-8")
         task_input = json.loads(task_json)
         if not isinstance(task_input, dict):
             raise ValueError("task must be a JSON object")
-        _require_predecessor_result(args, task_input)
+        _require_predecessor_result(args, task_input, profile)
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()

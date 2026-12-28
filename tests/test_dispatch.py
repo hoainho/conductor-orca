@@ -441,6 +441,15 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("has no final outcome", result.stderr)
 
+    def test_human_outcome_on_harness_row_satisfies_the_gate(self):
+        row = self.outcome_predecessor()
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp",
+                                  review="accepted", outcome="accepted")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
     def test_append_only_result_replacement_satisfies_the_gate(self):
         self.outcome_predecessor()
         command = [sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result", "--profile",
@@ -486,6 +495,47 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future", result.stderr)
         self.assertIn("worker-start", result.stdout)
+
+    def test_profile_outcome_cutoff_is_local_and_env_presence_wins(self):
+        prior = self.outcome_predecessor()
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile.with_name("other.json"), dict(profile, company="other"))
+        self.write_json(self.profile, dict(profile, require_outcome_from="2026-12-21T00:00:00Z"))
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(dict(prior, company="other")), file=handle)
+        for name, override, code in (("personal", None, 2), ("other", None, 0),
+                                     ("personal", "", 0), ("personal", "2026-12-23", 0),
+                                     ("other", "2026-12-21", 2)):
+            with self.subTest(profile=name, override=override):
+                if override is None:
+                    self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM", None)
+                else:
+                    self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = override
+                result = self.launch("--profile", name, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                if code:
+                    self.assertIn("has no final outcome", result.stderr)
+                else:
+                    self.assertIn("worker-start", result.stdout)
+
+    def test_profile_outcome_cutoff_reports_invalid_effective_values(self):
+        self.outcome_predecessor(lineage="unrelated")
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+        profile = json.loads(self.profile.read_text())
+        for bad in ("2026-02-30T00:00:00Z", "", None, 42):
+            with self.subTest(cutoff=bad):
+                self.write_json(self.profile, dict(profile, require_outcome_from=bad))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("profiles/personal.json: require_outcome_from must be an ISO-8601", result.stderr)
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = ""
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "bad-env"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("CONDUCTOR_REQUIRE_OUTCOME_FROM must be an ISO-8601", result.stderr)
 
     def test_gate_exempts_other_lineage_company_item_pre_cutoff_final_and_review(self):
         for prior, role in (
@@ -2228,6 +2278,18 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("needs-you", fixed.stderr)
         self.assertEqual(self.records("CALLS"), [])
 
+    def test_new_permission_history_scope_refusal_uses_current_task_identity(self):
+        self.write_json(self.task, {"id": "T-old", "lineage": "first", "role": "implement",
+                                    "tags": ["new_permission", "prod"]})
+        self.assertEqual(self.launch().returncode, 4)
+        for lineage, reasons in (("second", ["prod"]), ("first", ["new_permission", "prod"])):
+            with self.subTest(lineage=lineage):
+                self.write_json(self.task, {"id": "T-next", "lineage": lineage, "role": "implement"})
+                stopped = self.launch("--repo", "id:other")
+                self.assertEqual(stopped.returncode, 10, stopped.stderr)
+                self.assertEqual(json.loads(stopped.stdout)["escalation_reasons"], reasons)
+        self.assertEqual(self.starts(), [])
+
     def test_budget_refusal_reports_pending_owner_gate_without_masking_refusal(self):
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "budget_exceeded": True, "tags": ["prod"]})
         stopped = self.launch()
@@ -3629,7 +3691,7 @@ else:
                 self.assertEqual(replay.returncode, 9, replay.stderr)
         self.assertEqual(len(self.starts()), starts)
 
-    def test_owner_risk_flags_of_the_item_stay_sticky_after_the_tag_is_dropped(self):
+    def test_owner_risk_flags_stay_sticky_after_the_tag_is_dropped(self):
         for tags, flag in ((["security"], "high_risk"), (["prod"], "prod"), (["new_permission"], "new_permission")):
             with self.subTest(flag=flag):
                 shutil.rmtree(self.root / ".conductor", ignore_errors=True)
@@ -3646,6 +3708,16 @@ else:
         decision = self.approved()
         original = self.task.read_bytes()
         self.review_task("T-sibling", tags=["waive_review"])
+        self.assertEqual(self.launch().returncode, 4)
+        self.task.write_bytes(original)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_new_permission_history_on_sibling_does_not_invalidate_owner_receipt(self):
+        self.escalate()
+        decision = self.approved()
+        original = self.task.read_bytes()
+        self.review_task("T-sibling", tags=["new_permission"])
         self.assertEqual(self.launch().returncode, 4)
         self.task.write_bytes(original)
         result = self.launch("--decision", decision)
