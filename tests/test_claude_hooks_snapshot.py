@@ -474,6 +474,48 @@ class SnapshotCacheTest(unittest.TestCase):
                     self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()},
                                      {"file_out_of_scope": ["lib/up.txt"], "test_weakening": ["zz/test_own.py"]})
 
+    def test_malformed_reflog_marks_count_as_missing(self):
+        # The own commit is older than the mark: only a guard that drops the malformed mark still charges it.
+        malformed = {
+            "null": lambda row: None, "list": lambda row: [], "string": lambda row: "bad",
+            "no count": lambda row: {str(self.wt): [row]}, "text count": lambda row: {str(self.wt): [row, "1"]},
+            "zero count": lambda row: {str(self.wt): [row, 0]}, "boolean count": lambda row: {str(self.wt): [row, True]},
+        }
+        for base, _ in self.head_move_boxes():
+            before = self.git("rev-parse", "HEAD")
+            self.box.env["GIT_COMMITTER_DATE"] = "1700000000 +0000"
+            self.git("checkout", "-q", "-b", "side")
+            self.put("zz/test_own.py", WEAK)
+            self.put("lib/up.txt", "mine\n")
+            self.commit("zz/test_own.py", "lib/up.txt")
+            self.git("update-ref", "refs/remotes/origin/side", "HEAD")
+            del self.box.env["GIT_COMMITTER_DATE"]
+            self.git("checkout", "-q", "-")
+            for kind, make in malformed.items():
+                for when in ("between calls", "during the call"):
+                    with self.subTest(kind=kind, when=when, base=base):
+                        self.git("reset", "-q", "--hard", before)
+                        session = kind + when
+                        name = "calls-" + flag_writer.session_token(session)
+
+                        def corrupt():
+                            with flag_writer.edit_state(name, env=self.box.env) as (state, save):
+                                row = state["observed"]["marks"][str(self.wt)][0]
+                                state["observed"]["marks"] = make(row)
+                                save(state)
+
+                        self.pre("first", session_id=session)
+                        self.assertEqual(self.post("first", session_id=session), "")
+                        if when == "between calls":
+                            corrupt()
+                        self.pre("pull", session_id=session)
+                        if when == "during the call":
+                            corrupt()
+                        self.git("merge", "-q", "--ff-only", "origin/side")
+                        self.post("pull", session_id=session)
+                        self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines() if r["session_id"] == session},
+                                         {"file_out_of_scope": ["lib/up.txt"], "test_weakening": ["zz/test_own.py"]})
+
     def test_untracked_file_deleted_during_a_merge_is_charged(self):
         for base, _ in self.head_move_boxes():
             with self.subTest(base=base):

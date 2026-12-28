@@ -1501,6 +1501,15 @@ def _reflog_mark(wt, env):
     return [rows[0], rows.count(rows[0])] if rows else None
 
 
+def _marks(snap):
+    """{worktree: mark or None} from a saved snapshot, or None without a usable map (as from an older guard)."""
+    marks = snap.get("marks")
+    if not isinstance(marks, dict):
+        return None
+    return {wt: mark if isinstance(mark, list) and [type(part) for part in mark] == [str, int] and mark[1] > 0 else None
+            for wt, mark in marks.items()}
+
+
 def snapshot(paths, env, previous=None):
     """Observe current changes and paths leaving the diff, including those just committed."""
     wt = paths.worktree
@@ -1510,10 +1519,11 @@ def snapshot(paths, env, previous=None):
         return None, None, (), set()
     base = _base_ref(wt, env, head)
     # Where the HEAD reflog stood when this session first looked at the worktree.
-    marks = dict(previous.get("marks", {})) if previous else {}
-    if wt not in marks:
-        # A state without marks comes from an older guard: the session may have committed before this point.
-        marks[wt] = None if previous and "marks" not in previous else _reflog_mark(wt, env)
+    marks = _marks(previous) if previous else {}
+    if marks is None:
+        marks = {wt: None}  # the session may have committed before this point
+    elif wt not in marks:
+        marks[wt] = _reflog_mark(wt, env)
     same_tree = previous and previous.get("worktree", wt) == wt
     before_base = previous.get("base", base) if same_tree else base
     try:
@@ -1753,7 +1763,7 @@ def evaluate_post(payload, env, baseline=None, *, observation=None, scope_warnin
         restored, gone = _rollback_paths(wt, env, before_base, current, mine, against_before)
         old_head, head = baseline.get("head"), snap["head"]
         if mine and old_head and head and old_head != head:
-            restored = restored | _from_remote(wt, env, old_head, head, baseline.get("marks", {}).get(wt))
+            restored = restored | _from_remote(wt, env, old_head, head, (_marks(baseline) or {}).get(wt))
         if restored:
             mine = [p for p in mine if p not in restored]
 
