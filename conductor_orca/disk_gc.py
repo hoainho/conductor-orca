@@ -104,7 +104,7 @@ def ledger_time(value):
 
 
 def dispatch_index(path, contexts):
-    """Join ledger evidence by run/dispatch keys, but require a recorded hook launch for deletion."""
+    """Join ledger evidence by run/dispatch keys, but require a recorded launch for deletion."""
     rows, keys = [], []
     by_key = defaultdict(list)
     launches = set()
@@ -121,8 +121,10 @@ def dispatch_index(path, contexts):
                 by_key[value].append(len(rows))
             keys.append(ids)
             event = row.get("dispatch_event")
-            if event in ("dispatch", "handoff") and isinstance(hook := row.get("hook_context_id"), str):
-                launches.add(hook)
+            if event in ("dispatch", "handoff"):
+                context = row.get("hook_context_id") or row.get("checkpoint_id")
+                if isinstance(context, str):
+                    launches.add(context)
             rows.append((item_number(row.get("item")), row.get("bot"), row.get("company"),
                          ledger_time(row.get("ts")), row.get("dispatch") if event in ("dispatch", "handoff") else None,
                          event in ("dispatch", "handoff")))
