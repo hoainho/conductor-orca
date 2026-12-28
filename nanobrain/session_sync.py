@@ -193,7 +193,7 @@ def _project_text(text: str, *, budget: int | None = COMPACT_MESSAGE_BYTES,
     if conductor:
         text = _conductor_redact(text, redactions)
         text = _CONDUCTOR_MEDIA.sub(_CONDUCTOR_ATTACHMENT, text)
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)",
+    text = re.sub(r"!\[[^\]]{0,1000}\]\([^)]{0,1000}\)" if conductor else r"!\[[^\]]*\]\([^)]*\)",
                   _conductor_attachment if conductor else "", text)
     attachment_indent = r"[ \t]*" if conductor else r"\s*"
     text = re.sub(r"(?im)^" + attachment_indent + r"(?:\[?(?:attached|attachment|image|screenshot|transcript_path)"
@@ -206,7 +206,7 @@ def _project_text(text: str, *, budget: int | None = COMPACT_MESSAGE_BYTES,
     text = _PROSE_URL.sub(lambda m: m[0].split("?", 1)[0].split("#", 1)[0], text)
     text = _AUTH_BEARER.sub("[credential omitted]", text)
     text = (_CONDUCTOR_TOKEN if conductor else _TOKEN).sub("[credential omitted]", text)
-    text = _CREDENTIAL.sub("[credential omitted]", text)
+    text = (_CONDUCTOR_LABELED if conductor else _CREDENTIAL).sub("[credential omitted]", text)
     if redactions is not None and text != before:
         redactions.append(True)
     text = _OPAQUE.sub("[opaque payload omitted]", text)
@@ -1050,9 +1050,10 @@ def _sync_file(
 
 
 # A Conductor checkpoint belongs to one dispatch lineage, not to a transcript.
-_CONDUCTOR_VERSION = 2
+_CONDUCTOR_VERSION = 3
 _CONDUCTOR_BYTES = 2500
 _CONDUCTOR_CHECKPOINT_BYTES = 256 * 1024
+_CONDUCTOR_TOO_LARGE = "Ghi chú quá lớn, đọc tệp checkpoint trên máy"
 _CONDUCTOR_COMPANIES = ("personal", "pixelforge")
 _CONDUCTOR_FENCED = re.compile(
     r"(?ms)^[ \t]*(?:(?:-|>)[ \t]+)*(`{3,}|~{3,})[^\n]*\n"
@@ -1082,22 +1083,33 @@ _CONDUCTOR_MEDIA = re.compile(
     r"|" + _CONDUCTOR_PATH_START + _CONDUCTOR_PATH_CHARS + r"+" + _CONDUCTOR_MEDIA_EXT
     + r"(?:[?#][^\s<>\"'()\[\]`]*)?(?![\w/\\-]|\.\w)", re.I
 )
-_CONDUCTOR_URL_USERINFO = re.compile(r"((?<![\w+.-])[a-z][a-z0-9+.-]*://)[^/\s<>\"']+@", re.I)
+_CONDUCTOR_URL_USERINFO = re.compile(r"((?<![\w+.-])[\w+.-]*://)[^/\s<>\"']+@")
 _CONDUCTOR_TOKEN_PREFIX = re.compile(
     r"\b(?:glpat-[\w-]+|xox[a-z]-[\w-]+|AIza[\w-]+|hf_[\w-]+|lin_api_[\w-]+"
     r"|sk_live_[\w-]+|SG\.[\w.-]+|npm_[A-Za-z0-9]{36}(?![\w-]))"
 )
+# Atomic (Python 3.11+): a key always runs to the end of its word, so retrying other splits is only slow.
 _CONDUCTOR_SECRET_KEY = (
-    r"(?<![\w-])(?:[\w-]*[_-])?(?:token|secret|password|private[ \t]+key|key|credentials?"
+    r"(?>(?<![\w-])(?:[\w-]*(?:[_-]|(?-i:(?<=[^\W_])(?=[A-Z][a-z]))))?"
+    r"(?:token|secret|password|passwd|private[ \t]+key|key|credentials?"
     r"|apikey|accesstoken|refreshtoken|clientsecret|privatekey|secretkey"
-    r"|mật[ \t]+khẩu|khóa)(?:[_-][\w-]+)?(?![\w-])"
+    r"|mật[ \t]+khẩu|khóa)(?:[_-][\w-]+)?(?![\w-]))"
 )
-_CONDUCTOR_SECRET_NAME = re.compile(_CONDUCTOR_SECRET_KEY + r"|\bauthorization\b", re.I)
+_CONDUCTOR_SECRET_NAME = re.compile(_CONDUCTOR_SECRET_KEY + r"|\b(?:authorization|passphrase|pass)\b", re.I)
+_CONDUCTOR_MARKS = r"(?:\\*[\"'`*])*"  # Markdown emphasis, quotes, or escaped JSON quotes around a label.
+# Counts and statuses are not credentials.
+_CONDUCTOR_NOT_STATUS = r"(?![\"'`* \t]*(?:\d{1,6}|ok|không|none|pass)[.\"'`*)}\]|]*(?![^\s,;]))"
+_CONDUCTOR_LABELED = re.compile(_CREDENTIAL.pattern.replace(r"[:=]\s*", r"[:=]\s*" + _CONDUCTOR_NOT_STATUS))
+_CONDUCTOR_NEXT_LINE_BEARER = re.compile(
+    r"\bauthorization\b" + _CONDUCTOR_MARKS + r"[ \t]*[:=]?[ \t]*[\"']?bearer[ \t]*\n[\s>]*[^\s,;\"']+", re.I
+)
 _CONDUCTOR_CREDENTIAL = re.compile(
-    r"[\"']?\bauthorization\b[\"']?(?:[ \t]*[:=][ \t]*|[ \t]+)[^\r\n]+"
-    r"|(?:[\"']?" + _CONDUCTOR_SECRET_KEY + r"[\"']?[ \t]*(?:,[ \t]+)?[:=][ \t]*"
-    r"|\b(?:mật[ \t]+khẩu|khóa)[ \t]+là[ \t]+|\bbearer[ \t]+)"
-    r"(?:Bearer[ \t]+)?(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;]+)", re.I
+    r"[\"']?\bauthorization\b(?:" + _CONDUCTOR_MARKS + r"[ \t]*[:=]|[\"']?[ \t])[^\r\n]+"
+    r"|(?:[\"']?" + _CONDUCTOR_SECRET_KEY + _CONDUCTOR_MARKS + r"[ \t]*(?:,[ \t]+)?[:=][*`]*[ \t]*"
+    r"|(?<=\|)[ \t]*[*`]*" + _CONDUCTOR_SECRET_KEY + r"[*`]*[ \t]*\|[ \t]*(?!\|)"
+    r"|(?=--)" + _CONDUCTOR_SECRET_KEY + r"[ \t]+(?!-)"
+    r"|\b(?:mật[ \t]+khẩu|khóa)[ \t]+là[ \t]+|\bbearer[ \t]+)" + _CONDUCTOR_NOT_STATUS +
+    r"(?:Bearer[ \t]+)?(?:\"(?:[^\"\\\r\n]|\\.)*\"|'[^'\r\n]*'|\\\"[^\r\n]*?(?<!\\)\\\"|[^\s,;]+)", re.I
 )
 _CONDUCTOR_HEX_PATTERN = r"(?<!\w)(?:[0-9a-f]{64}|[0-9a-f]{40})(?!\w)"
 _CONDUCTOR_HEX = re.compile(_CONDUCTOR_HEX_PATTERN, re.I)
@@ -1114,7 +1126,10 @@ def _conductor_rows(root: pathlib.Path, stats: dict, skips: Counter) -> tuple[di
     # Direct execution puts nanobrain/, not the toolkit root, on sys.path.
     if not __package__:
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-    from conductor_orca.ledger import _dispatch_row_valid, final_outcome
+    try:
+        from conductor_orca.ledger import _dispatch_row_valid, final_outcome
+    except ImportError as exc:
+        raise SyncError(f"conductor_orca is unavailable; run the script from a toolkit checkout: {exc}") from exc
 
     launches, results, excluded = {}, {}, set()
     fd = os.open(root / "orca-ledger.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -1181,6 +1196,7 @@ def _conductor_redact(text: str, redactions: list[bool] | None) -> str:
         cleaned = values(line)
         return _CONDUCTOR_HEX.sub(omitted, cleaned) if _CONDUCTOR_SECRET_NAME.search(line) else cleaned
 
+    text = _CONDUCTOR_NEXT_LINE_BEARER.sub(omitted, text)
     text = "\n".join(map(hashes, text.split("\n"))) if _CONDUCTOR_HEX.search(text) else values(text)
     if redactions is not None and text != before:
         redactions.append(True)
@@ -1274,18 +1290,7 @@ def _conductor_checkpoint(dir_fd: int, name: str, signature: list[int]) -> bytes
     with os.fdopen(fd, "rb", buffering=0) as handle:
         if _conductor_stat(os.fstat(fd)) != signature:
             raise SyncError("checkpoint changed during sync")
-        size = signature[2]
-        if size <= _CONDUCTOR_CHECKPOINT_BYTES:
-            data = handle.read(size)
-        else:
-            half = _CONDUCTOR_CHECKPOINT_BYTES // 2
-            head = handle.read(half)
-            handle.seek(-half, os.SEEK_END)
-            tail = handle.read(half)
-            # Never project partial lines at the read boundary; they can contain partial credentials.
-            end = head.rfind(b"\n")
-            start = tail.find(b"\n")
-            data = head[:end + 1] + b"\n[checkpoint truncated]\n" + (tail[start + 1:] if start != -1 else b"")
+        data = handle.read(signature[2])
         if _conductor_stat(os.fstat(fd)) != signature:
             raise SyncError("checkpoint changed during sync")
         return data
@@ -1328,7 +1333,7 @@ def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining
             key = f"{config['base_url']}|{workspace}|{path}"
             entry = files.get(key, {})
             name = f"{checkpoint_id}.md"
-            note_sig = None
+            note_sig, too_large = None, False
             try:
                 if dir_skip:
                     skips[dir_skip] += 1
@@ -1340,8 +1345,8 @@ def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining
                     else:
                         if stat.S_ISREG(st.st_mode):
                             note_sig = _conductor_stat(st)
-                            if st.st_size > _CONDUCTOR_CHECKPOINT_BYTES:
-                                stats["checkpoint_truncated"] += 1
+                            too_large = st.st_size > _CONDUCTOR_CHECKPOINT_BYTES
+                            stats["checkpoint_truncated"] += too_large
                         else:
                             skips["checkpoint_unsafe"] += 1
                 signature = [_CONDUCTOR_VERSION, launch_hash, result_hash, note_sig]
@@ -1355,10 +1360,13 @@ def _sync_conductor(config, source, client, checkpoint, stats, errors, remaining
                     if remaining is not None:
                         remaining -= 1
                     stats["changed"] += 1
-                    note = _conductor_checkpoint(dir_fd, name, note_sig) if note_sig is not None else b""
-                    note_hash = hashlib.sha256(note).hexdigest() if note_sig is not None else None
+                    read = note_sig is not None and not too_large
+                    note = _conductor_checkpoint(dir_fd, name, note_sig) if read else b""
+                    note_hash = hashlib.sha256(note).hexdigest() if read else too_large
                     inputs = [*signature[:3], note_hash]
                     doc, filtered = _conductor_doc(checkpoint_id, launch, result, note.decode("utf-8", "replace"), workspace)
+                    if too_large:
+                        doc["content"] += "\n\n" + _CONDUCTOR_TOO_LARGE
                     owned = entry.get("documents", {})
                     if entry.get("inputs") != inputs:
                         if client is not None:

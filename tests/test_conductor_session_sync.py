@@ -3,6 +3,7 @@ import io
 import json
 import os
 import pathlib
+import resource
 import shutil
 import subprocess
 import sys
@@ -323,22 +324,91 @@ class ConductorCase(fixtures.CliCase):
         self.assertEqual(self.toolkit_outcomes()[("personal", dispatch)], "send_back")
         self.assertIn("outcome:send_back", self.doc()["tags"])
 
-    def test_conductor_caps_checkpoint_reads_and_reports_truncation(self):
+    def test_conductor_never_reads_oversized_checkpoints(self):
         fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-large-note")])
-        self.note.write_text(
-            "Mở đầu.\n" + "h" * (128 * 1024 - 1) + "\n"
-            + "z" * 1000 + "\ncommit " + "f" * 40 + "\n" + "y" * 1000 + "\n"
-            + "t" * (128 * 1024 - 1) + "\nKết thúc.", encoding="utf-8",
-        )
+        cap = 256 * 1024
+        self.note.write_bytes(b"BODY_FIXTURE\n".ljust(cap, b"x"))
+        self.sync()
+        content = self.doc()["content"]
+        self.assertIn("BODY_FIXTURE", content)
+        header = content.split("\n\n", 1)[0]
+        with self.note.open("ab") as note:
+            note.write(b"\nBODY_FIXTURE")
+        self.note.chmod(0)  # Opening the file would fail.
         for expected_writes in (1, 0):
             _, report = self.sync()
             stats = report["sources"][0]
             self.assertEqual(stats["written"], expected_writes)
-            self.assertEqual(stats.get("checkpoint_truncated"), 1)
-        content = self.doc()["content"]
-        self.assertIn("Mở đầu.", content)
-        self.assertIn("Kết thúc.", content)
-        self.assertNotIn("f" * 40, content)
+            self.assertEqual(stats["checkpoint_truncated"], 1)
+        self.assertEqual(self.doc()["content"], header + "\n\nGhi chú quá lớn, đọc tệp checkpoint trên máy")
+
+    def test_conductor_redaction_time_is_bounded_at_checkpoint_cap(self):
+        fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-slow-note")])
+        for unit in ("token_", "key-", "aToken", "![", "![]("):
+            with self.subTest(unit=unit):
+                self.note.write_text((unit * (256 * 1024))[:256 * 1024], encoding="utf-8")
+                config = {"base_url": self.server.url, "workspace": fixtures.WS,
+                          "state_path": str(self.state_path), "sources": [self.conductor]}
+                self.config_path.write_text(json.dumps(config), encoding="utf-8")
+                before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
+                try:
+                    proc = subprocess.run([sys.executable, str(fixtures.SCRIPT), "--config", str(self.config_path)],
+                                          capture_output=True, timeout=30)
+                except subprocess.TimeoutExpired:
+                    self.fail("redaction did not finish")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                # CPU time, so a loaded machine cannot fail the test.
+                self.assertLess(resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime - before, 5)
+
+    def test_missing_toolkit_only_fails_conductor_source(self):
+        script = self.tmp / "alone" / "session_sync.py"
+        script.parent.mkdir()
+        shutil.copy(fixtures.SCRIPT, script)
+        fixtures.write_jsonl(self.ledger, [launch(self.id, "dispatch-alone")])
+        fixtures.write_jsonl(self.omp_root / "s.jsonl", fixtures.omp_records("alone", [("user", "Omp fixture.")]))
+        config = {"base_url": self.server.url, "workspace": fixtures.WS, "state_path": str(self.state_path),
+                  "sources": [self.conductor, {"type": "omp", "path": str(self.omp_root)}]}
+        self.config_path.write_text(json.dumps(config), encoding="utf-8")
+        proc = subprocess.run([sys.executable, "-I", str(script), "--config", str(self.config_path)],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        errors = json.loads(proc.stdout)["errors"]
+        self.assertEqual([error["source"] for error in errors], ["conductor"])
+        self.assertIn("conductor_orca", errors[0]["error"])
+        self.assertEqual(len(self.server.docs), 1)
+
+    def project(self, line):
+        return fixtures.SYNC._conductor_text(line, [])
+
+    def test_conductor_redacts_label_and_url_variants(self):
+        secret = "FakeValue042"
+        for line in (f"curl -xhttp://u:{secret}@proxy.test:80", f"-https://u:{secret}@h.test/x",
+                     f"xem...https://u:{secret}@h.test/x", f"Authorization: Bearer\n{secret}",
+                     f"> Authorization: Bearer\n> {secret}\ncommit " + "a" * 40,
+                     f"**Token:** {secret}", f"**API_TOKEN**: `{secret}`", f"`token`: {secret}",
+                     f"| API_TOKEN | {secret} |", f"| `password` | `{secret}` |", f"|x|token|{secret}|",
+                     f"apiToken: {secret}", f'{{"dbPassword":"{secret}"}}', f"APIToken={secret}",
+                     f"passwd: {secret}", f"DB_PASSWD={secret}", f"cli --token {secret}", f"cli --api-key '{secret} b'",
+                     f'{{\\"api_token\\":\\"two {secret}\\"}}', f'{{\\"password\\":\\"a\\\\\\"b {secret}\\"}}',
+                     f'{{"password":"a, \\" {secret}"}}'):
+            with self.subTest(line=line):
+                self.assertNotIn(secret, self.project(line))
+
+    def test_conductor_password_words_veto_hashes(self):
+        for word in ("passwd", "passphrase", "pass", "apiToken"):
+            for value in ("a1b2c3d4e5" * 4, "0f1e2d3c" * 8):
+                with self.subTest(word=word):
+                    self.assertNotIn(value, self.project(f"{word} sha: {value}"))
+
+    def test_conductor_keeps_short_status_values(self):
+        for line in ("token: 12000", "Quét secret: 0 lỗi", "test_secret_key: ok", "secret: không", "password: none",
+                     "test_token=pass, 12 ca", "**Token:** 12000.", "| secret | 0 |", '{"token": 999999}',
+                     "$API_TOKEN | grep x", "| token | | trống |"):
+            with self.subTest(line=line):
+                self.assertEqual(self.project(line), line)
+        for value in ("1234567", "12000abc", "okFakeValue", "passFakeValue", "nonesuch"):
+            with self.subTest(value=value):
+                self.assertNotIn(value, self.project(f"token: {value}"))
 
     def test_conductor_ledger_terminators_do_not_change_identity(self):
         dispatch = "dispatch-terminators"
