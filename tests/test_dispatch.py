@@ -3011,6 +3011,27 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(replacement["retry_of"], original["dispatch"])
         self.assertEqual(replacement["flags"], ["guard_tamper", "test_weakening"])
 
+    def test_handoff_warns_if_predecessor_hook_log_was_replaced_or_truncated(self):
+        old = dict(hook_context_id="hook", checkpoint_id="hook", attempt=3, quota_task="task")
+        flag = json.dumps(dict(schema_version=1, dispatch="hook", task="task", flag="test_weakening")) + "\n"
+        for change in ("replace", "truncate"):
+            with self.subTest(change=change), patch.object(dispatch.common, "HOME", str(self.root)):
+                path = self.root / ".conductor/hook-flags.jsonl"
+                path.parent.mkdir(mode=0o700, exist_ok=True)
+                path.write_text("\n" * len(flag) + flag)
+                old["hook_flags_start"] = dispatch._hook_flags_start()
+                if change == "replace":
+                    path.rename(path.with_suffix(".old"))
+                    path.write_text("\n" * (2 * len(flag)) + flag)
+                else:
+                    path.write_text(flag)
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.assertEqual(dispatch._handoff_hook_flags(old), [])
+                self.assertEqual(stderr.getvalue().splitlines(), [
+                    "dispatch: could not read predecessor's Claude hook flags: hook log was replaced or truncated"
+                ])
+
     def test_handoff_retry_of_preserves_predecessor_lineage_and_round(self):
         self.write_json(self.task, {"id": "T-repair-v2", "lineage": "T-original", "role": "implement", "send_backs": 2})
         self.prepare_retry()

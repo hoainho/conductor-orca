@@ -1,4 +1,7 @@
 from http import client
+from pathlib import Path
+import subprocess
+import sys
 from threading import Event
 from time import monotonic
 import unittest
@@ -93,6 +96,22 @@ class RecallTests(unittest.TestCase):
                 if expected is not None:
                     self.assertEqual(evidence, expected)
                 self.assertTrue(all(line.startswith(">") for line in evidence.splitlines()))
+
+    def test_nested_heading_with_long_whitespace_finishes_under_one_second(self):
+        # A regex holding the GIL cannot be interrupted by another thread.
+        code = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from conductor_orca import recall
+
+for whitespace in (" ", "\t"):
+    title = "Bảng" + whitespace * 250_000 + "|"
+    assert recall._evidence("- - # " + title) == "> - - " + title
+"""
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(root)], timeout=1,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_control_bidi_and_nonprintable_characters_are_removed(self):
         text = "Đạt\t12\x00\x1b[2J\x07\x7f\x9b31m \u202e\u2066\u200b\ufeff\ud800🤖\r\nCòn lại"

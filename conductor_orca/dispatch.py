@@ -1515,6 +1515,8 @@ def _handoff_hook_flags(old):
             if start:
                 device, inode, offset = start
                 if (device, inode) != (info.st_dev, info.st_ino) or not 0 <= offset <= info.st_size:
+                    print("dispatch: could not read predecessor's Claude hook flags: hook log was replaced or truncated",
+                          file=sys.stderr)
                     return []
                 handle.seek(offset)
             return sorted({row["flag"] for row in ledger.jsonl_records(handle)

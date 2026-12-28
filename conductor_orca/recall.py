@@ -58,8 +58,14 @@ def _evidence(text):
         elif match := re.match(r"`{3,}|~{3,}", marker):
             fence = match[0]
         elif match := re.match(r"#{1,6}(?:[ \t]+|$)", marker):
-            if nested and (title := re.sub(r"(?:^|[ \t]+)#+[ \t]*$", "", marker[match.end():])):
-                lines.append(prefix[0] + title)
+            if nested:
+                title = marker[match.end():]
+                trimmed = title.rstrip(" \t")
+                without_hashes = trimmed.rstrip("#")
+                if without_hashes != trimmed and (not without_hashes or without_hashes[-1] in " \t"):
+                    title = without_hashes.rstrip(" \t")
+                if title:
+                    lines.append(prefix[0] + title)
         elif re.fullmatch(r"(?:=+|-+)[ \t]*", marker):
             if not nested and previous == quote_depth:
                 lines.pop()
