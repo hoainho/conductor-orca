@@ -66,6 +66,7 @@ class DailySweepTests(unittest.TestCase):
         self.fake(self.toolkit / 'bin/disk-gc', SWEEP)
         self.fake('orca', ORCA)
         self.env = os.environ | dict(HOME=str(self.home), ORCA=str(self.home / 'orca'),
+                                      ORCA_LEDGER=str(self.state / 'orca-ledger.jsonl'),
                                       PATH=f"{self.home}:{os.environ['PATH']}")
         self.configure()
 
