@@ -1,79 +1,80 @@
 #!/bin/sh
-export PATH="/opt/homebrew/bin:$PATH:/usr/local/bin"
+export PATH="/opt/homebrew/bin:${PATH:-/usr/bin:/bin:/usr/sbin:/sbin}:/usr/local/bin"
 umask 077
 exec python3 -IB -c '
-import json, os, shutil, subprocess, sys, tempfile, time
+import fcntl, json, os, shutil, signal, subprocess, sys, tempfile, time
 from contextlib import suppress
 from pathlib import Path
-
-state = Path.home() / ".conductor"
-state.mkdir(exist_ok=True)
-root = Path(sys.argv[1]).resolve().parents[1]
-log, report, status = (state / n for n in ("disk-gc-daily.log", "storage-report.json", "disk-gc-daily.state"))
-configured = os.getenv("ORCA") or os.getenv("ORCA_CLI_COMMAND")
-bundled = "/Applications/Orca.app/Contents/Resources/bin/orca"
-orca = configured or (bundled if os.access(bundled, os.X_OK) else shutil.which("orca") or "orca")
+script = Path(sys.argv[1]).resolve()
+(state := Path.home() / ".conductor").mkdir(exist_ok=True)
+child_fd = os.environ.pop("DISK_GC_DAILY_FD", None)
+fd = int(child_fd) if child_fd else os.open(state / "disk-gc-daily.state", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError: sys.exit(1)
+control = os.fdopen(fd, "r+")
+control.seek(0)
+try:
+    old = json.loads(control.read() or "{}")
+except ValueError:
+    old = {"running": True}
+def save(**value):
+    control.seek(0)
+    json.dump(value, control, ensure_ascii=False)
+    control.truncate()
+    control.flush()
+    os.fsync(fd)
+sent = old.get("sent")
+if sys.argv[2:] != ["run"]:
+    issue = [1, "lượt trước bị ngắt trước khi ghi kết quả"] if old.get("running") else old.get("issue")
+    alert = bool(issue and issue != sent)
+    save(running=True, sent=issue if alert else sent)
+    subprocess.Popen(["/bin/sh", script, "run"], env=os.environ | {"DISK_GC_DAILY_FD": str(fd)}, pass_fds=(fd,),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if alert:
+        print("Disk-gc hằng ngày: mã {} — {}.".format(*issue))
+    sys.exit(0 if alert else 1)
+save(running=True, pid=os.getpid(), sent=sent)
+child, interrupted = None, 0
+def forward(sig, frame):
+    global interrupted
+    interrupted = sig
+    if child is not None and child.poll() is None:
+        with suppress(ProcessLookupError):
+            os.killpg(child.pid, sig)
+for sig in (signal.SIGTERM, signal.SIGHUP):
+    signal.signal(sig, forward)
+for path in state.glob(".disk-gc-daily-????????"):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+log, report = state / "disk-gc-daily.log", state / "storage-report.json"
 env = {k: v for k, v in os.environ.items() if not k.startswith("ORCA_")}
-env["ORCA"] = orca
-
-def read_json(path, after=0):
-    with suppress(OSError, ValueError):
-        with path.open() as handle:
-            if os.fstat(handle.fileno()).st_mtime_ns >= after:
-                result = json.load(handle)
-                return result if isinstance(result, dict) else {}
-    return {}
-
-def request(*args):
-    with suppress(OSError, ValueError, subprocess.TimeoutExpired):
-        p = subprocess.run([orca, "bot", "item", *args, "--environment", "local", "--json"],
-                           env=env, capture_output=True, timeout=15, check=False)
-        result = json.loads(p.stdout) if p.returncode == 0 else None
-        if isinstance(result, dict) and result.get("ok") is True:
-            return result
-    return {}
-
-
+bundled = "/Applications/Orca.app/Contents/Resources/bin/orca"
+env["ORCA"] = os.getenv("ORCA") or os.getenv("ORCA_CLI_COMMAND") or (bundled if os.access(bundled, os.X_OK) else "orca")
 with tempfile.TemporaryDirectory(prefix=".disk-gc-daily-", dir=state) as work:
-    temp = Path(work)
-    out = temp / "run.log"
     start = time.time_ns()
-    with out.open("wb") as handle:
-        rc = subprocess.run([sys.executable, "-IB", root / "bin/disk-gc", "sweep", "--apply"],
-                            cwd=root, env=env, stdout=handle, stderr=subprocess.STDOUT).returncode
-    if rc < 0:
-        rc = 128 - rc
+    with (out := Path(work) / "run.log").open("wb") as handle:
+        child = subprocess.Popen([sys.executable, "-IB", script.parents[1] / "bin/disk-gc", "sweep", "--apply"],
+                                 env=env, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(fd,))
+        if interrupted:
+            forward(interrupted, None)
+        rc = child.wait()
     warning = "Cảnh báo: ngân sách lưu trữ vừa đổi." in out.read_text(errors="replace").splitlines()
-    with suppress(FileNotFoundError):
+    if log.exists():
         log.replace(log.with_suffix(".log.1"))
     out.replace(log)
-    info, saved = read_json(report, start), read_json(status)
-    refused = next(iter(info.get("apply_refused", [])), "")
-    error = next(iter(info.get("errors", [])), "").partition(":")[0]
-    labels = {"owner approval required": "owner chưa duyệt cấu hình retention",
-              "keep.tsv": "không đọc được keep.tsv", "durable Git": "không xác minh được kho Git bền",
-              "open items": "không đọc được việc đang mở", "ledger": "không đọc được ledger",
-              "processes": "không đọc được tiến trình", "workers": "không đọc được danh sách worker",
-              "approval file": "tệp duyệt không hợp lệ", "invalid approval file": "tệp duyệt không hợp lệ"}
-    reason = (labels.get(refused) or labels.get(error) or ("còn dữ liệu trong stage" if info.get("stage_leftovers") else
-              "quét lỗi hoặc bị từ chối; xem log")) if rc else "ngân sách lưu trữ vừa đổi"
-    if rc and warning:
-        reason += "; ngân sách lưu trữ vừa đổi"
-    gib = info.get("summary", {}).get("removed_bytes", 0) / 1024**3
-    event = [rc, reason, gib] if rc or warning else saved.get("pending")
-    last, pending = saved.get("sent") if event else None, None
-    if event and event[:2] != last:
-        pending = event
-        item = request("show", "273").get("result", {}).get("item", {})
-        if str(item.get("number")) == "273" and isinstance(st := item.get("status"), str) and st and st != "needs_you":
-            msg = temp / "comment"
-            msg.write_text("Disk-gc hằng ngày: mã {}; đã xóa {:.3f} GiB — {}. Báo cáo: ~/.conductor/storage-report.json."
-                           .format(event[0], event[2], event[1]))
-            if request("comment", "273", "--text-file", str(msg)):
-                last, pending = event[:2], None
-    next_status = {"sent": last, "pending": pending}
-    if next_status != saved and (saved or event):
-        (temp / "state").write_text(json.dumps(next_status))
-        (temp / "state").replace(status)
-    sys.exit(rc)
-' "$0"
+    info = {}
+    with suppress(OSError, ValueError):
+        with report.open() as handle:
+            if os.fstat(handle.fileno()).st_mtime_ns >= start:
+                info = json.load(handle)
+    source = next(iter(info.get("apply_refused", [])), "") or next(iter(info.get("errors", [])), "").partition(":")[0]
+    labels = {"owner approval required": "owner chưa duyệt cấu hình retention", "keep.tsv": "không đọc được keep.tsv",
+              "processes": "không đọc được tiến trình", "workers": "không đọc được worker", "open items": "không đọc được việc", "ledger": "không đọc được ledger"}
+rc = 128 + (interrupted or -rc) if interrupted or rc < 0 else rc
+reason = ("lượt quét bị ngắt" if interrupted else labels.get(source) or ("còn dữ liệu trong stage" if info.get("stage_leftovers")
+          else "quét lỗi hoặc bị từ chối; xem log và báo cáo")) if rc else ""
+reason = "; ".join(filter(None, (reason, "ngân sách lưu trữ vừa đổi" if warning else "")))
+save(running=False, exit=rc, issue=[rc, reason] if reason else None, sent=sent if reason else None)
+sys.exit(rc)
+' "$0" "$@"

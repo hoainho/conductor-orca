@@ -1,6 +1,6 @@
 """Git evidence for whole-unit retention. No fetch, hooks, or worktree writes."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from hashlib import sha256
 import os
@@ -100,20 +100,42 @@ def check_metadata(root, allowed, *, admin=False):
 def history(local, root, tips, objects=False):
     if not tips:
         return []
-    flags = ('--objects', '--no-object-names', '--format=') if objects else ()
+    flags = ('--objects', '--no-object-names', '--missing=error', '--format=') if objects else ()
     return git(local, root, 'rev-list', *flags, '--stdin', input_data=b'\n'.join(set(tips)) + b'\n').splitlines()
+
+@dataclass
+class Durable:
+    commits: set
+    stores: dict
+    unavailable: list
 
 def durable_refs(local, paths, state, private):
     def reachable(path):
-        if (not path.is_absolute() or path.resolve() != path or path.is_relative_to(state)
-                or state.is_relative_to(path) or any(private(p) for p in path.parts)):
-            raise Unverified('unsafe durable Git path')
-        root = path / '.git' if os.path.lexists(path / '.git') else path
-        check_metadata(root, lambda p: not p.is_relative_to(state) and not any(map(private, p.parts)))
-        return history(local, root, ref_map(local, root).values())
+        try:
+            if (not path.is_absolute() or path.resolve() != path or path.is_relative_to(state)
+                    or state.is_relative_to(path) or any(private(p) for p in path.parts)):
+                raise Unverified('unsafe durable Git path')
+            root = path / '.git' if os.path.lexists(path / '.git') else path
+            check_metadata(root, lambda _: False)  # A verifier must not inherit loans from a durable store.
+            if os.path.lexists(root / 'index') and any(line.startswith(b'160000 ') for line in
+                                                      git(local, root, 'ls-files', '--stage', '-z').split(b'\0')):
+                raise Unverified('durable Git has submodules')
+            refs, remote = ref_map(local, root), git(local, root, 'remote').strip()
+            tips = {oid for ref, oid in refs.items() if not remote or ref.startswith(b'refs/remotes/')}
+            return root / 'objects', git(local, root, 'rev-parse', '--show-object-format').strip().decode(), history(local, root, tips)
+        except (OSError, ValueError, Unverified):
+            return None
 
+    snapshot = Durable(set(), {}, [])
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return {oid for commits in pool.map(reachable, paths) for oid in commits}
+        for path, result in zip(paths, pool.map(reachable, paths)):
+            if result is None:
+                snapshot.unavailable.append(str(path))
+            else:
+                objects, fmt, commits = result
+                snapshot.stores.setdefault(fmt, []).append(objects)
+                snapshot.commits.update(commits)
+    return snapshot
 
 def gitdir(marker, prefix=b''):
     value = read(marker).rstrip(b'\r\n')
@@ -130,6 +152,11 @@ class Proof:
     modified: int
     untracked: int
     reason: str | None
+    prerequisites: set
+    shallow: bool
+
+class ShallowUnpushed(Unverified):
+    pass
 
 def git_history(local, stores, markers, durable, allowed):
     linked = {root: {} for root in stores}
@@ -190,47 +217,64 @@ def prove(local, root, admins, durable, allowed):
     commits = {line[7:] for line in closure if line.startswith(b'commit ')}
     if not staged.issubset(closure):
         raise Unverified('Git index has uncommitted staged objects')
-    missing = commits - durable
-    reason = 'git-shallow-unpushed' if missing and (root / 'shallow').exists() else 'git-stash' if stashed else None
-    return Proof(root, refs, missing, bool(missing or set(refs.values()) - commits), modified, untracked, reason)
+    missing, prerequisites = commits - durable, commits & durable
+    shallow = (root / 'shallow').exists()
+    reason = 'git-shallow-unpushed' if missing and shallow and not prerequisites else 'git-stash' if stashed else None
+    return Proof(root, refs, missing, bool(missing or set(refs.values()) - commits),
+                 modified, untracked, reason, prerequisites, shallow)
 
-def publish_bundles(local, proofs, folder, state, dest, unit, row):
+def publish_bundles(local, proofs, folder, state, dest, unit, row, durable):
     published = []
     for proof in (p for p in proofs if p.bundle):
         try:
-            published.append(publish_bundle(local, proof, folder, state, dest, unit))
+            fmt = 'sha256' if len(next(iter(proof.refs.values()))) == 64 else 'sha1'
+            stores = durable.stores.get(fmt, ())
+            if stores and proof.prerequisites:
+                with suppress(Unverified):
+                    published.append(publish_bundle(local, proof, folder, state, dest, unit, fmt, stores))
+                    continue
+            if proof.shallow and proof.missing:
+                raise ShallowUnpushed('git-shallow-unpushed')
+            published.append(publish_bundle(local, proof, folder, state, dest, unit, fmt))
         except Unverified as exc:
             if not row['drop_git']:
                 raise
             row['git_reason'] = '; '.join(filter(None, (row['git_reason'], str(exc).splitlines()[0])))
     return published
 
-def publish_bundle(local, proof, folder, state, dest, unit):
-    updates = b''.join(b'create ' + ref + b' ' + oid + b'\n' for ref, oid in sorted(proof.refs.items()))
-    name = 'sweep-' + sha256(os.fsencode(unit) + b'\0' + os.fsencode(proof.root) + b'\0' + updates).hexdigest() + '.bundle'
-    fmt = 'sha256' if len(next(iter(proof.refs.values()))) == 64 else 'sha1'
+def write_alternates(root, paths):
+    entries = tuple(map(os.fsencode, paths))
+    if any(b'\n' in path or b'\r' in path for path in entries):
+        raise Unverified('newline in Git objects path')
+    (root / 'objects/info/alternates').write_bytes(b'\n'.join(entries) + b'\n')
+
+def publish_bundle(local, proof, folder, state, dest, unit, fmt, stores=()):
+    refs = {ref: oid for ref, oid in proof.refs.items() if not stores or oid not in proof.prerequisites}
+    updates = b''.join(b'create ' + ref + b' ' + oid + b'\n' for ref, oid in sorted(refs.items()))
+    exclude = b''.join(b'^' + oid + b'\n' for oid in sorted(proof.prerequisites)) if stores else b''
+    name = 'sweep-' + sha256(os.fsencode(unit) + b'\0' + os.fsencode(proof.root) + b'\0' + updates + exclude).hexdigest() + '.bundle'
     init = ('git', 'init', '--bare', '--quiet', f'--object-format={fmt}')
     with (tempfile.TemporaryDirectory(prefix='bundle-', dir=folder) as temp, directory_at(state) as base,
           open_parent(base, (dest / name).relative_to(state), create=True) as (parent, _)):
         verify, proxy, bundle = (Path(temp) / n for n in ('verify', 'proxy', 'repo.bundle'))
         local.run(*init, str(verify))
+        if stores:
+            write_alternates(verify, stores)
         existing = dest / name
         if os.path.lexists(existing):
             with regular_file(existing):
                 bundle = existing
         else:
             local.run(*init, str(proxy))
-            obj = os.fsencode(proof.root / 'objects')
-            if b'\n' in obj:
-                raise Unverified('newline in Git objects path')
-            (proxy / 'objects/info/alternates').write_bytes(obj + b'\n')
+            write_alternates(proxy, (proof.root / 'objects', *stores))
             git(local, proxy, 'update-ref', '--stdin', input_data=updates)
-            git(local, proxy, 'bundle', 'create', str(bundle), '--all', quiet=False)
+            git(local, proxy, 'bundle', 'create', str(bundle), '--all', '--stdin', quiet=False, input_data=exclude)
         git(local, verify, 'bundle', 'verify', str(bundle), quiet=False)
         actual = dict((ref, oid) for oid, ref in (line.split(b' ', 1) for line in
                       git(local, verify, 'bundle', 'unbundle', str(bundle)).splitlines()))
-        if actual != proof.refs:
+        if actual != refs:
             raise Unverified('wrong refs in recovery bundle')
+        history(local, verify, proof.refs.values() if stores else actual.values(), objects=True)
         if bundle != existing:
             with regular_file(bundle) as handle:
                 os.fchmod(handle.fileno(), 0o600)

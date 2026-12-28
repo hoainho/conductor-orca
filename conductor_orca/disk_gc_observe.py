@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
+import time
 from urllib.parse import unquote
 
 from .disk_gc import item_number, object_field
@@ -34,8 +35,20 @@ def workspace_path(value):
     path = Path(value.partition("::")[2] if "::" in value else value)
     return References.key(path) if path.is_absolute() else None
 
+class InventoryDrift(Unverified):
+    pass
 
-def worker_inventory(local):
+def worker_inventory(local, previous=None):
+    for attempt in range(3 + (previous is not None)):
+        try:
+            rows = worker_pages(local, previous if not attempt else None)
+            return Workers(rows, previous.full_at if previous is not None and not attempt else time.monotonic())
+        except InventoryDrift:
+            if attempt == 2 + (previous is not None):
+                raise
+
+def worker_pages(local, previous):
+    known = previous.rows if previous is not None else {}
     rows, cursors = {}, set()
     cursor = total = None
     while True:
@@ -44,14 +57,18 @@ def worker_inventory(local):
         count = object_field(response, "page", "total")
         batch = response.get("workers")
         if (object_field(response, "scope", "source") != "all" or not isinstance(batch, list) or len(batch) > 100
-                or type(count) is not int or count < 0 or total not in (None, count)):
+                or type(count) is not int or count < 0):
             raise Unverified("Orca worker inventory scope or total is unverified")
+        if total not in (None, count):
+            raise InventoryDrift("Orca worker total changed during pagination")
         total = count
         for row in batch:
             ident = object_field(row, "dispatchId")
             status, state = object_field(row, "dispatchStatus"), object_field(row, "workerState")
-            if not all(isinstance(v, str) and v for v in (ident, status, state)) or ident in rows:
-                raise Unverified("Orca worker entry invalid or duplicated")
+            if not all(isinstance(v, str) and v for v in (ident, status, state)):
+                raise Unverified("Orca worker entry invalid")
+            if ident in rows:
+                raise InventoryDrift("Orca worker entry duplicated")
             roots = frozenset(path for value in (row.get("worktreeId"), object_field(row, "resource", "worktreeId"),
                                                 object_field(row, "projection", "workspace", "id"))
                               if (path := workspace_path(value)) is not None)
@@ -60,18 +77,17 @@ def worker_inventory(local):
                                  checkpoint.lower() if isinstance(checkpoint, str) else None)
         cursor = object_field(response, "page", "nextCursor")
         more = object_field(response, "page", "hasMore")
-        if not cursor:
-            if len(rows) != total or more is True:
-                raise Unverified("Orca worker inventory incomplete")
-            return Workers(rows)
-        if not isinstance(cursor, str) or cursor in cursors or not batch or len(rows) >= total or more is False:
-            raise Unverified("invalid Orca worker page cursor")
+        if cursor and (not isinstance(cursor, str) or cursor in cursors or not batch or len(rows) >= total or more is False):
+            raise InventoryDrift("invalid Orca worker page cursor")
+        if not cursor or (known and not rows.keys().isdisjoint(known)):
+            if len(known) + sum(k not in known for k in rows) != total or not cursor and more is True:
+                raise InventoryDrift("Orca worker inventory incomplete")
+            return known | rows if known else rows
         cursors.add(cursor)
 
-
 class Workers:
-    def __init__(self, rows):
-        self.rows = rows
+    def __init__(self, rows, full_at):
+        self.rows, self.full_at = rows, full_at
         active = [w for w in rows.values() if w.active]
         self.active_roots = {root for w in active for root in w.roots}
         self.active_checkpoints = {w.checkpoint for w in active if w.checkpoint}
