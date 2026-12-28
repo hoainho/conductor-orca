@@ -442,6 +442,38 @@ class SnapshotCacheTest(unittest.TestCase):
                     # A commit from before this session came from the remote as far as this worker is concerned.
                     self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()}, {} if how == "before-session" else own)
 
+    def test_own_commit_from_an_earlier_call_is_charged_without_a_usable_reflog_mark(self):
+        for how in ("upgraded", "upgraded-then-idle-call", "reflog-cleared", "mark-and-commit-entries-deleted"):
+            for base, _ in self.head_move_boxes():
+                with self.subTest(how=how, base=base):
+                    self.pre("make")
+                    # Reflog times differ from the mark's, as they do when calls are more than a second apart.
+                    self.box.env["GIT_COMMITTER_DATE"] = "1700000000 +0000"
+                    self.git("checkout", "-q", "-b", "side")
+                    self.put("zz/test_own.py", WEAK)
+                    self.put("lib/up.txt", "mine\n")
+                    self.commit("zz/test_own.py", "lib/up.txt")
+                    self.git("update-ref", "refs/remotes/origin/side", "HEAD")
+                    self.git("checkout", "-q", "-")
+                    self.assertEqual((self.post("make"), self.box.flag_lines()), ("", []))
+                    if how.startswith("upgraded"):  # the guard that saw the first call kept no marks
+                        with flag_writer.edit_state(self.state_name, env=self.box.env) as (state, save):
+                            state["observed"].pop("marks", None)
+                            save(state)
+                    if how == "upgraded-then-idle-call":
+                        self.pre("idle")
+                        self.assertEqual(self.post("idle"), "")
+                    if how == "reflog-cleared":
+                        self.git("reflog", "expire", "--expire=all", "--all")
+                    if how == "mark-and-commit-entries-deleted":
+                        self.git("reflog", "delete", "HEAD@{3}")
+                        self.git("reflog", "delete", "HEAD@{1}")
+                    self.pre("pull")
+                    self.git("merge", "-q", "--ff-only", "origin/side")
+                    self.post("pull")
+                    self.assertEqual({r["flag"]: r["paths"] for r in self.box.flag_lines()},
+                                     {"file_out_of_scope": ["lib/up.txt"], "test_weakening": ["zz/test_own.py"]})
+
     def test_untracked_file_deleted_during_a_merge_is_charged(self):
         for base, _ in self.head_move_boxes():
             with self.subTest(base=base):

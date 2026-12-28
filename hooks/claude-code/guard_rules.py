@@ -1512,7 +1512,8 @@ def snapshot(paths, env, previous=None):
     # Where the HEAD reflog stood when this session first looked at the worktree.
     marks = dict(previous.get("marks", {})) if previous else {}
     if wt not in marks:
-        marks[wt] = _reflog_mark(wt, env)
+        # A state without marks comes from an older guard: the session may have committed before this point.
+        marks[wt] = None if previous and "marks" not in previous else _reflog_mark(wt, env)
     same_tree = previous and previous.get("worktree", wt) == wt
     before_base = previous.get("base", base) if same_tree else base
     try:
@@ -1683,8 +1684,9 @@ def _from_remote(wt, env, before, after, mark):
                                                        "HEAD", "--").splitlines()]
         if mark:
             same = [i for i, move in enumerate(moves) if move[0] == mark[0]]
-            if len(same) >= mark[1]:
-                moves = moves[:same[-mark[1]]]
+            if len(same) < mark[1]:
+                return set()  # the entry is gone, and commits of this session may be gone with it
+            moves = moves[:same[-mark[1]]]
         if not moves:
             return set()  # HEAD moved but the reflog does not say how
         own = set(git("rev-list", before + ".." + after, "--not", "--remotes").split())
