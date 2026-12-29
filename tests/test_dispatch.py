@@ -879,10 +879,10 @@ class DispatchTest(unittest.TestCase):
         approval = {"item": 483, "event": "e3641",
                     "text_sha256": sha256(self.env["FAKE_OWNER_TEXT"].encode()).hexdigest()}
         self.env["FAKE_STANDING_OWNER_ITEM"] = str(approval["item"])
-        self.set_standing_review(approval)
+        self.set_standing_review(dict(approval, text_sha256=approval["text_sha256"].upper()))
         self.write_json(self.task, dict({"id": "standing", "role": "review", "tier": "S",
                                          "writer_model": FABLE, "high_risk": True}, **extra))
-        return {"item": approval["item"], "event": approval["event"]}
+        return approval
 
     def set_standing_review(self, approval):
         profile = json.loads(self.profile.read_text())
@@ -918,6 +918,16 @@ class DispatchTest(unittest.TestCase):
         approval = self.standing_review(high_risk=False)
         self.env.update(FAKE_HIGH_RISK="0.9", FAKE_CONFIDENCE="0.69")
         self.check_standing_start(approval)
+
+    def test_standing_review_allows_table_deviation_note(self):
+        approval = self.standing_review()
+        self.env["FAKE_CHOICE"] = "claude-opus-5-6"
+        self.check_standing_start(approval)
+        self.assertIn("deviates_from_table", self.records("ROUTE_LOG")[-1]["escalation_reasons"])
+
+    def test_standing_review_allows_sent_back_twice_note(self):
+        self.check_standing_start(self.standing_review(send_backs=2))
+        self.assertIn("sent_back_twice", self.records("ROUTE_LOG")[-1]["escalation_reasons"])
 
     def test_standing_review_from_history(self):
         approval = self.standing_review(high_risk=False)
@@ -958,6 +968,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
         self.assertIn("standing_review_approval", preview.stdout + preview.stderr)
         self.assertIn(f"{approval['item']}/{approval['event']}", preview.stdout + preview.stderr)
+        self.assertNotIn(approval["text_sha256"], preview.stdout + preview.stderr)
         self.assert_exact_no_start()
         self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
         self.set_standing_review(None)
@@ -975,7 +986,9 @@ class DispatchTest(unittest.TestCase):
     def test_standing_review_requires_known_non_gpt_writer(self):
         self.standing_review()
         task = json.loads(self.task.read_text())
-        for writer, code in ((SOL, 4), ("claude-unknown-model", 4), ("unknown", 2), (None, 2)):
+        for writer, code in ((SOL, 4), ("claude-unknown-model", 4), ("unknown", 2), (None, 2),
+                             ("anthropic/claude-opus-5-6:high + openai-codex/gpt-6.2-sol:high", 4),
+                             ("anthropic/claude-opus-5-6:high,openai-codex/gpt-6.2-sol:high", 4)):
             with self.subTest(writer=writer):
                 candidate = dict(task, writer_model=writer)
                 if writer is None:
@@ -1069,7 +1082,7 @@ class DispatchTest(unittest.TestCase):
         approval = self.standing_review()
         preview = self.launch("--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-        self.env["FAKE_OWNER_TEXT"] += " "
+        self.env["FAKE_OWNER_TEXT"] = " " + self.env["FAKE_OWNER_TEXT"] + "\t"
         self.assert_standing_refused()
         self.assertEqual(self.records("OWNER_CALLS"), [approval["item"]] * 2)
 

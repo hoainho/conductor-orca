@@ -224,15 +224,17 @@ def standing_review_approval(approval, route, rules):
         return None
     task = route.get("task")
     writer = task.get("writer_model") if isinstance(task, dict) else None
-    if not isinstance(writer, str) or "," in writer:
+    if not isinstance(writer, str) or not re.fullmatch(
+            r"(?:[a-z0-9-]+/)?[A-Za-z0-9._-]+(?::[a-z0-9-]+)?", writer):
         return None
     writer_key = routing.model_key(writer, rules)
     if writer_key is None or rules["models"][writer_key]["family"] in (None, "", "gpt"):
         return None
+    digest = digest.lower()
     try:
         text = _owner_comment(approval_item, event)
-        if sha256(text.encode("utf-8")).hexdigest() == digest.lower():
-            return {"item": approval_item, "event": event}
+        if sha256(text.encode("utf-8")).hexdigest() == digest:
+            return {"item": approval_item, "event": event, "text_sha256": digest}
     except (DecisionError, UnicodeError):
         pass
     return None
