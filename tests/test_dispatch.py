@@ -37,6 +37,7 @@ ASTRA62 = "openai-codex/gpt-6.2-astra:high"
 ASTRA63 = "openai-codex/gpt-6.3-astra:high"
 FABLE = "anthropic/claude-fable-5-2:high"
 REVIEW_LANE = "review-astra63-owner"
+IMPLEMENT_LANE = "implement-astra63-owner"
 EXACT = "openai-codex/gpt-6.3-astra:xhigh"
 EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
@@ -1652,6 +1653,295 @@ class DispatchTest(unittest.TestCase):
             "--config", "<run-private-directory>/omp-config.yml", "--cwd", worktree.partition("::")[2],
             "--model", model, "--thinking", effort, "--models", model, "--no-prewalk", "--no-extensions", "--offline",
         ])
+
+    def astra63_implement_task(self, *, item=12, **extra):
+        self.plan_task()
+        task = dict({"id": "T-implement-astra63", "role": "implement", "tags": ["backend"],
+                     "native_pool_available": True}, **extra)
+        self.write_json(self.task, {key: value for key, value in task.items() if value is not None})
+        audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
+                                "--task", str(self.task), "--profile", "personal", "--item", str(item)],
+                               capture_output=True, text=True, env=self.env)
+        self.assertIn(audit.returncode, (0, 4), audit.stdout + audit.stderr)
+        if not extra:
+            self.assertEqual(audit.returncode, 0, audit.stdout)
+            self.assertEqual(json.loads(audit.stdout)["selector"], SOL)
+        self.env["FAKE_OWNER_TEXT"] = "Approve one implement run on native Astra high."
+        self.native_plan_usage()
+        return "id:" + self.env["FAKE_NEW_WORKTREE"]
+
+    def astra63_implement_receipt(self):
+        worktree = self.astra63_implement_task()
+        receipt = self.approved(worktree=worktree, selector=ASTRA63)
+        self.env["FIXTURE_REVIEW_DECISION"] = receipt  # The fake checks consumption before any pinned adoption.
+        return receipt, ("--worktree", worktree, "--decision", receipt)
+
+    def assert_implement_refused(self, result, reason, code=9):
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertIn(reason, result.stderr)
+        commands = {tuple(call["args"][:2]) for call in self.records("CALLS")}
+        self.assertTrue({("worktree", "create"), ("terminal", "create"), ("orchestration", "worker-start")}
+                        .isdisjoint(commands), commands)
+
+    def rewrite_implement_receipt(self, receipt, **fields):
+        # Simulate an intact receipt from a build that did not enforce the rule at record time.
+        path = self.decision_file(receipt)
+        self.write_json(path, dict(self.receipt(receipt), **fields))
+        path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest(), encoding="ascii")
+
+    def test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal(self):
+        receipt, flags = self.astra63_implement_receipt()
+        record = self.receipt(receipt)
+        self.assertEqual((record["route_lane"], record["role"], record["task"], record["override_by"]),
+                         (IMPLEMENT_LANE, "implement", "T-implement-astra63", "owner"))
+        preview = self.launch(*flags, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(IMPLEMENT_LANE, preview.stderr)
+        self.assert_exact_no_start(receipt)
+        result = self.launch(*flags)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["route_lane"], row["decision_id"], row["model_launched"], row["role"]),
+                         (IMPLEMENT_LANE, receipt, ASTRA63, "implement"))
+        [create] = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]]
+        self.assertEqual(create[create.index("--worktree") + 1], flags[1])
+        argv = shlex.split(create[create.index("--command") + 1])
+        self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.rsplit(":", 1)[0])
+        self.assertEqual(argv[argv.index("--thinking") + 1], "high")
+        settings = json.loads(Path(argv[argv.index("--config") + 1]).read_bytes())
+        for key in ("modelFallback", "usageAwareFallback", "rateLimitWalksChain"):
+            self.assertIs(settings["retry"][key], False)
+        [adopt] = self.starts()
+        self.assertIn("--terminal", adopt)
+        self.assertNotIn("--model", adopt)
+        self.assertTrue(self.decision_file(receipt).with_suffix(".used").exists())
+        replay = self.launch(*flags)
+        self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertIn("already used", replay.stderr)
+        self.assertEqual(self.starts(), [adopt])
+
+    def test_owner_implement_concurrent_replay_starts_only_one_terminal(self):
+        receipt, flags = self.astra63_implement_receipt()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch(*flags), range(2)))
+        self.assertEqual(sorted(r.returncode for r in results), [0, 9], [r.stderr for r in results])
+        self.assertIn("already used", next(r.stderr for r in results if r.returncode == 9))
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(sum(c["args"][:2] == ["terminal", "create"] for c in self.records("CALLS")), 1)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["decision_id"], receipt)
+
+    def test_owner_implement_requires_exact_native_high_selector(self):
+        worktree = self.astra63_implement_task()
+        for selector in [*(ASTRA63.replace(":high", ":" + effort) for effort in
+                           ("off", "minimal", "low", "medium", "xhigh", "max", "persistent")),
+                         ASTRA63.replace("6.3", "6-3"), self.ASTRA_DEVIN, "devin/" + ASTRA63.split("/")[1],
+                         "other/" + ASTRA63.split("/")[1]]:
+            with self.subTest(selector=selector):
+                result = self.record_decision("--owner-ref", "event_42", selector=selector, worktree=worktree)
+                self.assert_implement_refused(result, "exact override")
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63.replace(":high", ":High"),
+                                      worktree=worktree)
+        self.assert_implement_refused(result, "expected a provider/model")
+        self.approved(selector=ASTRA63, worktree=worktree)
+
+    def test_owner_implement_refuses_non_implement_role(self):
+        worktree = self.astra63_implement_task(role="debug")
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(result, "exact override")
+
+    def test_owner_implement_requires_own_ordinary_owner_comment(self):
+        worktree = self.astra63_implement_task()
+        bind = dict(selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(
+            self.record_decision("--owner-ref", "event_42", approver="nho", **bind), "deprecated")
+        self.assert_implement_refused(self.record_decision(**bind), "requires --approver owner")
+        for mode, reason in (("bot", "not an owner comment"), ("status", "not an owner comment"),
+                             ("missing", "not an owner comment"), ("wrong-item", "did not confirm the item")):
+            with self.subTest(mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.assert_implement_refused(self.record_decision("--owner-ref", "event_42", **bind), reason)
+        del self.env["FAKE_ITEM_EVENT"]
+        self.env["FAKE_OWNER_TEXT"] = "approve-exact-dispatch {}"
+        self.assert_implement_refused(self.record_decision("--owner-ref", "event_42", **bind),
+                                      "cannot authorize an ordinary route")
+        self.env["FAKE_OWNER_TEXT"] = "Approve one run."
+        receipt = self.approved(**bind)
+        self.env["FAKE_ITEM_EVENT"] = "edited"
+        self.assert_implement_refused(self.launch("--worktree", worktree, "--decision", receipt), "event text changed")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_rechecks_receipt_approver_at_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        self.rewrite_implement_receipt(receipt, approver="nho")
+        self.assert_implement_refused(self.launch(*flags), "deprecated")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_gate_event_does_not_authorize_a_launch(self):
+        worktree = self.astra63_implement_task(item=487)
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([
+            {"id": "e14954", "actor": {"kind": "owner"}, "kind": "commented",
+             "data": {"text": "Mở cổng cho Astra viết code trước"}}])
+        result = self.record_decision("--owner-ref", "e14954", "--item", "487", selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(result, "approves the Astra implement gate, not a worker launch")
+
+    def test_owner_implement_without_receipt_keeps_normal_route_and_standing_approvals(self):
+        worktree = self.astra63_implement_task()
+        normal = self.launch("--worktree", worktree, "--dry-run")
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        self.assertIn(f"--model {SOL}", normal.stdout)
+        self.assertNotIn(ASTRA63, normal.stdout)
+        self.standing_run()
+        self.astra63_implement_task(high_risk=True)
+        self.approval["text_sha256"] = sha256(self.env["FAKE_OWNER_TEXT"].encode()).hexdigest()
+        self.set_standing_run(self.approval)
+        self.set_standing_review(dict(item=12, event="event_43", text_sha256=self.approval["text_sha256"]))
+        for event, key in (("e3641", "standing_run_approval"), ("event_43", "standing_review_approval")):
+            with self.subTest(standing=key):
+                refused = self.record_decision("--owner-ref", event, selector=ASTRA63, worktree=worktree)
+                self.assert_implement_refused(refused, key)
+        self.assert_run_approved(SONNET)
+
+    def test_owner_implement_refuses_ineligible_task_at_record_and_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        history = Path(self.env["ROUTE_LOG"])
+        baseline = history.read_bytes()
+        for changes, reason in (
+                ({"id": None}, "requires a task ID"),
+                ({"send_backs": 2}, "mandatory Opus"),
+                ({"send_backs": 3}, "mandatory Opus"),
+                ({"tags": ["backend", "waive_review"]}, "cannot waive"),
+                ({"native_pool_available": False}, "native pool"),
+                ({"native_pool_available": None}, "native pool"),
+                ({"native_pool_available": "true"}, "native pool"),
+                ({"context_tokens": 272001}, "context limit")):
+            with self.subTest(changes=changes):
+                history.write_bytes(baseline)
+                self.astra63_implement_task(**changes)
+                refused = self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1])
+                self.assert_implement_refused(refused, reason)
+                self.rewrite_implement_receipt(receipt, task_sha256=sha256(self.task.read_bytes()).hexdigest())
+                self.assert_implement_refused(self.launch(*flags), reason)
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_accepts_first_repair_at_native_context_limit(self):
+        worktree = self.astra63_implement_task(send_backs=1, context_tokens=272000)
+        receipt = self.approved(selector=ASTRA63, worktree=worktree)
+        launch = self.launch("--worktree", worktree, "--decision", receipt)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["route_lane"], row["repair_round"], row["model_launched"]), (IMPLEMENT_LANE, 1, ASTRA63))
+
+    def test_owner_implement_refuses_new_missing_and_remote_worktrees_at_record_and_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for mode in ("new-child", "new-top-level"):
+            with self.subTest(worktree=mode):
+                refusal = self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=mode)
+                self.assert_implement_refused(refusal, "requires an existing local worktree")
+                self.assertIn(mode, refusal.stderr)
+                self.rewrite_implement_receipt(receipt, worktree=mode)
+                self.assert_implement_refused(self.launch("--worktree", mode, "--decision", receipt),
+                                              "requires an existing local worktree")
+        self.rewrite_implement_receipt(receipt, worktree=flags[1])
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        for result in (self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1]),
+                       self.launch(*flags)):
+            self.assert_implement_refused(result, "requires an existing local worktree")
+        del self.env["FAKE_WORKTREE_HOST"]
+        Path(flags[1].partition("::")[2]).rename(self.root / "moved-worktree")
+        for result in (self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1]),
+                       self.launch(*flags)):
+            self.assert_implement_refused(result, "requires an existing local worktree")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_receipt_binds_lane_brief_worktree_and_selector(self):
+        receipt, flags = self.astra63_implement_receipt()
+        record = self.receipt(receipt)
+        self.rewrite_implement_receipt(receipt, route_lane=REVIEW_LANE)
+        self.assert_implement_refused(self.launch(*flags), "mismatch: route_lane")
+        self.rewrite_implement_receipt(receipt, route_lane=record["route_lane"])
+        brief = self.spec.read_bytes()
+        self.spec.write_bytes(brief + b"Changed brief.")
+        self.assert_implement_refused(self.launch(*flags), "mismatch: spec_sha256")
+        self.spec.write_bytes(brief)
+        self.assert_implement_refused(self.launch(*flags, "--selector", EXACT), "mismatch: selector")
+        worktree = self.root / "other-worktree"
+        worktree.mkdir()
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worktree}"
+        self.assert_implement_refused(self.launch("--worktree", f"id:fixture::{worktree}", "--decision", receipt),
+                                      "mismatch: worktree")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for usage_options, reason in (({"codex": .14}, "weekly_reserve"), ({"short": .95}, "window_5h"),
+                                      ({"fetched": NOW - HOUR}, "quota_unknown"),
+                                      ({"report_codex": False}, "quota_unknown")):
+            with self.subTest(usage_options=usage_options):
+                self.plan_usage(devin=1, **usage_options)
+                self.assert_implement_refused(self.launch(*flags), reason, code=5)
+                self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], {"reports": []})
+        self.assert_implement_refused(self.launch(*flags), "usage unavailable", code=5)
+        self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], weekly_only_codex_usage())
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+
+    def test_owner_implement_rejects_changed_quota_target(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for target in (self.ASTRA_DEVIN, SONNET, ASTRA63.replace(":high", ":low")):
+            with self.subTest(target=target):
+                self.env["FIXTURE_QUOTA_TARGET"] = target
+                self.assert_implement_refused(self.launch(*flags), "no alternate", code=5)
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_refuses_a_missing_catalog_model_without_spending_receipt(self):
+        receipt, flags = self.astra63_implement_receipt()
+        (self.root / "FAKE_MISSING_ASTRA63").touch()
+        result = self.launch(*flags)
+        self.assert_implement_refused(result, "model_missing", code=2)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch_event"], row["route_lane"], row["reason"]),
+                         ("dispatch_refused", IMPLEMENT_LANE, "model_missing"))
+        self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+
+    def test_owner_implement_handoff_never_stops_or_replaces_writer(self):
+        _, flags = self.astra63_implement_receipt()
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        for extra, reason in (((), "prohibits handoff"), (("--rate-limited",), "rate_limit_429")):
+            result = self.run_bin("handoff", "--dispatch", "ctx_plan", "--task", "task_plan",
+                                  "--worktree", flags[1], "--checkpoint", str(self.checkpoint), *extra)
+            self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+            self.assertIn(reason, result.stderr)
+            self.assertIn("the old worker was not stopped", result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
+
+    def test_owner_implement_review_applies_existing_gpt_writer_independence(self):
+        _, flags = self.astra63_implement_receipt()
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        [writer] = self.records("ORCA_LEDGER")
+        self.assertEqual(writer["model_launched"], ASTRA63)
+        task = {"id": "T-followup", "lineage": writer["lineage"], "role": "review"}
+        for declared in (writer["model_launched"], SOL):
+            with self.subTest(declared=declared):
+                self.write_json(self.task, dict(task, writer_model=declared))
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+                self.assertNotIn(ASTRA63, preview.stdout)
+        self.write_json(self.task, task)
+        refused = self.launch("--dry-run")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("cross_family_impossible", refused.stdout + refused.stderr)
+        # Existing review routing trusts a supplied writer model; it does not reconcile the launch ledger.
+        self.write_json(self.task, dict(task, writer_model=FABLE))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(ASTRA63, preview.stdout)
+        self.assertEqual(len(self.starts()), 1)
 
     def test_owner_review_previews_and_consumes_only_at_pinned_launch(self):
         worktree = self.astra63_review_task()

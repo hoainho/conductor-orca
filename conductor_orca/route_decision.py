@@ -26,7 +26,8 @@ EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
 EXACT_WORKTREE = "formula-creatures"
 OWNER_REVIEW_LANE = "review-astra63-owner"
-# The routing table serves these roles on Astra 6.3 at these efforts without an exact receipt; #297 is role implement.
+OWNER_IMPLEMENT_LANE = "implement-astra63-owner"
+# The routing table serves these roles on Astra 6.3 without a special receipt.
 ASTRA_ROLES = ("plan", "review", "security")
 ASTRA_EFFORTS = ("off", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -75,13 +76,68 @@ def _owner_review_binding(task, selector):
     return dict(route_lane=OWNER_REVIEW_LANE, role="review", task=task_id)
 
 
+def _owner_implement_selector(role, selector):
+    return role == "implement" and selector == quota.ASTRA_OWNER_IMPLEMENT_SELECTOR
+
+
+def _owner_lane_binding(task, selector):
+    if _owner_implement_selector(task.get("role"), selector):
+        return dict(route_lane=OWNER_IMPLEMENT_LANE, role="implement", task=task.get("id"))
+    return _owner_review_binding(task, selector)
+
+
+def _require_owner_implement_task(task, selector, worktree, rules):
+    task_id = task.get("id")
+    if not isinstance(task_id, str) or not task_id.strip():
+        raise DecisionError("owner-pinned Astra implement requires a task ID")
+    if model_route.repair_round(task) >= 2:
+        raise DecisionError("owner-pinned Astra implement cannot replace the mandatory Opus repair route")
+    if model_route.REVIEW_WAIVER in (task.get("tags") or ()):
+        raise DecisionError("owner-pinned Astra implement cannot waive review independence")
+    if task.get("native_pool_available") is not True:
+        raise DecisionError("owner-pinned Astra implement requires an available native pool")
+    if int(task.get("context_tokens") or 0) > routing.context_limit(selector, rules):
+        raise DecisionError("owner-pinned Astra implement exceeds the native pool context limit")
+    if worktree in ("new-child", "new-top-level"):
+        raise DecisionError(f"owner-pinned Astra implement requires an existing local worktree, not {worktree}")
+
+
+def require_owner_implement_worktree(worktree, existing):
+    repo, _, path = worktree.removeprefix("id:").partition("::")
+    if (not isinstance(existing, dict) or existing.get("id") != f"{repo}::{path}"
+            or existing.get("repoId") != repo or existing.get("path") != path
+            or existing.get("hostId") != "local" or not Path(path).is_dir()):
+        raise DecisionError("owner-pinned Astra implement requires an existing local worktree matching the receipt")
+
+
+def _confirm_owner_implement_worktree(worktree):
+    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    try:
+        result = subprocess.run([orca, "worktree", "show", "--worktree", worktree, "--environment", "local", "--json"],
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+        reply = json.loads(result.stdout)
+        existing = reply["result"]["worktree"] if reply["ok"] is True else None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        raise DecisionError("owner-pinned Astra implement requires an existing local worktree confirmed by Orca") from exc
+    require_owner_implement_worktree(worktree, existing)
+
+
+def _require_implement_event(profile, item, event):
+    if (item, event) == (487, "e14954"):
+        raise DecisionError("e14954 approves the Astra implement gate, not a worker launch; get a fresh owner event")
+    approval = profile.get("standing_review_approval")
+    if isinstance(approval, dict) and (approval.get("item"), approval.get("event")) == (item, event):
+        raise DecisionError("this owner event is the profile's standing_review_approval; a receipt needs its own comment")
+
+
 def requires_exact_lane(role, selector):
     return is_exact_model(selector) and not (role in ASTRA_ROLES and _ordinary_effort(selector))
 
 
 def _exact_approval(task, binding, selector, owner_ref):
     """Require the owner to approve this snapshot, not merely to have commented on the item."""
-    if not requires_exact_lane(task.get("role"), selector):
+    role = task.get("role")
+    if not requires_exact_lane(role, selector) or _owner_implement_selector(role, selector):
         if is_exact_task(task, binding["profile"], binding["item"]):
             raise DecisionError(f"this task requires an exact owner receipt for {EXACT_SELECTOR}")
         return None
@@ -488,12 +544,18 @@ def _record(args):
     rules = quota.load_rules()
     if approval is None:
         served_model(args.selector, rules)      # before the owner event is claimed
-    review = _owner_review_binding(task, args.selector)
-    if review and routing.family_of(task.get("writer_model"), rules) in (None, "gpt"):
+    lane = _owner_lane_binding(task, args.selector)
+    owner_implement = lane.get("route_lane") == OWNER_IMPLEMENT_LANE
+    if owner_implement:
+        _require_owner_implement_task(task, args.selector, args.worktree, rules)
+    if lane.get("route_lane") == OWNER_REVIEW_LANE and routing.family_of(task.get("writer_model"), rules) in (None, "gpt"):
         raise DecisionError("owner-pinned Astra review requires another model family than the writer")
-    binding.update(review)
+    binding.update(lane)
     escalated, flags = _audit(task, args.profile, args.item)
     _require_owner(args.approver, args.owner_ref, flags)
+    if owner_implement:
+        _require_implement_event(profile, args.item, args.owner_ref)
+        _confirm_owner_implement_worktree(args.worktree)
     binding.update(selector=args.selector, approver=args.approver, owner_ref=args.owner_ref)
     directory = _directory()
     _reject_legacy_owner_event(directory, args.item, args.owner_ref)
@@ -552,11 +614,15 @@ def load(decision_id, task, binding, expected_selector, rules):
     if sha256(encoded).hexdigest().encode("ascii") != indexed:
         raise DecisionError("route decision integrity hash does not match")
     _available(record, path.with_suffix(".used"))
-    _refuse_standing_run_event(common.load_active_profile(binding["profile"]), binding["item"], record["owner_ref"])
-    review = _owner_review_binding(task, record["selector"])
-    if record.get("route_lane") != review.get("route_lane"):
+    profile = common.load_active_profile(binding["profile"])
+    _refuse_standing_run_event(profile, binding["item"], record["owner_ref"])
+    lane = _owner_lane_binding(task, record["selector"])
+    if record.get("route_lane") != lane.get("route_lane"):
         raise DecisionError("route decision mismatch: route_lane")
-    binding = dict(binding, **review)
+    owner_implement = lane.get("route_lane") == OWNER_IMPLEMENT_LANE
+    if owner_implement:
+        _require_owner_implement_task(task, record["selector"], binding["worktree"], rules)
+    binding = dict(binding, **lane)
     if expected_selector is not None:
         binding["selector"] = expected_selector
     for key, value in binding.items():
@@ -564,6 +630,8 @@ def load(decision_id, task, binding, expected_selector, rules):
             raise DecisionError(f"route decision mismatch: {key}")
     recorded_flags = set(record["risk_flags"])
     _require_owner(record["approver"], record["owner_ref"], recorded_flags)
+    if owner_implement:
+        _require_implement_event(profile, binding["item"], record["owner_ref"])
     approval = _exact_approval(task, binding, record["selector"], record["owner_ref"])
     escalated, flags = _audit(task, binding["profile"], binding["item"])
     overrode = record.get("override_by") == "owner"
