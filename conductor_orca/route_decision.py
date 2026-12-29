@@ -201,6 +201,43 @@ def _owner_comment(item, event_id):
     return text
 
 
+def standing_review_approval(approval, route, rules):
+    """Return the audit binding for a live standing approval on the profile's configured item."""
+    if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256"}:
+        return None
+    approval_item, event, digest = approval["item"], approval["event"], approval["text_sha256"]
+    if not (type(approval_item) is int and approval_item > 0
+            and isinstance(event, str) and re.fullmatch(r"e[0-9]+", event)
+            and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)):
+        return None
+    if (not isinstance(route, dict) or route.get("escalate_to") != "owner" or route.get("refusal_reasons")
+            or route.get("role") != "review"):
+        return None
+    selector = route.get("selector")
+    if not isinstance(selector, str) or not _native_astra_ordinary_effort(selector):
+        return None
+    # These are the table's non-owner notes. An unknown reason is not approval to start.
+    notes = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidence", "sent_back_twice"}
+    reasons = route.get("escalation_reasons")
+    if not isinstance(reasons, list) or "high_risk" not in reasons or any(
+            not isinstance(reason, str) or reason != "high_risk" and reason not in notes for reason in reasons):
+        return None
+    task = route.get("task")
+    writer = task.get("writer_model") if isinstance(task, dict) else None
+    if not isinstance(writer, str) or "," in writer:
+        return None
+    writer_key = routing.model_key(writer, rules)
+    if writer_key is None or rules["models"][writer_key]["family"] in (None, "", "gpt"):
+        return None
+    try:
+        text = _owner_comment(approval_item, event)
+        if sha256(text.encode("utf-8")).hexdigest() == digest.lower():
+            return {"item": approval_item, "event": event}
+    except (DecisionError, UnicodeError):
+        pass
+    return None
+
+
 def _directory():
     return model_route.state_directory() / "route-decisions"
 

@@ -131,9 +131,9 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _route(args, task_json, task):
+def _route(args, task_json, task, profile, rules):
     if args.dry_run:
-        route = _preview_route(args, task)
+        route = _preview_route(args, task, rules)
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
@@ -146,7 +146,10 @@ def _route(args, task_json, task):
                 route = json.loads(output)
             except ValueError:
                 pass
-    return _accept_route(route, status, output)
+    if status == ESCALATE and (standing := route_decision.standing_review_approval(
+            profile.get("standing_review_approval"), route, rules)):
+        return route, standing
+    return _accept_route(route, status, output), None
 
 
 def _flip_checked_route(args, task, rules):
@@ -1151,9 +1154,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     exact = exact_omp is not None
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
-    owner_review = (lane == route_decision.OWNER_REVIEW_LANE and decision is not None
-                    and (decision.get("route_lane"), decision.get("role"), decision["selector"]) == (lane, row["role"], selected))
-    native_omp = native_plan or owner_review
+    pinned_review = lane == route_decision.OWNER_REVIEW_LANE and (
+        (decision is not None and (decision.get("route_lane"), decision.get("role"), decision["selector"])
+         == (lane, row["role"], selected))
+        or (row.get("standing_review_approval") is not None and selected == row["model_requested"]))
+    native_omp = native_plan or pinned_review
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
                                       or route_decision.requires_exact_lane(row["role"], selected)):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
@@ -1313,7 +1318,7 @@ def _require_predecessor_result(args, task, profile):
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = None
+    decision = split = standing = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -1330,17 +1335,18 @@ def _dispatch(args):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
         try:
-            route = _route(args, task_json, task_input)
+            route, standing = _route(args, task_json, task_input, profile, rules)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
+    pinned_review = owner_review or standing is not None
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
-        if owner_review:
+        if pinned_review:
             raise common.ScopeError("owner-pinned review requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
@@ -1361,7 +1367,7 @@ def _dispatch(args):
         if _unowned_storage(spec):
             print("dispatch: unowned_storage: use the dispatch scratch directory for new files", file=sys.stderr)
             row["unowned_storage"] = True
-        evidence = "" if args.dry_run or owner_review or role in rules["independent_roles"] else recall.appendix(
+        evidence = "" if args.dry_run or pinned_review or role in rules["independent_roles"] else recall.appendix(
             args.item, profile["company"])
         return _checkpoint_spec(spec, _checkpoint_path(checkpoint_id), _scratch_path(checkpoint_id), evidence)
 
@@ -1397,19 +1403,19 @@ def _dispatch(args):
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    share = decision is None and devin_allowed
+    share = decision is None and not pinned_review and devin_allowed
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=owner_review,
+                                            allow_devin_share=share, pin_current=pinned_review,
                                             native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and not pinned_review else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
@@ -1427,6 +1433,8 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
+        if standing is not None:
+            _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
         if owner_review:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if decision is not None:
@@ -1459,15 +1467,17 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
+    if standing is not None:
+        row["standing_review_approval"] = standing
     if route_decision.is_native_astra_plan(role, selected):
         row["route_lane"] = _PLAN_LANE
-    elif owner_review:
+    elif pinned_review:
         row["route_lane"] = route_decision.OWNER_REVIEW_LANE
     try:
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        if (row.get("route_lane") == _PLAN_LANE or owner_review) and not args.dry_run:
+        if (row.get("route_lane") == _PLAN_LANE or pinned_review) and not args.dry_run:
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"
@@ -1479,8 +1489,9 @@ def _dispatch(args):
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
-    elif args.dry_run and owner_review:
-        print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate",
+    elif args.dry_run and pinned_review:
+        approval = f"; standing_review_approval={standing['item']}/{standing['event']}" if standing else ""
+        print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate{approval}",
               file=sys.stderr)
 
 

@@ -17,6 +17,16 @@
     "nano_brain_default_workspace": {"type": "string"},
     "high_risk_extra": {"type": "array", "items": {"type": "string"}},
     "require_outcome_from": {"type": "string", "minLength": 1, "description": "ISO-8601 outcome gate rollout timestamp or date"},
+    "standing_review_approval": {
+      "type": "object",
+      "required": ["item", "event", "text_sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "item": {"type": "integer", "minimum": 1},
+        "event": {"type": "string", "pattern": "^e[0-9]+(?![\\s\\S])"},
+        "text_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}(?![\\s\\S])"}
+      }
+    },
     "repos": {
       "type": "array",
       "items": {
