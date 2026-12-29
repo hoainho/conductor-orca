@@ -23,6 +23,11 @@ def fail_after_start(fault, dispatch, home):
             raise OSError(28, "disk full")
 
         dispatch.ledger.append_record = append
+    if fault == "provenance":                                                   # the ledger re-raises this for a policy it cannot read
+        def provenance(*args):
+            raise TypeError("policy is not an object")
+
+        dispatch.ledger._provenance = provenance
     if "guard" in fault:
         close, guard = os.close, os.stat(Path(home) / ".conductor/repair-rounds")
 
@@ -96,6 +101,11 @@ def main():
             return result
 
         dispatch._run = child
+        if "FIXTURE_HOOK_MARK_FAULT" in os.environ:                             # its warning can meet a closed stderr
+            def hook_mark():
+                raise BrokenPipeError(32, "Broken pipe")
+
+            dispatch._hook_flags_start = hook_mark
         if "FIXTURE_EXACT_OMP_SHA" in os.environ:
             dispatch._EXACT_PLATFORM = sys.platform, platform.machine()
             dispatch._EXACT_OMP_SHA = os.environ["FIXTURE_EXACT_OMP_SHA"]
