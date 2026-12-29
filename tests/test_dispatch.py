@@ -37,6 +37,7 @@ ASTRA62 = "openai-codex/gpt-6.2-astra:high"
 ASTRA63 = "openai-codex/gpt-6.3-astra:high"
 FABLE = "anthropic/claude-fable-5-2:high"
 REVIEW_LANE = "review-astra63-owner"
+IMPLEMENT_LANE = "implement-astra63-owner"
 EXACT = "openai-codex/gpt-6.3-astra:xhigh"
 EXACT_REPO = "id:fc043228-cefc-47c3-86de-3db824d632d2"
 EXACT_TASK = "pf-formula-creatures-p22"
@@ -124,6 +125,8 @@ if args[:3] == ["bot", "item", "show"]:
                 json.loads(line)["args"][:2] == late_answer.split() for line in calls.read_text().splitlines()):
             events.append({"id": "e14499", "kind": "commented", "actor": {"kind": "owner"},
                            "data": {"text": "Hold this run."}, "at": 2000000})
+    if mode == "edited":
+        events = [dict(entry, data=dict(entry["data"], text="Edited owner comment")) for entry in events]
     if os.environ.get("FAKE_STANDING_OWNER_ITEM", str(number)) != str(number):
         events = [entry for entry in events if entry["id"] != "e3641"]
     result = {"item": {"number": number + (mode == "wrong-item")}, "events": [] if mode == "missing" else events}
@@ -1671,6 +1674,295 @@ class DispatchTest(unittest.TestCase):
             "--model", model, "--thinking", effort, "--models", model, "--no-prewalk", "--no-extensions", "--offline",
         ])
 
+    def astra63_implement_task(self, *, item=12, **extra):
+        self.plan_task()
+        task = dict({"id": "T-implement-astra63", "role": "implement", "tags": ["backend"],
+                     "native_pool_available": True}, **extra)
+        self.write_json(self.task, {key: value for key, value in task.items() if value is not None})
+        audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
+                                "--task", str(self.task), "--profile", "personal", "--item", str(item)],
+                               capture_output=True, text=True, env=self.env)
+        self.assertIn(audit.returncode, (0, 4), audit.stdout + audit.stderr)
+        if not extra:
+            self.assertEqual(audit.returncode, 0, audit.stdout)
+            self.assertEqual(json.loads(audit.stdout)["selector"], SOL)
+        self.env["FAKE_OWNER_TEXT"] = "Approve one implement run on native Astra high."
+        self.native_plan_usage()
+        return "id:" + self.env["FAKE_NEW_WORKTREE"]
+
+    def astra63_implement_receipt(self):
+        worktree = self.astra63_implement_task()
+        receipt = self.approved(worktree=worktree, selector=ASTRA63)
+        self.env["FIXTURE_REVIEW_DECISION"] = receipt  # The fake checks consumption before any pinned adoption.
+        return receipt, ("--worktree", worktree, "--decision", receipt)
+
+    def assert_implement_refused(self, result, reason, code=9):
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertIn(reason, result.stderr)
+        commands = {tuple(call["args"][:2]) for call in self.records("CALLS")}
+        self.assertTrue({("worktree", "create"), ("terminal", "create"), ("orchestration", "worker-start")}
+                        .isdisjoint(commands), commands)
+
+    def rewrite_implement_receipt(self, receipt, **fields):
+        # Simulate an intact receipt from a build that did not enforce the rule at record time.
+        path = self.decision_file(receipt)
+        self.write_json(path, dict(self.receipt(receipt), **fields))
+        path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest(), encoding="ascii")
+
+    def test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal(self):
+        receipt, flags = self.astra63_implement_receipt()
+        record = self.receipt(receipt)
+        self.assertEqual((record["route_lane"], record["role"], record["task"], record["override_by"]),
+                         (IMPLEMENT_LANE, "implement", "T-implement-astra63", "owner"))
+        preview = self.launch(*flags, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(IMPLEMENT_LANE, preview.stderr)
+        self.assert_exact_no_start(receipt)
+        result = self.launch(*flags)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["route_lane"], row["decision_id"], row["model_launched"], row["role"]),
+                         (IMPLEMENT_LANE, receipt, ASTRA63, "implement"))
+        [create] = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]]
+        self.assertEqual(create[create.index("--worktree") + 1], flags[1])
+        argv = shlex.split(create[create.index("--command") + 1])
+        self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.rsplit(":", 1)[0])
+        self.assertEqual(argv[argv.index("--thinking") + 1], "high")
+        settings = json.loads(Path(argv[argv.index("--config") + 1]).read_bytes())
+        for key in ("modelFallback", "usageAwareFallback", "rateLimitWalksChain"):
+            self.assertIs(settings["retry"][key], False)
+        [adopt] = self.starts()
+        self.assertIn("--terminal", adopt)
+        self.assertNotIn("--model", adopt)
+        self.assertTrue(self.decision_file(receipt).with_suffix(".used").exists())
+        replay = self.launch(*flags)
+        self.assertEqual(replay.returncode, 9, replay.stderr)
+        self.assertIn("already used", replay.stderr)
+        self.assertEqual(self.starts(), [adopt])
+
+    def test_owner_implement_concurrent_replay_starts_only_one_terminal(self):
+        receipt, flags = self.astra63_implement_receipt()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch(*flags), range(2)))
+        self.assertEqual(sorted(r.returncode for r in results), [0, 9], [r.stderr for r in results])
+        self.assertIn("already used", next(r.stderr for r in results if r.returncode == 9))
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(sum(c["args"][:2] == ["terminal", "create"] for c in self.records("CALLS")), 1)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["decision_id"], receipt)
+
+    def test_owner_implement_requires_exact_native_high_selector(self):
+        worktree = self.astra63_implement_task()
+        for selector in [*(ASTRA63.replace(":high", ":" + effort) for effort in
+                           ("off", "minimal", "low", "medium", "xhigh", "max", "persistent")),
+                         ASTRA63.replace("6.3", "6-3"), self.ASTRA_DEVIN, "devin/" + ASTRA63.split("/")[1],
+                         "other/" + ASTRA63.split("/")[1]]:
+            with self.subTest(selector=selector):
+                result = self.record_decision("--owner-ref", "event_42", selector=selector, worktree=worktree)
+                self.assert_implement_refused(result, "exact override")
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63.replace(":high", ":High"),
+                                      worktree=worktree)
+        self.assert_implement_refused(result, "expected a provider/model")
+        self.approved(selector=ASTRA63, worktree=worktree)
+
+    def test_owner_implement_refuses_non_implement_role(self):
+        worktree = self.astra63_implement_task(role="debug")
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(result, "exact override")
+
+    def test_owner_implement_requires_own_ordinary_owner_comment(self):
+        worktree = self.astra63_implement_task()
+        bind = dict(selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(
+            self.record_decision("--owner-ref", "event_42", approver="nho", **bind), "deprecated")
+        self.assert_implement_refused(self.record_decision(**bind), "requires --approver owner")
+        for mode, reason in (("bot", "not an owner comment"), ("status", "not an owner comment"),
+                             ("missing", "not an owner comment"), ("wrong-item", "did not confirm the item")):
+            with self.subTest(mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.assert_implement_refused(self.record_decision("--owner-ref", "event_42", **bind), reason)
+        del self.env["FAKE_ITEM_EVENT"]
+        self.env["FAKE_OWNER_TEXT"] = "approve-exact-dispatch {}"
+        self.assert_implement_refused(self.record_decision("--owner-ref", "event_42", **bind),
+                                      "cannot authorize an ordinary route")
+        self.env["FAKE_OWNER_TEXT"] = "Approve one run."
+        receipt = self.approved(**bind)
+        self.env["FAKE_ITEM_EVENT"] = "edited"
+        self.assert_implement_refused(self.launch("--worktree", worktree, "--decision", receipt), "event text changed")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_rechecks_receipt_approver_at_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        self.rewrite_implement_receipt(receipt, approver="nho")
+        self.assert_implement_refused(self.launch(*flags), "deprecated")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_gate_event_does_not_authorize_a_launch(self):
+        worktree = self.astra63_implement_task(item=487)
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([
+            {"id": "e14954", "actor": {"kind": "owner"}, "kind": "commented",
+             "data": {"text": "Mở cổng cho Astra viết code trước"}}])
+        result = self.record_decision("--owner-ref", "e14954", "--item", "487", selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(result, "approves the Astra implement gate, not a worker launch")
+
+    def test_owner_implement_without_receipt_keeps_normal_route_and_standing_approvals(self):
+        worktree = self.astra63_implement_task()
+        normal = self.launch("--worktree", worktree, "--dry-run")
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        self.assertIn(f"--model {SOL}", normal.stdout)
+        self.assertNotIn(ASTRA63, normal.stdout)
+        self.standing_run()
+        self.astra63_implement_task(high_risk=True)
+        self.approval["text_sha256"] = sha256(self.env["FAKE_OWNER_TEXT"].encode()).hexdigest()
+        self.set_standing_run(self.approval)
+        self.set_standing_review(dict(item=12, event="event_43", text_sha256=self.approval["text_sha256"]))
+        for event, key in (("e3641", "standing_run_approval"), ("event_43", "standing_review_approval")):
+            with self.subTest(standing=key):
+                refused = self.record_decision("--owner-ref", event, selector=ASTRA63, worktree=worktree)
+                self.assert_implement_refused(refused, key)
+        self.assert_run_approved(SONNET)
+
+    def test_owner_implement_refuses_ineligible_task_at_record_and_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        history = Path(self.env["ROUTE_LOG"])
+        baseline = history.read_bytes()
+        for changes, reason in (
+                ({"id": None}, "requires a task ID"),
+                ({"send_backs": 2}, "mandatory Opus"),
+                ({"send_backs": 3}, "mandatory Opus"),
+                ({"tags": ["backend", "waive_review"]}, "cannot waive"),
+                ({"native_pool_available": False}, "native pool"),
+                ({"native_pool_available": None}, "native pool"),
+                ({"native_pool_available": "true"}, "native pool"),
+                ({"context_tokens": 272001}, "context limit")):
+            with self.subTest(changes=changes):
+                history.write_bytes(baseline)
+                self.astra63_implement_task(**changes)
+                refused = self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1])
+                self.assert_implement_refused(refused, reason)
+                self.rewrite_implement_receipt(receipt, task_sha256=sha256(self.task.read_bytes()).hexdigest())
+                self.assert_implement_refused(self.launch(*flags), reason)
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_accepts_first_repair_at_native_context_limit(self):
+        worktree = self.astra63_implement_task(send_backs=1, context_tokens=272000)
+        receipt = self.approved(selector=ASTRA63, worktree=worktree)
+        launch = self.launch("--worktree", worktree, "--decision", receipt)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["route_lane"], row["repair_round"], row["model_launched"]), (IMPLEMENT_LANE, 1, ASTRA63))
+
+    def test_owner_implement_refuses_new_missing_and_remote_worktrees_at_record_and_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for mode in ("new-child", "new-top-level"):
+            with self.subTest(worktree=mode):
+                refusal = self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=mode)
+                self.assert_implement_refused(refusal, "requires an existing local worktree")
+                self.assertIn(mode, refusal.stderr)
+                self.rewrite_implement_receipt(receipt, worktree=mode)
+                self.assert_implement_refused(self.launch("--worktree", mode, "--decision", receipt),
+                                              "requires an existing local worktree")
+        self.rewrite_implement_receipt(receipt, worktree=flags[1])
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        for result in (self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1]),
+                       self.launch(*flags)):
+            self.assert_implement_refused(result, "requires an existing local worktree")
+        del self.env["FAKE_WORKTREE_HOST"]
+        Path(flags[1].partition("::")[2]).rename(self.root / "moved-worktree")
+        for result in (self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1]),
+                       self.launch(*flags)):
+            self.assert_implement_refused(result, "requires an existing local worktree")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_receipt_binds_lane_brief_worktree_and_selector(self):
+        receipt, flags = self.astra63_implement_receipt()
+        record = self.receipt(receipt)
+        self.rewrite_implement_receipt(receipt, route_lane=REVIEW_LANE)
+        self.assert_implement_refused(self.launch(*flags), "mismatch: route_lane")
+        self.rewrite_implement_receipt(receipt, route_lane=record["route_lane"])
+        brief = self.spec.read_bytes()
+        self.spec.write_bytes(brief + b"Changed brief.")
+        self.assert_implement_refused(self.launch(*flags), "mismatch: spec_sha256")
+        self.spec.write_bytes(brief)
+        self.assert_implement_refused(self.launch(*flags, "--selector", EXACT), "mismatch: selector")
+        worktree = self.root / "other-worktree"
+        worktree.mkdir()
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worktree}"
+        self.assert_implement_refused(self.launch("--worktree", f"id:fixture::{worktree}", "--decision", receipt),
+                                      "mismatch: worktree")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for usage_options, reason in (({"codex": .14}, "weekly_reserve"), ({"short": .95}, "window_5h"),
+                                      ({"fetched": NOW - HOUR}, "quota_unknown"),
+                                      ({"report_codex": False}, "quota_unknown")):
+            with self.subTest(usage_options=usage_options):
+                self.plan_usage(devin=1, **usage_options)
+                self.assert_implement_refused(self.launch(*flags), reason, code=5)
+                self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], {"reports": []})
+        self.assert_implement_refused(self.launch(*flags), "usage unavailable", code=5)
+        self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], weekly_only_codex_usage())
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+
+    def test_owner_implement_rejects_changed_quota_target(self):
+        receipt, flags = self.astra63_implement_receipt()
+        for target in (self.ASTRA_DEVIN, SONNET, ASTRA63.replace(":high", ":low")):
+            with self.subTest(target=target):
+                self.env["FIXTURE_QUOTA_TARGET"] = target
+                self.assert_implement_refused(self.launch(*flags), "no alternate", code=5)
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_refuses_a_missing_catalog_model_without_spending_receipt(self):
+        receipt, flags = self.astra63_implement_receipt()
+        (self.root / "FAKE_MISSING_ASTRA63").touch()
+        result = self.launch(*flags)
+        self.assert_implement_refused(result, "model_missing", code=2)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["dispatch_event"], row["route_lane"], row["reason"]),
+                         ("dispatch_refused", IMPLEMENT_LANE, "model_missing"))
+        self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
+
+    def test_owner_implement_handoff_never_stops_or_replaces_writer(self):
+        _, flags = self.astra63_implement_receipt()
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        for extra, reason in (((), "prohibits handoff"), (("--rate-limited",), "rate_limit_429")):
+            result = self.run_bin("handoff", "--dispatch", "ctx_plan", "--task", "task_plan",
+                                  "--worktree", flags[1], "--checkpoint", str(self.checkpoint), *extra)
+            self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+            self.assertIn(reason, result.stderr)
+            self.assertIn("the old worker was not stopped", result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(any(c["args"][1] == "worker-stop" for c in self.records("CALLS")))
+
+    def test_owner_implement_review_applies_existing_gpt_writer_independence(self):
+        _, flags = self.astra63_implement_receipt()
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        [writer] = self.records("ORCA_LEDGER")
+        self.assertEqual(writer["model_launched"], ASTRA63)
+        task = {"id": "T-followup", "lineage": writer["lineage"], "role": "review"}
+        for declared in (writer["model_launched"], SOL):
+            with self.subTest(declared=declared):
+                self.write_json(self.task, dict(task, writer_model=declared))
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+                self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+                self.assertNotIn(ASTRA63, preview.stdout)
+        self.write_json(self.task, task)
+        refused = self.launch("--dry-run")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("cross_family_impossible", refused.stdout + refused.stderr)
+        # Existing review routing trusts a supplied writer model; it does not reconcile the launch ledger.
+        self.write_json(self.task, dict(task, writer_model=FABLE))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(ASTRA63, preview.stdout)
+        self.assertEqual(len(self.starts()), 1)
+
     def test_owner_review_previews_and_consumes_only_at_pinned_launch(self):
         worktree = self.astra63_review_task()
         self.plan_usage(devin=1)
@@ -2609,6 +2901,319 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("repair_rounds_exhausted", json.loads(refused.stdout)["escalation_reasons"])
         return refused
 
+    def set_standing_repair(self, approval):
+        profile = json.loads(self.profile.read_text())
+        profile.pop("standing_repair_approval", None)
+        if approval is not None:
+            profile["standing_repair_approval"] = approval
+        self.write_json(self.profile, profile)
+
+    def standing_repair(self, number=4, *, predecessor=True, max_round=5):
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.repair_event_at = int((now - timedelta(days=1)).timestamp() * 1000)
+        text = "Cho sửa cổng"
+        self.owner_repair_comment(event="e15021", at=self.repair_event_at, text=text)
+        self.repair_approval = {"item": 12, "event": "e15021", "repo": "id:fixture", "lineages": ["T-original", "other"],
+                                "text_sha256": sha256(text.encode()).hexdigest(), "max_round": max_round,
+                                "until": (now + timedelta(days=1)).isoformat()}
+        self.set_standing_repair(self.repair_approval)
+        task = {"id": "T-repair", "lineage": "T-original", "role": "implement", "tier": "S", "high_risk": True,
+                "send_backs": number}
+        self.write_json(self.task, task)
+        if predecessor and number >= 4:
+            self.seed_repair_claim(number - 1, task)
+        return task
+
+    def seed_repair_claim(self, number, task, *, item=12):
+        claim = self.repair_claim(number, lineage=task["lineage"], item=item)
+        claim.parent.mkdir(parents=True, exist_ok=True)
+        self.write_json(claim, {"task": task["id"]})
+        claim.chmod(0o600)
+        return claim
+
+    def assert_standing_repair_start(self, number):
+        binding = {key: self.repair_approval[key] for key in ("item", "event", "text_sha256", "until")}
+        binding["round"] = number
+        before = len(self.starts())
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(f"standing_repair_approval=12/e15021 round {number} until {binding['until']}; {self.OPUS}",
+                      preview.stderr)
+        self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+        self.assertFalse(self.repair_claim(number).exists())
+        self.assertEqual(len(self.starts()), before)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        receipt = json.loads(result.stdout.splitlines()[-1])["result"]
+        self.assertEqual(receipt["standing_repair_approval"], binding)
+        attempt, started = self.records("ORCA_LEDGER")[-2:]
+        self.assertEqual((attempt["dispatch_event"], started["dispatch_event"]), ("dispatch_attempt", "dispatch"))
+        self.assertEqual(started["model_launched"], self.OPUS)
+        has_high_risk = json.loads(self.task.read_bytes()).get("high_risk", False)
+        for row in (attempt, started):
+            self.assertEqual(row["standing_repair_approval"], binding)
+            self.assertEqual(row["repair_round"], number)
+            self.assertEqual("high_risk" in row["risk_flags"], has_high_risk)
+            self.assertIn("repair_rounds_exhausted", row["risk_flags"])
+            self.assertNotIn("owner_ref", row)
+            self.assertNotIn("decision_id", row)
+        self.assertEqual(len(self.starts()), before + 1)
+
+    def test_standing_repair_starts_round_four(self):
+        self.standing_repair()
+        self.assert_standing_repair_start(4)
+
+    def test_standing_repair_starts_round_five(self):
+        task = self.standing_repair(5)
+        self.write_json(self.task, dict(task, high_risk=False))
+        self.assert_standing_repair_start(5)
+
+    def test_standing_repair_starts_only_named_lineages_exactly(self):
+        task = self.standing_repair()
+        for lineage in ("t-original", "T-original ", "T-origina\u217c", "T-original-sibling"):
+            with self.subTest(lineage=lineage):
+                candidate = dict(task, lineage=lineage)
+                self.seed_repair_claim(3, candidate)
+                self.write_json(self.task, candidate)
+                self.assert_standing_refused(4, "--dry-run")
+        candidate = dict(task, lineage="other")
+        self.seed_repair_claim(3, candidate)
+        self.write_json(self.task, candidate)
+        self.assertEqual(self.launch("--dry-run").returncode, 0)
+
+    def test_standing_repair_stops_above_configured_round(self):
+        task = self.standing_repair(5, max_round=4)
+        self.assert_standing_refused(4, "--dry-run")
+        self.set_standing_repair(dict(self.repair_approval, max_round=5))
+        self.seed_repair_claim(5, task)
+        self.write_json(self.task, dict(task, send_backs=6))
+        self.assert_standing_refused(4, "--dry-run")
+
+    def test_standing_repair_requires_exact_profile_fields(self):
+        self.standing_repair()
+        approval = self.repair_approval
+        changes = ({"item": True}, {"event": "event_42"}, {"text_sha256": "a" * 63}, {"repo": "fixture"},
+                   {"lineages": "T-original"}, {"lineages": []}, {"lineages": ["T-original", " "]},
+                   {"lineages": ["T-original", 7]}, {"lineages": ["T-original", "T-original"]},
+                   {"lineages": ["T-original", *map(str, range(20))]}, {"max_round": 3}, {"max_round": 6},
+                   {"max_round": 5.0}, {"until": "2999-12-31T23:59:00"}, {"until": "2026-02-30T23:59:00+00:00"},
+                   {"until": "2999-12-31T23:59:00+00:60"}, {"extra": True})
+        for value in (None, [], *({k: v for k, v in approval.items() if k != key} for key in approval),
+                      *(dict(approval, **change) for change in changes)):
+            with self.subTest(approval=value):
+                self.set_standing_repair(value)
+                self.assert_standing_refused(4, "--dry-run")
+
+    def test_standing_repair_is_scoped_to_item_repo_role_and_positive_round(self):
+        task = self.standing_repair()
+        self.seed_repair_claim(3, task, item=13)
+        self.assert_standing_refused(4, "--dry-run", "--item", "13")
+        profile = json.loads(self.profile.read_text())
+        profile["repos"].append(dict(profile["repos"][0], orca_repo="id:other"))
+        self.write_json(self.profile, profile)
+        self.assert_standing_refused(4, "--dry-run", "--repo", "id:other")
+        for change in ({"role": "plan"}, {"send_backs": 0}):
+            with self.subTest(change=change):
+                self.write_json(self.task, dict(task, **change))
+                self.assert_standing_refused(4, "--dry-run")
+
+    def test_standing_repair_refuses_owner_only_flags_and_other_reasons(self):
+        task = self.standing_repair()
+        for tag in ("new_permission", "prod", "waive_review"):
+            with self.subTest(tag=tag):
+                self.write_json(self.task, dict(task, tags=[tag]))
+                self.assert_standing_refused(4, "--dry-run")
+        for change in ({"budget_exceeded": True}, {"context_tokens": 2_000_000}):
+            with self.subTest(change=change):
+                self.write_json(self.task, dict(task, **change))
+                self.assert_standing_refused(4, "--dry-run")
+        self.write_json(self.task, task)
+        self.env["FIXTURE_OTHER_OWNER_REASON"] = "unexpected_owner_reason"
+        self.assert_standing_refused()
+        self.env.pop("FIXTURE_OTHER_OWNER_REASON")
+        self.env["FIXTURE_ROUTE_REFUSAL"] = "budget_exceeded"
+        result = self.assert_standing_refused(2)
+        self.assertIn("budget_exceeded", result.stderr)
+
+    def test_standing_repair_blocks_restricted_current_and_historical_tags(self):
+        task = self.standing_repair()
+        for tag in ("data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"):
+            with self.subTest(tag=tag):
+                self.write_json(self.task, dict(task, tags=[tag]))
+                self.assert_standing_refused(4, "--dry-run")
+        for match in (dict(id="old-task"), dict(lineage="old-lineage")):
+            with self.subTest(match=match):
+                self.write_json(self.task, dict(task, tags=["payments"], **match))
+                self.assert_standing_refused()
+                self.write_json(self.task, task)
+                self.assert_standing_refused(4, "--dry-run")
+                Path(self.env["ROUTE_LOG"]).unlink()
+
+    def test_standing_repair_event_must_be_current_and_within_fourteen_days(self):
+        self.standing_repair()
+        event = datetime.fromtimestamp(self.repair_event_at / 1000, timezone.utc)
+        for until, code in ((event.isoformat(), 4), ((event + timedelta(days=14)).isoformat(), 0),
+                            ((event + timedelta(days=14, seconds=1)).isoformat(), 4)):
+            with self.subTest(until=until):
+                self.set_standing_repair(dict(self.repair_approval, until=until))
+                self.assertEqual(self.launch("--dry-run").returncode, code)
+        self.set_standing_repair(self.repair_approval)
+        original = json.loads(self.env["FAKE_OWNER_EVENTS"])[0]
+        for event in ([], [dict(original, at=None)], [dict(original, at=True)], [dict(original, at=original["at"] + 3 * DAY * 1000)],
+                      [dict(original, actor={"kind": "bot"})], [dict(original, kind="status")],
+                      [dict(original, data={"text": "Changed"})]):
+            with self.subTest(event=event):
+                self.env["FAKE_OWNER_EVENTS"] = json.dumps(event)
+                self.assert_standing_refused(4, "--dry-run")
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([original])
+        self.env["FAKE_ITEM_EVENT"] = "wrong-item"
+        self.assert_standing_refused(4, "--dry-run")
+
+    def test_standing_repair_checks_comment_and_expiry_again_before_start(self):
+        self.standing_repair()
+        edit = self.root / "edit-owner-after"
+        edit.touch()
+        result = self.assert_standing_refused()
+        self.assertIn("could not be confirmed again", result.stderr)
+        self.assertFalse(self.repair_claim(4).exists())
+        edit.unlink()
+        Path(self.env["OWNER_CALLS"]).unlink()
+        self.env["FIXTURE_OWNER_EXPIRES"] = self.repair_approval["until"]
+        result = self.assert_standing_refused()
+        self.assertIn("approval ends at", result.stderr)
+        self.assertEqual(self.records("OWNER_CALLS"), [12, 12])
+        self.assertFalse(self.repair_claim(4).exists())
+
+    def test_standing_repair_refuses_event_spent_on_single_round_receipt(self):
+        task = self.standing_repair()
+        self.set_standing_repair(None)
+        self.audit_extended_round(task, 4)
+        click = "Duyệt thêm một vòng"
+        self.owner_repair_comment(event="e15021")
+        receipt = self.record_decision("--owner-ref", "e15021", selector=self.OPUS)
+        self.assertEqual(receipt.returncode, 0, receipt.stderr)
+        self.set_standing_repair(dict(self.repair_approval, text_sha256=sha256(click.encode()).hexdigest()))
+        self.assert_standing_refused(4, "--dry-run")
+        result = self.assert_standing_refused(9, "--decision", json.loads(receipt.stdout)["id"])
+        self.assertIn("standing_repair_approval", result.stderr)
+
+    def test_standing_repair_reserves_event_and_supports_single_round_clicks(self):
+        task = self.standing_repair()
+        refused = self.record_decision("--owner-ref", "e15021", selector=self.OPUS)
+        self.assertIn("standing_repair_approval", refused.stderr)
+        self.assert_standing_repair_start(4)
+        self.write_json(self.task, dict(task, send_backs=5))
+        self.assert_standing_repair_start(5)
+        self.write_json(self.task, dict(task, send_backs=6))
+        self.assertEqual(self.launch().returncode, 4)
+        self.owner_repair_comment(event="e15021")
+        self.set_standing_repair(None)
+        refused = self.record_decision("--owner-ref", "e15021", selector=self.OPUS)
+        self.assertIn("already claimed", refused.stderr)
+        self.set_standing_repair(self.repair_approval)
+        self.owner_repair_comment()
+        decision = self.approved(selector=self.OPUS)
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["repair_round"], row["owner_ref"]), (6, "event_42"))
+        self.assertNotIn("standing_repair_approval", row)
+
+    def test_single_round_click_still_overrides_listed_standing_repair(self):
+        task = self.standing_repair()
+        self.set_standing_repair(None)
+        self.audit_extended_round(task, 4)
+        standing_event = json.loads(self.env["FAKE_OWNER_EVENTS"])[0]
+        self.owner_repair_comment()
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([standing_event, *json.loads(self.env["FAKE_OWNER_EVENTS"])])
+        self.set_standing_repair(self.repair_approval)
+        decision = self.approved(selector=self.OPUS)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["repair_round"], row["owner_ref"]), (4, "event_42"))
+        self.assertNotIn("standing_repair_approval", row)
+
+    def test_standing_repair_removal_requires_fresh_approval_next_round(self):
+        task = self.standing_repair()
+        self.assert_standing_repair_start(4)
+        self.set_standing_repair(None)
+        self.audit_extended_round(task, 5)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(self.repair_claim(5).exists())
+
+    def test_standing_repair_requires_claimed_predecessor_on_same_task(self):
+        task = self.standing_repair(predecessor=False)
+        self.seed_repair_claim(2, task)
+        refused = self.assert_standing_refused()
+        self.assertIn("claimed predecessor", refused.stderr)
+        claim = self.seed_repair_claim(3, dict(task, id="renamed"))
+        refused = self.assert_standing_refused(4, "--dry-run")
+        self.assertIn("same task and lineage", refused.stderr)
+        claim.write_bytes(b"dispatch preflight v2\n")
+        refused = self.assert_standing_refused()
+        self.assertIn("still in preflight", refused.stderr)
+        self.assertFalse(self.repair_claim(4).exists())
+
+    def test_standing_repair_is_single_use_under_concurrent_starts(self):
+        self.standing_repair()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch(), range(2)))
+        self.assertEqual(sorted(result.returncode for result in results), [0, 7],
+                         [result.stdout + result.stderr for result in results])
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(json.loads(self.repair_claim(4).read_bytes()), {"task": "T-repair"})
+
+    def test_standing_repair_waits_for_quota_without_spending_the_round_or_switching(self):
+        self.standing_repair()
+        self.write_json(self.env["USAGE"], usage(anthropic=(.99, .99, 6 * DAY)))
+        self.assert_standing_refused(5)
+        self.write_json(self.env["USAGE"], self.native_usage())
+        self.env["FIXTURE_QUOTA_TARGET"] = "devin/claude-opus-5-6:high"
+        self.assert_standing_refused(5)
+        self.assertFalse(self.repair_claim(4).exists())
+        self.assertFalse((self.root / ".conductor/route-decisions").exists())
+
+    def test_standing_repair_frees_preflight_but_keeps_accepted_round(self):
+        self.standing_repair()
+        self.env["FAKE_OPEN_CLAUDE"] = "1"
+        refused = self.assert_standing_refused(2, "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"])
+        self.assertIn("no open Claude agent", refused.stderr)
+        self.assertFalse(self.repair_claim(4).exists())
+        self.env.pop("FAKE_OPEN_CLAUDE")
+        self.env["FAKE_START_STATE"] = "outcome_unknown"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn('"standing_repair_approval"', result.stdout)
+        self.assertTrue(self.repair_claim(4).exists())
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")][-2:],
+                         ["dispatch_attempt", "dispatch"])
+        self.assertEqual(self.launch().returncode, 7)
+        self.assertEqual(len(self.starts()), 1)
+        before = self.records("CALLS")
+        result = self.retry("--rate-limited")
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn("standing repair approval prohibits handoff", result.stderr)
+        self.assertEqual(self.records("CALLS"), before)
+
+    def test_standing_repair_and_standing_run_precedence(self):
+        task = self.standing_repair(1)
+        self.write_json(self.task, {key: value for key, value in task.items() if key != "id"})
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn("standing_repair_approval=12/e15021 round 1", preview.stderr)
+        self.set_standing_run(dict({k: self.repair_approval[k] for k in ("item", "event", "text_sha256", "repo", "until")},
+                                   roles=["implement"]))
+        for number in (1, 2, 3, 4):
+            with self.subTest(number=number):
+                self.write_json(self.task, dict(task, send_backs=number))
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                row = self.records("ORCA_LEDGER")[-1]
+                self.assertIn("standing_run_approval" if number < 4 else "standing_repair_approval", row)
+                self.assertNotIn("standing_repair_approval" if number < 4 else "standing_run_approval", row)
+                self.assertEqual(row["model_launched"], SONNET if number == 1 else self.OPUS)
+
     def test_owner_approval_extends_exactly_one_round_and_preserves_opus(self):
         task = {"id": "T-repair", "lineage": "L-repair", "role": "implement", "tier": "S"}
         opus = "anthropic/claude-opus-5-6:high"
@@ -2968,8 +3573,8 @@ class DispatchTest(unittest.TestCase):
                 self.assertNotEqual(self.repair_claim(round_number).read_bytes(), b"")
         self.assertEqual([c["args"][1] for c in self.records("CALLS")].count("worker-start"), 2)
 
-    def repair_claim(self, round_number=1):
-        key = sha256(json.dumps(["personal", 12, "T-original", round_number]).encode()).hexdigest()
+    def repair_claim(self, round_number=1, *, lineage="T-original", item=12):
+        key = sha256(json.dumps(["personal", item, lineage, round_number]).encode()).hexdigest()
         return self.root / ".conductor/repair-rounds" / key
 
     def legacy_claim(self):
@@ -4661,6 +5266,18 @@ class DispatchTest(unittest.TestCase):
         self.delegation(role="review", writer_model=FABLE)
         self.assertEqual(self.delegated_selector, ASTRA63)
         self.assert_delegated_refused("owner review")
+
+    def test_delegate_refuses_astra_owner_implement_lane(self):
+        self.delegation(native_pool_available=True)
+        self.approval["data"]["text"] = self.delegated_text(selector=ASTRA63)
+        self.assert_delegated_refused("exact override requires the owner", selector=ASTRA63)
+
+    def test_delegate_refuses_standing_repair_comment_as_grant(self):
+        self.standing_repair(number=1)
+        self.delegation(send_backs=1, lineage="T-original")
+        self.set_delegation(dict(self.grant, item=12, event=self.repair_approval["event"],
+                                 text_sha256=self.repair_approval["text_sha256"]))
+        self.assert_delegated_refused("standing_repair_approval")
 
     def test_delegate_refuses_exact_lane(self):
         self.delegation()

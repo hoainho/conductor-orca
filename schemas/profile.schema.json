@@ -52,6 +52,20 @@
         "wait_minutes": {"type": "integer", "minimum": 15}
       }
     },
+    "standing_repair_approval": {
+      "type": "object",
+      "required": ["item", "event", "text_sha256", "repo", "lineages", "max_round", "until"],
+      "additionalProperties": false,
+      "properties": {
+        "item": {"type": "integer", "minimum": 1},
+        "event": {"type": "string", "pattern": "^e[0-9]+(?![\\s\\S])"},
+        "text_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}(?![\\s\\S])"},
+        "repo": {"type": "string", "pattern": "^id:\\S+(?![\\s\\S])"},
+        "lineages": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "pattern": "\\S"}},
+        "max_round": {"type": "integer", "enum": [4, 5]},
+        "until": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-5][0-9](?![\\s\\S])"}
+      }
+    },
     "repos": {
       "type": "array",
       "items": {

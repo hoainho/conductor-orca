@@ -162,6 +162,9 @@ def _route(args, task_json, task, profile, rules, repo):
     if status == ESCALATE and (approved := route_decision.standing_run_approval(
             profile.get("standing_run_approval"), route, args.item, repo, rules, args.profile)):
         return route, None, approved
+    if status == ESCALATE and (approved := route_decision.standing_repair_approval(
+            profile.get("standing_repair_approval"), route, args.item, repo, rules, args.profile)):
+        return route, None, approved
     return _accept_route(route, status, output), None, None
 
 
@@ -361,7 +364,9 @@ def _approved_route(args, rules):
         decision = route_decision.load(args.decision, task, binding, args.selector, rules)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
-        if route_decision.requires_exact_lane(role, selected):
+        lane = decision.get("route_lane")
+        owner_implement = lane == route_decision.OWNER_IMPLEMENT_LANE
+        if route_decision.requires_exact_lane(role, selected) and not owner_implement:
             if role in rules["independent_roles"]:
                 raise route_decision.DecisionError("exact override cannot waive writer independence")
             if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
@@ -369,7 +374,7 @@ def _approved_route(args, rules):
             return spec, {"task": task, "role": role, "selector": selected, "exact_override": True}, decision
         key = route_decision.served_model(selected, rules)
         family = rules["models"][key]["family"]
-        owner_review = decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
+        owner_review = lane == route_decision.OWNER_REVIEW_LANE
         waived = False
         if owner_review or role in rules["independent_roles"]:
             writer_family = routing.family_of(task.get("writer_model"), rules)
@@ -377,7 +382,7 @@ def _approved_route(args, rules):
             if not writer_family or (writer_family == family and not waived):
                 raise route_decision.DecisionError(f"{role} requires another model family than the writer")
         role_rules = rules["roles"][role]
-        if not owner_review and key not in role_rules["options"]:
+        if not (owner_review or owner_implement) and key not in role_rules["options"]:
             raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
@@ -461,15 +466,28 @@ def _repair_lock(directory, mode):
         os.close(fd)
 
 
+def _require_standing_repair_predecessor(row):
+    try:
+        route_decision.verify_standing_repair_predecessor(row)
+    except route_decision.DecisionError as exc:
+        raise DispatchError(f"no worker started; {exc}", ESCALATE) from exc
+
+
 @contextmanager
-def _reserve_repair(path, row, decision):
-    if path is None:
+def _reserve_repair(path, row, decision, *, dry_run=False):
+    extended = path is not None and row["repair_round"] > model_route.MAX_REPAIR_ROUNDS
+    standing = extended and row.get("standing_repair_approval") is not None
+    if path is None or dry_run:
+        if standing:
+            _require_standing_repair_predecessor(row)
         yield lambda keep=True: None
         return
     retained = False
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with _repair_lock(path.parent, fcntl.LOCK_SH) as directory:
-        if row["repair_round"] > model_route.MAX_REPAIR_ROUNDS:
+        if standing:
+            _require_standing_repair_predecessor(row)
+        elif extended:
             route_decision.verify_repair_predecessor(decision)
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -1190,12 +1208,14 @@ def _ledger_attempt(row, selected, event, **fields):
 
 def _require_run_time(approval, margin):
     if route_decision.run_time_left(approval) <= margin:
-        raise DispatchError(f"no worker started; the standing run approval ends at {approval['until']}", ESCALATE)
+        kind = "repair" if "round" in approval else "run"
+        raise DispatchError(f"no worker started; the standing {kind} approval ends at {approval['until']}", ESCALATE)
 
 
 def _require_run_open(approval):
     if route_decision.run_time_left(approval) <= 0:
-        raise NotStarted("no worker started; the standing run approval ended during preparation")
+        kind = "repair" if "round" in approval else "run"
+        raise NotStarted(f"no worker started; the standing {kind} approval ended during preparation")
 
 
 def _echo(text):
@@ -1222,13 +1242,23 @@ def _keep_accepted(accepted):
         raise StartAccepted(f"{earlier}Orca accepted {accepted[0]}; cleanup failed: {exc}; do not start it again", 7) from exc
 
 
+def _standing_approval(row):
+    return row.get("standing_run_approval") or row.get("standing_repair_approval")
+
+
 def _claim_standing_run(row, selected):
     """Check the approval again after the slow checks, then record the attempt before any agent process can exist."""
-    approval = row["standing_run_approval"]
+    approval = _standing_approval(row)
     if not route_decision.run_approval_current(approval):
-        raise DispatchError("no worker started; the owner's standing run comment could not be confirmed again", ESCALATE)
+        kind = "repair" if "round" in approval else "run"
+        raise DispatchError(f"no worker started; the owner's standing {kind} comment could not be confirmed again", ESCALATE)
     _require_run_time(approval, _RUN_START_MARGIN)
-    route_decision.reserve_standing_run(approval)
+    try:
+        route_decision.reserve_standing_run(approval)
+    except route_decision.DecisionError as exc:
+        if "round" not in approval:
+            raise
+        raise DispatchError(f"no worker started; {exc}", ESCALATE) from exc
     _ledger_attempt(row, selected, "dispatch_attempt", outcome="pending")
 
 
@@ -1238,12 +1268,13 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     delegated = decision is not None and decision["approver"] == "delegate"
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
-    pinned_review = lane == route_decision.OWNER_REVIEW_LANE and (
-        (decision is not None and (decision.get("route_lane"), decision.get("role"), decision["selector"])
-         == (lane, row["role"], selected))
-        or (row.get("standing_review_approval") is not None and selected == row["model_requested"]))
-    standing_run = row.get("standing_run_approval")
-    native_omp = native_plan or pinned_review or (
+    pinned_receipt = lane in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE) and (
+        decision is not None and (decision.get("route_lane"), decision.get("role"), decision["selector"])
+        == (lane, row["role"], selected))
+    pinned_review = (lane == route_decision.OWNER_REVIEW_LANE and row.get("standing_review_approval") is not None
+                     and selected == row["model_requested"])
+    standing_run = _standing_approval(row)
+    native_omp = native_plan or pinned_receipt or pinned_review or (
         lane == _RUN_LANE and standing_run is not None and selected == row["model_requested"])
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
                                       or route_decision.requires_exact_lane(row["role"], selected)):
@@ -1263,7 +1294,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope,
                       native_omp=native_omp, exact=exact)
 
-    with _keep_accepted(accepted), _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
+    with _keep_accepted(accepted), _reserve_repair(repair_path, row, decision, dry_run=dry_run) as retain, guard_decision:
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1343,7 +1374,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         retain(False)
                         raise exc if isinstance(exc, NotStarted) else NotStarted(f"no worker started; {exc}") from exc
                     result = _run(cmd, spec)
-                receipt = _orca_result(result, start=True)
+                envelope = _orca_result(result, start=True, envelope=True)
+                receipt = envelope["result"]
+                if row.get("standing_repair_approval") is not None:
+                    receipt["standing_repair_approval"] = row["standing_repair_approval"]
+                    result.stdout = json.dumps(envelope, ensure_ascii=False) + "\n"
                 if standing_run is None:
                     print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
@@ -1366,7 +1401,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
 
 def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact):
     """Write the confirmed dispatch to the ledger, then report anything about the start that is not clean."""
-    standing_run = row.get("standing_run_approval")
+    standing_run = _standing_approval(row)
     agent, model = _harness(selected)
     dispatch_id, task_id, state = receipt["dispatchId"], receipt["taskId"], receipt["state"]
     effective = (receipt.get("launch") or {}).get("effective") or {}
@@ -1482,9 +1517,13 @@ def _dispatch(args):
     agent, _ = _harness(requested)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     delegated = decision is not None and decision["approver"] == "delegate"
-    owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
-    pinned_review = owner_review or standing is not None
+    owner_lane = decision.get("route_lane") if decision is not None else None
+    owner_pinned = owner_lane in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE)
+    pinned_review = owner_lane == route_decision.OWNER_REVIEW_LANE or standing is not None
+    if owner_lane == route_decision.OWNER_IMPLEMENT_LANE:
+        route_decision.require_owner_implement_worktree(args.worktree, existing)
     run_lane = run_approval is not None and agent == "omp"
+    repair_approval = run_approval is not None and "round" in run_approval
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
@@ -1517,7 +1556,7 @@ def _dispatch(args):
             args.item, profile["company"])
         return _checkpoint_spec(spec, _checkpoint_path(checkpoint_id), _scratch_path(checkpoint_id), evidence)
 
-    if route_decision.requires_exact_lane(role, requested):
+    if route_decision.requires_exact_lane(role, requested) and not owner_pinned:
         if decision is None or not route.get("exact_override"):
             raise route_decision.DecisionError("exact override requires a fresh owner receipt, not a normal route")
         if (existing is None or existing.get("hostId") != "local" or
@@ -1549,7 +1588,7 @@ def _dispatch(args):
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    pinned = pinned_review or run_approval is not None or delegated  # approved for the routed selector only
+    pinned = owner_pinned or standing is not None or run_approval is not None or delegated
     share = decision is None and not pinned and devin_allowed
     flip = {}
     try:
@@ -1566,7 +1605,7 @@ def _dispatch(args):
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
-            if (native_plan_requested or owner_review) and exc.code in (NO_USAGE, EXHAUSTED):
+            if (native_plan_requested or owner_pinned or repair_approval) and exc.code in (NO_USAGE, EXHAUSTED):
                 raise DispatchError(f"quota wait: {exc}; no alternate for {requested}", WAIT) from exc
             raise
         flip = {"auto_family_flip": True, "flipped_from": requested, "quota_evidence": exc.gpt_out}
@@ -1580,9 +1619,11 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
+        if repair_approval:
+            raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if standing is not None or run_approval is not None:
             _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
-        if owner_review or delegated:
+        if owner_pinned or delegated:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -1618,11 +1659,12 @@ def _dispatch(args):
     if standing is not None:
         row["standing_review_approval"] = standing
     if run_approval is not None:
-        row["standing_run_approval"] = run_approval
+        approval_key = "standing_repair_approval" if repair_approval else "standing_run_approval"
+        row[approval_key] = run_approval
     if route_decision.is_native_astra_plan(role, selected):
         row["route_lane"] = _PLAN_LANE
-    elif pinned_review:
-        row["route_lane"] = route_decision.OWNER_REVIEW_LANE
+    elif owner_pinned or standing is not None:
+        row["route_lane"] = owner_lane or route_decision.OWNER_REVIEW_LANE
     elif run_lane:
         row["route_lane"] = _RUN_LANE
     try:
@@ -1631,24 +1673,25 @@ def _dispatch(args):
     except (DispatchError, OSError) as exc:
         # A standing run whose worker Orca accepted already has its rows; a refusal would contradict them.
         accepted = run_approval is not None and isinstance(exc, StartAccepted)
-        if (row.get("route_lane") == _PLAN_LANE or pinned_review or run_approval is not None) and not (args.dry_run or accepted):
+        if (row.get("route_lane") == _PLAN_LANE or pinned) and not (args.dry_run or accepted):
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"
             _ledger_attempt(dict(row, reason=reason), selected, "dispatch_refused", outcome="failed")
         raise
     if args.dry_run and run_approval is not None:
-        print(f"dispatch: standing_run_approval={run_approval['item']}/{run_approval['event']} until {run_approval['until']}; "
-              f"{selected}, no alternate", file=sys.stderr)
+        round_note = f" round {round_number}" if repair_approval else ""
+        print(f"dispatch: {approval_key}={run_approval['item']}/{run_approval['event']}{round_note} until "
+              f"{run_approval['until']}; {selected}, no alternate", file=sys.stderr)
     elif args.dry_run and delegated:
         print(json.dumps({key: row[key] for key in ("approver", *route_decision.DELEGATE_FIELDS)}, sort_keys=True),
               file=sys.stderr)
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
-    elif args.dry_run and pinned_review:
+    elif args.dry_run and (owner_pinned or standing is not None):
         approval = f"; standing_review_approval={standing['item']}/{standing['event']}" if standing else ""
-        print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate{approval}",
+        print(f"dispatch: {selected} route_lane={row['route_lane']}; quota={reason}; no alternate{approval}",
               file=sys.stderr)
 
 
@@ -1827,11 +1870,12 @@ def _handoff(args):
             raise DispatchError("checkpoint must be a regular file")
         if not args.checkpoint.read_text(encoding="utf-8").strip():
             raise DispatchError("checkpoint is empty")
-    if old.get("route_lane") == route_decision.OWNER_REVIEW_LANE:
-        reason = "rate_limit_429" if args.rate_limited else "owner-pinned review prohibits handoff"
+    if old.get("route_lane") in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE):
+        reason = "rate_limit_429" if args.rate_limited else f"owner-pinned {old['role']} prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
-    if old.get("standing_run_approval") is not None:
-        raise DispatchError("quota wait: a standing run approval prohibits handoff; the old worker was not stopped", WAIT)
+    if _standing_approval(old) is not None:
+        kind = "repair" if old.get("standing_repair_approval") is not None else "run"
+        raise DispatchError(f"quota wait: a standing {kind} approval prohibits handoff; the old worker was not stopped", WAIT)
     if route_decision.requires_exact_lane(old["role"], old["model_launched"]):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
