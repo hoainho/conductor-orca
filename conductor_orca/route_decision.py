@@ -213,7 +213,7 @@ def _owner_comment(item, event_id):
 # Table notes that never need the owner. An unknown reason is not approval to start.
 _ROUTE_NOTES = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidence", "sent_back_twice"}
 RUN_ROLES = ("plan", "implement", "review", "verify")
-# The only high-risk tags a standing run approval covers: they describe rights code, not an act on data or live systems.
+# Standing and delegated approvals cover rights-related code, not actions on data or live systems.
 RUN_RISK_TAGS = {"auth", "authz", "security"}
 _RUN_CLAIM = b"standing_run_approval\n"
 
@@ -229,6 +229,22 @@ def _writer_family(task, rules):
     if base not in (key, model["native"], model.get("devin")) or colon and not _ordinary_effort(writer):
         return None
     return model["family"]
+
+
+def _require_approval_scope(task, role, selector, rules, profile, item):
+    restricted = set(rules.get("high_risk_tags", ())) - RUN_RISK_TAGS
+    if blocked := restricted.intersection(task.get("tags") or ()):
+        raise DecisionError("risk tags reserved for the owner: " + ", ".join(sorted(blocked)))
+    family = rules["models"][served_model(selector, rules)]["family"]
+    if role in ("review", "verify") and _writer_family(task, rules) in (None, "", family):
+        raise DecisionError(f"{role} requires a known writer of another model family")
+    # A later request can drop a restricted tag without clearing the earlier audit.
+    try:
+        history = model_route.audited_tags(task, profile, item)
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+        raise DecisionError("could not verify audited risk tags") from exc
+    if blocked := restricted & history:
+        raise DecisionError("audited risk tags reserved for the owner: " + ", ".join(sorted(blocked)))
 
 
 def _run_event_free(item, event):
@@ -291,20 +307,14 @@ def standing_run_approval(approval, route, item, repo, rules, profile):
     if not _only_high_risk(route.get("escalation_reasons")):
         return None
     task = route.get("task")
-    restricted = set(rules.get("high_risk_tags", ())) - RUN_RISK_TAGS
-    if not isinstance(task, dict) or restricted.intersection(task.get("tags") or ()):
+    if not isinstance(task, dict):
         return None
     selector = route.get("selector")
     try:
-        family = rules["models"][served_model(selector, rules)]["family"]
         if requires_exact_lane(route["role"], selector):
             return None
-        if route["role"] in ("review", "verify") and _writer_family(task, rules) in (None, "", family):
-            return None
-        # The route itself keeps only high_risk from history, so a tag dropped from a later request is looked up here.
-        if restricted & model_route.audited_tags(task, profile, item) or not _run_event_free(item, event):
-            return None
-        if not run_approval_current(binding) or run_time_left(binding) <= 0:
+        _require_approval_scope(task, route["role"], selector, rules, profile, item)
+        if not _run_event_free(item, event) or not run_approval_current(binding) or run_time_left(binding) <= 0:
             return None
     except (DecisionError, OSError, ValueError, AttributeError, KeyError, TypeError):
         return None
@@ -442,7 +452,7 @@ def _require_delegate_route(task, binding, selector, rules, audit):
         raise DecisionError("delegated approval requires high_risk as the only owner flag")
     if (role, selector) != (latest.get("role"), latest.get("selector")):
         raise DecisionError("delegated approval must use the audited selector and role")
-    served_model(selector, rules)
+    _require_approval_scope(task, role, selector, rules, binding["profile"], binding["item"])
 
 
 def _delegate_evidence(grant, item, approval_ref, question_ref, expected):

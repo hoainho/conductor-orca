@@ -4523,6 +4523,88 @@ class DispatchTest(unittest.TestCase):
                     self.delegation(id=f"{flag}-{risk}", high_risk=risk, tags=[flag])
                     self.assert_delegated_refused("high_risk", "--dry-run")
 
+    def test_delegate_refuses_each_current_restricted_tag(self):
+        for tag in ("data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"):
+            with self.subTest(tag=tag):
+                self.delegation(id=tag, high_risk=False, tags=[tag])
+                self.assert_delegated_refused(f"reserved for the owner: {tag}", "--dry-run")
+
+    def test_delegate_refuses_restricted_tag_from_an_earlier_task_or_lineage(self):
+        for old, new in (
+            (dict(id="same-task", lineage="old-lineage"), dict(id="same-task", lineage="new-lineage")),
+            (dict(id="before-rename", lineage="same-lineage"), dict(id="after-rename", lineage="same-lineage")),
+        ):
+            with self.subTest(old=old, new=new):
+                self.delegation(**old, tags=["payments"])
+                self.delegation(**new)
+                self.assert_delegated_refused("reserved for the owner: payments", "--dry-run")
+
+    def test_delegate_load_refuses_restricted_history_recorded_after_the_receipt(self):
+        self.delegation(lineage="shared")
+        decision = self.delegated_receipt()
+        original = self.task.read_bytes()
+        self.delegation(id="other-part", lineage="shared", tags=["credentials"])
+        self.task.write_bytes(original)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("reserved for the owner: credentials", result.stderr)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(self.starts(), [])
+
+    def test_delegate_refuses_unreadable_audited_tags(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        row = self.records("ROUTE_LOG")[-1]
+        with Path(self.env["ROUTE_LOG"]).open("a") as handle:
+            print(json.dumps(dict(row, task=dict(row["task"], tags=1))), file=handle)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("could not verify audited risk tags", result.stderr)
+        self.assertEqual(self.starts(), [])
+        self.question["id"], self.approval["id"] = "e14427", "e14428"
+        self.approval["data"]["text"] = self.delegated_text()
+        self.assert_delegated_refused("could not verify audited risk tags", "--dry-run")
+
+    def test_delegate_accepts_auth_authz_and_security_tags(self):
+        for tag in ("auth", "authz", "security"):
+            with self.subTest(tag=tag):
+                self.delegation(id=tag, high_risk=False, tags=[tag])
+                result = self.delegated_record("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def delegated_independent_route(self, role, *, table_enforces=True, **task):
+        # Exercise an ordinary GPT review, not the native Astra owner-review lane.
+        review = dict(RULES["roles"]["review"], options={"gpt-6.2-sol": "GPT reviewer"})
+        roles = dict(RULES["roles"], review=review)
+        independent = [r for r in RULES["independent_roles"] if table_enforces or r != role]
+        self.env["ROUTING_RULES"] = str(self.root / "independent-rules.json")
+        self.write_json(self.env["ROUTING_RULES"], dict(RULES, roles=roles, independent_roles=independent))
+        self.delegation(role=role, **task)
+        self.assertEqual(self.delegated_selector, SOL)
+
+    def test_delegate_refuses_same_family_writer_for_review_and_verify(self):
+        for role in ("review", "verify"):
+            with self.subTest(role=role):
+                self.delegated_independent_route(role, table_enforces=False, writer_model=ASTRA63)
+                self.assert_delegated_refused("known writer of another model family", "--dry-run")
+
+    def test_delegate_refuses_unknown_writer_for_review_and_verify(self):
+        for role in ("review", "verify"):
+            for writer in ({}, {"writer_model": "claude-unknown-model"}):
+                with self.subTest(role=role, writer=writer):
+                    self.delegated_independent_route(role, table_enforces=False, **writer)
+                    self.assert_delegated_refused("known writer of another model family", "--dry-run")
+
+    def test_delegate_accepts_claude_writer_with_ordinary_gpt_review(self):
+        self.plan_task()
+        self.gpt_usage(codex=.9)
+        self.delegated_independent_route("review", writer_model=FABLE)
+        decision = self.delegated_receipt()
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["approver"], row["role"], row["model_launched"]), ("delegate", "review", SOL))
+
     def test_delegate_accepts_judged_risk_with_standing_approval_notes(self):
         self.env["FAKE_HIGH_RISK"] = "0.9"
         self.env["FAKE_CONFIDENCE"] = "0.5"
