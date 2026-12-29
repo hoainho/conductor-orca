@@ -1358,23 +1358,43 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse([row for row in self.records("ORCA_LEDGER") if row.get("dispatch_event") == "dispatch_refused"])
 
     def test_standing_run_keeps_the_dispatch_when_later_steps_fail(self):
+        self.standing_run(send_backs=1)
+        rounds, both = self.root / ".conductor/repair-rounds", ["dispatch_attempt", "dispatch"]
+        for fault, events, printed, messages in (
+                ("print", both, False, ["could not be printed"]),
+                ("ledger", both[:1], True, ["ledger write failed: [Errno 28]"]),
+                ("guard", both, True, ["cleanup failed: [Errno 5]"]),
+                ("ledger+guard", both[:1], True, ["ledger write failed: [Errno 28]", "cleanup failed: [Errno 5]"])):
+            for state in ("ready", "starting"):
+                with self.subTest(fault=fault, state=state):
+                    Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+                    for claim in rounds.glob("*"):
+                        claim.unlink()
+                    self.env.update(FIXTURE_START_FAULT=fault, FAKE_START_STATE=state)
+                    result = self.launch()
+                    self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                    self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], events)
+                    self.assertEqual('"dispatchId": "ctx_old"' in result.stdout, printed, result.stdout)
+                    for message in messages:
+                        self.assertIn(message, result.stderr)
+                    self.assertEqual(len(list(rounds.iterdir())), 1)
+                    before = len(self.starts())
+                    self.env.pop("FIXTURE_START_FAULT")
+                    result = self.launch()                                      # the round stays claimed
+                    self.assertEqual((result.returncode, len(self.starts())), (7, before), result.stderr)
+                    self.assertIn("already claimed", result.stderr)
+
+    def test_standing_run_prints_a_receipt_it_cannot_read(self):
         self.standing_run()
-        code = ("import sys\nfrom conductor_orca import dispatch\nif {broken!r} == 'print':\n"
-                "    def echo(text): return OSError(32, 'Broken pipe')\n    dispatch._echo = echo\n"
-                "else:\n    append = dispatch.ledger.append_record\n    def failing(row):\n"
-                "        if row.get('dispatch'): raise OSError(28, 'disk full')\n        return append(row)\n"
-                "    dispatch.ledger.append_record = failing\nsys.exit(dispatch.main(sys.argv[1:]))")
-        args = ("--profile", "personal", "--item", "12", "--task-json", str(self.task), "--spec-file", str(self.spec),
-                "--repo", "id:fixture")
-        for broken, events in (("print", ["dispatch_attempt", "dispatch"]), ("ledger", ["dispatch_attempt"])):
-            with self.subTest(broken=broken):
-                Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
-                result = subprocess.run([sys.executable, "-c", code.format(broken=broken), *args], cwd=ROOT, env=self.env,
-                                        text=True, capture_output=True)
-                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
-                self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], events)
+        self.env["FAKE_START_STATE"] = "unknown_state"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("unknown_state", result.stdout)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")], ["dispatch_attempt", "dispatch_refused"])
+
+    def test_standing_run_reports_another_launch_model(self):
+        self.standing_run()
         self.env["FAKE_START_MODEL"] = "claude-other"
-        Path(self.env["ORCA_LEDGER"]).unlink()
         self.assertEqual(self.launch().returncode, 7)
         self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], ["dispatch_attempt", "dispatch"])
 
