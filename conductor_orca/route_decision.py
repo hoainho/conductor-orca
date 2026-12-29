@@ -201,6 +201,65 @@ def _owner_comment(item, event_id):
     return text
 
 
+# Table notes that never need the owner. An unknown reason is not approval to start.
+_ROUTE_NOTES = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidence", "sent_back_twice"}
+RUN_ROLES = ("plan", "implement", "review", "verify")
+# The only high-risk tags a standing run approval covers: they describe rights code, not an act on data or live systems.
+RUN_RISK_TAGS = {"auth", "authz", "security"}
+
+
+def _writer_family(task, rules):
+    """The model family of the task's declared writer, or None when the declaration does not name one known model."""
+    writer = task.get("writer_model") if isinstance(task, dict) else None
+    key = routing.model_key(writer, rules) if isinstance(writer, str) else None
+    if key is None:
+        return None
+    base, colon, _ = writer.partition(":")
+    model = rules["models"][key]
+    if base not in (key, model["native"], model.get("devin")) or colon and not _ordinary_effort(writer):
+        return None
+    return model["family"]
+
+
+def standing_run_approval(approval, route, item, repo, rules, now=None):
+    """Return the audit binding for a live owner approval of the runs of one item and repo until a fixed time."""
+    if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256", "repo", "roles", "until"}:
+        return None
+    event, digest, roles, until = (approval[key] for key in ("event", "text_sha256", "roles", "until"))
+    if not (type(approval["item"]) is int and approval["item"] > 0 and approval["item"] == item
+            and isinstance(event, str) and re.fullmatch(r"e[0-9]+", event)
+            and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)
+            and isinstance(approval["repo"], str) and approval["repo"] == repo
+            and isinstance(roles, list) and roles and all(role in RUN_ROLES for role in roles)
+            and isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d", until)):
+        return None
+    end = ledger.timestamp(until)
+    if end is None or (time.time() if now is None else now) >= end.timestamp():
+        return None
+    if (not isinstance(route, dict) or route.get("escalate_to") != "owner" or route.get("refusal_reasons")
+            or route.get("role") not in roles):
+        return None
+    reasons = route.get("escalation_reasons")
+    if not isinstance(reasons, list) or "high_risk" not in reasons or any(
+            not isinstance(reason, str) or reason != "high_risk" and reason not in _ROUTE_NOTES for reason in reasons):
+        return None
+    task = route.get("task")
+    if not isinstance(task, dict) or (set(task.get("tags") or ()) & set(rules.get("high_risk_tags", ()))) - RUN_RISK_TAGS:
+        return None
+    selector = route.get("selector")
+    try:
+        family = rules["models"][served_model(selector, rules)]["family"]
+        if requires_exact_lane(route["role"], selector):
+            return None
+        if route["role"] in ("review", "verify") and _writer_family(task, rules) in (None, "", family):
+            return None
+        if sha256(_owner_comment(item, event).encode("utf-8")).hexdigest() != digest.lower():
+            return None
+    except (DecisionError, UnicodeError, AttributeError, KeyError, TypeError):
+        return None
+    return {"item": item, "event": event, "text_sha256": digest.lower(), "until": until}
+
+
 def standing_review_approval(approval, route, rules):
     """Return the audit binding for a live standing approval on the profile's configured item."""
     if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256"}:
@@ -216,22 +275,12 @@ def standing_review_approval(approval, route, rules):
     selector = route.get("selector")
     if not isinstance(selector, str) or not _native_astra_ordinary_effort(selector):
         return None
-    # These are the table's non-owner notes. An unknown reason is not approval to start.
-    notes = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidence", "sent_back_twice"}
     reasons = route.get("escalation_reasons")
     if not isinstance(reasons, list) or "high_risk" not in reasons or any(
-            not isinstance(reason, str) or reason != "high_risk" and reason not in notes for reason in reasons):
+            not isinstance(reason, str) or reason != "high_risk" and reason not in _ROUTE_NOTES for reason in reasons):
         return None
     task = route.get("task")
-    writer = task.get("writer_model") if isinstance(task, dict) else None
-    if not isinstance(writer, str):
-        return None
-    writer_key = routing.model_key(writer, rules)
-    if writer_key is None or rules["models"][writer_key]["family"] in (None, "", "gpt"):
-        return None
-    base, colon, _ = writer.partition(":")
-    model = rules["models"][writer_key]
-    if base not in (writer_key, model["native"], model.get("devin")) or colon and not _ordinary_effort(writer):
+    if _writer_family(task, rules) in (None, "", "gpt"):
         return None
     digest = digest.lower()
     try:

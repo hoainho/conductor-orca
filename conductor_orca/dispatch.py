@@ -131,7 +131,7 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _route(args, task_json, task, profile, rules):
+def _route(args, task_json, task, profile, rules, repo):
     if args.dry_run:
         route = _preview_route(args, task, rules)
         status = model_route.exit_code(route)
@@ -148,8 +148,11 @@ def _route(args, task_json, task, profile, rules):
                 pass
     if status == ESCALATE and (standing := route_decision.standing_review_approval(
             profile.get("standing_review_approval"), route, rules)):
-        return route, standing
-    return _accept_route(route, status, output), None
+        return route, standing, None
+    if status == ESCALATE and (approved := route_decision.standing_run_approval(
+            profile.get("standing_run_approval"), route, args.item, repo, rules)):
+        return route, None, approved
+    return _accept_route(route, status, output), None, None
 
 
 def _flip_checked_route(args, task, rules):
@@ -1318,7 +1321,7 @@ def _require_predecessor_result(args, task, profile):
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = standing = None
+    decision = split = standing = run_approval = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
@@ -1335,7 +1338,8 @@ def _dispatch(args):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
         try:
-            route, standing = _route(args, task_json, task_input, profile, rules)
+            repo = "id:" + existing["repoId"] if existing is not None else placement[-1]
+            route, standing, run_approval = _route(args, task_json, task_input, profile, rules, repo)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
@@ -1403,19 +1407,20 @@ def _dispatch(args):
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    share = decision is None and not pinned_review and devin_allowed
+    pinned = pinned_review or run_approval is not None     # approved for the routed selector only
+    share = decision is None and not pinned and devin_allowed
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=pinned_review,
+                                            allow_devin_share=share, pin_current=pinned,
                                             native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and not pinned_review else None
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and not pinned else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
@@ -1433,7 +1438,7 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
-        if standing is not None:
+        if standing is not None or run_approval is not None:
             _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
         if owner_review:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
@@ -1469,6 +1474,8 @@ def _dispatch(args):
                     if key in route})
     if standing is not None:
         row["standing_review_approval"] = standing
+    if run_approval is not None:
+        row["standing_run_approval"] = run_approval
     if route_decision.is_native_astra_plan(role, selected):
         row["route_lane"] = _PLAN_LANE
     elif pinned_review:
@@ -1486,6 +1493,9 @@ def _dispatch(args):
                                       ts=datetime.now(timezone.utc).isoformat(), reason=reason,
                                       model_actual="unknown", outcome="failed"))
         raise
+    if args.dry_run and run_approval is not None:
+        print(f"dispatch: standing_run_approval={run_approval['item']}/{run_approval['event']} until {run_approval['until']}; "
+              f"{selected}, no alternate", file=sys.stderr)
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
@@ -1671,6 +1681,8 @@ def _handoff(args):
     if old.get("route_lane") == route_decision.OWNER_REVIEW_LANE:
         reason = "rate_limit_429" if args.rate_limited else "owner-pinned review prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
+    if old.get("standing_run_approval") is not None:
+        raise DispatchError("quota wait: a standing run approval prohibits handoff; the old worker was not stopped", WAIT)
     if route_decision.requires_exact_lane(old["role"], old["model_launched"]):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
