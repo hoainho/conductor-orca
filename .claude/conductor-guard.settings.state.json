@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "file": "settings.json",
+  "existed": false,
+  "original_b64": null,
+  "installed_sha256": "2af3ea149db3c6febe3b659d6f70c93a3ba06d092fbb4ea099d93b88c11f3e6d",
+  "exact": true,
+  "commands": [
+    "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+    "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py pre"
+  ],
+  "mode": null,
+  "env_prev": {
+    "CONDUCTOR_SCRATCH_DIR": null,
+    "CONDUCTOR_TASK_ID": null,
+    "CONDUCTOR_DISPATCH_ID": null,
+    "CONDUCTOR_SCOPE_MODE": null,
+    "CONDUCTOR_SCOPE_REQUIRED": null,
+    "CONDUCTOR_RUN_FILE": null,
+    "CONDUCTOR_SCOPE_FILE": null,
+    "CONDUCTOR_HOOK_FLAGS": null
+  },
+  "env_set": {
+    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/02ca311b-944e-4653-875e-94e0c5273c5d/scratch",
+    "CONDUCTOR_TASK_ID": "gate-standing-review-483-review",
+    "CONDUCTOR_DISPATCH_ID": "02ca311b-944e-4653-875e-94e0c5273c5d",
+    "CONDUCTOR_SCOPE_MODE": "exact",
+    "CONDUCTOR_SCOPE_REQUIRED": "1",
+    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/02ca311b-944e-4653-875e-94e0c5273c5d/run.json",
+    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/02ca311b-944e-4653-875e-94e0c5273c5d/scope.json",
+    "CONDUCTOR_HOOK_FLAGS": "/Users/hoainho/.conductor/hook-flags.jsonl"
+  }
+}
