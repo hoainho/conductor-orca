@@ -35,6 +35,17 @@ def fail_after_start(fault, dispatch, home):
         os.close = failing
 
 
+def fail_after_terminal(fault, dispatch, home):
+    """Break one step between the terminal create and worker-start: the output pipe or the receipt claim."""
+    if fault == "consume":
+        def link(*args, **kwargs):
+            raise OSError(28, "disk full")
+
+        os.link = link
+    else:
+        fail_after_start(fault, dispatch, home)
+
+
 def main():
     home, command, *args = sys.argv[1:]
     root = Path(__file__).resolve().parents[1]
@@ -80,6 +91,8 @@ def main():
             result = run(cmd, spec, env)
             if cmd[1:3] == ["orchestration", "worker-start"] and (fault := os.environ.get("FIXTURE_START_FAULT")):
                 fail_after_start(fault, dispatch, home)
+            if cmd[1:3] == ["terminal", "create"] and (fault := os.environ.get("FIXTURE_TERMINAL_FAULT")):
+                fail_after_terminal(fault, dispatch, home)
             return result
 
         dispatch._run = child

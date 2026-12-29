@@ -1175,7 +1175,7 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
                 raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
             raise DispatchError(f"the terminal process did not match the pinned {lane} OMP argv", 7)
         if before_adoption is not None:
-            before_adoption()
+            before_adoption(handle)
     except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
         _close_pinned_terminal(terminal, lane, exc)
         if isinstance(exc, route_decision.DecisionError):
@@ -1321,6 +1321,15 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             if agent in ("claude", "codex", "omp"):
                 cmd += ["--effort", routing.level_of(selected)]
         config = _exact_overlay(path, exact_omp, row["checkpoint_id"], dry_run) if exact else nullcontext()
+
+        def adoption_cmd(handle):
+            start = _local("orchestration", "worker-start", "--terminal", handle,
+                           *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
+            if native_omp and existing_worktree is None:
+                start += ["--keep-open"]
+            print(shlex.join(start), flush=True)
+            return start
+
         with guard_worktree, config as overlay:
             scratch = _scratch_path(row["checkpoint_id"])
             if claude_scope is not None:
@@ -1337,7 +1346,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                     argv, env = _native_omp(omp_cwd, row, selected, dry_run, scratch=scratch)
 
                     # The terminal has no brief yet. Spend the receipt only when Orca can adopt it.
-                    def before_adoption():
+                    def before_adoption(handle):
+                        nonlocal cmd
+                        cmd = adoption_cmd(handle)  # First: closed output must not cost the receipt or the round.
                         route_decision.verify_delegated_question(decision)
                         route_decision.consume(decision, dry_run=False)
                         retain()
@@ -1356,12 +1367,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             try:
                 with terminal as handle:
                     try:
-                        if exact or native_omp:
-                            cmd = _local("orchestration", "worker-start", "--terminal", handle,
-                                         *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
-                            if native_omp and existing_worktree is None:
-                                cmd += ["--keep-open"]
-                            print(shlex.join(cmd), flush=True)
+                        if cmd is None:  # An exact or native run whose line before_adoption has not printed.
+                            cmd = adoption_cmd(handle)
                         if native_omp and decision is not None and not delegated:
                             route_decision.consume(decision, dry_run=dry_run)
                         if dry_run:
@@ -1675,8 +1682,8 @@ def _dispatch(args):
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        # A standing run whose worker Orca accepted already has its rows; a refusal would contradict them.
-        accepted = run_approval is not None and isinstance(exc, StartAccepted)
+        # A standing or delegated run whose worker Orca accepted already has its rows; a refusal would contradict them.
+        accepted = (run_approval is not None or delegated) and isinstance(exc, StartAccepted)
         if (row.get("route_lane") == _PLAN_LANE or pinned) and not (args.dry_run or accepted):
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
