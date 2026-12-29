@@ -43,6 +43,7 @@ DAY = 86400.0
 NEW_PERIOD_RESET_SHIFT = 3600.0   # an account whose reset moved later by more than this started a new weekly window
 NEW_PERIOD_LEFT_JUMP = 0.05       # or whose quota came back by more than this
 KEEP_S = 8 * DAY
+ASTRA_OWNER_IMPLEMENT_SELECTOR = "openai-codex/gpt-6.3-astra:high"
 
 
 class GateError(Exception):
@@ -154,7 +155,7 @@ class Pools(dict):
 
 
 def _fresh_codex_usage(raw, now):
-    """Provider-wide readings for native Astra plans and owner-pinned reviews, never #297 selector-scoped receipts."""
+    """Provider-wide readings for native Astra plans and owner-pinned runs, never #297 selector-scoped receipts."""
     reports = []
     for entry in (raw or {}).get("reports") or []:
         if entry.get("provider") == "openai-codex":
@@ -834,7 +835,7 @@ def _rotated(state, rules, now):
 
 # ---------------------------------------------------------------- the decision
 
-def _resolve(family, current, rules, role=None):
+def _resolve(family, current, rules, role=None, *, pin_current=False):
     if (family == "minimax" or provider_of(current) == "minimax-code") and role is not None and role != "chore":
         raise GateError("MiniMax serves only chore, not %s (family %s, current %s)" % (role, family, current))
     if family not in rules["native_pool"]:
@@ -845,7 +846,9 @@ def _resolve(family, current, rules, role=None):
     model = rules["models"][key]
     if model["family"] != family:
         raise GateError("current selector %r is family %s, not family %s" % (current, model["family"], family))
-    if role is not None and role not in model.get("roles", [role]):
+    # This permits a pinned quota query, not a route or a launch. Dispatch checks the owner receipt.
+    owner_implement = pin_current and role == "implement" and current == ASTRA_OWNER_IMPLEMENT_SELECTOR
+    if role is not None and role not in model.get("roles", [role]) and not owner_implement:
         raise GateError("%s serves only %s, not %s" % (key, ", ".join(model["roles"]), role))
     provider = provider_of(current)
     served = {provider_of(model["native"]): model["native"]}
@@ -991,7 +994,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
     not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
-    key = _resolve(family, current, rules, role)
+    key = _resolve(family, current, rules, role, pin_current=pin_current)
     rules = _freshness_rules(rules, key, role, pin_current)
     events = []
     state = _roll(state, pools, now, rules, events, notify)
@@ -1325,7 +1328,7 @@ def run_gate(role, family, current, task_id, usage, rules, state_path=None, now=
     notify=False also leaves pending notices unsent; detail still reports them."""
     path = state_path or default_state_path()
     clock = now_ts if now is None else lambda: now
-    key = _resolve(family, current, rules, role)         # refuse bad input before any lock, decision or state change
+    key = _resolve(family, current, rules, role, pin_current=pin_current)  # validate before any lock or state change
     rules = _freshness_rules(rules, key, role, pin_current)
     if running_id is not None and (not devin.credential_id(running_id) or provider_of(current) != "devin"
                                    or (weekly_error and running_id != failed_id) or rate_limited):
