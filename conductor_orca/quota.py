@@ -2,7 +2,7 @@
 virtual-day rotation and quota-exhaustion mode (owner rules 2026-12-07, ~/.orca/bots/nho/memory/conductor-strategy.md).
 
 No LLM is called here. `decide` is pure (pools, state, rules, now in; decision, state, new events, detail out);
-`run_gate` adds the state file (under ~/.conductor, written atomically under a lock) and the Nho outbox: a notice is
+`run_gate` adds the state file (under ~/.conductor, written atomically under a lock) and the notice outbox: a notice is
 queued in the state with a stable id and marked delivered only after the sender succeeded, all under the same lock, so
 it is neither lost nor sent twice by concurrent gates.
 
@@ -36,6 +36,7 @@ from . import devin, routing
 
 SCHEMA = 1                 # decision contract
 STATE_SCHEMA = 2           # ~/.conductor/quota-pacing.json and quota-alert-state.json
+NOTICE_RECIPIENT = "bot:BOSS"
 EPS = 1e-9
 RULES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "routing-rules.json")
 DAY = 86400.0
@@ -627,7 +628,7 @@ def _notice(state, events, notice_id, subject, body, now):
         return
     body = "%s\nMã thông báo (idempotency): %s" % (body, notice_id)
     state["notices"][notice_id] = {"subject": subject, "body": body, "status": "pending", "ts": now}
-    events.append({"id": notice_id, "type": "status", "to": "bot:Nho", "subject": subject, "body": body})
+    events.append({"id": notice_id, "type": "status", "to": NOTICE_RECIPIENT, "subject": subject, "body": body})
 
 
 def _roll(state, pools, now, rules, events, notify):
@@ -1130,7 +1131,7 @@ def decide(role, family, current, task_id, pools, state, rules, now, rate_limite
     return decision, state, events, detail
 
 
-# ---------------------------------------------------------------- messages for Nho
+# ---------------------------------------------------------------- quota notice messages
 
 def _pct(value):
     return "%d%%" % round(100 * value) if value is not None else "?"
@@ -1196,27 +1197,27 @@ DELIVERED, REJECTED, UNKNOWN = "delivered", "rejected", "unknown"
 
 
 def send_status(subject, body, key=None, runner=None):
-    """One status message to bot Nho through the Orca CLI (ORCA overrides the binary). The idempotency key is already
-    in the body (last line). -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
+    """Send one status to the quota recipient through the Orca CLI (ORCA overrides the binary). The body ends with
+    the idempotency key. -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
     'unknown' (timeout or an unreadable failure: the message may have been delivered, so it is never resent)."""
     runner = runner or subprocess.run
-    fd, path = exclusive_temp(tempfile.gettempdir(), "quota-nho-")
+    fd, path = exclusive_temp(tempfile.gettempdir(), "quota-notice-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(body)
-        cmd = [os.environ.get("ORCA", "orca"), "orchestration", "send", "--to", "bot:Nho", "--type", "status",
+        cmd = [os.environ.get("ORCA", "orca"), "orchestration", "send", "--to", NOTICE_RECIPIENT, "--type", "status",
                "--subject", subject, "--body-file", path, "--json"]
         try:
             result = runner(cmd, capture_output=True, text=True, timeout=60)
         except subprocess.TimeoutExpired as exc:
-            print("quota: send to Nho timed out (result unknown): %s" % exc, file=sys.stderr)
+            print(f"quota: send to {NOTICE_RECIPIENT} timed out (result unknown): {exc}", file=sys.stderr)
             return UNKNOWN
         except OSError as exc:
-            print("quota: send to Nho could not start: %s" % exc, file=sys.stderr)
+            print(f"quota: send to {NOTICE_RECIPIENT} could not start: {exc}", file=sys.stderr)
             return REJECTED
         if result.returncode == 0:
             return DELIVERED
-        print("quota: send to Nho failed: %s" % (result.stderr or result.stdout).strip()[:300], file=sys.stderr)
+        print(f"quota: send to {NOTICE_RECIPIENT} failed: {(result.stderr or result.stdout).strip()[:300]}", file=sys.stderr)
         try:
             answer = json.loads(result.stdout)
         except ValueError:
@@ -1298,8 +1299,8 @@ class _Locked:
 
 def _deliver(state, path, sender):
     """Send every pending notice, oldest first, with its idempotency key. delivered -> done; rejected -> stays pending
-    (retried next run); unknown -> 'unconfirmed', never resent automatically (no duplicate), reported until Nho or the
-    owner confirms. The state is persisted after every attempt."""
+    (retried next run); unknown -> 'unconfirmed', never resent automatically, reported until confirmed.
+    The sender uses the current recipient, not any address in saved state. The state is persisted after every attempt."""
     for notice_id, notice in sorted(state["notices"].items(), key=lambda kv: kv[1].get("ts", 0)):
         if notice["status"] != "pending":
             continue
@@ -1411,7 +1412,7 @@ def alert_message(reading, previous, rules, now):
     prev = previous or {}
     names = dict(prev.get("names") or {}, **reading.get("names", {}))
     show = lambda keys: ", ".join(sorted(names.get(k, k.split(":")[0]) for k in keys or [])) or "không"
-    lines = ["[Nho · Quota · %s] thay đổi ngưỡng (script, không gọi LLM)" % stamp,
+    lines = [f"[{NOTICE_RECIPIENT.removeprefix('bot:')} · Quota · {stamp}] thay đổi ngưỡng (script, không gọi LLM)",
              "Dưới %s tuần: %s (trước: %s)" % (_pct(rules["pacing"]["reserve"]), show(reading["low"]),
                                               show(prev.get("low"))),
              "Cửa sổ 5h ≥ %s: %s" % (_pct(rules["pacing"]["window_5h_trigger"]), show(reading["window_5h_high"])),
@@ -1446,8 +1447,8 @@ def run_alert(usage, rules, path=None, now=None, sender=None, send=False, print_
         delivered = (previous or {}).get("delivered")
         if isinstance(previous, dict) and previous.get("in_flight"):
             # a previous run died while sending: its result is unknown, so it is never resent
-            print("quota-alert: a previous alert was being sent when the run stopped; not resent (check Nho's inbox)",
-                  file=sys.stderr)
+            print(f"quota-alert: a previous alert was being sent when the run stopped; not resent "
+                  f"(check {NOTICE_RECIPIENT}'s inbox)", file=sys.stderr)
             previous["delivered"] = previous.pop("in_flight")
             delivered = previous["delivered"]
         if previous and isinstance(previous.get("seen"), dict):
@@ -1482,5 +1483,5 @@ def run_alert(usage, rules, path=None, now=None, sender=None, send=False, print_
         new_delivered = delivered if outcome == REJECTED else signature
         write_state(path, dict(signature, delivered=new_delivered, **keep))
         if outcome == UNKNOWN:
-            print("quota-alert: send result unknown, not resent (check Nho's inbox)", file=sys.stderr)
+            print(f"quota-alert: send result unknown, not resent (check {NOTICE_RECIPIENT}'s inbox)", file=sys.stderr)
         return (0 if outcome == DELIVERED else 5), text

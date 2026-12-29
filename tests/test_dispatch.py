@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import fcntl
 from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
@@ -9,12 +10,15 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import sqlite3
 import stat
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
+import unicodedata
 import unittest
 import uuid
 from unittest.mock import patch
@@ -98,10 +102,12 @@ if args[:3] == ["bot", "item", "show"]:
     if mode == "cli-error":
         print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
         sys.exit(1)
+    events = json.loads(os.environ["FAKE_OWNER_EVENTS"]) if "FAKE_OWNER_EVENTS" in os.environ else [
+        event, dict(event, id="event_43"), dict(event, id="e6532"), dict(event, id="e6571"), dict(event, id="e3641")]
+    if os.environ.get("FAKE_STANDING_OWNER_ITEM", str(number)) != str(number):
+        events = [entry for entry in events if entry["id"] != "e3641"]
     print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
-                                             "events": [] if mode == "missing" else
-                                              [event, dict(event, id="event_43"), dict(event, id="e6532"),
-                                               dict(event, id="e6571"), dict(event, id="e3641")]}}))
+                                             "events": [] if mode == "missing" else events}}))
     sys.exit(0)
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create",
@@ -110,6 +116,10 @@ if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "di
 with open(os.environ["CALLS"], "a") as handle:
     print(json.dumps(dict(args=args, spec=sys.stdin.read() if "--spec-file" in args else None)), file=handle)
 assert "--environment" in args and args[args.index("--environment") + 1] == "local" if verb != "send" else True
+if verb == "worker-start" and os.environ.get("FAKE_CHECK_SCRATCH"):
+    spec = json.loads(Path(os.environ["CALLS"]).read_text().splitlines()[-1])["spec"]
+    scratch, = [Path(path) for path in spec.split("`") if path.endswith("/scratch") and path.startswith("/")]
+    assert scratch.is_dir() and scratch.stat().st_mode & 0o777 == 0o700
 if args[0] == "terminal":
     import shlex
     opt = lambda flag: args[args.index(flag) + 1]
@@ -144,6 +154,10 @@ if args[0] == "terminal":
     sys.exit(0)
 if verb == "create":
     assert args[0] == "worktree" and "--agent" not in args
+    if os.environ.get("FAKE_KILL_DURING_CREATE"):
+        import signal
+        os.kill(os.getppid(), signal.SIGTERM)
+        sys.exit(0)
     wt = os.environ["FAKE_NEW_WORKTREE"]
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "repoId": "fixture", "hostId": "local",
                                                            "path": wt.split("::", 1)[1]}}}))
@@ -205,6 +219,10 @@ if verb == "worker-start":
         snapshot = {"settings": settings, "scope": json.loads(scope.read_text()) if scope else None,
                     "scope_mode": scope.stat().st_mode & 0o777 if scope else None}
         Path(os.environ["GUARD_AT_START"]).write_text(json.dumps(snapshot))
+        if flag := os.environ.get("FAKE_FLAG_AT_START"):
+            with (Path(os.environ["HOME"]) / ".conductor/hook-flags.jsonl").open("a") as handle:
+                print(json.dumps(dict(schema_version=1, task=env["CONDUCTOR_TASK_ID"],
+                                      dispatch=env["CONDUCTOR_DISPATCH_ID"], flag=flag)), file=handle)
     d = "ctx_new" if "--retry-of" in args else "ctx_old"
     state = os.environ.get("FAKE_START_STATE", "ready") if d == "ctx_old" else "ready"
     effective = {"agent": opt("--agent"), "model": os.environ.get("FAKE_START_MODEL", opt("--model"))}
@@ -242,11 +260,18 @@ elif verb == "dispatch-show":
     print(json.dumps({"ok": True, "result": {"dispatch": {"id": latest}}}))
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
+    if selector.startswith("name:conductor-") and os.environ.get("FAKE_CREATE_MISSING"):
+        print(json.dumps({"ok": False, "error": {"code": "selector_not_found", "data": {"selector": selector}}}))
+        sys.exit(1)
     wt = os.environ["FAKE_NEW_WORKTREE"] if selector != "name:wrong" else "fixture::/wrong"
     repo, path = wt.split("::", 1)
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": repo,
         "path": path, "hostId": os.environ.get("FAKE_WORKTREE_HOST", "local")}}}))
 elif verb == "worker-stop":
+    if scratch := os.environ.get("FAKE_PRIVATE_AT_STOP"):
+        scratch = Path(scratch)
+        assert scratch.stat().st_mode & 0o777 == 0o700
+        assert scratch.parent.stat().st_mode & 0o777 == 0o700
     if os.environ.get("FAKE_STOP") == "fail":
         print(json.dumps({"ok": False, "error": {"code": "stop_unknown"}}))
         sys.exit(1)
@@ -278,8 +303,8 @@ class WorkerStartEffortTest(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), patch.object(dispatch, "_run", side_effect=AssertionError("dry run")):
             dispatch._start(lambda agent, model: ("--agent", agent, "--model", model),
-                            {"role": "implement"}, selector, dry_run=True)
-        command = shlex.split(output.getvalue())
+                            {"role": "implement", "checkpoint_id": str(uuid.uuid4())}, selector, dry_run=True)
+        command = shlex.split(output.getvalue().splitlines()[-1])
         self.assertEqual(command[1:3], ["orchestration", "worker-start"])
         self.assertEqual(command.count("--effort"), 1)
         self.assertEqual(command[command.index("--effort") + 1], expected)
@@ -324,6 +349,7 @@ class DispatchTest(unittest.TestCase):
                         CONDUCTOR_OTEL_LOG=str(self.root / "otel.log"), STOPPED=str(self.root / "stopped"),
                         CHECKPOINT=str(self.checkpoint),
                         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="http://invalid.test/")
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM", None)
         self.guard_worktree()
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "tier": "S"})
         self.write_json(self.env["USAGE"], self.native_usage())
@@ -400,6 +426,338 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(run["dispatch_id"], env["CONDUCTOR_DISPATCH_ID"])
                 self.assertIn("read `%s`" % run["checkpoint"], self.records("CALLS")[-1]["spec"])
                 self.assertEqual(Path(run["checkpoint"]).parent.parent, Path(self.env["ORCA_LEDGER"]).resolve().parent)
+                self.assertIn(env["CONDUCTOR_SCRATCH_DIR"], self.records("CALLS")[-1]["spec"])
+
+    def test_omp_launch_previews_then_creates_private_scratch_before_start(self):
+        self.gpt_task()
+        self.gpt_usage(codex=.9)
+        self.env["FAKE_CHECK_SCRATCH"] = "1"
+        root = self.root.resolve() / ".conductor/claude-dispatch"
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertRegex(preview.stdout, rf"mkdir {re.escape(str(root))}/[0-9a-f-]+/scratch \(0700\)")
+        self.assertFalse(root.exists())
+        self.assertFalse(self.starts())
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertNotIn("hook_context_id", row)
+        scratch = root / row["checkpoint_id"] / "scratch"
+        self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
+        spec = self.records("CALLS")[-1]["spec"]
+        for text in (str(scratch), "7 ngày", "commit", "đính kèm", "~/.conductor/checkpoints", "~/.conductor/scratch"):
+            self.assertIn(text, spec)
+        self.assertTrue(spec.rstrip().endswith("NanoBrain không trả lời"))
+
+    def test_unowned_storage_warns_once_and_does_not_block(self):
+        self.gpt_task()
+        self.gpt_usage(codex=.9)
+        source = self.root / ".conductor/scratch/input/existing file.txt"
+        source.parent.mkdir(parents=True)
+        source.touch()
+        allowed = f"Read `{source}` and ~/.conductor/checkpoints/{uuid.uuid4()}.md."
+        self.spec.write_text(allowed)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("unowned_storage", result.stderr)
+        self.assertNotIn("unowned_storage", self.records("ORCA_LEDGER")[-1])
+        self.spec.write_text(allowed + "\nClone into $HOME/.conductor/scratch/output/ then build "
+                             "`${HOME}/.conductor/checkpoints/nested/build result`.")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum("unowned_storage" in line for line in result.stderr.splitlines()), 1)
+        self.assertIs(self.records("ORCA_LEDGER")[-1]["unowned_storage"], True)
+
+    def test_unowned_storage_allows_existing_input_and_trailing_punctuation(self):
+        with patch.object(dispatch.common, "HOME", str(self.root)):
+            base = self.root / ".conductor/scratch/job"
+            inputs = base / "input"
+            inputs.mkdir(parents=True)
+            (base / "report.md").touch()
+            (inputs / "spec with spaces.md").touch()
+            for text in ("~/.conductor/scratch/job/input", "${HOME}/.conductor/scratch/job/input/",
+                         "$HOME/.conductor/scratch/job/input/not-yet-listed/subdir",
+                         "“~/.conductor/scratch/job/report.md”",
+                         "~/.conductor/scratch/job/report.md…", "**~/.conductor/scratch/job/report.md**",
+                         "'~/.conductor/scratch/job/input/spec with spaces.md'"):
+                with self.subTest(text=text):
+                    self.assertFalse(dispatch._unowned_storage(text))
+            for text in ("~/.conductor/scratch/other/input", "~/.conductor/scratch/job/new.md…"):
+                with self.subTest(text=text):
+                    self.assertTrue(dispatch._unowned_storage(text))
+        nested_home = self.root / "input" / "home"
+        nested_home.mkdir(parents=True)
+        with patch.object(dispatch.common, "HOME", str(nested_home)):
+            self.assertTrue(dispatch._unowned_storage("~/.conductor/scratch/other/input"))
+
+    def test_independent_roles_never_request_or_receive_recall(self):
+        policy = json.loads(self.providers.read_text())
+        policy["roles"]["security"] = "check security"
+        policy["providers"]["anthropic"]["allowed_roles"].append("security")
+        self.write_json(self.providers, policy)
+        calls = []
+
+        class NanoBrainFixture(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                calls.append(handler.path)
+                handler.send_response(200)
+                handler.end_headers()
+                handler.wfile.write(b'{"results":[],"total":0,"query_ms":1}')
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), NanoBrainFixture) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.env["FIXTURE_RECALL_PORT"] = str(server.server_port)
+            try:
+                for role in RULES["independent_roles"]:
+                    with self.subTest(role=role):
+                        self.write_json(self.task, {"id": f"T-{role}", "role": role, "tier": "S", "writer_model": SOL})
+                        result = self.launch()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        spec = self.records("CALLS")[-1]["spec"]
+                        self.assertNotRegex(spec, "NanoBrain|không có kết quả cũ")
+                self.assertEqual(calls, [])
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff(self):
+        self.gpt_task()
+        self.gpt_usage(codex=.9)
+        self.escalate()
+        receipt = self.approved(selector=SOL)
+        original = self.spec.read_bytes()
+        source = f"session://conductor/{uuid.uuid4()}"
+        calls = []
+        timestamp = "2026-12-13T11:25:51.503018+07:00"
+        payload = {"results": [{"source_path": source, "created_at": timestamp, "updated_at": timestamp,
+                               "tags": ["item:12", "company:personal", "conductor_run"]}],
+                   "total": 1, "query_ms": 3}
+
+        class NanoBrainFixture(BaseHTTPRequestHandler):
+            def do_POST(handler):
+                body = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
+                calls.append((handler.path, body))
+                response = payload if handler.path.endswith("/search") else {
+                    "source_path": source, "tags": payload["results"][0]["tags"], "content": "Việc 12\nĐã chạy test."}
+                handler.send_response(200)
+                handler.end_headers()
+                handler.wfile.write(json.dumps(response).encode())
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), NanoBrainFixture) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.env["FIXTURE_RECALL_PORT"] = str(server.server_port)
+            try:
+                preview = self.launch("--decision", receipt, "--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertEqual(calls, [])
+                result = self.launch("--decision", receipt)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                spec = self.records("CALLS")[-1]["spec"]
+                self.assertIn("Kết quả trước của việc này (NanoBrain)", spec)
+                self.assertTrue(spec.rstrip().endswith("Đã chạy test."))
+                self.assertEqual(self.spec.read_bytes(), original)
+                self.assertEqual(json.loads(self.decision_file(receipt).read_bytes())["spec_sha256"],
+                                 sha256(original).hexdigest())
+                self.gpt_usage(codex=0, devin=.8)
+                retry = self.retry()
+                self.assertEqual(retry.returncode, 0, retry.stderr)
+                self.assertIsNone(self.records("CALLS")[-1]["spec"])
+                self.assertEqual([path for path, _ in calls], ["/api/v1/search", "/api/v1/get"])
+                _, search = calls[0]
+                self.assertEqual((search["query"], search["tags"], search["group_by"]), ("12", ["item:12"], "document"))
+                self.assertEqual(calls[1][1]["path"], source)
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def outcome_predecessor(self, **overrides):
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "2026-12-21T00:00:00Z"
+        row = dict(ts="2026-12-22T00:00:00Z", company="personal", item=12, dispatch="ctx_prev",
+                   dispatch_event="dispatch", role="implement", lineage="same", task="task_prev",
+                   model_requested=SOL, model_launched=SOL, model_actual="unknown", provider="openai-codex",
+                   attempt=1, outcome="pending")
+        row.update(overrides)
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(row) + "\n", encoding="utf-8")
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_prev": {"dispatch": {
+            "id": "ctx_prev", "taskId": "task_prev", "status": "completed", "completedAt": "2026-12-22T01:00:00Z"},
+            "worker": {"state": "succeeded"}}})
+        self.write_json(self.task, {"id": "new", "lineage": "same", "role": "implement", "tier": "S"})
+        return row
+
+    def test_new_implement_and_fix_require_result_for_ended_same_lineage(self):
+        for repair in (0, 1):
+            with self.subTest(repair=repair):
+                self.outcome_predecessor()
+                self.write_json(self.task, {"id": "new", "lineage": "same", "role": "implement",
+                                            "tier": "S", "send_backs": repair})
+                blocked = self.launch()
+                self.assertEqual(blocked.returncode, 2, blocked.stdout + blocked.stderr)
+                self.assertIn("ledger-append result --profile personal --dispatch ctx_prev", blocked.stderr)
+                self.assertIn("--outcome", blocked.stderr)
+                self.assertIn("--evidence", blocked.stderr)
+                self.assertNotIn("worker-start", blocked.stdout)
+                self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
+                self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+
+    def test_observer_exit_status_does_not_open_outcome_gate(self):
+        row = self.outcome_predecessor()
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp", event_type="run",
+                                  exit=1, run_status="failed", outcome="failed")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("has no final outcome", result.stderr)
+
+    def test_human_outcome_on_harness_row_satisfies_the_gate(self):
+        row = self.outcome_predecessor()
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(dict(row, dispatch_event=None, harness="omp",
+                                  review="accepted", outcome="accepted")), file=handle)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
+    def test_append_only_result_replacement_satisfies_the_gate(self):
+        self.outcome_predecessor()
+        command = [sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result", "--profile",
+                   "personal", "--dispatch", "ctx_prev"]
+        for args in (("--outcome", "accepted", "--evidence", "owner:first"),
+                     ("--replace", "2", "--outcome", "send_back", "--evidence", "review:recheck")):
+            result = subprocess.run([*command, *args], env=self.env, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = len(self.records("CALLS"))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("worker-start", result.stdout)
+        self.assertNotIn("worker-show", [c["args"][1] for c in self.records("CALLS")[before:]])
+
+    def test_bad_ledger_rows_do_not_block_unrelated_implement(self):
+        row = self.outcome_predecessor(lineage="elsewhere")
+        path = Path(self.env["ORCA_LEDGER"])
+        with path.open("ab") as handle:
+            handle.write(b'{"broken":"\xff"}\n{broken\n')
+            for bad in (dict(company="personal", dispatch=["a"], outcome="accepted"),
+                        dict(row, dispatch="short", role=None),
+                        dict(row, dispatch="overflow", lineage="same", ts="0001-01-01T00:00:00+05:00")):
+                handle.write((json.dumps(bad) + "\n").encode())
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(json.loads(path.read_bytes().splitlines()[-1])["dispatch"], "ctx_old")
+        self.assertIn("warning: skipped 5 malformed or incomplete ledger rows", result.stderr)
+
+    def test_gate_warns_when_using_task_id_or_no_lineage(self):
+        self.outcome_predecessor(lineage="old-id")
+        for task, code in (({"id": "old-id"}, 2), ({"id": "new-id"}, 0), ({}, 0)):
+            with self.subTest(task=task):
+                self.write_json(self.task, dict(task, role="implement", tier="S"))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn("warning: task has no explicit lineage", result.stderr)
+
+    def test_gate_warns_when_cutoff_is_in_the_future(self):
+        self.outcome_predecessor()
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "9999-01-01"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("warning: CONDUCTOR_REQUIRE_OUTCOME_FROM is in the future", result.stderr)
+        self.assertIn("worker-start", result.stdout)
+
+    def test_profile_outcome_cutoff_is_local_and_env_presence_wins(self):
+        prior = self.outcome_predecessor()
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile.with_name("other.json"), dict(profile, company="other"))
+        self.write_json(self.profile, dict(profile, require_outcome_from="2026-12-21T00:00:00Z"))
+        with Path(self.env["ORCA_LEDGER"]).open("a") as handle:
+            print(json.dumps(dict(prior, company="other")), file=handle)
+        for name, override, code in (("personal", None, 2), ("other", None, 0),
+                                     ("personal", "", 0), ("personal", "2026-12-23", 0),
+                                     ("other", "2026-12-21", 2)):
+            with self.subTest(profile=name, override=override):
+                if override is None:
+                    self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM", None)
+                else:
+                    self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = override
+                result = self.launch("--profile", name, "--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                if code:
+                    self.assertIn("has no final outcome", result.stderr)
+                else:
+                    self.assertIn("worker-start", result.stdout)
+
+    def test_profile_outcome_cutoff_reports_invalid_effective_values(self):
+        self.outcome_predecessor(lineage="unrelated")
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+        profile = json.loads(self.profile.read_text())
+        for bad in ("2026-02-30T00:00:00Z", "", None, 42):
+            with self.subTest(cutoff=bad):
+                self.write_json(self.profile, dict(profile, require_outcome_from=bad))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("profiles/personal.json: require_outcome_from must be an ISO-8601", result.stderr)
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = ""
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "bad-env"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("CONDUCTOR_REQUIRE_OUTCOME_FROM must be an ISO-8601", result.stderr)
+
+    def test_gate_exempts_other_lineage_company_item_pre_cutoff_final_and_review(self):
+        for prior, role in (
+            ({"lineage": "elsewhere"}, "implement"), ({"company": "other"}, "implement"),
+            ({"item": 13}, "implement"), ({"ts": "2026-12-20T23:59:59Z"}, "implement"),
+            ({"outcome": "send_back"}, "implement"), ({}, "review"),
+        ):
+            with self.subTest(prior=prior, role=role):
+                row = self.outcome_predecessor()
+                if prior.get("outcome"):
+                    with Path(self.env["ORCA_LEDGER"]).open("a", encoding="utf-8") as handle:
+                        print(json.dumps(dict(row, dispatch_event="core_repair_checkpoint", **prior)), file=handle)
+                else:
+                    self.outcome_predecessor(**prior)
+                self.write_json(self.task, {"id": "new", "lineage": "same", "role": role,
+                                            "tier": "S", "writer_model": SOL})
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("worker-start", result.stdout)
+        self.assertNotIn("worker-show", [call["args"][1] for call in self.records("CALLS")])
+
+    def test_gate_warns_but_allows_unavailable_status_and_allows_live_worker(self):
+        self.outcome_predecessor()
+        self.env["FAKE_RECOVERY_SHOWS"] = "{}"
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("warning", result.stderr)
+        self.assertIn("ctx_prev", result.stderr)
+        self.assertIn("worker-start", result.stdout)
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_prev": {"dispatch": {
+            "id": "ctx_prev", "taskId": "task_prev", "status": "dispatched"}, "worker": {"state": "ready"}}})
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("warning", result.stderr)
+
+    def test_gate_uses_last_implement_not_orphaned_quota_predecessor(self):
+        row = self.outcome_predecessor()
+        with Path(self.env["ORCA_LEDGER"]).open("a", encoding="utf-8") as handle:
+            print(json.dumps(dict(row, ts="2026-12-22T01:00:00Z", dispatch_event="handoff",
+                                  dispatch="ctx_resume", retry_of="ctx_prev", attempt=2)), file=handle)
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({"ctx_resume": {"dispatch": {
+            "id": "ctx_resume", "taskId": "task_prev", "status": "dispatched"}}})
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("warning", result.stderr)
+        checks = [c["args"] for c in self.records("CALLS") if c["args"][1] == "worker-show"]
+        self.assertEqual([c[c.index("--dispatch") + 1] for c in checks], ["ctx_resume"])
 
     def test_review_co_primary_preserves_other_family_and_records_reason(self):
         self.write_json(self.task, {"id": "T-share", "role": "review", "tier": "S", "writer_model": SOL})
@@ -513,6 +871,292 @@ class DispatchTest(unittest.TestCase):
         self.assertIn(audit.returncode, (0, 4), audit.stderr)
         return "id:" + self.env["FAKE_NEW_WORKTREE"]
 
+    def standing_review(self, **extra):
+        self.allow_astra_roles()
+        self.plan_task()
+        self.plan_usage()
+        self.env["FAKE_OWNER_TEXT"] = "Duyệt review Astra.\n"
+        approval = {"item": 483, "event": "e3641",
+                    "text_sha256": sha256(self.env["FAKE_OWNER_TEXT"].encode()).hexdigest()}
+        self.env["FAKE_STANDING_OWNER_ITEM"] = str(approval["item"])
+        self.set_standing_review(dict(approval, text_sha256=approval["text_sha256"].upper()))
+        self.write_json(self.task, dict({"id": "standing", "role": "review", "tier": "S",
+                                         "writer_model": FABLE, "high_risk": True}, **extra))
+        return approval
+
+    def set_standing_review(self, approval):
+        profile = json.loads(self.profile.read_text())
+        if approval is None:
+            profile.pop("standing_review_approval", None)
+        else:
+            profile["standing_review_approval"] = approval
+        self.write_json(self.profile, profile)
+
+    def check_standing_start(self, approval):
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--terminal", self.starts()[-1])
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["model_launched"], ASTRA63)
+        self.assertEqual((row["item"], row["standing_review_approval"]), (12, approval))
+        self.assertIn("high_risk", row["risk_flags"])
+        self.assertIn("high_risk", self.records("ROUTE_LOG")[-1]["risk_flags"])
+
+    def assert_standing_refused(self, code=4, *args):
+        result = self.launch(*args)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertEqual(self.starts(), [])
+        self.assertFalse(any(call["args"][:2] == ["terminal", "create"] for call in self.records("CALLS")))
+        return result
+
+    def test_standing_review_from_task_on_another_item(self):
+        approval = self.standing_review()
+        self.check_standing_start(approval)
+        self.assertEqual(self.records("OWNER_CALLS"), [approval["item"]])
+
+    def test_standing_review_from_judge(self):
+        approval = self.standing_review(high_risk=False)
+        self.env.update(FAKE_HIGH_RISK="0.9", FAKE_CONFIDENCE="0.69")
+        self.check_standing_start(approval)
+
+    def test_standing_review_allows_table_deviation_note(self):
+        approval = self.standing_review()
+        self.env["FAKE_CHOICE"] = "claude-opus-5-6"
+        self.check_standing_start(approval)
+        self.assertIn("deviates_from_table", self.records("ROUTE_LOG")[-1]["escalation_reasons"])
+
+    def test_standing_review_allows_sent_back_twice_note(self):
+        self.check_standing_start(self.standing_review(send_backs=2))
+        self.assertIn("sent_back_twice", self.records("ROUTE_LOG")[-1]["escalation_reasons"])
+
+    def test_standing_review_from_history(self):
+        approval = self.standing_review(high_risk=False)
+        self.native_plan_usage()  # Keep the earlier write on native Sonnet.
+        review = json.loads(self.task.read_text())
+        self.write_json(self.task, {"id": "earlier-writer", "role": "implement", "tier": "S", "high_risk": True})
+        self.assert_standing_refused()
+        writer = self.launch("--decision", self.approved())
+        self.assertEqual(writer.returncode, 0, writer.stdout + writer.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["item"], row["role"], row["model_launched"]), (12, "implement", SONNET))
+        self.assertIn("high_risk", row["risk_flags"])
+        self.write_json(self.task, dict(review, writer_model=row["model_launched"]))
+        self.check_standing_start(approval)
+        self.assertEqual(self.records("OWNER_CALLS")[-1], approval["item"])
+        self.write_json(self.task, {"id": "next-writer", "role": "implement"})
+        stopped = self.launch()
+        self.assertEqual(stopped.returncode, 4, stopped.stdout + stopped.stderr)
+        self.assertIn("high_risk", json.loads(stopped.stdout)["escalation_reasons"])
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_standing_review_reuses_approval_and_keeps_write_gate(self):
+        approval = self.standing_review()
+        self.check_standing_start(approval)
+        self.check_standing_start(approval)
+        self.assertEqual(self.records("OWNER_CALLS"), [approval["item"]] * 2)
+        self.assertEqual(len(self.starts()), 2)
+        self.assertFalse((self.root / ".conductor" / "route-decisions").exists())
+        self.write_json(self.task, {"id": "next-writer", "role": "implement"})
+        result = self.launch()
+        self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+        self.assertIn("high_risk", json.loads(result.stdout)["escalation_reasons"])
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_standing_review_dry_run_and_removal(self):
+        approval = self.standing_review()
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn("standing_review_approval", preview.stdout + preview.stderr)
+        self.assertIn(f"{approval['item']}/{approval['event']}", preview.stdout + preview.stderr)
+        self.assertNotIn(approval["text_sha256"], preview.stdout + preview.stderr)
+        self.assert_exact_no_start()
+        self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+        self.set_standing_review(None)
+        self.assert_standing_refused()
+
+    def test_standing_review_requires_exact_role(self):
+        self.standing_review()
+        task = json.loads(self.task.read_text())
+        for role in ("implement", "verify", "plan", "security"):
+            with self.subTest(role=role):
+                self.write_json(self.task, dict(task, role=role))
+                result = self.assert_standing_refused(4, "--dry-run")
+                self.assertEqual(json.loads(result.stdout)["escalation_reasons"], ["high_risk"])
+
+    def test_standing_review_requires_known_non_gpt_writer(self):
+        self.standing_review()
+        task = json.loads(self.task.read_text())
+        for writer, code in ((SOL, 4), ("claude-unknown-model", 4), ("unknown", 2), (None, 2),
+                             ("gpt-6-2-sol/claude-opus-5-6", 4), ("claude-opus-5-6:gpt-6-2-sol", 4),
+                             ("anthropic/claude-opus-5-6:high + openai-codex/gpt-6.2-sol:high", 4),
+                             ("anthropic/claude-opus-5-6:high,openai-codex/gpt-6.2-sol:high", 4)):
+            with self.subTest(writer=writer):
+                candidate = dict(task, writer_model=writer)
+                if writer is None:
+                    del candidate["writer_model"]
+                self.write_json(self.task, candidate)
+                result = self.assert_standing_refused(code, "--dry-run")
+                if code == 2:
+                    self.assertIn("cross_family_impossible", json.loads(result.stdout)["refusal_reasons"])
+        # Even when the table would choose Astra for a GPT writer, the approval cannot waive independence.
+        rules = dict(RULES, independent_roles=["verify", "security"])
+        self.env["ROUTING_RULES"] = str(self.root / "routing.json")
+        self.write_json(self.env["ROUTING_RULES"], rules)
+        self.write_json(self.task, dict(task, writer_model=SOL))
+        result = self.assert_standing_refused(4, "--dry-run")
+        self.assertEqual(json.loads(result.stdout)["selector"], ASTRA63)
+
+    def test_standing_review_requires_native_astra_at_allowed_effort(self):
+        self.standing_review()
+        task = json.loads(self.task.read_text())
+        self.write_json(self.task, dict(task, level="persistent"))
+        result = self.assert_standing_refused(4, "--dry-run")
+        self.assertEqual(json.loads(result.stdout)["selector"], ASTRA63.replace("high", "persistent"))
+        self.write_json(self.task, task)
+        rule_file = self.root / "routing.json"
+        self.env["ROUTING_RULES"] = str(rule_file)
+        rules = json.loads(json.dumps(RULES))
+        model = rules["models"]["gpt-6.3-astra"]
+        model["native"] = model["devin"]
+        self.write_json(rule_file, rules)
+        result = self.assert_standing_refused(4, "--dry-run")
+        self.assertEqual(json.loads(result.stdout)["selector"], self.ASTRA_DEVIN)
+        rules["roles"]["review"]["options"].pop("gpt-6.3-astra")
+        self.write_json(rule_file, rules)
+        self.write_json(self.task, dict(task, writer_model="MiniMax-M4"))
+        result = self.assert_standing_refused(4, "--dry-run")
+        self.assertEqual(json.loads(result.stdout)["selector"], "anthropic/claude-opus-5-6:high")
+
+    def test_standing_review_cannot_approve_other_owner_flags(self):
+        self.standing_review()
+        task = json.loads(self.task.read_text())
+        for flag in ("new_permission", "prod", "waive_review"):
+            for high_risk in (False, True):
+                with self.subTest(flag=flag, high_risk=high_risk):
+                    self.write_json(self.task, dict(task, high_risk=high_risk, tags=[flag]))
+                    result = self.assert_standing_refused(4, "--dry-run")
+                    reasons = {flag, "high_risk"} if high_risk else {flag}
+                    self.assertEqual(set(json.loads(result.stdout)["escalation_reasons"]), reasons)
+        for high_risk in (False, True):
+            with self.subTest(flag="repair_rounds_exhausted", high_risk=high_risk):
+                self.write_json(self.task, dict(task, role="implement", send_backs=4, high_risk=high_risk))
+                result = self.assert_standing_refused(4, "--dry-run")
+                self.assertIn("repair_rounds_exhausted", json.loads(result.stdout)["escalation_reasons"])
+
+    def test_standing_review_refuses_unrecognized_owner_reason(self):
+        self.standing_review()
+        self.env["FIXTURE_OTHER_OWNER_REASON"] = "future_owner_reason"
+        result = self.assert_standing_refused()
+        self.assertIn("future_owner_reason", json.loads(result.stdout)["escalation_reasons"])
+
+    def test_standing_review_requires_valid_profile_key(self):
+        self.standing_review()
+        valid = json.loads(self.profile.read_text())["standing_review_approval"]
+        for value in (None, [], {}, dict(valid, item="483"), dict(valid, item=483.0),
+                      dict(valid, item=True), dict(valid, item=0), dict(valid, item=-1),
+                      dict(valid, event="event_42"), dict(valid, event="e3641\n"),
+                      dict(valid, text_sha256="x" * 64), dict(valid, text_sha256="0" * 63),
+                      dict(valid, text_sha256=valid["text_sha256"] + "\n"), dict(valid, other="extra")):
+            with self.subTest(approval=value):
+                self.set_standing_review(value)
+                self.assert_standing_refused(4, "--dry-run")
+        self.assertEqual(self.records("OWNER_CALLS"), [])
+
+    def test_standing_review_requires_event_on_configured_item(self):
+        self.standing_review()
+        approval = json.loads(self.profile.read_text())["standing_review_approval"]
+        self.set_standing_review(dict(approval, item=13))
+        self.assert_standing_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [13])
+
+    def test_standing_review_requires_live_owner_comment(self):
+        approval = self.standing_review()
+        for mode in ("missing", "bot", "status", "wrong-item", "edited", "cli-error"):
+            with self.subTest(mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.assert_standing_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [approval["item"]] * 6)
+        self.env["ORCA"] = str(self.root / "orca-unavailable")
+        self.assert_standing_refused()
+
+    def test_standing_review_refuses_changed_event_after_preview(self):
+        approval = self.standing_review()
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.env["FAKE_OWNER_TEXT"] = " " + self.env["FAKE_OWNER_TEXT"] + "\t"
+        self.assert_standing_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [approval["item"]] * 2)
+
+    def test_standing_review_preserves_dispatch_refusals(self):
+        self.standing_review()
+        task = json.loads(self.task.read_text())
+        self.write_json(self.task, dict(task, budget_exceeded=True))
+        result = self.assert_standing_refused(2)
+        self.assertIn("budget_exceeded", result.stderr)
+        self.write_json(self.task, dict(task, context_tokens=1_000_001))
+        result = self.assert_standing_refused(11)
+        self.assertIn("needs_split", result.stderr)
+        self.write_json(self.task, task)
+        self.env["FAKE_CHOICE"] = "not-a-routable-choice"
+        self.assertIn("invalid_choice", self.assert_standing_refused(2).stderr)
+        self.env.pop("FAKE_CHOICE")
+        self.env["FAKE_CONFIDENCE"] = "invalid"  # fake judge exits nonzero
+        self.assertIn("jev_unavailable", self.assert_standing_refused(2).stderr)
+        self.env.pop("FAKE_CONFIDENCE")
+        self.assertIn("scope refused", self.assert_standing_refused(10, "--repo", "id:other").stderr)
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        self.assertIn("scope refused", self.assert_standing_refused(
+            10, "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"]).stderr)
+        self.env.pop("FAKE_WORKTREE_HOST")
+        profile = json.loads(self.profile.read_text())
+        profile["providers_allowed"].remove("openai-codex")
+        self.write_json(self.profile, profile)
+        self.assertIn("does not allow openai-codex", self.assert_standing_refused(2).stderr)
+
+    def test_standing_review_pins_quota_and_blocks_changed_selector(self):
+        self.standing_review()
+        self.plan_usage(codex=0, devin=1)
+        self.assertIn("quota wait", self.assert_standing_refused(5).stderr)
+        self.plan_usage()
+        for target in (self.ASTRA_DEVIN, "anthropic/claude-opus-5-6:high", ASTRA63.replace("high", "low")):
+            with self.subTest(target=target):
+                self.env["FIXTURE_QUOTA_TARGET"] = target
+                self.assert_standing_refused()
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_standing_review_cannot_handoff_to_a_fallback(self):
+        self.check_standing_start(self.standing_review())
+        result = self.run_bin("handoff", "--dispatch", "ctx_plan", "--task", "task_plan",
+                              "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--checkpoint",
+                              str(self.checkpoint), "--rate-limited")
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn("no alternate", result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(any(call["args"][1] == "worker-stop" for call in self.records("CALLS")))
+
+    def test_standing_review_refuses_missing_native_model(self):
+        self.standing_review()
+        (self.root / "FAKE_MISSING_ASTRA63").touch()
+        result = self.assert_standing_refused(2)
+        self.assertIn("model_missing", result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["dispatch_event"], "dispatch_refused")
+
+    def test_standing_review_does_not_change_ordinary_receipt(self):
+        self.standing_review()
+        self.env["FAKE_ITEM_EVENT"] = "missing"
+        self.assert_standing_refused()
+        self.env.pop("FAKE_ITEM_EVENT")
+        record = self.record_decision("--owner-ref", "e6532", selector=ASTRA63)
+        self.assertEqual(record.returncode, 0, record.stderr)
+        receipt = json.loads(record.stdout)["id"]
+        result = self.launch("--decision", receipt)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["decision_id"], receipt)
+        self.assertNotIn("standing_review_approval", row)
+        self.assertTrue(self.decision_file(receipt).with_suffix(".used").exists())
+
     def test_owner_review_uses_normal_review_tools(self):
         worktree = self.astra63_review_task()
         self.plan_usage(devin=.14)
@@ -527,7 +1171,7 @@ class DispatchTest(unittest.TestCase):
         receipt = self.approved(worktree=worktree, selector=selector)
         pinned = self.launch("--worktree", worktree, "--decision", receipt, "--selector", selector, "--dry-run")
         self.assertEqual(pinned.returncode, 0, pinned.stdout + pinned.stderr)
-        create = shlex.split(pinned.stdout.splitlines()[0])
+        create = next(shlex.split(line) for line in pinned.stdout.splitlines() if " terminal create " in line)
         command = shlex.split(create[create.index("--command") + 1])
         omp = str(Path(self.env["OMP"]).resolve())
         argv = command[command.index(omp) + 1:]
@@ -558,7 +1202,7 @@ class DispatchTest(unittest.TestCase):
         flags = ("--worktree", worktree, "--decision", receipt, "--selector", ASTRA63)
         preview = self.launch(*flags, "--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-        create, adopt = [shlex.split(line) for line in preview.stdout.splitlines()]
+        create, adopt = [shlex.split(line) for line in preview.stdout.splitlines() if not line.startswith("mkdir ")]
         self.assertEqual(create[1:3], ["terminal", "create"])
         self.assertEqual(create[create.index("--worktree") + 1], worktree)
         argv = shlex.split(create[create.index("--command") + 1])
@@ -1462,11 +2106,299 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(stopped.returncode, code, stopped.stderr)
                 self.assertNotIn("worker-start", stopped.stdout)
                 self.assertIn("needs-you" if code == 4 else "send_backs_decreased", stopped.stderr)
-        self.write_json(self.task, dict(task, send_backs=4))
-        refused = self.record_decision("--owner-ref", "event_42", approver="owner")
-        self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertIn("repair_rounds_exhausted", refused.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
+
+    def owner_repair_comment(self, *, event="event_42", actor="owner", at=None, text="Duyệt thêm một vòng"):
+        event = {"id": event, "actor": {"kind": actor}, "kind": "commented",
+                 "data": {"text": text, "answers": "e14516", "requestId": "fixture-request"},
+                 "at": time.time_ns() // 1_000_000 + 1 if at is None else at}
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([event])
+
+    def start_repair_round(self, task, round_number):
+        self.write_json(self.task, dict(task, send_backs=round_number))
+        original = self.launch()
+        self.assertEqual(original.returncode, 0, original.stderr)
+
+    def audit_extended_round(self, task, number):
+        self.write_json(self.task, dict(task, send_backs=number))
+        refused = self.launch()
+        self.assertEqual(refused.returncode, 4, refused.stderr)
+        self.assertIn("repair_rounds_exhausted", json.loads(refused.stdout)["escalation_reasons"])
+        return refused
+
+    def test_owner_approval_extends_exactly_one_round_and_preserves_opus(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement", "tier": "S"}
+        opus = "anthropic/claude-opus-5-6:high"
+        for number in (1, 2, 3):
+            self.start_repair_round(task, number)
+        self.assertEqual([(row["repair_round"], row["model_launched"]) for row in self.records("ORCA_LEDGER")],
+                         [(1, SONNET), (2, opus), (3, opus)])
+        refused = self.audit_extended_round(task, 4)
+        self.assertIn("route-decision record --approver owner --owner-ref", refused.stderr)
+        self.owner_repair_comment()
+        decision = self.approved(selector=opus)
+        preview = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+        self.assertIn("--effort high", preview.stdout)
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["quota_task"], row["lineage"], row["repair_round"], row["model_launched"], row["owner_ref"]),
+                         (task["id"], task["lineage"], 4, opus, "event_42"))
+        self.assertEqual(self.launch("--decision", decision).returncode, 9)
+
+        self.audit_extended_round(task, 5)
+        reused = self.record_decision("--owner-ref", "event_42", selector=opus)
+        self.assertEqual(reused.returncode, 2, reused.stderr)
+        self.assertIn("already claimed", reused.stderr)
+        self.owner_repair_comment(event="event_43")
+        later = self.record_decision("--owner-ref", "event_43", selector=opus)
+        self.assertEqual(later.returncode, 0, later.stderr)
+        started = self.launch("--decision", json.loads(later.stdout)["id"])
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [1, 2, 3, 4, 5])
+
+    def test_extended_round_requires_the_exact_owner_answer(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        refused = self.audit_extended_round(task, 4)
+        for text in ("stop", "Không. Dừng lại, đừng sửa thêm vòng nào.", "Duyệt review",
+                     "Answer: Duyệt thêm một vòng", "Duyệt thêm một vòng.", "Duyệt  thêm một vòng"):
+            with self.subTest(text=text):
+                self.owner_repair_comment(text=text)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("Duyệt thêm một vòng", result.stderr)
+        self.assertIn("Duyệt thêm một vòng", refused.stderr)
+        text = " \t" + unicodedata.normalize("NFD", "Duyệt thêm một vòng") + "\n"
+        self.owner_repair_comment(text=text)
+        decision = self.approved(selector=opus)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_extended_round_rechecks_text_of_a_preexisting_receipt(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        path = self.decision_file(decision)
+        record = json.loads(path.read_bytes())
+        self.owner_repair_comment(text="stop", at=record["owner_event_at"])
+        # Simulate the compatible on-disk receipt older versions issued for this text.
+        self.write_json(path, dict(record, owner_event_text="stop", owner_event_sha256=sha256(b"stop").hexdigest()))
+        path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest())
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("Duyệt thêm một vòng", result.stderr)
+        self.assertFalse(path.with_suffix(".used").exists())
+        self.assertEqual(len(self.starts()), 1)
+
+    def killed_extended_round(self, *, existing):
+        task = {"id": "T-repair", "lineage": "T-original", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        worktree = self.root / "round 4 workspace"
+        if existing:
+            subprocess.run(["git", "init", "-q", str(worktree)], check=True, env=self.env)
+        else:
+            self.env["FAKE_CREATE_MISSING"] = "1"
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worktree}"
+        self.env["FAKE_KILL_DURING_CREATE"] = "1"
+        killed = self.launch("--decision", decision)
+        del self.env["FAKE_KILL_DURING_CREATE"]
+        self.assertEqual(killed.returncode, -signal.SIGTERM, killed.stderr)
+        self.assertIn("worktree create", killed.stdout)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(self.launch("--decision", decision).returncode, 9)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        claim = self.repair_claim(4)
+        log = self.root / "killed-dispatch.log"
+        log.write_text(killed.stdout + killed.stderr)
+        evidence = self.root / "no-start.json"
+        self.write_json(evidence, dict(profile="personal", item=12, lineage="T-original", task="T-repair", round=4,
+                                       worktree="id:" + self.env["FAKE_NEW_WORKTREE"] if existing else None,
+                                       worker_start_invoked=False, dispatch_log=str(log),
+                                       claim_mtime_ns=claim.stat().st_mtime_ns, proof="SIGTERM during worktree create"))
+        return decision, claim, evidence
+
+    def test_killed_extended_round_recovers_when_checkout_was_not_created(self):
+        decision, claim, evidence = self.killed_extended_round(existing=False)
+        task = json.loads(self.task.read_bytes())
+        original_event = self.env["FAKE_OWNER_EVENTS"]
+        self.audit_extended_round(task, 5)
+        self.owner_repair_comment(event="event_43")
+        later = self.record_decision("--owner-ref", "event_43", selector="anthropic/claude-opus-5-6:high")
+        self.assertEqual(later.returncode, 2, later.stderr)
+        self.assertIn("still in preflight", later.stderr)
+        self.write_json(self.task, task)
+        self.env["FAKE_OWNER_EVENTS"] = original_event
+        self.env["FAKE_WORKER_LIST"] = json.dumps({"first": {"scope": {"source": "current-run"}}})
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("scope is not all Runs", refused.stderr)
+        self.assertTrue(claim.exists())
+        del self.env["FAKE_WORKER_LIST"]
+        preview = self.recover_claim(evidence, round_number=4)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(json.loads(preview.stdout)["action"], "would_release")
+        self.assertTrue(claim.exists())
+        applied = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        backup = Path(json.loads(applied.stdout)["backup"])
+        self.assertEqual(backup.read_bytes(), b"dispatch preflight v2\n")
+        self.assertFalse(claim.exists())
+        del self.env["FAKE_CREATE_MISSING"]
+        subprocess.run(["git", "init", "-q", self.root / "round 4 workspace"], check=True, env=self.env)
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual([(row["dispatch_event"], row["repair_round"], row["quota_task"], row["lineage"])
+                          for row in self.records("ORCA_LEDGER")],
+                         [("dispatch", 3, "T-repair", "T-original"),
+                          ("claim_recovery", 4, "T-repair", "T-original"),
+                          ("dispatch", 4, "T-repair", "T-original")])
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_killed_extended_round_recovery_requires_clean_orca_and_ledger_evidence(self):
+        decision, claim, evidence = self.killed_extended_round(existing=True)
+        for key, value, refusal in (
+                ("FAKE_WORKTREE_HOST", "remote", "local and in scope"),
+                ("FAKE_OPEN_CLAUDE", "1", "agent inventory"),
+                ("FAKE_WORKER_LIST", json.dumps({"first": {"scope": {"source": "all"}, "workers": [
+                    {"dispatchId": "ctx_other", "taskId": "task_other", "worktreeId": self.env["FAKE_NEW_WORKTREE"],
+                     "workerState": "outcome_unknown"}], "page": {"hasMore": False}}}), "Orca lists a dispatch")):
+            with self.subTest(key=key):
+                self.env[key] = value
+                refused = self.recover_claim(evidence, "--apply", round_number=4)
+                self.assertEqual(refused.returncode, 7, refused.stderr)
+                self.assertIn(refusal, refused.stderr)
+                self.assertTrue(claim.exists())
+                del self.env[key]
+        ledger_path = Path(self.env["ORCA_LEDGER"])
+        original = ledger_path.read_text()
+        ledger_path.write_text(original + json.dumps(dict(self.records("ORCA_LEDGER")[0], repair_round=4)) + "\n")
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("ledger contains a dispatch", refused.stderr)
+        self.assertTrue(claim.exists())
+        ledger_path.write_text(original)
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, task="renamed"))
+        refused = self.recover_claim(evidence, "--task", "renamed", "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("same task and lineage", refused.stderr)
+        self.assertTrue(claim.exists())
+        self.write_json(evidence, proof)
+        log = Path(proof["dispatch_log"])
+        original_log = log.read_text()
+        log.write_text(original_log + "orca orchestration worker-start --json\n")
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("original dispatch log", refused.stderr)
+        self.assertTrue(claim.exists())
+        log.write_text(original_log)
+        applied = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        # Lost worker-start receipt: unlike killed preflight, it is never eligible for recovery.
+        self.env["FAKE_NO_START_RECEIPT"] = "1"
+        self.assertEqual(self.launch("--decision", decision).returncode, 7)
+        self.write_json(evidence, dict(json.loads(evidence.read_bytes()), claim_mtime_ns=claim.stat().st_mtime_ns))
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("not an unstarted preflight", refused.stderr)
+        self.assertTrue(claim.exists())
+
+    def test_extended_round_refuses_unverifiable_or_wrong_approval(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        for at, actor, mode, reason in (
+                (1, "owner", "owner", "newer than"),
+                ("tomorrow", "owner", "owner", "timestamp"),
+                (None, "bot", "owner", "not an owner comment"),
+                (None, "agent", "owner", "not an owner comment"),
+                (None, "owner", "wrong-item", "did not confirm the item"),
+                (None, "owner", "missing", "not an owner comment"),
+                (None, "owner", "cli-error", "could not verify owner approval")):
+            with self.subTest(actor=actor, mode=mode, at=at):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.owner_repair_comment(at=at, actor=actor)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.env.pop("FAKE_ITEM_EVENT")
+        self.owner_repair_comment()
+        for extra, kwargs, reason in (
+                ((), {"selector": opus}, "requires --approver owner with --owner-ref"),
+                (("--owner-ref", "event_42"), {"selector": opus, "approver": "nho"}, "deprecated"),
+                (("--owner-ref", "event_42"), {"selector": SONNET}, "mandatory Opus")):
+            with self.subTest(kwargs=kwargs):
+                result = self.record_decision(*extra, **kwargs)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [3])
+
+    def test_extended_round_requires_preceding_claim_on_same_task_and_lineage(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        self.owner_repair_comment()
+        for candidate, number, reason in (
+                (task, 5, "next unclaimed repair round"),
+                (dict(task, id="T-other", lineage="L-other"), 4, "next unclaimed repair round"),
+                (dict(task, id="T-other"), 4, "same task")):
+            with self.subTest(candidate=candidate, number=number):
+                self.audit_extended_round(candidate, number)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.audit_extended_round(task, 4)
+        self.approved(selector=opus)
+
+    def test_extended_round_cannot_reuse_an_ordinary_route_event(self):
+        original = self.launch()
+        self.assertEqual(original.returncode, 0, original.stderr)
+        self.approved()
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        reused = self.record_decision("--owner-ref", "event_42", selector="anthropic/claude-opus-5-6:high")
+        self.assertEqual(reused.returncode, 2, reused.stderr)
+        self.assertIn("already claimed", reused.stderr)
+
+    def test_extended_round_accepts_a_legacy_claim_with_matching_launch_evidence(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        [claim] = (self.root / ".conductor" / "repair-rounds").iterdir()
+        original = claim.stat()
+        claim.write_bytes(b"dispatch reservation v1\n")
+        os.utime(claim, ns=(original.st_atime_ns, original.st_mtime_ns))
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_extended_round_waits_without_opus_quota_and_leaves_receipt_unused(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY), devin=()))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [3])
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], self.native_usage())
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_renamed_task_cannot_reset_or_reclaim_the_same_lineage_repair_round(self):
         task = {"id": "T-quota", "role": "implement", "send_backs": 3}
@@ -1573,9 +2505,9 @@ class DispatchTest(unittest.TestCase):
                                        claim_mtime_ns=claim.stat().st_mtime_ns, proof="Original dispatch stopped at agent list"))
         return claim, evidence
 
-    def recover_claim(self, evidence, *extra):
+    def recover_claim(self, evidence, *extra, round_number=1):
         return self.run_bin("claim-recover", "--profile", "personal", "--item", "12", "--lineage", "T-original",
-                            "--task", "T-repair", "--round", "1", "--evidence", str(evidence), *extra)
+                            "--task", "T-repair", "--round", str(round_number), "--evidence", str(evidence), *extra)
 
     def test_legacy_claim_recovery_previews_then_preserves_audit_and_allows_retry(self):
         claim, evidence = self.legacy_claim()
@@ -2095,6 +3027,42 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("needs-you", fixed.stderr)
         self.assertEqual(self.records("CALLS"), [])
 
+    def test_new_permission_history_scope_refusal_uses_current_task_identity(self):
+        self.write_json(self.task, {"id": "T-old", "lineage": "first", "role": "implement",
+                                    "tags": ["new_permission", "prod"]})
+        self.assertEqual(self.launch().returncode, 4)
+        for lineage, reasons in (("second", ["prod"]), ("first", ["new_permission", "prod"])):
+            with self.subTest(lineage=lineage):
+                self.write_json(self.task, {"id": "T-next", "lineage": lineage, "role": "implement"})
+                stopped = self.launch("--repo", "id:other")
+                self.assertEqual(stopped.returncode, 10, stopped.stderr)
+                self.assertEqual(json.loads(stopped.stdout)["escalation_reasons"], reasons)
+        self.assertEqual(self.starts(), [])
+
+    def test_scope_refusal_reports_item_flags_with_malformed_task(self):
+        self.write_json(self.task, {"id": "T-old", "lineage": "first", "role": "implement",
+                                    "tags": ["new_permission", "prod"]})
+        self.assertEqual(self.launch().returncode, 4)
+        history = Path(self.env["ROUTE_LOG"]).read_bytes()
+        judge = self.records("JEV_LOG")
+        for raw in ('{"id":"T-next","lineage":"","role":"implement","tags":["waive_review"]}',
+                    '{"id":"T-next","lineage":3,"role":"implement"}',
+                    '{"id":"T-next","lineage":"second","role":"implement","tags":5}',
+                    '{"id":"T-next","lineage":"second","role":"implement","tags":[5]}', '[1]', '{bad'):
+            with self.subTest(raw=raw):
+                self.task.write_text(raw, encoding="utf-8")
+                stopped = self.launch("--repo", "id:other")
+                self.assertEqual(stopped.returncode, 10, stopped.stderr)
+                report = json.loads(stopped.stdout)
+                self.assertEqual(report["refusal_reasons"], ["scope_refused"])
+                expected = ["new_permission", "prod"]
+                if "waive_review" in raw:
+                    expected.append("waive_review")
+                self.assertEqual(report["escalation_reasons"], expected)
+        self.assertEqual(self.starts(), [])
+        self.assertEqual(self.records("JEV_LOG"), judge)
+        self.assertEqual(Path(self.env["ROUTE_LOG"]).read_bytes(), history)
+
     def test_budget_refusal_reports_pending_owner_gate_without_masking_refusal(self):
         self.write_json(self.task, {"id": "T-quota", "role": "implement", "budget_exceeded": True, "tags": ["prod"]})
         stopped = self.launch()
@@ -2204,6 +3172,9 @@ class DispatchTest(unittest.TestCase):
                 row = self.records("ORCA_LEDGER")[-1]
                 self.assertEqual((row["from_model"], row["model_launched"], row["route_lane"], row["retry_of"]),
                                  (self.ASTRA_DEVIN, ASTRA63, "plan-astra63", "ctx_old"))
+                scratch = self.root / ".conductor/claude-dispatch" / old["checkpoint_id"] / "scratch"
+                self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
+                self.assertNotIn("hook_context_id", row)
                 create = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]][-1]
                 argv = shlex.split(create[create.index("--command") + 1])
                 self.assertEqual(argv[argv.index("--model") + 1], ASTRA63.partition(":")[0])
@@ -2281,6 +3252,7 @@ class DispatchTest(unittest.TestCase):
     def test_handoff_fences_old_writer_then_retries_same_task_and_loads_checkpoint(self):
         self.env["FAKE_CONFIDENCE"] = "0.69"
         self.prepare_retry()
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "2026-12-01"
         self.env["FAKE_FINAL_CHECKPOINT"] = "Updated by the old worker during stop.\n"
         preview = self.retry("--dry-run")
         self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
@@ -2301,6 +3273,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(resume.read_text(), self.env["FAKE_FINAL_CHECKPOINT"])
         self.assertEqual((retry["dispatch"], retry["retry_of"], retry["reason"], retry["sha"], retry["attempt"]),
                          ("ctx_new", "ctx_old", "window_5h", SHA, 2))
+        self.assertNotIn("hook_context_id", retry)
         self.assertTrue(retry["auto_default"])
         self.assertEqual(retry["auto_default_reasons"], ["low_confidence"])
         self.assertEqual(retry["jev_choice"], "claude-sonnet-5-6")
@@ -2477,6 +3450,146 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual([r["dispatch"] for r in self.records("ORCA_LEDGER")], ["ctx_old"])
         self.assertFalse((self.root / "checkpoints").exists())
 
+    def test_p11_scratch_wrong_mode_made_by_worker(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        scratch = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"] / "scratch"
+        evidence = scratch / "keep"
+        evidence.write_text("worker evidence")
+        scratch.chmod(0o755)
+        scratch.parent.chmod(0o775)
+        self.env["FAKE_PRIVATE_AT_STOP"] = str(scratch)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(evidence.read_text(), "worker evidence")
+        self.assertEqual([stat.S_IMODE(path.stat().st_mode) for path in (scratch.parent, scratch)], [0o700, 0o700])
+
+    def test_handoff_recreates_scratch_removed_by_sweep(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        scratch = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"] / "scratch"
+        shutil.rmtree(scratch)
+        result = self.retry()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["checkpoint_id"], initial["checkpoint_id"])
+        self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
+
+    def test_handoff_rejects_symlinked_storage_before_worker_stop(self):
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        directory = self.root / ".conductor/claude-dispatch" / initial["checkpoint_id"]
+        outside = self.root / "outside"
+        outside.mkdir(mode=0o755)
+        for path in (directory / "scratch", directory):
+            with self.subTest(path=path):
+                moved = path.with_name("moved")
+                path.rename(moved)
+                path.symlink_to(outside)
+                result = self.retry()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("symlink", result.stderr)
+                self.assertFalse(Path(self.env["STOPPED"]).exists())
+                self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o755)
+                path.unlink()
+                moved.rename(path)
+
+    def test_handoff_storage_preflight_refuses_a_foreign_owner(self):
+        scratch = self.root / ".conductor/claude-dispatch/run/scratch"
+        scratch.mkdir(parents=True, mode=0o755)
+        scratch.parent.chmod(0o755)
+        lstat = Path.lstat
+        for path in (scratch.parent, scratch):
+            with self.subTest(path=path):
+                def foreign_owner(candidate):
+                    info = lstat(candidate)
+                    if candidate == path:
+                        return os.stat_result((*info[:4], os.geteuid() + 1, *info[5:]))
+                    return info
+                with patch.object(Path, "lstat", foreign_owner):
+                    with self.assertRaisesRegex(dispatch.DispatchError, "owned by the current user"):
+                        dispatch._prepare_scratch(scratch, True, False, preflight=True)
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o755)
+
+    def test_p20_flags_accumulate(self):
+        self.env["FAKE_FLAG_AT_START"] = "test_weakening"
+        self.prepare_retry()
+        [initial] = self.records("ORCA_LEDGER")
+        flags = self.root / ".conductor/hook-flags.jsonl"
+
+        def hop(*args):
+            result = self.retry(*args)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rows = self.records("ORCA_LEDGER")
+            newest = rows[-1]
+            for i, row in enumerate(rows[:-1]):
+                if row["dispatch"] == "ctx_old":
+                    row["dispatch"] = f"ctx_hist{i}"
+            rows[-1] = dict(newest, dispatch="ctx_old")
+            Path(self.env["ORCA_LEDGER"]).write_text("".join(json.dumps(row) + "\n" for row in rows))
+            Path(self.env["STOPPED"]).unlink()
+            Path(self.env["QUOTA_STATE"]).unlink(missing_ok=True)
+            return newest
+
+        self.assertEqual(hop()["flags"], ["test_weakening"])
+        self.env.pop("FAKE_FLAG_AT_START")
+        for flag in (None, "guard_tamper"):
+            with self.subTest(flag=flag):
+                raw = self.native_usage()
+                for report in raw["reports"]:
+                    if report["provider"] == "devin":
+                        report["metadata"]["overageBalanceUsd"] = -.2
+                self.write_json(self.env["USAGE"], raw)
+                if flag:
+                    self.env["FAKE_FLAG_AT_START"] = flag
+                claude = hop("--running-credential", "101")
+                self.assertNotIn("flags", claude)
+                self.assertEqual(claude["hook_context_id"], initial["hook_context_id"])
+                self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY)))
+                self.assertEqual(hop().get("flags", []), [flag] if flag else [])
+        self.assertEqual([json.loads(line)["flag"] for line in flags.read_text().splitlines()],
+                         ["test_weakening", "guard_tamper"])
+
+    def test_handoff_back_to_claude_reuses_writable_checkpoint_and_scratch(self):
+        self.prepare_retry()
+        [original] = self.records("ORCA_LEDGER")
+        checkpoint_id = original["checkpoint_id"]
+        directory = self.root / ".conductor/claude-dispatch" / checkpoint_id
+        evidence = directory / "scratch/evidence"
+        evidence.write_text("keep")
+        # Model a stopped Devin retry retaining the first launch's validated Claude scope.
+        predecessor = dict(original, model_launched=f"devin/{SONNET.split('/', 1)[1]}", provider="devin")
+        del predecessor["hook_context_id"]
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(predecessor) + "\n")
+        raw = self.native_usage()
+        for report in raw["reports"]:
+            if report["provider"] == "devin":
+                report["metadata"]["overageBalanceUsd"] = -.2
+        self.write_json(self.env["USAGE"], raw)
+        scope, run = directory / "scope.json", directory / "run.json"
+        scope.write_text("old")
+        run.write_text("old")
+        with scope.open() as old_scope, run.open() as old_run:
+            result = self.retry("--running-credential", "101")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            replacement = self.records("ORCA_LEDGER")[-1]
+            self.assertEqual((replacement["model_launched"], replacement["hook_context_id"]), (SONNET, checkpoint_id))
+            self.assertEqual((old_scope.read(), old_run.read()), ("old", "old"))
+        self.assertEqual(evidence.read_text(), "keep")
+        checkpoint = self.root.resolve() / "checkpoints" / f"{checkpoint_id}.md"
+        self.assertEqual(json.loads(run.read_text()), dict(schema_version=1, dispatch_id=checkpoint_id,
+                                                            checkpoint=str(checkpoint)))
+        self.assertEqual(json.loads(scope.read_text())["files_in_scope"], ["src/fixture.py"])
+        self.assertEqual(set(p.name for p in directory.iterdir()), {"scope.json", "run.json", "scratch"})
+        settings = json.loads(Path(self.env["GUARD_AT_START"]).read_text())["settings"]
+        worktree = Path(self.env["FAKE_NEW_WORKTREE"].split("::", 1)[1])
+        for path in (checkpoint, evidence):
+            payload = dict(cwd=str(worktree), session_id="fixture", hook_event_name="PreToolUse",
+                           tool_name="Write", tool_input=dict(file_path=str(path), content="new evidence"))
+            guard = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "hooks/claude-code/conductor_guard.py"), "pre"],
+                                   input=json.dumps(payload), env=dict(self.env, **settings["env"]),
+                                   text=True, capture_output=True)
+            self.assertEqual((guard.returncode, guard.stdout), (0, ""), guard.stdout + guard.stderr)
+
     def test_handoff_folds_only_predecessor_hook_kinds(self):
         self.prepare_retry()
         [initial] = self.records("ORCA_LEDGER")
@@ -2492,6 +3605,27 @@ class DispatchTest(unittest.TestCase):
         self.assertNotIn("flags", original)
         self.assertEqual(replacement["retry_of"], original["dispatch"])
         self.assertEqual(replacement["flags"], ["guard_tamper", "test_weakening"])
+
+    def test_handoff_warns_if_predecessor_hook_log_was_replaced_or_truncated(self):
+        old = dict(hook_context_id="hook", checkpoint_id="hook", attempt=3, quota_task="task")
+        flag = json.dumps(dict(schema_version=1, dispatch="hook", task="task", flag="test_weakening")) + "\n"
+        for change in ("replace", "truncate"):
+            with self.subTest(change=change), patch.object(dispatch.common, "HOME", str(self.root)):
+                path = self.root / ".conductor/hook-flags.jsonl"
+                path.parent.mkdir(mode=0o700, exist_ok=True)
+                path.write_text("\n" * len(flag) + flag)
+                old["hook_flags_start"] = dispatch._hook_flags_start()
+                if change == "replace":
+                    path.rename(path.with_suffix(".old"))
+                    path.write_text("\n" * (2 * len(flag)) + flag)
+                else:
+                    path.write_text(flag)
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    self.assertEqual(dispatch._handoff_hook_flags(old), [])
+                self.assertEqual(stderr.getvalue().splitlines(), [
+                    "dispatch: could not read predecessor's Claude hook flags: hook log was replaced or truncated"
+                ])
 
     def test_handoff_retry_of_preserves_predecessor_lineage_and_round(self):
         self.write_json(self.task, {"id": "T-repair-v2", "lineage": "T-original", "role": "implement", "send_backs": 2})
@@ -2808,7 +3942,7 @@ else:
         self.exact_quota()
         preview = self.exact_launch(scope, receipt)
         self.assertEqual(preview.returncode, 0, preview.stderr)
-        create, adopt = [shlex.split(line) for line in preview.stdout.splitlines()]
+        create, adopt = [shlex.split(line) for line in preview.stdout.splitlines() if not line.startswith("mkdir ")]
         self.assertEqual(create[1:3], ["terminal", "create"])
         self.assertEqual(create[create.index("--worktree") + 1], scope[7])
         argv = shlex.split(create[create.index("--command") + 1])
@@ -2828,6 +3962,10 @@ else:
         self.assertIn("Original assignment.", start["spec"])
         [row] = self.records("ORCA_LEDGER")
         self.assertIn(row["checkpoint_id"] + ".md", start["spec"])
+        scratch = self.root.resolve() / ".conductor/claude-dispatch" / row["checkpoint_id"] / "scratch"
+        self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
+        self.assertIn(f"`{scratch}`", start["spec"])
+        self.assertNotIn("hook_context_id", row)
         self.assertEqual((row["model_launched"], row["model_actual"], row["decision_id"]), (EXACT, "unknown", receipt))
         self.assertEqual(saved.read_bytes(), original)
         used = self.decision_file(receipt).with_suffix(".used")
@@ -3495,7 +4633,7 @@ else:
                 self.assertEqual(replay.returncode, 9, replay.stderr)
         self.assertEqual(len(self.starts()), starts)
 
-    def test_owner_risk_flags_of_the_item_stay_sticky_after_the_tag_is_dropped(self):
+    def test_owner_risk_flags_stay_sticky_after_the_tag_is_dropped(self):
         for tags, flag in ((["security"], "high_risk"), (["prod"], "prod"), (["new_permission"], "new_permission")):
             with self.subTest(flag=flag):
                 shutil.rmtree(self.root / ".conductor", ignore_errors=True)
@@ -3512,6 +4650,16 @@ else:
         decision = self.approved()
         original = self.task.read_bytes()
         self.review_task("T-sibling", tags=["waive_review"])
+        self.assertEqual(self.launch().returncode, 4)
+        self.task.write_bytes(original)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_new_permission_history_on_sibling_does_not_invalidate_owner_receipt(self):
+        self.escalate()
+        decision = self.approved()
+        original = self.task.read_bytes()
+        self.review_task("T-sibling", tags=["new_permission"])
         self.assertEqual(self.launch().returncode, 4)
         self.task.write_bytes(original)
         result = self.launch("--decision", decision)

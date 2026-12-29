@@ -301,6 +301,73 @@ observer runs, write a run journal, or emit a trace. Orca `worker-start --agent`
 does not accept per-launch environment or command overrides; wrapping the actual
 worker process for telemetry requires support at the Orca launcher.
 
+### Local session effectiveness and dispatch outcomes
+
+`bin/session-report` reads the personal ledger and owned local session buckets
+for the last seven rolling days. Use `--by-task` for item/lineage summaries and
+per-dispatch metrics, and `--since`/`--as-of` to pin a launch window. `--profile`
+scopes the report; journals in or below another company's worktree and journals
+in shared worktrees are excluded. Ambiguous and reused journals are not billed
+to any candidate. The report prints coverage,
+nearest-rank p50/p95 over observed sessions, and wall time alongside active
+time (wall time minus each gap strictly longer than 15 minutes). Orca launch
+and completion timestamps bound measured activity when available. Model groups
+use the launch selector; attempt details list the observed models. OMP
+auxiliary model requests and persisted subagents are counted; unpersisted
+activity cannot be measured. Usage counts and USD estimates are based on
+recorded data, not invoices or subscription limits; missing estimates are `NA`.
+
+To require a final result before starting another implement/repair on the same
+item and lineage, add `"require_outcome_from": "<UTC rollout timestamp>"` to
+`profiles/<profile>.json` in the policy directory. A set
+`CONDUCTOR_REQUIRE_OUTCOME_FROM` overrides the profile, even when set to an
+empty string to disable the gate. With neither setting, the gate is disabled.
+Pre-cutoff launches, review dispatches, and quota handoffs are not blocked.
+A future cutoff warns and leaves the gate inactive. A missing lineage warns and
+falls back to the task ID when present; set an explicit lineage to match after
+a task ID change. Unconfirmed Orca status warns and allows the launch. The gate
+and report skip malformed or incomplete ledger rows and warn with the count.
+
+After observing the review, test artifact, or owner decision, record the
+outcome of the exact ended dispatch (uses the same `ORCA_LEDGER` as `dispatch`):
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --outcome send_back --evidence review:ctx_review
+```
+
+Use `accepted`, `send_back`, `failed`, or `abandoned`. The reference identifies
+the evidence the operator inspected; the command verifies the Orca dispatch
+state, not the evidence contents. Neither `worker_done` nor `observer-run`
+exit status is a final outcome. Legacy final ledger rows without evidence still open the gate
+for compatibility; the gate alone does not guarantee evidence exists.
+
+Identical result retries are idempotent. To correct a mistake, use `--replace LINE`
+with the current result's 1-based ledger line (reported when an ordinary write
+conflicts) and a new evidence reference:
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --replace 42 --outcome accepted --evidence test:rerun
+```
+
+This appends a result that references the superseded line; the old line stays
+intact. The report and gate use the new result. A concurrent correction that
+already replaced the named line makes a second correction fail as stale.
+
+Counts use the latest launch per job (item, lineage and role) in each view.
+Only `implement` and `fix` role/model groups show a `success` fraction:
+`accepted / final`, with `final` and `missing` shown alongside it. Review
+conclusions show `accepted`, `send_back`, and `missing` counts, not successes.
+`overdue` lists dispatches confirmed ended over 24 hours ago without a result
+or a successor linked by `retry_of`. `overdue_unknown` counts dispatches launched
+over 24 hours ago that have no result or successor and whose status is unknown.
+A terminal dispatch with no usable end time is also unknown. The report warns
+once with the total number of unknown statuses and excludes those attempts from
+usage and time metrics; an otherwise matching session is marked `status_unknown`.
+Repair rounds report the highest recorded
+round per writer lineage in each group, without counting its quota handoffs.
+
 See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
 
 ## Orca-launched workers (owner applies; nothing here was applied)
@@ -376,3 +443,9 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 * Single-token string fields remain sender-chosen (see Value rules).
 * Ledger delivery is at-least-once, not exactly-once.
 * SQLite, not Postgres, backs Phoenix.
+* N4: A zero-token OMP call with zero recorded cost can make a session's estimated cost `NA`.
+* N6: Parallel reviews for the same item and lineage collapse to the latest review in a summary.
+* N8: Session matching by cwd and time can include an unrelated manually opened session even if the model differs.
+* N13: The 30-second Orca query deadline can leave run status `NA`. Metrics and
+  the confirmed overdue list are incomplete when the report warns about unknown status.
+* N14: Cost recorded only on a pending run row is not reflected in the report's `paid_usd`.

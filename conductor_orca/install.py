@@ -123,8 +123,8 @@ def _inputs(args):
 def check_prerequisites(inputs):
     """Raise Missing naming every unmet prerequisite; read-only."""
     problems = []
-    if sys.version_info < (3, 8):
-        problems.append("python >= 3.8 required (tested on 3.12), found %s" % sys.version.split()[0])
+    if sys.version_info < (3, 11):
+        problems.append("python >= 3.11 required (tested on 3.12), found %s" % sys.version.split()[0])
     try:
         import yaml  # noqa: F401
         have_yaml = True

@@ -5,6 +5,7 @@ exhausted repair rounds point to the owner. Unroutable inputs are refused.
 Every non-preview decision is appended to the local route decision store.
 """
 import fcntl
+from hashlib import sha256
 import json
 import math
 import os
@@ -24,8 +25,13 @@ OWNER_INSTRUCTIONS = ("ask the owner on this bot's own item (needs-you); once ap
 REVIEW_WAIVER = "waive_review"
 OWNER_ONLY_TAGS = {"new_permission", "prod", REVIEW_WAIVER}
 OWNER_FLAGS = OWNER_ONLY_TAGS | {"high_risk"}
+ITEM_OWNER_FLAGS = {"high_risk", "prod"}
 REPAIR_LIMIT = "repair_rounds_exhausted"
-REPAIR_STOP = "ask the owner on this bot's own item (needs-you) whether to stop or re-scope; no routing receipt can extend the limit"
+REPAIR_APPROVAL_TEXT = "Duyệt thêm một vòng"
+REPAIR_PREFLIGHT = b"dispatch preflight v2\n"
+REPAIR_STOP = (f"{REPAIR_LIMIT}: ask the owner on this bot's own item (needs-you) to choose "
+               f'"{REPAIR_APPROVAL_TEXT}" for the next Opus round; '
+               "use route-decision record --approver owner --owner-ref <event ID>")
 CONTEXT_LIMIT = "context_over_pool_limit"
 UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_unavailable", "invalid_jev_response",
               "invalid_choice"}
@@ -112,23 +118,42 @@ def audit_rows(profile, item, path):
 def audit_history(task, profile, item, path=None):
     context = {key: task[key] for key in TASK_FIELDS if key in task}
     lineage = task_lineage(task)
+    task_id = task.get("id")
     latest, flags, observed = None, set(), 0
+    sibling_permission = False
     for row in audit_rows(profile, item, path or default_log_path()):
         audited = row["task"]
-        if audited == context:
+        exact = audited == context
+        same_task = exact or (task_id and audited.get("id") == task_id)
+        try:
+            audited_lineage = task_lineage(audited)
+        except ValueError:
+            audited_lineage = None  # Malformed history cannot narrow the scope of an owner flag.
+        same_lineage = lineage is not None and audited_lineage == lineage
+        risks, reasons = row["risk_flags"], row.get("escalation_reasons", ())
+        if exact:
             latest = row
-        if audited == context or (task.get("id") and audited.get("id") == task["id"]):
-            flags.update(row["risk_flags"])
-        flags.update(OWNER_FLAGS.intersection(row["risk_flags"]))
-        flags.update(OWNER_FLAGS.intersection(row.get("escalation_reasons", ())))
-        if lineage is not None and row["role"] == "implement" and task_lineage(audited) == lineage:
-            observed = max(observed, repair_round(audited))
+        if same_task:
+            flags.update(risks)
+        flags.update(ITEM_OWNER_FLAGS.intersection(risks))
+        flags.update(ITEM_OWNER_FLAGS.intersection(reasons))
+        if "new_permission" in risks or "new_permission" in reasons:
+            if same_task or same_lineage or lineage is None or audited_lineage is None:
+                flags.add("new_permission")
+            else:
+                sibling_permission = True
+        if same_lineage and row["role"] == "implement":
+            count = repair_round(audited)
+            if count <= MAX_REPAIR_ROUNDS:
+                observed = max(observed, count)   # Beyond the limit, an audit row is not a claimed round.
     # A review waiver is the current task's own request, not a risk of the item: only its tags carry it, never a row.
     # Rows written before this rule hold inherited copies, and the log is append-only.
     flags.discard(REVIEW_WAIVER)
-    if REVIEW_WAIVER in (task.get("tags") or ()):
-        flags.add(REVIEW_WAIVER)
-    return latest, flags, observed
+    tags = task.get("tags") or ()
+    for flag in (REVIEW_WAIVER, "new_permission"):
+        if flag in tags:
+            flags.add(flag)
+    return latest, flags, observed, sibling_permission and "new_permission" not in flags
 
 
 def task_lineage(task):
@@ -147,6 +172,11 @@ def repair_round(task):
     if type(count) is not int or count < 0:
         raise ValueError("send_backs must be a nonnegative integer")
     return count
+
+
+def repair_path(profile, item, lineage, round_number):
+    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
+    return state_directory() / "repair-rounds" / key
 
 
 def repair_block(task, observed):
@@ -207,7 +237,7 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     min_conf = _number(jev_policy.get("min_confidence"))
     min_conf = 0.7 if min_conf is None else min_conf
     path = log_path or default_log_path()
-    _, prior_flags, observed = audit_history(task, profile, item, path)
+    _, prior_flags, observed, permission_not_inherited = audit_history(task, profile, item, path)
     owner.update(OWNER_FLAGS.intersection(prior_flags))
     repair = repair_block(task, observed)
     refused = []
@@ -272,6 +302,8 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
               "decided_by": "rule_table" if escalation or refused or soft else "jev",
               "selector": default["selector"], "fallback_chain": default["fallback_chain"],
               "risk_flags": flags, "escalate_to": escalation, "escalation_reasons": reasons}
+    if permission_not_inherited:
+        result["history_flags_not_inherited"] = ["new_permission"]
     if repair == REPAIR_LIMIT:
         result["approval_instructions"] = REPAIR_STOP
     elif owner:

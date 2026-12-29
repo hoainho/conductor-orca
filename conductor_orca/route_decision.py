@@ -11,9 +11,10 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 import uuid
 
-from . import common, model_route, quota, routing
+from . import common, ledger, model_route, quota, routing
 
 REFUSED = 9
 SELECTOR_PATTERN = r"[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+"
@@ -133,10 +134,11 @@ def _copied_waiver(task, flags):
 
 
 def _audit(task, profile, item):
-    latest, flags, observed = model_route.audit_history(task, profile, item)
+    latest, flags, observed, _ = model_route.audit_history(task, profile, item)
     if latest is None:
         raise DecisionError("no recorded escalation or Jev route for this task, profile and item")
-    if block := model_route.repair_block(task, observed):
+    block = model_route.repair_block(task, observed)
+    if block and block != model_route.REPAIR_LIMIT:
         raise DecisionError(f"route decision cannot bypass {block}")
     refused = set(latest.get("refusal_reasons") or ()) | model_route.UNROUTABLE.intersection(latest["escalation_reasons"])
     if task.get("budget_exceeded"):
@@ -179,7 +181,7 @@ def _item_events(orca, item):
         asked.add(after)
 
 
-def _owner_comment(item, event_id):
+def _owner_event(item, event_id):
     orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
     try:
         for event in _item_events(orca, item):
@@ -187,11 +189,58 @@ def _owner_comment(item, event_id):
                 if event["actor"]["kind"] == "owner" and event["kind"] == "commented":
                     text = event["data"]["text"]
                     if isinstance(text, str) and text.strip():
-                        return text
+                        return text, event.get("at")
                 break
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
         raise DecisionError("could not verify owner approval with Orca") from exc
     raise DecisionError("owner event is missing or is not an owner comment on this item")
+
+
+def _owner_comment(item, event_id):
+    text, _ = _owner_event(item, event_id)
+    return text
+
+
+def standing_review_approval(approval, route, rules):
+    """Return the audit binding for a live standing approval on the profile's configured item."""
+    if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256"}:
+        return None
+    approval_item, event, digest = approval["item"], approval["event"], approval["text_sha256"]
+    if not (type(approval_item) is int and approval_item > 0
+            and isinstance(event, str) and re.fullmatch(r"e[0-9]+", event)
+            and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)):
+        return None
+    if (not isinstance(route, dict) or route.get("escalate_to") != "owner" or route.get("refusal_reasons")
+            or route.get("role") != "review"):
+        return None
+    selector = route.get("selector")
+    if not isinstance(selector, str) or not _native_astra_ordinary_effort(selector):
+        return None
+    # These are the table's non-owner notes. An unknown reason is not approval to start.
+    notes = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidence", "sent_back_twice"}
+    reasons = route.get("escalation_reasons")
+    if not isinstance(reasons, list) or "high_risk" not in reasons or any(
+            not isinstance(reason, str) or reason != "high_risk" and reason not in notes for reason in reasons):
+        return None
+    task = route.get("task")
+    writer = task.get("writer_model") if isinstance(task, dict) else None
+    if not isinstance(writer, str):
+        return None
+    writer_key = routing.model_key(writer, rules)
+    if writer_key is None or rules["models"][writer_key]["family"] in (None, "", "gpt"):
+        return None
+    base, colon, _ = writer.partition(":")
+    model = rules["models"][writer_key]
+    if base not in (writer_key, model["native"], model.get("devin")) or colon and not _ordinary_effort(writer):
+        return None
+    digest = digest.lower()
+    try:
+        text = _owner_comment(approval_item, event)
+        if sha256(text.encode("utf-8")).hexdigest() == digest:
+            return {"item": approval_item, "event": event, "text_sha256": digest}
+    except (DecisionError, UnicodeError):
+        pass
+    return None
 
 
 def _directory():
@@ -231,13 +280,82 @@ def _publish(path, data):
         Path(tmp).unlink()
 
 
-def _read_private(path):
+def _read_private(path, *, with_stat=False):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as handle:
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.geteuid():
-            raise DecisionError("route decision store requires a regular 0600 file owned by the current user")
-        return handle.read()
+            raise DecisionError("approval state requires a regular 0600 file owned by the current user")
+        data = handle.read()
+        return (data, info) if with_stat else data
+
+
+def _legacy_repair_tasks(profile, item, lineage, number, claim_ns):
+    # Old claims did not record the task ID. Use matching launch evidence, not attempted model routes.
+    try:
+        with open(common.ledger_path(), "rb") as handle:
+            fcntl.flock(handle, fcntl.LOCK_SH)
+            return {row.get("quota_task") for _, row in ledger.dispatch_records(handle)
+                    if row.get("dispatch_event") == "dispatch" and row["company"] == profile
+                    and row["role"] == "implement" and ledger.work_key(row) == (str(item), lineage)
+                    and row.get("repair_round") == number
+                    and ledger.timestamp(row["ts"]).timestamp() >= claim_ns / 1_000_000_000}
+    except FileNotFoundError:
+        return set()
+
+
+def _previous_repair_claim(binding):
+    profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
+    try:
+        data, info = _read_private(model_route.repair_path(profile, item, lineage, number - 1), with_stat=True)
+    except FileNotFoundError as exc:
+        raise DecisionError("approve only the next unclaimed repair round after a claimed predecessor") from exc
+    if number == model_route.MAX_REPAIR_ROUNDS + 1 and data in (b"", b"dispatch reservation v1\n"):
+        tasks = _legacy_repair_tasks(profile, item, lineage, number - 1, info.st_mtime_ns)
+        same_task = tasks == {binding["task"]}
+    elif data == model_route.REPAIR_PREFLIGHT:
+        raise DecisionError("the previous repair round is still in preflight")
+    else:
+        same_task = json.loads(data) == {"task": binding["task"]}
+    if not same_task:
+        raise DecisionError("the previous repair round must be verified on the same task and lineage")
+    return info.st_mtime_ns
+
+
+def _repair_predecessor(binding):
+    number = binding["repair_round"]
+    path = model_route.repair_path(binding["profile"], binding["item"], binding["lineage"], number)
+    if os.path.lexists(path):
+        raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
+    return _previous_repair_claim(binding)
+
+
+def _repair_approval(task, binding, selector, rules, text, event_at):
+    number = model_route.repair_round(task)
+    if number <= model_route.MAX_REPAIR_ROUNDS:
+        return {}
+    if unicodedata.normalize("NFC", text.strip()) != model_route.REPAIR_APPROVAL_TEXT:
+        raise DecisionError(f'owner must choose the exact Needs-you option "{model_route.REPAIR_APPROVAL_TEXT}"')
+    task_id, lineage = task.get("id"), model_route.task_lineage(task)
+    if not isinstance(task_id, str) or not task_id.strip() or lineage is None:
+        raise DecisionError("repair approval requires a stable task ID and lineage")
+    route = routing.default_route(task, rules)
+    if served_model(selector, rules) != route["model"]:
+        raise DecisionError("repair approval cannot replace the mandatory Opus model")
+    if int(task.get("context_tokens") or 0) > routing.context_limit(selector, rules):
+        raise DecisionError("mandatory Opus route cannot fit the requested context")
+    if type(event_at) is not int or event_at <= 0:
+        raise DecisionError("could not verify the owner event timestamp")
+    repair = dict(task=task_id, lineage=lineage, repair_round=number, owner_event_at=event_at)
+    mtime = _repair_predecessor(dict(binding, **repair))
+    if event_at * 1_000_000 <= mtime:
+        raise DecisionError("owner event must be newer than the previous repair round claim")
+    return dict(repair, previous_claim_mtime_ns=mtime)
+
+
+def verify_repair_predecessor(record):
+    if _repair_predecessor(record) != record["previous_claim_mtime_ns"]:
+        raise DecisionError("previous repair claim changed; record a fresh owner decision")
 
 
 def _reject_legacy_owner_event(directory, item, event_id):
@@ -287,8 +405,9 @@ def _record(args):
     claim = _owner_claim_path(directory, args.item, args.owner_ref)
     if os.path.lexists(claim):
         raise DecisionError("owner event already claimed by a route decision")
-    text = _owner_comment(args.item, args.owner_ref)
+    text, event_at = _owner_event(args.item, args.owner_ref)
     _require_exact_approval(text, approval)
+    binding.update(_repair_approval(task, binding, args.selector, rules, text, event_at))
     if args.dry_run:
         return dict(binding, dry_run=True)
     decision_id, now = uuid.uuid4().hex, int(time.time())
@@ -319,7 +438,7 @@ def _available(record, used):
         raise DecisionError("route decision expired")
 
 
-def load(decision_id, task, binding, expected_selector):
+def load(decision_id, task, binding, expected_selector, rules):
     path = _path(decision_id)
     try:
         encoded = _read_private(path)
@@ -362,10 +481,13 @@ def load(decision_id, task, binding, expected_selector):
         raise DecisionError("owner event claim missing; record a new decision") from exc
     if claimed_id != decision_id.encode("ascii"):
         raise DecisionError("owner event claim does not match this decision")
-    text = _owner_comment(binding["item"], record["owner_ref"])
+    text, event_at = _owner_event(binding["item"], record["owner_ref"])
     if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
         raise DecisionError("owner event text changed since the decision was recorded")
     _require_exact_approval(text, approval)
+    repair = _repair_approval(task, binding, record["selector"], rules, text, event_at)
+    if any(record.get(key) != value or type(record[key]) is not type(value) for key, value in repair.items()):
+        raise DecisionError("repair approval binding changed; record a fresh owner decision")
     if new_flags := flags - recorded_flags:
         raise DecisionError("new risk flags require another decision: " + ", ".join(sorted(new_flags)))
     return record

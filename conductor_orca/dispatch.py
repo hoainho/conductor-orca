@@ -18,7 +18,8 @@ import sys
 import tempfile
 import uuid
 
-from . import common, devin, ledger, model_route, quota, route_decision, routing
+from . import common, devin, ledger, model_route, quota, recall, route_decision, routing
+from .disk_gc_references import HOME_PREFIX, PATHS
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 CLAUDE_WRITERS = frozenset(("implement", "debug", "mechanical", "chore"))
@@ -130,9 +131,9 @@ def _preview_route(args, task, rules=None):
                     os.environ[key] = value
 
 
-def _route(args, task_json, task):
+def _route(args, task_json, task, profile, rules):
     if args.dry_run:
-        route = _preview_route(args, task)
+        route = _preview_route(args, task, rules)
         status = model_route.exit_code(route)
         output = json.dumps(route, ensure_ascii=False, indent=1) + "\n"
     else:
@@ -145,7 +146,10 @@ def _route(args, task_json, task):
                 route = json.loads(output)
             except ValueError:
                 pass
-    return _accept_route(route, status, output)
+    if status == ESCALATE and (standing := route_decision.standing_review_approval(
+            profile.get("standing_review_approval"), route, rules)):
+        return route, standing
+    return _accept_route(route, status, output), None
 
 
 def _flip_checked_route(args, task, rules):
@@ -316,19 +320,20 @@ def _preflight(args):
 
 def _scope_owner_report(args, error):
     # Scope is still the first gate. Inspect only already-known owner flags; never call Jev or touch a receipt.
-    try:
-        _, history, _ = model_route.audit_history({}, args.profile, args.item)
-    except (OSError, KeyError, TypeError, ValueError, AttributeError):
-        history = set()
-    flags = model_route.OWNER_FLAGS.intersection(history)
+    task, flags = {}, set()
     try:
         task_path = Path(args.task_json)
-        if task_path.is_file():
-            task = common.load_json(task_path)
-            if isinstance(task, dict):
-                flags.update(model_route.task_owner_flags(task, quota.load_rules()))
+        if task_path.is_file() and isinstance(candidate := common.load_json(task_path), dict):
+            flags = model_route.task_owner_flags(candidate, quota.load_rules())
+            model_route.task_lineage(candidate)
+            task = candidate  # Only valid input can narrow the diagnostic history.
     except (OSError, ValueError):
         pass  # Bad diagnostic input cannot replace the scope refusal.
+    try:
+        _, history, _, _ = model_route.audit_history(task, args.profile, args.item)
+        flags.update(model_route.OWNER_FLAGS.intersection(history))
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        pass
     if flags:
         print(json.dumps({"refusal_reasons": ["scope_refused"], "error": str(error), "escalate_to": None,
                           "escalation_reasons": sorted(flags), "approval_exit": ESCALATE,
@@ -340,7 +345,7 @@ def _approved_route(args, rules):
     try:
         task, spec, binding = route_decision.snapshot(
             args.task_json, args.spec_file, args.profile, args.item, args.repo, args.worktree)
-        decision = route_decision.load(args.decision, task, binding, args.selector)
+        decision = route_decision.load(args.decision, task, binding, args.selector, rules)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
         if route_decision.requires_exact_lane(role, selected):
@@ -370,7 +375,40 @@ def _checkpoint_path(checkpoint_id):
     return Path(common.ledger_path()).resolve().parent / "checkpoints" / (str(uuid.UUID(checkpoint_id)) + ".md")
 
 
-def _checkpoint_spec(spec, path):
+def _scratch_path(checkpoint_id):
+    return model_route.state_directory().resolve() / "claude-dispatch" / checkpoint_id / "scratch"
+
+
+def _unowned_storage(spec):
+    home = Path(common.HOME)
+    state = home / ".conductor"
+    checkpoints, scratch = state / "checkpoints", state / "scratch"
+    for match in PATHS.finditer(spec):
+        token = (match["path"] or match[0].rstrip(".!?*…“”‘’—–。！？")).replace(r"\ ", " ")
+        path = Path(os.path.normpath(HOME_PREFIX.sub(lambda _: str(home), token)))
+        if not (path.is_relative_to(scratch) or path.is_relative_to(checkpoints)):
+            continue
+        try:
+            if (path.name == "input" and path.is_dir()) or (
+                    "input" in path.parts and any(p.name == "input" and p.is_relative_to(state) and p.is_dir()
+                                                  for p in path.parents)):
+                continue
+        except (OSError, ValueError):
+            pass
+        if not token.endswith("/"):
+            if path.parent == checkpoints and re.fullmatch(
+                    r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\.md", path.name):
+                continue
+            try:
+                if stat.S_ISREG(path.lstat().st_mode):
+                    continue
+            except (OSError, ValueError):
+                pass
+        return True
+    return False
+
+
+def _checkpoint_spec(spec, path, scratch, evidence):
     return f"""{spec.rstrip()}
 
 ## Checkpoint and quota handoff
@@ -383,12 +421,13 @@ Task, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,
 exact next step, decisions and reasons, failed approaches, last test command
 and result, and which model wrote which files. On a quota handoff, finish the
 current step, write the checkpoint, and stop. Never start a second writer.
-"""
 
-
-def _repair_path(profile, item, lineage, round_number):
-    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
-    return model_route.state_directory() / "repair-rounds" / key
+## Thư mục tạm của lượt này
+Đặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `{scratch}`.
+`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục
+đã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.
+Không tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.
+""" + evidence
 
 
 def _repeated_repair(round_number):
@@ -410,43 +449,49 @@ def _repair_lock(directory, mode):
 
 
 @contextmanager
-def _reserve_repair(path, round_number):
-    retained = False
-
-    def retain():
-        nonlocal retained
-        retained = True
-
+def _reserve_repair(path, row, decision):
     if path is None:
-        yield retain
+        yield lambda: None
         return
+    retained = False
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with _repair_lock(path.parent, fcntl.LOCK_SH) as directory:
+        if row["repair_round"] > model_route.MAX_REPAIR_ROUNDS:
+            route_decision.verify_repair_predecessor(decision)
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            _repeated_repair(round_number)
+            _repeated_repair(row["repair_round"])
         try:
-            # Old claims were empty even after worker-start. Never let recovery mistake a new
-            # attempt for one of those: persist this marker before a worker can be invoked.
             with os.fdopen(fd, "wb") as handle:
-                handle.write(b"dispatch reservation v1\n")
+                # Mark a reservation as preflight, then bind the task durably before launch is possible.
+                handle.write(model_route.REPAIR_PREFLIGHT)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.fsync(directory)
-            yield retain
+                os.fsync(directory)
+
+                def retain():
+                    nonlocal retained
+                    handle.seek(0)
+                    handle.write((json.dumps({"task": row["quota_task"]}) + "\n").encode("utf-8"))
+                    handle.truncate()
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                    retained = True
+
+                yield retain
         finally:
             if not retained:
                 path.unlink()
 
 
-def _prove_original_worktree(proof):
-    """Bind the claimed target to the legacy existing-worktree preflight log."""
-    error = "original dispatch log does not prove the refused attempt targeted this existing worktree"
+def _prove_original_worktree(proof, *, preflight):
+    """Bind the target to the original preflight trace; only v2 preflight can recover a create."""
+    error = "original dispatch log does not prove the recovery worktree and that setup stopped before worker-start"
     value = proof.get("dispatch_log")
     if not isinstance(value, str) or not Path(value).is_absolute() or not Path(value).is_file():
         raise DispatchError(error, 7)
-    checked = False
+    target = None
     try:
         with open(value, encoding="utf-8") as log:
             for line in log:
@@ -454,16 +499,48 @@ def _prove_original_worktree(proof):
                     argv = shlex.split(line)
                 except ValueError:
                     continue  # Not one of the command traces printed by dispatch.
-                if argv[1:3] in (["worktree", "create"], ["orchestration", "worker-start"]):
+                if argv[1:3] == ["orchestration", "worker-start"]:
                     raise DispatchError(error, 7)
-                if argv[1:3] == ["agent", "list"]:
-                    if checked or argv[3:] != ["--environment", "local", "--worktree", proof["worktree"], "--json"]:
+                if argv[1:3] == ["worktree", "create"]:
+                    if (not preflight or target is not None or argv[3:6] != ["--environment", "local", "--name"]
+                            or argv[7:8] != ["--repo"] or argv[9:] not in (["--json"], ["--no-parent", "--json"])
+                            or not re.fullmatch(r"id:[^\s:]+", argv[8])
+                            or not re.fullmatch(r"conductor-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", argv[6])):
                         raise DispatchError(error, 7)
-                    checked = True
+                    target = argv[8], "name:" + argv[6]
+                if argv[1:3] == ["agent", "list"]:
+                    worktree = proof["worktree"]
+                    if (target is not None or worktree is None
+                            or argv[3:] != ["--environment", "local", "--worktree", worktree, "--json"]):
+                        raise DispatchError(error, 7)
+                    target = worktree.split("::", 1)[0], worktree
     except (OSError, UnicodeError) as exc:
         raise DispatchError(error, 7) from exc
-    if not checked:
+    if target is None:
         raise DispatchError(error, 7)
+    return target
+
+
+def _recovery_worktree(repo, selector, worktree):
+    if selector.startswith("name:"):
+        result = _run(_local("worktree", "show", "--worktree", selector))
+        if result.returncode:
+            try:
+                reply = json.loads(result.stdout)
+            except ValueError:
+                reply = None
+            if (worktree is None and _field(reply, "ok") is False
+                    and _field(reply, "error", "code") == "selector_not_found"
+                    and _field(reply, "error", "data", "selector") == selector):
+                return None
+        shown = _orca_result(result)
+    else:
+        shown = _show("worktree", "show", "--worktree", selector)
+    current = shown.get("worktree") or {}
+    if (worktree is None or current.get("hostId") != "local" or current.get("id") != worktree[3:]
+            or current.get("repoId") != repo[3:]):
+        raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
+    return worktree.split("::", 1)[1]
 
 
 def _before_claim(value, cutoff, *, sqlite_utc=False):
@@ -586,10 +663,12 @@ def _shown_worktrees(worker, worktree_id, cutoff, inventory):
 
 
 def _no_orca_launch(worktree, cutoff):
-    agents = _show("agent", "list", "--worktree", worktree)
-    if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
-        raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
-    worktree_id = worktree[3:]
+    worktree_id = None
+    if worktree is not None:
+        agents = _show("agent", "list", "--worktree", worktree)
+        if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
+            raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
+        worktree_id = worktree[3:]
     cursor, seen, records = None, set(), {}
     inventory = {"rows": 0, "skipped": [], "checked": [],
                  "calls": {"worker-list": 0, "dispatch-show": 0, "worker-show": 0}}
@@ -635,14 +714,15 @@ def _no_ledger_launch(path, proof, worktree_path, cutoff):
             # The same repair blocks at any time and in any worktree; another dispatch in this
             # worktree blocks unless it is proven earlier than the claim.
             if row.get("dispatch") and ((same_item and same_lineage and row.get("repair_round") == proof["round"])
-                                        or (row.get("worktree_path") == worktree_path
+                                        or (worktree_path is not None and row.get("worktree_path") == worktree_path
                                             and not _before_claim(row.get("ts"), cutoff))):
                 raise DispatchError("ledger contains a dispatch for this repair or worktree", 7)
 
 
 def _recover_claim(args):
-    if not (1 <= args.round <= model_route.MAX_REPAIR_ROUNDS and args.lineage.strip() and args.task.strip()):
+    if not (args.round >= 1 and args.lineage.strip() and args.task.strip()):
         raise DispatchError("recovery requires a valid repair round, lineage and task")
+    preflight = args.round > model_route.MAX_REPAIR_ROUNDS
     profile = common.load_active_profile(args.profile)
     binding = {key: getattr(args, key) for key in ("profile", "item", "lineage", "task", "round")}
     encoded = args.evidence.read_bytes()
@@ -650,27 +730,35 @@ def _recover_claim(args):
         proof = json.loads(encoded)
         if (not isinstance(proof, dict) or any(type(proof.get(k)) is not type(v) or proof[k] != v for k, v in binding.items())
                 or proof.get("worker_start_invoked") is not False or type(proof.get("claim_mtime_ns")) is not int
-                or not isinstance(proof.get("proof"), str) or not proof["proof"].strip()
-                or not isinstance(proof.get("worktree"), str) or not re.fullmatch(r"id:[^:]+::/.*", proof["worktree"])):
+                or not isinstance(proof.get("proof"), str) or not proof["proof"].strip()):
             raise ValueError
-    except ValueError as exc:
+        worktree = proof["worktree"]
+        if not (preflight and worktree is None) and (
+                not isinstance(worktree, str) or not re.fullmatch(r"id:[^:]+::/.*", worktree)):
+            raise ValueError
+    except (ValueError, KeyError) as exc:
         raise DispatchError("invalid no-start evidence: bind the exact tuple, claim mtime, local worktree and proof") from exc
-    worktree = proof["worktree"]
-    repo, worktree_path = worktree.split("::", 1)
-    common.require_profile_repo(profile, repo)
-    path = _repair_path(args.profile, args.item, args.lineage, args.round)
+    path = model_route.repair_path(args.profile, args.item, args.lineage, args.round)
     ledger_path = common.ledger_path()
     with _repair_lock(path.parent, fcntl.LOCK_EX) as directory:
+        if args.round >= model_route.MAX_REPAIR_ROUNDS and os.path.lexists(
+                model_route.repair_path(args.profile, args.item, args.lineage, args.round + 1)):
+            raise DispatchError("cannot recover the predecessor of a claimed owner-approved repair round", 7)
         original = path.lstat()
-        if not (stat.S_ISREG(original.st_mode) and original.st_size == 0 and original.st_uid == os.geteuid()
-                and stat.S_IMODE(original.st_mode) == 0o600 and original.st_mtime_ns == proof["claim_mtime_ns"]):
-            raise DispatchError("claim is not the empty legacy claim bound to the evidence", 7)
-        _prove_original_worktree(proof)
+        marker = model_route.REPAIR_PREFLIGHT if preflight else b""
+        if not (stat.S_ISREG(original.st_mode) and original.st_size == len(marker)
+                and original.st_uid == os.geteuid() and stat.S_IMODE(original.st_mode) == 0o600
+                and original.st_mtime_ns == proof["claim_mtime_ns"]
+                and (not preflight or path.read_bytes() == marker)):
+            kind = "an unstarted preflight" if preflight else "the empty legacy"
+            raise DispatchError(f"claim is not {kind} claim bound to the evidence", 7)
+        if preflight:
+            route_decision._previous_repair_claim(dict(binding, repair_round=args.round))
+        repo, selector = _prove_original_worktree(proof, preflight=preflight)
+        common.require_profile_repo(profile, repo)
         cutoff = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(
             microseconds=(original.st_mtime_ns - CLAIM_CLOCK_SKEW_NS) // 1000)
-        current = _show("worktree", "show", "--worktree", worktree).get("worktree") or {}
-        if current.get("hostId") != "local" or current.get("id") != worktree[3:] or "id:" + current["repoId"] != repo:
-            raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
+        worktree_path = _recovery_worktree(repo, selector, worktree)
         _no_ledger_launch(ledger_path, proof, worktree_path, cutoff)
         inventory = _no_orca_launch(worktree, cutoff)
         output = dict(binding, action="would_release", worktree=worktree, claim=str(path),
@@ -681,13 +769,14 @@ def _recover_claim(args):
             backup = path.with_name(f"{path.name}.recovered-{event_id}")
             os.link(path, backup, follow_symlinks=False)  # Keep the original inode and timestamp.
             os.fsync(directory)
+            target = {} if worktree is None else dict(worktree_path=worktree_path, worktree_id=worktree)
             ledger.append_record(dict(run_id=event_id, event_type="update", dispatch_event="claim_recovery",
                                       ts=datetime.now(timezone.utc).isoformat(), company=args.profile, bot=profile["bot"],
                                       item=args.item, task=args.task, quota_task=args.task, lineage=args.lineage,
                                       repair_round=args.round, dispatch=None, role="implement", model_requested="unknown",
                                       model_actual="unknown", provider="unknown", attempt=1, outcome="pending",
-                                      worktree_path=worktree_path, worktree_id=worktree, claim_backup=str(backup),
-                                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=output["evidence_sha256"]),
+                                      claim_backup=str(backup), claim_mtime_ns=original.st_mtime_ns,
+                                      evidence_sha256=output["evidence_sha256"], **target),
                                  path=ledger_path)
             path.unlink()
             os.fsync(directory)
@@ -731,12 +820,37 @@ def _local_worktree(placement, existing, row, dry_run, lane="Claude"):
     return worktree, Path(path)
 
 
-def _prepare_claude(path, row, scope, dry_run):
-    hook_id = str(uuid.uuid4()) if row.get("retry_of") else row["checkpoint_id"]
-    directory = model_route.state_directory().resolve() / "claude-dispatch" / hook_id
+def _prepare_scratch(scratch, reuse, dry_run, *, preflight=False):
+    if dry_run:
+        print(f"mkdir {'-p ' if reuse else ''}{shlex.quote(str(scratch))} (0700)", flush=True)
+        return
+    parent = scratch.parent
+    root = parent.parent
+    for path, existing in ((root, True), (parent, reuse), (scratch, reuse)):
+        if not preflight:
+            path.mkdir(mode=0o700, parents=path == root, exist_ok=existing)
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if preflight:
+                return  # Missing directories can be made after the stop.
+            raise
+        if stat.S_ISLNK(info.st_mode):
+            raise DispatchError(f"dispatch scratch directory must not be a symlink: {path}")
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+            raise DispatchError(f"dispatch scratch directory must be a directory owned by the current user: {path}")
+        if path != root and stat.S_IMODE(info.st_mode) != 0o700:
+            if not reuse:
+                raise DispatchError(f"dispatch scratch directory must have mode 0700: {path}")
+            os.chmod(path, 0o700, follow_symlinks=False)
+
+
+def _prepare_claude(path, row, scope, scratch, dry_run):
+    hook_id = row["checkpoint_id"]
+    directory = scratch.parent
     if directory.is_relative_to(path.resolve()):
         raise DispatchError("Claude scope and scratch must be outside the worker worktree")
-    scope_file, scratch, run_file = directory / "scope.json", directory / "scratch", directory / "run.json"
+    scope_file, run_file = directory / "scope.json", directory / "run.json"
     # The hook lets the worker write exactly the checkpoint its spec names, wherever ORCA_LEDGER put it.
     checkpoint = _checkpoint_path(row["checkpoint_id"])
     if checkpoint.resolve().is_relative_to(path.resolve()):
@@ -750,18 +864,22 @@ def _prepare_claude(path, row, scope, dry_run):
                "--launch-env", json.dumps(env, separators=(",", ":"))]
     print(shlex.join(install), flush=True)
     if dry_run:
-        print(f"write {shlex.quote(str(scope_file))} and {shlex.quote(str(run_file))} (0600); "
-              f"mkdir {shlex.quote(str(scratch))} (0700)", flush=True)
-        return
-    result = _run(install)
-    if result.returncode:
+        print(f"write {shlex.quote(str(scope_file))} and {shlex.quote(str(run_file))} (0600)", flush=True)
+    elif _run(install).returncode:
         raise DispatchError("install-claude-hooks failed; no Claude worker started")
-    directory.mkdir(mode=0o700, parents=True)
-    scratch.mkdir(mode=0o700)
+    _prepare_scratch(scratch, bool(row.get("retry_of")), dry_run)
+    if dry_run:
+        return
     run = json.dumps({"schema_version": 1, "dispatch_id": hook_id, "checkpoint": str(checkpoint)})
     for target, payload in ((scope_file, scope), (run_file, run.encode("utf-8") + b"\n")):
-        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
-            handle.write(payload)
+        fd, temp = common.exclusive_temp(directory, target.stem + "-")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                os.fchmod(handle.fileno(), 0o600)
+                handle.write(payload)
+            os.replace(temp, target)
+        finally:
+            Path(temp).unlink(missing_ok=True)
     row["hook_context_id"] = hook_id
 
 
@@ -1036,9 +1154,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     exact = exact_omp is not None
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
-    owner_review = (lane == route_decision.OWNER_REVIEW_LANE and decision is not None
-                    and (decision.get("route_lane"), decision.get("role"), decision["selector"]) == (lane, row["role"], selected))
-    native_omp = native_plan or owner_review
+    pinned_review = lane == route_decision.OWNER_REVIEW_LANE and (
+        (decision is not None and (decision.get("route_lane"), decision.get("role"), decision["selector"])
+         == (lane, row["role"], selected))
+        or (row.get("standing_review_approval") is not None and selected == row["model_requested"]))
+    native_omp = native_plan or pinned_review
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
                                       or route_decision.requires_exact_lane(row["role"], selected)):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
@@ -1047,7 +1167,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     agent, model = _harness(selected)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
-    with _reserve_repair(None if dry_run else repair_path, row.get("repair_round")) as retain, guard_decision:
+    with _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1073,8 +1193,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 cmd += ["--effort", routing.level_of(selected)]
         config = _exact_overlay(path, exact_omp, row["checkpoint_id"], dry_run) if exact else nullcontext()
         with guard_worktree, config as overlay:
+            scratch = _scratch_path(row["checkpoint_id"])
             if claude_scope is not None:
-                _prepare_claude(path, row, claude_scope, dry_run)
+                _prepare_claude(path, row, claude_scope, scratch, dry_run)
+            else:
+                _prepare_scratch(scratch, bool(row.get("retry_of")), dry_run)
             terminal = nullcontext()
             if exact:
                 terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
@@ -1099,6 +1222,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         route_decision.consume(decision, dry_run=dry_run)
                     if dry_run:
                         return
+                    if claude_scope is not None:
+                        row["hook_flags_start"] = _hook_flags_start()
                     result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
@@ -1138,35 +1263,90 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
+def _require_predecessor_result(args, task, profile):
+    # The owner sets the timestamp at rollout; historical launches stay out of the gate.
+    if task.get("role") not in ledger.WRITER_ROLES:
+        return
+    source = "CONDUCTOR_REQUIRE_OUTCOME_FROM"
+    cutoff = os.environ.get(source)
+    if cutoff is None:
+        if "require_outcome_from" not in profile:
+            return
+        cutoff = profile["require_outcome_from"]
+        source = f"profiles/{args.profile}.json: require_outcome_from"
+    elif not cutoff:
+        return
+    since = ledger.timestamp(cutoff)
+    if since is None:
+        raise DispatchError(f"{source} must be an ISO-8601 timestamp or date")
+    if since > datetime.now(timezone.utc):
+        print(f"dispatch: warning: {source} is in the future; gate inactive", file=sys.stderr)
+        return
+    lineage = model_route.task_lineage(task)
+    if "lineage" not in task:
+        fallback = "using task id" if lineage is not None else "cannot check predecessor outcomes"
+        print(f"dispatch: warning: task has no explicit lineage; {fallback}", file=sys.stderr)
+    if lineage is None:
+        return
+    latest, latest_at, done = None, since, set()
+    try:
+        with open(common.ledger_path(), "rb") as handle:
+            for _, row in ledger.dispatch_records(handle):
+                if row.get("company") != args.profile:
+                    continue
+                if ledger.final_outcome(row):
+                    done.add(row.get("dispatch"))
+                if (ledger.launch_event(row) and row["role"] in ledger.WRITER_ROLES
+                        and ledger.work_key(row) == (str(args.item), lineage)
+                        and (opened := ledger.timestamp(row["ts"])) >= latest_at):
+                    latest, latest_at = row, opened
+    except FileNotFoundError:
+        return  # No launch to close on a new ledger.
+    if latest is None or latest["dispatch"] in done:
+        return
+    state = ledger.dispatch_state(latest)
+    if state is None:
+        print(f"dispatch: warning: Orca status unavailable for {latest['dispatch']}; not blocking", file=sys.stderr)
+    elif state.run_status is not None:
+        command = shlex.join([str(BIN / "ledger-append"), "result", "--profile", args.profile,
+                              "--dispatch", latest["dispatch"]])
+        raise DispatchError(f"ended implement dispatch {latest['dispatch']} has no final outcome; run:\n"
+                            f"{command} --outcome '<accepted|send_back|failed|abandoned>' "
+                            "--evidence '<review|test|owner>:REF'")
+
+
 def _dispatch(args):
     profile, placement, existing = _preflight(args)
     existing_worktree = existing["id"] if existing is not None else None
-    decision = split = None
+    decision = split = standing = None
     if args.decision is not None:
         rules = quota.load_rules()
         spec, route, decision = _approved_route(args, rules)
         task_input = route["task"]
+        _require_predecessor_result(args, task_input, profile)
     else:
         spec = args.spec_file.read_bytes().decode("utf-8")
         task_json = Path(args.task_json).read_text(encoding="utf-8")
         task_input = json.loads(task_json)
         if not isinstance(task_input, dict):
             raise ValueError("task must be a JSON object")
+        _require_predecessor_result(args, task_input, profile)
         if route_decision.is_exact_task(task_input, args.profile, args.item):
             raise route_decision.DecisionError(f"this task requires an exact owner receipt for {route_decision.EXACT_SELECTOR}")
         rules = quota.load_rules()
         try:
-            route = _route(args, task_json, task_input)
+            route, standing = _route(args, task_json, task_input, profile, rules)
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
     _harness(requested)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
+    pinned_review = owner_review or standing is not None
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
-        if owner_review:
+        if pinned_review:
             raise common.ScopeError("owner-pinned review requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
@@ -1176,12 +1356,20 @@ def _dispatch(args):
     lineage = model_route.task_lineage(task) or task_key
     round_number = model_route.repair_round(task)
     # A default lineage retains the task-ID claim format used before spec-hash claims.
-    repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
+    repair_path = model_route.repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
 
     def flags(agent, model):
         return ["--agent", agent, "--model", model, "--item", str(args.item), "--spec-file", "-"]
+
+    def launch_spec(row):
+        if _unowned_storage(spec):
+            print("dispatch: unowned_storage: use the dispatch scratch directory for new files", file=sys.stderr)
+            row["unowned_storage"] = True
+        evidence = "" if args.dry_run or pinned_review or role in rules["independent_roles"] else recall.appendix(
+            args.item, profile["company"])
+        return _checkpoint_spec(spec, _checkpoint_path(checkpoint_id), _scratch_path(checkpoint_id), evidence)
 
     if route_decision.requires_exact_lane(role, requested):
         if decision is None or not route.get("exact_override"):
@@ -1209,25 +1397,25 @@ def _dispatch(args):
             row["repair_round"] = round_number
         if decision.get("override_by") is not None:
             row["override_by"] = decision["override_by"]
-        _start(flags, row, requested, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)),
+        _start(flags, row, requested, launch_spec(row),
                existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision,
                repair_path=repair_path, placement=placement, exact_omp=exact_omp)
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    share = decision is None and devin_allowed
+    share = decision is None and not pinned_review and devin_allowed
     flip = {}
     try:
         # The question for a route that needs a split is asked read-only: if the answer is not a flip, nothing changed.
         selected, reason, override = _quota(role, family, requested, task_key, task.get("context_tokens"),
                                             boundary=True, dry_run=args.dry_run or split is not None,
-                                            allow_devin_share=share, pin_current=owner_review,
+                                            allow_devin_share=share, pin_current=pinned_review,
                                             native_only=native_plan_requested and not devin_allowed)
     except DispatchError as exc:
         # Owner rule 238/e5028: GPT out for the week moves writer roles to Claude. An owner receipt names its own model,
         # and a handoff (mid-task) never changes family; the next dispatch routes from the table again. A task over the
         # GPT and Devin context limits flips too when the Claude route holds it; otherwise it still needs a split.
-        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None else None
+        flipped = routing.flip_route(task, rules) if exc.gpt_out and decision is None and not pinned_review else None
         if flipped is None or not flipped["fallback_chain"]:
             if split is not None:
                 raise split from None
@@ -1245,6 +1433,8 @@ def _dispatch(args):
         if split is not None:           # the gate has no lane for a task the route cannot hold: never runnable
             raise split
     if selected != requested:
+        if standing is not None:
+            _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
         if owner_review:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if decision is not None:
@@ -1277,15 +1467,17 @@ def _dispatch(args):
     else:
         row.update({key: route[key] for key in ("auto_default", "auto_default_reasons", "jev_choice", "risk_flags")
                     if key in route})
+    if standing is not None:
+        row["standing_review_approval"] = standing
     if route_decision.is_native_astra_plan(role, selected):
         row["route_lane"] = _PLAN_LANE
-    elif owner_review:
+    elif pinned_review:
         row["route_lane"] = route_decision.OWNER_REVIEW_LANE
     try:
-        _start(flags, row, selected, _checkpoint_spec(spec, _checkpoint_path(checkpoint_id)), existing_worktree=existing_worktree,
+        _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        if (row.get("route_lane") == _PLAN_LANE or owner_review) and not args.dry_run:
+        if (row.get("route_lane") == _PLAN_LANE or pinned_review) and not args.dry_run:
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"
@@ -1297,8 +1489,9 @@ def _dispatch(args):
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
-    elif args.dry_run and owner_review:
-        print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate",
+    elif args.dry_run and pinned_review:
+        approval = f"; standing_review_approval={standing['item']}/{standing['event']}" if standing else ""
+        print(f"dispatch: {selected} route_lane={route_decision.OWNER_REVIEW_LANE}; quota={reason}; no alternate{approval}",
               file=sys.stderr)
 
 
@@ -1335,23 +1528,53 @@ def _record_weekly_signal(old, failed_id, reason=devin.WEEKLY_EXHAUSTED):
         pass
 
 
+@contextmanager
+def _hook_flags_file():
+    dir_fd = os.open(Path(common.HOME) / ".conductor", os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
+    try:
+        info = os.fstat(dir_fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise OSError("untrusted hook-flags directory")
+        fd = os.open("hook-flags.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            raise OSError("untrusted hook-flags file")
+        yield handle, info
+
+
+def _hook_flags_start():
+    # A hook may write before the Orca receipt or the dispatch ledger row exists.
+    try:
+        with _hook_flags_file() as (_, info):
+            return [info.st_dev, info.st_ino, info.st_size]
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        print(f"dispatch: could not mark start of Claude hook flags: {exc}", file=sys.stderr)
+        return None
+
+
 def _handoff_hook_flags(old):
     context_id = old.get("hook_context_id")
     if not context_id:
         return []
+    # Older attempts with a unique context can still be attributed. A legacy
+    # retry sharing its checkpoint UUID has no reliable start boundary.
+    start = old.get("hook_flags_start", [] if old["attempt"] == 1 or context_id != old["checkpoint_id"] else None)
+    if start is None:
+        return []
     try:
-        dir_fd = os.open(Path(common.HOME) / ".conductor", os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY)
-        try:
-            info = os.fstat(dir_fd)
-            if info.st_uid != os.geteuid() or info.st_mode & 0o022:
-                raise OSError("untrusted hook-flags directory")
-            fd = os.open("hook-flags.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
-        finally:
-            os.close(dir_fd)
-        with os.fdopen(fd, encoding="utf-8", errors="replace") as handle:
-            info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid() or info.st_mode & 0o022:
-                raise OSError("untrusted hook-flags file")
+        with _hook_flags_file() as (handle, info):
+            if start:
+                device, inode, offset = start
+                if (device, inode) != (info.st_dev, info.st_ino) or not 0 <= offset <= info.st_size:
+                    print("dispatch: could not read predecessor's Claude hook flags: hook log was replaced or truncated",
+                          file=sys.stderr)
+                    return []
+                handle.seek(offset)
             return sorted({row["flag"] for row in ledger.jsonl_records(handle)
                            if row.get("schema_version") == 1 and row.get("dispatch") == context_id
                            and row.get("task") == old["quota_task"] and isinstance(row.get("flag"), str)
@@ -1524,6 +1747,8 @@ def _handoff(args):
                 else:
                     selected = None  # an existing OMP attempt does not authorize an unscoped Claude launch
     path = _checkpoint_path(old["checkpoint_id"])
+    if selected is not None and not args.dry_run:
+        _prepare_scratch(_scratch_path(old["checkpoint_id"]), True, False, preflight=True)
     stop = _local("orchestration", "worker-stop", "--dispatch", args.dispatch)
     print(shlex.join(stop), flush=True)
     if args.dry_run:
@@ -1570,12 +1795,12 @@ def _handoff(args):
                retry_of=args.dispatch, from_model=current, to_model=selected, reason=reason, sha=sha, **override)
     fields = ("decision_id", "approver", "risk_flags", "override_by", "owner_ref", "auto_default", "auto_default_reasons",
               "jev_choice", "repair_round", "independence_waived_quota", "auto_family_flip", "flipped_from",
-              "quota_evidence", "claude_handoff_scope")
+              "quota_evidence", "claude_handoff_scope", "unowned_storage")
     row.update({key: old[key] for key in fields if key in old})
     if route_decision.is_native_astra_plan(old["role"], selected):
         row["route_lane"] = _PLAN_LANE
-    if hook_flags := _handoff_hook_flags(old):
-        row["flags"] = hook_flags  # These describe retry_of, not the replacement OMP process.
+    if not args.dry_run and (hook_flags := _handoff_hook_flags(old)):
+        row["flags"] = hook_flags  # These describe retry_of, not the replacement process.
     # Orca forbids --task with --spec-file. The original spec tells the retry
     # to load the checkpoint we just installed, preserving the Task and Run.
     retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]

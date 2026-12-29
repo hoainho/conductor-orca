@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import unittest
 
 from conductor_orca import schema
@@ -9,6 +11,20 @@ class SchemaContractTest(unittest.TestCase):
             contract = schema.load_schema(name)
             self.assertIn("schema_version", contract.get("required", []), name)
             self.assertEqual(contract["properties"]["schema_version"]["const"], 1, name)
+
+    def test_standing_review_approval_profile_contract(self):
+        profile = json.loads((Path(__file__).parent / "fixtures/policy/profiles/personal.json").read_text())
+        self.assertEqual(schema.validate(profile, "profile"), [])
+        approval = {"item": 12, "event": "e3641", "text_sha256": "a1" * 32}
+        profile["standing_review_approval"] = approval
+        self.assertEqual(schema.validate(profile, "profile"), [])
+        for value in (None, {}, dict(approval, item=0), dict(approval, item=True), dict(approval, item="12"),
+                      dict(approval, event="event_42"), dict(approval, event="e3641\n"),
+                      dict(approval, text_sha256="g" * 64), dict(approval, text_sha256="a" * 63),
+                      dict(approval, text_sha256=approval["text_sha256"] + "\n"), dict(approval, extra=True)):
+            with self.subTest(approval=value):
+                profile["standing_review_approval"] = value
+                self.assertTrue(schema.validate(profile, "profile"))
 
     def test_task_and_report_contracts_validate_realistic_records(self):
         spec = {
