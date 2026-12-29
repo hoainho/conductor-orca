@@ -1,4 +1,5 @@
 """Run route CLI entrypoints with a disposable OS-account home, independent of the child's HOME."""
+from datetime import datetime
 import http.client
 import json
 import os
@@ -6,8 +7,32 @@ import platform
 import pwd
 import runpy
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
+
+
+def fail_after_start(fault, dispatch, home):
+    """Break one step after Orca accepted the worker: the receipt pipe, the ledger row or a guard's cleanup."""
+    if fault == "print":                                                        # a real pipe nobody reads any more
+        reader, writer = os.pipe()
+        os.close(reader)
+        os.dup2(writer, 1)
+    if "ledger" in fault:
+        def append(row):
+            raise OSError(28, "disk full")
+
+        dispatch.ledger.append_record = append
+    if "guard" in fault:
+        close, guard = os.close, os.stat(Path(home) / ".conductor/repair-rounds")
+
+        def failing(fd):
+            broken = os.path.samestat(os.fstat(fd), guard)
+            close(fd)
+            if broken:
+                raise OSError(5, "guard close failed")
+
+        os.close = failing
 
 
 def main():
@@ -30,6 +55,10 @@ def main():
         http.client.HTTPConnection.connect = local_connect
 
         run = dispatch._run
+        if expiry := os.environ.get("FIXTURE_OWNER_EXPIRES"):
+            clock, expires = time.time, datetime.fromisoformat(expiry).timestamp()
+            calls = Path(os.environ["OWNER_CALLS"])
+            time.time = lambda: expires if calls.exists() and len(calls.read_text().splitlines()) >= 2 else clock()
 
         def child(cmd, spec=None, env=None):
             if cmd[0] == root / "bin/quota-gate" and (target := os.environ.get("FIXTURE_QUOTA_TARGET")):
@@ -39,12 +68,19 @@ def main():
             if cmd[:4] == [sys.executable, "-I", "-B", root / "bin/model-route"]:
                 cmd = [*cmd[:3], __file__, home, "model-route", *cmd[4:]]
                 result = run(cmd, spec, env)
-                if result.returncode == 4 and (reason := os.environ.get("FIXTURE_OTHER_OWNER_REASON")):
+                reason, refusal = os.environ.get("FIXTURE_OTHER_OWNER_REASON"), os.environ.get("FIXTURE_ROUTE_REFUSAL")
+                if result.returncode == 4 and (reason or refusal):
                     route = json.loads(result.stdout)
-                    route["escalation_reasons"].append(reason)
+                    if reason:
+                        route["escalation_reasons"].append(reason)
+                    if refusal:
+                        route["refusal_reasons"] = [refusal]
                     result.stdout = json.dumps(route)
                 return result
-            return run(cmd, spec, env)
+            result = run(cmd, spec, env)
+            if cmd[1:3] == ["orchestration", "worker-start"] and (fault := os.environ.get("FIXTURE_START_FAULT")):
+                fail_after_start(fault, dispatch, home)
+            return result
 
         dispatch._run = child
         if "FIXTURE_EXACT_OMP_SHA" in os.environ:
