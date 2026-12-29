@@ -263,6 +263,8 @@ RUN_ROLES = ("plan", "implement", "review", "verify")
 # The only high-risk tags a standing run approval covers: they describe rights code, not an act on data or live systems.
 RUN_RISK_TAGS = {"auth", "authz", "security"}
 _RUN_CLAIM = b"standing_run_approval\n"
+_RUN_FIELDS = {"item", "event", "text_sha256", "repo", "until"}
+_REPAIR_APPROVAL_WINDOW_MS = 14 * 86400 * 1000
 
 
 def _writer_family(task, rules):
@@ -299,9 +301,10 @@ def reserve_standing_run(approval):
 
 
 def _refuse_standing_run_event(profile, item, event):
-    approval = profile.get("standing_run_approval")
-    if isinstance(approval, dict) and (approval.get("item"), approval.get("event")) == (item, event):
-        raise DecisionError("this owner event is the profile's standing_run_approval; a receipt needs its own comment")
+    for key in ("standing_run_approval", "standing_repair_approval"):
+        approval = profile.get(key)
+        if isinstance(approval, dict) and (approval.get("item"), approval.get("event")) == (item, event):
+            raise DecisionError(f"this owner event is the profile's {key}; a receipt needs its own comment")
 
 
 def run_time_left(approval, now=None):
@@ -311,33 +314,35 @@ def run_time_left(approval, now=None):
 def run_approval_current(approval):
     """Read the owner's comment again. The caller checks the time afterwards, because this read can be slow."""
     try:
-        text = _owner_comment(approval["item"], approval["event"])
+        if "round" in approval:
+            text, at = _owner_event(approval["item"], approval["event"])
+            if (type(at) is not int or not 0 < at <= time.time() * 1000
+                    or not 0 < ledger.timestamp(approval["until"]).timestamp() * 1000 - at <= _REPAIR_APPROVAL_WINDOW_MS):
+                return False
+        else:
+            text = _owner_comment(approval["item"], approval["event"])
         return sha256(text.encode("utf-8")).hexdigest() == approval["text_sha256"]
     except (DecisionError, UnicodeError):
         return False
 
 
-def standing_run_approval(approval, route, item, repo, rules, profile):
-    """Return the audit binding for a live owner approval of the runs of one item and repo until a fixed time."""
-    if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256", "repo", "roles", "until"}:
-        return None
-    event, digest, roles, until = (approval[key] for key in ("event", "text_sha256", "roles", "until"))
+def _standing_run_binding(approval, route, item, repo, rules, profile, *, repair_round=0):
+    event, digest, until = (approval[key] for key in ("event", "text_sha256", "until"))
     if not (type(approval["item"]) is int and approval["item"] > 0 and approval["item"] == item
             and isinstance(event, str) and re.fullmatch(r"e[0-9]+", event)
             and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)
             and isinstance(approval["repo"], str) and approval["repo"] == repo
-            and isinstance(roles, list) and roles and all(role in RUN_ROLES for role in roles)
             and isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:[0-5]\d", until)):
         return None
     binding = {"item": item, "event": event, "text_sha256": digest.lower(), "until": until}
     if ledger.timestamp(until) is None or run_time_left(binding) <= 0:
         return None
-    if (not isinstance(route, dict) or route.get("escalate_to") != "owner" or route.get("refusal_reasons")
-            or route.get("role") not in roles):
-        return None
+    allowed = {"high_risk", model_route.REPAIR_LIMIT} if repair_round else {"high_risk"}
     reasons = route.get("escalation_reasons")
-    if not isinstance(reasons, list) or "high_risk" not in reasons or any(
-            not isinstance(reason, str) or reason != "high_risk" and reason not in _ROUTE_NOTES for reason in reasons):
+    if (route.get("escalate_to") != "owner" or route.get("refusal_reasons")
+            or not isinstance(reasons, list) or any(
+                not isinstance(reason, str) or reason not in allowed and reason not in _ROUTE_NOTES
+                for reason in reasons) or not allowed.intersection(reasons)):
         return None
     task = route.get("task")
     restricted = set(rules.get("high_risk_tags", ())) - RUN_RISK_TAGS
@@ -350,6 +355,8 @@ def standing_run_approval(approval, route, item, repo, rules, profile):
             return None
         if route["role"] in ("review", "verify") and _writer_family(task, rules) in (None, "", family):
             return None
+        if repair_round:
+            binding["round"] = repair_round
         # The route itself keeps only high_risk from history, so a tag dropped from a later request is looked up here.
         if restricted & model_route.audited_tags(task, profile, item) or not _run_event_free(item, event):
             return None
@@ -358,6 +365,45 @@ def standing_run_approval(approval, route, item, repo, rules, profile):
     except (DecisionError, OSError, ValueError, AttributeError, KeyError, TypeError):
         return None
     return binding
+
+
+def standing_run_approval(approval, route, item, repo, rules, profile):
+    """Return the audit binding for a live owner approval of the runs of one item and repo until a fixed time."""
+    if not isinstance(approval, dict) or approval.keys() != _RUN_FIELDS | {"roles"} or not isinstance(route, dict):
+        return None
+    roles = approval["roles"]
+    if not isinstance(roles, list) or not roles or not all(role in RUN_ROLES for role in roles) or route.get("role") not in roles:
+        return None
+    return _standing_run_binding(approval, route, item, repo, rules, profile)
+
+
+def standing_repair_approval(approval, route, item, repo, rules, profile):
+    """Return the standing approval for this exact implement lineage and repair round, on the table's selector."""
+    if (not isinstance(approval, dict) or approval.keys() != _RUN_FIELDS | {"lineages", "max_round"}
+            or not isinstance(route, dict) or route.get("role") != "implement"):
+        return None
+    lineages, limit = approval["lineages"], approval["max_round"]
+    if (type(limit) is not int or limit not in (4, 5)
+            or not isinstance(lineages, list) or not 1 <= len(lineages) <= 20
+            or not all(isinstance(lineage, str) and lineage.strip() for lineage in lineages)
+            or len(set(lineages)) != len(lineages)):
+        return None
+    task = route.get("task")
+    if not isinstance(task, dict) or task.get("budget_exceeded"):
+        return None
+    try:
+        number = model_route.repair_round(task)
+        if not 1 <= number <= limit or model_route.task_lineage(task) not in lineages:
+            return None
+        if number > model_route.MAX_REPAIR_ROUNDS and (not isinstance(task.get("id"), str) or not task["id"].strip()):
+            return None
+        default = routing.default_route(task, rules)
+        if (route.get("selector") != default["selector"] or route.get("choice") != default["model"]
+                or default["selector"] not in default["fallback_chain"]):
+            return None
+    except (ValueError, KeyError, TypeError):
+        return None
+    return _standing_run_binding(approval, route, item, repo, rules, profile, repair_round=number)
 
 
 def standing_review_approval(approval, route, rules):
@@ -477,6 +523,12 @@ def _repair_predecessor(binding):
     if os.path.lexists(path):
         raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
     return _previous_repair_claim(binding)
+
+
+def verify_standing_repair_predecessor(row):
+    """For a standing approval the predecessor must match, but need not predate the owner's comment."""
+    _previous_repair_claim(dict(profile=row["company"], item=row["item"], lineage=row["lineage"],
+                                repair_round=row["repair_round"], task=row["quota_task"]))
 
 
 def _repair_approval(task, binding, selector, rules, text, event_at):
