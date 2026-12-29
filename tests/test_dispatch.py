@@ -120,6 +120,9 @@ if args[:3] == ["bot", "item", "show"]:
     if "FAKE_DELEGATION_EVENTS" in os.environ:
         events = json.loads(os.environ["FAKE_DELEGATION_EVENTS"]).get(str(number), [])
         calls = Path(os.environ["CALLS"])
+        if number == 12 and os.environ.get("FAKE_RETIME_QUESTION") and calls.is_file() and any(
+                json.loads(line)["args"][:2] == ["worktree", "create"] for line in calls.read_text().splitlines()):
+            events[0]["at"] -= 1
         late_answer = os.environ.get("FAKE_DELEGATION_LATE_ANSWER")
         if number == 12 and late_answer and calls.is_file() and any(
                 json.loads(line)["args"][:2] == late_answer.split() for line in calls.read_text().splitlines()):
@@ -133,9 +136,9 @@ if args[:3] == ["bot", "item", "show"]:
     if paged and number == 12 and len(events) > 1:
         if "--after" in args:
             assert args[7] == events[0]["id"]
-            result["events"] = events[1:] if paged == "valid" else []
+            result["events"] = events[1:] if paged in ("valid", "wrong-cursor") else []
         else:
-            result.update(events=events[:1], nextCursor=events[0]["id"])
+            result.update(events=events[:1], nextCursor=events[-1 if paged == "wrong-cursor" else 0]["id"])
     print(json.dumps({"ok": True, "result": result}))
     sys.exit(0)
 verb = args[1]
@@ -4933,8 +4936,10 @@ class DispatchTest(unittest.TestCase):
     ASK_BOT = "28739996-0be9-4bd8-8414-1c7677c1b4e4"
 
     def delegation(self, *, audit_exit=4, **task_changes):
-        self.write_json(self.task, dict({"id": "T-delegated", "role": "implement", "tier": "S",
-                                         "high_risk": True}, **task_changes))
+        task = dict({"id": "T-delegated", "role": "implement", "tier": "S", "high_risk": True}, **task_changes)
+        if task["id"] is None:
+            del task["id"]
+        self.write_json(self.task, task)
         audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
                                 "--task", str(self.task), "--profile", "personal", "--item", "12"],
                                capture_output=True, text=True, env=self.env)
@@ -4964,7 +4969,7 @@ class DispatchTest(unittest.TestCase):
     def delegated_text(self, **changes):
         task = json.loads(self.task.read_bytes())
         fields = dict(profile="personal", item=12, repo="id:fixture", worktree="new-child",
-                      task=task["id"], role=task["role"], selector=self.delegated_selector,
+                      task=task.get("id"), role=task["role"], selector=self.delegated_selector,
                       task_sha256=sha256(self.task.read_bytes()).hexdigest(),
                       spec_sha256=sha256(self.spec.read_bytes()).hexdigest(), question=self.question["id"])
         return "approve-delegated " + json.dumps(dict(fields, **changes), sort_keys=True, separators=(",", ":"))
@@ -5028,6 +5033,59 @@ class DispatchTest(unittest.TestCase):
         self.events["12"].append(self.delegated_owner_event("status"))
         self.assert_delegated_refused("owner acted")
 
+    def test_delegate_load_rechecks_lifetime(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        expires = self.receipt(decision)["expires_at"]
+        for lifetime in (0, 7201):
+            with self.subTest(lifetime=lifetime):
+                self.rewrite_implement_receipt(decision, issued_at=expires - lifetime)
+                result = self.launch("--decision", decision, "--dry-run")
+                self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+                self.assertIn("TTL cannot exceed 2 hours", result.stderr)
+
+    def test_delegate_load_rechecks_both_event_claims(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        for item, event, label in ((12, self.question, "question"), (487, self.approval, "delegate approval")):
+            with self.subTest(event=label):
+                key = sha256(f"{item}:{event['id']}".encode()).hexdigest()
+                claim = self.decision_file(decision).parent / f"owner-event-{key}.claim"
+                claim.write_text("0" * 32)
+                result = self.launch("--decision", decision, "--dry-run")
+                claim.write_text(decision)
+                self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+                self.assertIn(f"{label} event claim does not match", result.stderr)
+
+    def test_delegate_load_rejects_changed_evidence_even_after_wait(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        self.approval["at"] += 1
+        self.env["FAKE_DELEGATION_EVENTS"] = json.dumps(self.events)
+        result = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("delegated approval evidence changed", result.stderr)
+
+    def test_delegate_load_rejects_new_non_owner_risk_flag(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        original = self.task.read_bytes()
+        self.delegation(context_tokens=300000)
+        self.task.write_bytes(original)
+        result = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("new risk flags", result.stderr)
+
+    def test_delegate_rejects_question_timestamp_change_after_load(self):
+        self.delegation()
+        decision = self.delegated_receipt()
+        self.env["FAKE_RETIME_QUESTION"] = "1"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("question timestamp changed", result.stderr)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(self.starts(), [])
+
     def test_delegate_refuses_new_owner_answer_when_loading_receipt(self):
         self.delegation()
         decision = self.delegated_receipt()
@@ -5060,6 +5118,95 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.starts(), [])
         self.assertIn(["terminal", "close"], [call["args"][:2] for call in self.records("CALLS")])
 
+    def delegated_omp_repair(self):
+        self.plan_task()
+        self.gpt_usage(codex=.9)
+        self.delegation(tier="M", send_backs=1, lineage="T-original")
+        self.assertEqual(self.delegated_selector, SOL)
+        decision = self.delegated_receipt()
+        self.env["FIXTURE_REVIEW_DECISION"] = decision  # The fake checks consumption at terminal adoption.
+        return decision
+
+    def assert_delegated_repair_released(self, decision):
+        self.assertEqual(self.starts(), [])
+        self.assertIn(["terminal", "close"], [call["args"][:2] for call in self.records("CALLS")])
+        self.assertEqual((self.decision_file(decision).with_suffix(".used").exists(), self.repair_claim().exists()),
+                         (False, False))
+
+    def test_delegate_omp_repair_owner_answer_frees_round_for_owner(self):
+        decision = self.delegated_omp_repair()
+        self.env["FAKE_DELEGATION_LATE_ANSWER"] = "terminal create"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("owner acted", result.stderr)
+        self.assert_delegated_repair_released(decision)
+
+        del self.env["FAKE_DELEGATION_LATE_ANSWER"]
+        self.events["12"].append(dict(self.delegated_owner_event(), id="e14499", at=2000000, data={"text": "Hold this run."}))
+        self.events["12"].append(dict(self.delegated_owner_event(), id="e14500", at=2000001, data={"text": "Run on Sol."}))
+        self.env["FAKE_DELEGATION_EVENTS"] = json.dumps(self.events)
+        owner = self.approved("--owner-ref", self.events["12"][-1]["id"], selector=SOL)
+        result = self.launch("--decision", owner)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["approver"], row["decision_id"], row["repair_round"]), ("owner", owner, 1))
+
+    def test_delegate_omp_repair_unconfirmed_terminal_allows_same_receipt(self):
+        decision = self.delegated_omp_repair()
+        self.env["FAKE_EXACT_TERMINAL"] = "no-omp"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("did not confirm the pinned OMP process", result.stderr)
+        self.assert_delegated_repair_released(decision)
+
+        del self.env["FAKE_EXACT_TERMINAL"]
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertTrue(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(json.loads(self.repair_claim().read_bytes()), {"task": "T-delegated"})
+
+    def test_delegate_omp_repair_start_timeout_keeps_receipt_and_round(self):
+        decision = self.delegated_omp_repair()
+        self.env["FAKE_START_TIMEOUT"] = "1"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertTrue(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(json.loads(self.repair_claim().read_bytes()), {"task": "T-delegated"})
+        del self.env["FAKE_START_TIMEOUT"]
+        refused = self.launch("--decision", decision)
+        self.assertEqual(refused.returncode, 9, refused.stdout + refused.stderr)
+        self.assertIn("already used", refused.stderr)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_delegate_omp_repair_concurrent_starts_deliver_one_brief(self):
+        decision = self.delegated_omp_repair()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch("--decision", decision), range(2)))
+        # A concurrent loser can encounter either the reservation or the spent receipt.
+        self.assertIn(sorted(r.returncode for r in results), ([0, 7], [0, 9]), [r.stderr for r in results])
+        self.assertEqual(len(self.starts()), 1)
+        self.assertTrue(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(json.loads(self.repair_claim().read_bytes()), {"task": "T-delegated"})
+
+    def test_delegate_omp_requires_local_worktree(self):
+        self.plan_task()
+        self.gpt_usage(codex=.9)
+        self.delegation(tier="M")
+        worktree = "id:" + self.env["FAKE_NEW_WORKTREE"]
+        self.approval["data"]["text"] = self.delegated_text(worktree=worktree)
+        recorded = self.delegated_record("--worktree", worktree)
+        self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
+        decision = json.loads(recorded.stdout)["id"]
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        result = self.launch("--worktree", worktree, "--decision", decision)
+        self.assertEqual(result.returncode, 10, result.stdout + result.stderr)
+        self.assertIn("delegated OMP run requires a local worktree", result.stderr)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(self.starts(), [])
+
     def test_delegate_omp_pins_model_and_disables_in_run_fallback(self):
         self.plan_task()
         self.gpt_usage(codex=.9)
@@ -5077,6 +5224,31 @@ class DispatchTest(unittest.TestCase):
         for key in ("modelFallback", "usageAwareFallback", "rateLimitWalksChain"):
             self.assertIs(settings["retry"][key], False)
         self.assertEqual(self.records("ORCA_LEDGER")[-1]["model_launched"], SOL)
+
+    def test_delegate_refuses_unclear_or_ineligible_events(self):
+        for case, reason in (("float time", "unclear Orca item event"), ("time reversal", "unclear Orca item event"),
+                             ("wrong cursor", "unclear Orca item event page"), ("malformed ask", "unclear Orca ask"),
+                             ("empty question", "unclear Orca ask"), ("non-bot question", "another bot"),
+                             ("non-comment approval", "comment by the delegate bot")):
+            with self.subTest(case=case):
+                self.delegation()
+                if case == "float time":
+                    self.question["at"] = float(self.question["at"])
+                elif case in ("time reversal", "wrong cursor"):
+                    at = self.question["at"] + (-1 if case == "time reversal" else 1)
+                    self.events["12"].append(dict(self.question, id="e14423", at=at, kind="status"))
+                    if case == "wrong cursor":
+                        self.env["FAKE_DELEGATION_PAGE"] = "wrong-cursor"
+                elif case == "malformed ask":
+                    self.question["data"]["ask"] = {"questions": "Can we run?"}
+                elif case == "empty question":
+                    self.question["data"]["ask"]["questions"] = [" "]
+                elif case == "non-bot question":
+                    self.question["actor"]["kind"] = "owner"
+                else:
+                    self.approval["kind"] = "status"
+                self.assert_delegated_refused(reason, "--dry-run")
+                self.env.pop("FAKE_DELEGATION_PAGE", None)
 
     def test_delegate_refuses_if_newer_ask_exists(self):
         self.delegation()
@@ -5236,6 +5408,25 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
         self.assertIn("high_risk", result.stderr)
         self.assertEqual(self.starts(), [])
+
+    def test_delegate_refuses_exact_task_on_ordinary_selector(self):
+        self.delegation()
+        scope = self.exact_fixture(level="high", selector=SOL, tier="M", high_risk=True)
+        self.events["297"] = self.events.pop("12")
+        self.approval["data"]["text"] = self.delegated_text(profile="pixelforge", item=297, repo=EXACT_REPO,
+                                                           worktree="id:" + self.env["FAKE_NEW_WORKTREE"], selector=SOL)
+        self.assert_delegated_refused("exact override requires the owner", *scope, "--dry-run", selector=SOL)
+
+    def test_delegate_refuses_missing_task_id(self):
+        self.delegation(id=None)
+        self.assert_delegated_refused("requires a task ID", "--dry-run")
+
+    def test_delegate_refuses_escalation_to_non_owner(self):
+        self.delegation()
+        row = self.records("ROUTE_LOG")[-1]
+        with Path(self.env["ROUTE_LOG"]).open("a") as handle:
+            print(json.dumps(dict(row, escalate_to="bot")), file=handle)
+        self.assert_delegated_refused("only an escalated route", "--dry-run")
 
     def test_delegate_refuses_exit_zero_override(self):
         self.delegation(audit_exit=0, high_risk=False)
@@ -5520,6 +5711,48 @@ class DispatchTest(unittest.TestCase):
         result = self.assert_standing_refused(9, "--decision", decision)
         self.assertIn("standing_run_approval", result.stderr)
         self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+
+    def test_delegate_record_refuses_standing_run_question_or_approval(self):
+        standing = self.approval_pair()
+        for item, event in ((12, self.question), (487, self.approval)):
+            with self.subTest(item=item):
+                self.set_standing_run(dict(standing, item=item, event=event["id"]))
+                self.assert_delegated_refused("standing_run_approval", "--dry-run")
+
+    def test_delegate_load_refuses_approval_reserved_for_standing_run(self):
+        standing = self.approval_pair()
+        decision = self.delegated_receipt()
+        self.set_standing_run(dict(standing, item=487, event=self.approval["id"]))
+        result = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("standing_run_approval", result.stderr)
+
+    def test_delegate_question_ref_is_not_an_owner_option(self):
+        self.delegation()
+        self.events["12"].append(self.delegated_owner_event())
+        self.env["FAKE_DELEGATION_EVENTS"] = json.dumps(self.events)
+        result = self.record_decision("--owner-ref", self.events["12"][-1]["id"], "--question-ref", self.question["id"])
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--question-ref requires --approver delegate", result.stderr)
+
+    def test_delegate_grant_cannot_back_an_owner_receipt_at_record_or_load(self):
+        self.delegation()
+        self.events["12"].insert(0, self.events["487"].pop(0))
+        self.env["FAKE_DELEGATION_EVENTS"] = json.dumps(self.events)
+        grant = dict(self.grant, item=12)
+        self.set_delegation(grant)
+        result = self.record_decision("--owner-ref", grant["event"])
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("delegated_approval", result.stderr)
+
+        self.set_delegation(None)
+        decision = self.approved("--owner-ref", grant["event"])
+        self.set_delegation(grant)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("delegated_approval", result.stderr)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(self.starts(), [])
 
     def test_delegate_comment_does_not_count_as_owner(self):
         self.delegation()
