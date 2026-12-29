@@ -180,7 +180,8 @@ if args[0] == "terminal":
                 terminal["agentIdentity"] = None
             result = {"terminal": terminal}
         elif verb == "close":
-            assert mode == "no-omp" or os.environ.get("FAKE_DELEGATION_LATE_ANSWER") == "terminal create"
+            assert (mode == "no-omp" or os.environ.get("FAKE_DELEGATION_LATE_ANSWER") == "terminal create"
+                    or os.environ.get("FIXTURE_TERMINAL_FAULT"))
             result = {"close": {"handle": handle}}
     print(json.dumps({"ok": True, "result": result}))
     sys.exit(0)
@@ -229,11 +230,12 @@ if verb == "worker-start":
         if os.environ.get("FAKE_START_TIMEOUT"):
             print(json.dumps({"ok": False, "error": {"code": "agent_readiness_timeout"}}))
             sys.exit(1)
-        receipt = {"dispatchId": "ctx_plan", "taskId": "task_plan", "runId": "run_test", "state": "ready"}
+        state = os.environ.get("FAKE_START_STATE", "ready")
+        receipt = {"dispatchId": "ctx_plan", "taskId": "task_plan", "runId": "run_test", "state": state}
         if "FAKE_START_MODEL" in os.environ:
             receipt["launch"] = {"effective": {"agent": "omp", "model": os.environ["FAKE_START_MODEL"]}}
         print(json.dumps({"ok": True, "result": receipt}))
-        sys.exit(0)
+        sys.exit(0 if state == "ready" else 1)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
     if "--retry-of" in args and os.environ.get("FAKE_RETRY_RACE"):
@@ -5167,6 +5169,67 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(self.decision_file(decision).with_suffix(".used").exists())
         self.assertEqual(json.loads(self.repair_claim().read_bytes()), {"task": "T-delegated"})
 
+    def test_delegate_omp_repair_closed_output_before_start_allows_same_receipt(self):
+        decision = self.delegated_omp_repair()
+        self.env["FIXTURE_TERMINAL_FAULT"] = "print"                            # closes after the terminal create line
+        result = self.launch("--decision", decision)
+        self.assertIn("terminal create", result.stdout)
+        self.assertNotIn("worker-start", result.stdout)
+        self.assert_delegated_repair_released(decision)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Broken pipe", result.stderr)
+
+        del self.env["FIXTURE_TERMINAL_FAULT"]
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sum("worker-start" in line for line in result.stdout.splitlines()), 1)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertTrue(self.decision_file(decision).with_suffix(".used").exists())
+        self.assertEqual(json.loads(self.repair_claim().read_bytes()), {"task": "T-delegated"})
+
+    def test_delegate_omp_repair_failed_receipt_claim_frees_round(self):
+        decision = self.delegated_omp_repair()
+        self.env["FIXTURE_TERMINAL_FAULT"] = "consume"
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("could not reserve route decision", result.stderr)
+        self.assert_delegated_repair_released(decision)
+
+    def test_delegate_records_one_outcome_for_an_accepted_start(self):
+        for selector, dispatch_id in ((SONNET, "ctx_old"), (SOL, "ctx_plan")):  # The fake's IDs without and with a terminal.
+            for state in ("starting", "outcome_unknown"):
+                with self.subTest(selector=selector, state=state):
+                    self.delegated_start(selector, state)
+                    self.env["FAKE_START_STATE"] = state
+                    result = self.launch("--decision", self.delegated_receipt())
+                    self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                    self.assertIn(f"Orca recorded {dispatch_id} ({state})", result.stderr)
+                    self.assertEqual([(row["dispatch_event"], row["dispatch"], row["outcome"], row["approver"])
+                                      for row in self.records("ORCA_LEDGER")],
+                                     [("dispatch", dispatch_id, "pending", "delegate")])
+
+    def test_delegate_records_a_refusal_for_an_unaccepted_start(self):
+        for selector in (SONNET, SOL):
+            with self.subTest(selector=selector):
+                self.delegated_start(selector, "timeout")
+                self.env["FAKE_START_TIMEOUT"] = "1"
+                result = self.launch("--decision", self.delegated_receipt())
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                [row] = self.records("ORCA_LEDGER")
+                self.assertEqual((row["dispatch_event"], row["dispatch"], row["outcome"], row["approver"]),
+                                 ("dispatch_refused", None, "failed", "delegate"))
+
+    def delegated_start(self, selector, case):
+        """A fresh delegated Claude or Sol run with its own events and an empty ledger."""
+        Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+        self.env.pop("FAKE_START_STATE", None)
+        shutil.rmtree(self.root / ".conductor/route-decisions", ignore_errors=True)
+        if selector == SOL:
+            self.plan_task()
+            self.gpt_usage(codex=.9)
+        self.delegation(id=f"T-{case}", tier="M" if selector == SOL else "S")
+        self.assertEqual(self.delegated_selector, selector)
+
     def test_delegate_omp_repair_start_timeout_keeps_receipt_and_round(self):
         decision = self.delegated_omp_repair()
         self.env["FAKE_START_TIMEOUT"] = "1"
@@ -5240,7 +5303,7 @@ class DispatchTest(unittest.TestCase):
                     if case == "wrong cursor":
                         self.env["FAKE_DELEGATION_PAGE"] = "wrong-cursor"
                 elif case == "malformed ask":
-                    self.question["data"]["ask"] = {"questions": "Can we run?"}
+                    self.question["data"]["ask"] = {"questions": "Run?"}  # No space: only the list check refuses it.
                 elif case == "empty question":
                     self.question["data"]["ask"]["questions"] = [" "]
                 elif case == "non-bot question":
