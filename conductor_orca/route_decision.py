@@ -224,11 +224,14 @@ def standing_review_approval(approval, route, rules):
         return None
     task = route.get("task")
     writer = task.get("writer_model") if isinstance(task, dict) else None
-    if not isinstance(writer, str) or not re.fullmatch(
-            r"(?:[a-z0-9-]+/)?[A-Za-z0-9._-]+(?::[a-z0-9-]+)?", writer):
+    if not isinstance(writer, str):
         return None
     writer_key = routing.model_key(writer, rules)
     if writer_key is None or rules["models"][writer_key]["family"] in (None, "", "gpt"):
+        return None
+    base, colon, _ = writer.partition(":")
+    model = rules["models"][writer_key]
+    if base not in (writer_key, model["native"], model.get("devin")) or colon and not _ordinary_effort(writer):
         return None
     digest = digest.lower()
     try:

@@ -987,6 +987,7 @@ class DispatchTest(unittest.TestCase):
         self.standing_review()
         task = json.loads(self.task.read_text())
         for writer, code in ((SOL, 4), ("claude-unknown-model", 4), ("unknown", 2), (None, 2),
+                             ("gpt-6-2-sol/claude-opus-5-6", 4), ("claude-opus-5-6:gpt-6-2-sol", 4),
                              ("anthropic/claude-opus-5-6:high + openai-codex/gpt-6.2-sol:high", 4),
                              ("anthropic/claude-opus-5-6:high,openai-codex/gpt-6.2-sol:high", 4)):
             with self.subTest(writer=writer):
