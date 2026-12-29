@@ -367,6 +367,8 @@ def _delegate_evidence(grant, item, approval_ref, question_ref, expected):
     if not isinstance(text, str) or text.strip() != expected:
         raise DecisionError("delegate comment does not match the route binding")
     question_at = _delegate_question(item, question_ref, grant["bot_id"])
+    if approval["at"] - question_at < grant["wait_minutes"] * 60_000:
+        raise DecisionError(f"delegate must wait {grant['wait_minutes']} minutes after the question")
     return dict(delegated_approval=grant, question_ref=question_ref, approval_ref=approval_ref,
                 question_at=question_at, approval_at=approval["at"])
 
@@ -546,9 +548,9 @@ def _record(args):
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     rules = quota.load_rules()
     directory = _directory()
-    binding.update(selector=args.selector, approver=args.approver)
     private = {}
     if delegated:
+        binding.update(selector=args.selector, approver=args.approver)
         expected = _delegate_text(task, binding, args.selector, args.question_ref)
         try:
             if seconds > DELEGATE_TTL:
@@ -572,7 +574,7 @@ def _record(args):
         binding.update(review)
         escalated, flags, _ = _audit(task, args.profile, args.item)
         _require_owner(args.approver, args.owner_ref, flags)
-        binding["owner_ref"] = args.owner_ref
+        binding.update(selector=args.selector, approver=args.approver, owner_ref=args.owner_ref)
         claims = (_unclaimed_event(directory, args.item, args.owner_ref, "owner event"),)
         text, event_at = _owner_event(args.item, args.owner_ref)
         _require_exact_approval(text, approval)

@@ -54,6 +54,8 @@ elif args == ["--offline", "models", "openai-codex", "--no-extensions", "--json"
     if not (home / "FAKE_MISSING_ASTRA63").exists():
         ids.append("gpt-6.3-astra")
     print(json.dumps({"models": [{"provider": "openai-codex", "id": model} for model in ids]}))
+elif args == ["--offline", "models", "devin", "--no-extensions", "--json"]:
+    print(json.dumps({"models": [{"provider": "devin", "id": "claude-sonnet-5-6"}]}))
 elif args[:3] == ["config", "list", "--json"]:
     settings = json.loads(Path(args[-1]).read_text())
     print(json.dumps({key: {"value": value} for key, value in {
@@ -4054,7 +4056,7 @@ class DispatchTest(unittest.TestCase):
                 with self.subTest(flag=flag, high_risk=risk):
                     Path(self.env["ROUTE_LOG"]).unlink(missing_ok=True)
                     self.delegation(id=f"{flag}-{risk}", high_risk=risk, tags=[flag])
-                    self.assert_delegated_refused("high_risk")
+                    self.assert_delegated_refused("high_risk", "--dry-run")
 
     def test_delegate_accepts_judged_risk_with_standing_approval_notes(self):
         self.env["FAKE_HIGH_RISK"] = "0.9"
@@ -4205,6 +4207,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(len(self.records("ORCA_LEDGER")), 1)
 
     def test_delegate_waits_instead_of_switching_to_devin(self):
+        self.plan_task()
         self.delegation()
         decision = self.delegated_receipt()
         self.env["FIXTURE_QUOTA_TARGET"] = "devin/claude-sonnet-5-6:high"
