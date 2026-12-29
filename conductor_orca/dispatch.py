@@ -1079,7 +1079,7 @@ def _native_omp_env():
                                             "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
 
 
-def _native_omp(path, row, selector, dry_run):
+def _native_omp(path, row, selector, dry_run, *, scratch=None):
     omp = shutil.which(os.environ.get("OMP", "omp"))
     if not omp:
         raise DispatchError("catalog_unavailable: OMP executable not found")
@@ -1099,8 +1099,10 @@ def _native_omp(path, row, selector, dry_run):
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
         # Retries share the checkpoint ID, and an earlier preparation may have left its overlay: never reuse a directory.
-        directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
-        directory.mkdir(mode=0o700, parents=True)
+        directory = scratch
+        if directory is None:
+            directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
+            directory.mkdir(mode=0o700, parents=True)
         overlay = directory / "omp-config.yml"
         with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:
             json.dump(_NATIVE_OMP_SETTINGS, handle)
@@ -1115,7 +1117,8 @@ def _native_omp(path, row, selector, dry_run):
                     raise ValueError("effective settings differ")
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
             overlay.unlink()
-            directory.rmdir()
+            if scratch is None:
+                directory.rmdir()
             raise DispatchError("fallback_unproven: OMP did not load the no-downgrade overlay") from exc
     base, effort = selector.split(":")
     return [str(Path(omp).resolve()), "--config", str(overlay), "--cwd", str(path), "--model", base,
@@ -1123,7 +1126,8 @@ def _native_omp(path, row, selector, dry_run):
 
 
 @contextmanager
-def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact", standing_run=None):
+def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact",
+                         standing_run=None, before_adoption=None):
     # Pin actual argv, not the Orca model defaults. The login shell cannot add
     # provider/auth overrides to the exact process via inherited environment.
     env = _exact_env() if env is None else env
@@ -1152,6 +1156,8 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
             if lane == "exact":
                 raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
             raise DispatchError(f"the terminal process did not match the pinned {lane} OMP argv", 7)
+        if before_adoption is not None:
+            before_adoption()
     except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
         _close_pinned_terminal(terminal, lane, exc)
         if isinstance(exc, route_decision.DecisionError):
@@ -1229,6 +1235,7 @@ def _claim_standing_run(row, selected):
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
     exact = exact_omp is not None
+    delegated = decision is not None and decision["approver"] == "delegate"
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
     pinned_review = lane == route_decision.OWNER_REVIEW_LANE and (
@@ -1247,6 +1254,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     agent, model = _harness(selected)
     if standing_run is not None and not dry_run:
         _require_run_time(standing_run, _RUN_START_MARGIN)
+    if delegated and agent == "omp":
+        native_omp, lane = True, lane or "delegate"
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     accepted = []
 
@@ -1266,7 +1275,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
         if native_omp:
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
-            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, selected, dry_run)
+            omp_cwd = Path.cwd() if dry_run and existing_worktree is None else path
+            if not delegated:
+                argv, env = _native_omp(omp_cwd, row, selected, dry_run)
             if not dry_run:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
@@ -1290,11 +1301,18 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
                                                 row["checkpoint_id"], dry_run)
             elif native_omp:
+                before_adoption = None
+                if delegated:
+                    argv, env = _native_omp(omp_cwd, row, selected, dry_run, scratch=scratch)
+                    # OMP starts without the brief. Check again before Orca may deliver it to the worker.
+                    before_adoption = lambda: route_decision.verify_delegated_question(decision)
                 terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane,
-                                                standing_run=standing_run)
+                                                standing_run=standing_run, before_adoption=before_adoption)
             else:
                 print(shlex.join(cmd), flush=True)
-            if decision is not None and not native_omp:
+            if delegated:
+                route_decision.verify_delegated_question(decision)
+            if decision is not None and (not native_omp or delegated):
                 route_decision.consume(decision, dry_run=dry_run)
             if standing_run is not None and not dry_run:
                 _claim_standing_run(row, selected)
@@ -1309,7 +1327,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                             if native_omp and existing_worktree is None:
                                 cmd += ["--keep-open"]
                             print(shlex.join(cmd), flush=True)
-                        if native_omp and decision is not None:
+                        if native_omp and decision is not None and not delegated:
                             route_decision.consume(decision, dry_run=dry_run)
                         if dry_run:
                             return
@@ -1461,11 +1479,12 @@ def _dispatch(args):
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
-    _harness(requested)
+    agent, _ = _harness(requested)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
+    delegated = decision is not None and decision["approver"] == "delegate"
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
     pinned_review = owner_review or standing is not None
-    run_lane = run_approval is not None and _harness(requested)[0] == "omp"
+    run_lane = run_approval is not None and agent == "omp"
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
@@ -1473,6 +1492,8 @@ def _dispatch(args):
             raise common.ScopeError("owner-pinned review requires a local worktree")
         if run_lane:
             raise common.ScopeError("a standing run requires a local worktree")
+        if delegated and agent == "omp":
+            raise common.ScopeError("delegated OMP run requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
         _require_provider(profile, policy, role, requested, decision)
@@ -1528,7 +1549,7 @@ def _dispatch(args):
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    pinned = pinned_review or run_approval is not None     # approved for the routed selector only
+    pinned = pinned_review or run_approval is not None or delegated  # approved for the routed selector only
     share = decision is None and not pinned and devin_allowed
     flip = {}
     try:
@@ -1561,7 +1582,7 @@ def _dispatch(args):
     if selected != requested:
         if standing is not None or run_approval is not None:
             _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
-        if owner_review:
+        if owner_review or delegated:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -1587,7 +1608,8 @@ def _dispatch(args):
         row["repair_round"] = round_number
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
-        row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
+        row.update({key: decision[key] for key in ("override_by", "owner_ref", *route_decision.DELEGATE_FIELDS)
+                    if decision.get(key) is not None})
         if route["independence_waived_quota"]:
             row["independence_waived_quota"] = True
     else:
@@ -1618,6 +1640,9 @@ def _dispatch(args):
     if args.dry_run and run_approval is not None:
         print(f"dispatch: standing_run_approval={run_approval['item']}/{run_approval['event']} until {run_approval['until']}; "
               f"{selected}, no alternate", file=sys.stderr)
+    elif args.dry_run and delegated:
+        print(json.dumps({key: row[key] for key in ("approver", *route_decision.DELEGATE_FIELDS)}, sort_keys=True),
+              file=sys.stderr)
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
@@ -1794,6 +1819,8 @@ def _clean_release_stop_receipt(executable, stop, helpers):
 
 def _handoff(args):
     old, signal = _predecessor_rows(args.dispatch, args.task)
+    if old.get("approver") == "delegate":
+        raise DispatchError("quota wait: delegated approval authorizes no alternate or handoff; old worker was not stopped", WAIT)
     runtime_check = args.running_credential is not None or (signal and signal["reason"] == devin.SEAT_STOPPED)
     if not runtime_check:
         if not args.checkpoint.is_file():
@@ -1978,7 +2005,7 @@ def main(argv=None):
         parser.add_argument("--task-json", required=True)
         parser.add_argument("--spec-file", required=True, type=Path)
         parser.add_argument("--repo", required=True)
-        parser.add_argument("--decision", help="apply an unused human decision on the audited Jev route")
+        parser.add_argument("--decision", help="apply an unused approval receipt on the audited Jev route")
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
