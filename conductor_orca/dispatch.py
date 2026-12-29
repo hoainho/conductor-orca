@@ -1,6 +1,6 @@
 """Bot entry point for a locally supervised, quota-gated Orca dispatch."""
 import argparse
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext, suppress
 from datetime import datetime, timedelta, timezone
 import fcntl
 from hashlib import file_digest, sha256
@@ -1197,7 +1197,23 @@ def _echo(text):
     try:
         print(text, end="", flush=True)
     except OSError as exc:
+        with suppress(OSError, ValueError), open(os.devnull, "wb") as null:
+            os.dup2(null.fileno(), sys.stdout.fileno())  # Python flushes again at exit and would replace our exit code.
         return exc
+
+
+@contextmanager
+def _keep_accepted(accepted):
+    """Once Orca accepted the worker, an error while leaving the guards is not a refusal."""
+    try:
+        yield
+    except StartAccepted:
+        raise
+    except (DispatchError, OSError) as exc:
+        if not accepted:
+            raise
+        earlier = f"{exc.__context__}; " if isinstance(exc.__context__, StartAccepted) else ""
+        raise StartAccepted(f"{earlier}Orca accepted {accepted[0]}; cleanup failed: {exc}; do not start it again", 7) from exc
 
 
 def _claim_standing_run(row, selected):
@@ -1232,7 +1248,13 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     if standing_run is not None and not dry_run:
         _require_run_time(standing_run, _RUN_START_MARGIN)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
-    with _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
+    accepted = []
+
+    def record():
+        _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope,
+                      native_omp=native_omp, exact=exact)
+
+    with _keep_accepted(accepted), _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1312,9 +1334,23 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                     if standing_run is not None:
                         _echo(result.stdout)
                     raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
+                if standing_run is not None:
+                    accepted.append(dispatch_id)
+                    record()  # On record before any guard or terminal cleanup can fail.
+            except StartAccepted:
+                raise
             except (DispatchError, OSError, subprocess.TimeoutExpired) as exc:
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
+    if standing_run is None:
+        record()
+
+
+def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact):
+    """Write the confirmed dispatch to the ledger, then report anything about the start that is not clean."""
+    standing_run = row.get("standing_run_approval")
+    agent, model = _harness(selected)
+    dispatch_id, task_id, state = receipt["dispatchId"], receipt["taskId"], receipt["state"]
     effective = (receipt.get("launch") or {}).get("effective") or {}
     # Adopted terminals may omit effective launch fields. Argv proves the pin unless the receipt contradicts it.
     receipt_matches = (effective.get("agent"), effective.get("model")) == (agent, model)
