@@ -227,6 +227,7 @@ def _run_event_free(item, event):
     try:
         return _read_private(_owner_claim_path(_directory(), item, event)) == _RUN_CLAIM
     except FileNotFoundError:
+        _reject_legacy_owner_event(_directory(), item, event)  # Schema-1 receipts spent a comment without a claim file.
         return True
 
 

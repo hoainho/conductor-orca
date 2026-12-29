@@ -165,7 +165,8 @@ def audited_tags(task, profile, item, path=None):
             audited_lineage = task_lineage(audited)
         except ValueError:
             audited_lineage = None  # Malformed history cannot narrow the scope.
-        if lineage is None or audited_lineage is None or audited_lineage == lineage or audited.get("id") == task_id:
+        same_task = task_id and audited.get("id") == task_id
+        if lineage is None or audited_lineage is None or audited_lineage == lineage or same_task:
             tags.update(audited.get("tags") or ())
     return tags
 

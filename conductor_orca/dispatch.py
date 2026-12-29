@@ -78,7 +78,11 @@ class DispatchError(Exception):
 
 
 class NotStarted(DispatchError):
-    """A stop after the terminal exists and before worker-start: the terminal is ours to close."""
+    """A stop before worker-start: no worker has the brief, and a terminal that exists is ours to close."""
+
+
+class StartAccepted(DispatchError):
+    """Orca accepted the worker, but the start is not clean: inspect that dispatch, it is not a refusal."""
 
 
 def _run(cmd, spec=None, env=None):
@@ -460,7 +464,7 @@ def _repair_lock(directory, mode):
 @contextmanager
 def _reserve_repair(path, row, decision):
     if path is None:
-        yield lambda: None
+        yield lambda keep=True: None
         return
     retained = False
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -479,8 +483,11 @@ def _reserve_repair(path, row, decision):
                 os.fsync(handle.fileno())
                 os.fsync(directory)
 
-                def retain():
+                def retain(keep=True):
                     nonlocal retained
+                    if not keep:
+                        retained = False
+                        return
                     handle.seek(0)
                     handle.write((json.dumps({"task": row["quota_task"]}) + "\n").encode("utf-8"))
                     handle.truncate()
@@ -1178,6 +1185,11 @@ def _require_run_time(approval, margin):
         raise DispatchError(f"no worker started; the standing run approval ends at {approval['until']}", ESCALATE)
 
 
+def _require_run_open(approval):
+    if route_decision.run_time_left(approval) <= 0:
+        raise NotStarted("no worker started; the standing run approval ended during preparation")
+
+
 def _claim_standing_run(row, selected):
     """Check the approval again after the slow checks, then record the attempt before any agent process can exist."""
     approval = row["standing_run_approval"]
@@ -1253,9 +1265,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 route_decision.consume(decision, dry_run=dry_run)
             if standing_run is not None and not dry_run:
                 _claim_standing_run(row, selected)
-            if not dry_run:
+            if standing_run is None and not dry_run:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
+                if standing_run is not None and not dry_run:
+                    _require_run_open(standing_run)  # The claim and ledger writes above can be slow.
                 with terminal as handle:
                     if exact or native_omp:
                         cmd = _local("orchestration", "worker-start", "--terminal", handle,
@@ -1269,8 +1283,14 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         return
                     if claude_scope is not None:
                         row["hook_flags_start"] = _hook_flags_start()
-                    if standing_run is not None and route_decision.run_time_left(standing_run) <= 0:
-                        raise NotStarted("no worker started; the standing run approval ended during preparation")
+                    if standing_run is not None:
+                        # A terminal without the brief is not a start, so the repair round is kept only from here.
+                        retain()
+                        try:
+                            _require_run_open(standing_run)
+                        except NotStarted:
+                            retain(False)
+                            raise
                     result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
@@ -1303,11 +1323,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
     except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
         context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
-        raise DispatchError(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
+        raise StartAccepted(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
     if model_launched is None:
-        raise DispatchError(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
+        raise StartAccepted(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
     if state != "ready":
-        raise DispatchError(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
+        raise StartAccepted(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
 def _require_predecessor_result(args, task, profile):
@@ -1533,7 +1553,9 @@ def _dispatch(args):
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        if (row.get("route_lane") == _PLAN_LANE or pinned_review or run_approval is not None) and not args.dry_run:
+        # A standing run whose worker Orca accepted already has its rows; a refusal would contradict them.
+        accepted = run_approval is not None and isinstance(exc, StartAccepted)
+        if (row.get("route_lane") == _PLAN_LANE or pinned_review or run_approval is not None) and not (args.dry_run or accepted):
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"

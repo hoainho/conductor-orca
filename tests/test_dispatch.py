@@ -1287,7 +1287,7 @@ class DispatchTest(unittest.TestCase):
                "model_requested": SOL, "standing_run_approval": approval}
         terminal = {"handle": "term_a", "processId": 42, "worktreeId": "fixture::/w", "worktreePath": "/w",
                     "incarnationId": "i", "executionHostId": "local", "connected": True, "orphaned": False, "agentIdentity": "omp"}
-        calls = []
+        claim, calls = self.root / "repair-rounds" / "claim", []
 
         def show(group, verb, *args):
             calls.append(verb)
@@ -1297,14 +1297,64 @@ class DispatchTest(unittest.TestCase):
             calls.append(cmd[2])
             return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "result": {"terminal": terminal}}), stderr="")
 
-        with contextlib.redirect_stdout(io.StringIO()), patch.multiple(
-                dispatch, _show=show, _run=run, _exact_running=lambda *a: True, _prepare_scratch=lambda *a, **k: None,
-                _claim_standing_run=lambda *a: None, _native_omp=lambda *a: (["omp"], {}),
-                _pinned_idle_worktree=lambda *a: contextlib.nullcontext()), patch.object(
-                dispatch.route_decision, "run_time_left", side_effect=[500, 0]):
-            with self.assertRaisesRegex(dispatch.DispatchError, "ended during preparation"):
-                dispatch._start(None, row, SOL, "brief", existing_worktree="fixture::/w")
-        self.assertEqual(calls, ["create", "wait", "show", "show", "close"])
+        # The time ends after the ledger write, so no terminal is made; or while the terminal comes up, so it is closed.
+        for left, expected in (([500, 0], []), ([500, 500, 0], ["create", "wait", "show", "show", "close"])):
+            with self.subTest(left=left), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+                    dispatch, _show=show, _run=run, _exact_running=lambda *a: True, _prepare_scratch=lambda *a, **k: None,
+                    _claim_standing_run=lambda *a: None, _native_omp=lambda *a: (["omp"], {}),
+                    _pinned_idle_worktree=lambda *a: contextlib.nullcontext()), patch.object(
+                    dispatch.route_decision, "run_time_left", side_effect=left):
+                calls.clear()
+                with self.assertRaisesRegex(dispatch.DispatchError, "ended during preparation"):
+                    dispatch._start(None, dict(row, repair_round=1, quota_task="part"), SOL, "brief",
+                                    existing_worktree="fixture::/w", repair_path=claim)
+                self.assertEqual(calls, expected)
+                self.assertFalse(claim.exists())                                # the repair round is free again
+
+    def test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief(self):
+        self.standing_run(tier="M", tags=["backend"], send_backs=1)
+        rounds = self.root / ".conductor/repair-rounds"
+        self.env["FAKE_EXACT_TERMINAL"] = "no-omp"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertEqual((self.starts(), list(rounds.iterdir())), ([], []))
+        self.env.pop("FAKE_EXACT_TERMINAL")
+        self.env["FAKE_START_TIMEOUT"] = "1"                                    # worker-start was called: unknown result
+        self.assertEqual(self.launch().returncode, 7)
+        self.assertEqual(len(list(rounds.iterdir())), 1)
+        self.env.pop("FAKE_START_TIMEOUT")
+        before = len(self.starts())
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("already claimed", result.stderr)
+        self.assertEqual(len(self.starts()), before)
+
+    def test_standing_run_records_one_outcome_for_an_accepted_start(self):
+        self.standing_run()
+        for state in ("starting", "outcome_unknown"):
+            with self.subTest(state=state):
+                self.env["FAKE_START_STATE"] = state
+                result = self.launch()
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                attempt, started = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], started["dispatch"]), ("dispatch_attempt", "ctx_old"))
+                self.assertEqual(attempt["checkpoint_id"], started["checkpoint_id"])
+        self.assertFalse([row for row in self.records("ORCA_LEDGER") if row.get("dispatch_event") == "dispatch_refused"])
+
+    def test_standing_run_refuses_a_comment_spent_on_a_legacy_receipt(self):
+        self.standing_run()
+        store = self.root / ".conductor/route-decisions"
+        store.mkdir(mode=0o700, parents=True)
+        for suffix in ("json", "used"):
+            name = "a" * 32
+            record = {"schema": 1, "id": name, "item": 12, "approver": "owner", "owner_ref": "e3641"}
+            path = store / f"{name}.{suffix}"
+            for change, code in (({}, 4), ({"item": 13}, 0), ({"owner_ref": "e1"}, 0)):
+                with self.subTest(suffix=suffix, change=change):
+                    self.write_json(path, dict(record, **change))
+                    path.chmod(0o600)
+                    self.assertEqual(self.launch("--dry-run").returncode, code)
+            path.unlink()
 
     def test_standing_run_remembers_dropped_tags(self):
         self.standing_run(high_risk=False)
@@ -1317,11 +1367,20 @@ class DispatchTest(unittest.TestCase):
                     self.assert_run_refused(**change)
                     self.assert_standing_refused(4)
         self.assert_run_approved(SONNET, id="sibling", lineage="sibling")       # another task of the item
+        self.assert_run_refused(id="first", lineage="renamed")                  # the same task under a new lineage
+
+    def test_standing_run_does_not_match_tasks_that_have_no_id(self):
+        self.standing_run(high_risk=False)
+        del self.run_task["id"]
+        self.write_json(self.task, dict(self.run_task, lineage="A", tags=["payments"]))
+        self.assertEqual(self.launch().returncode, 4)
+        self.assert_run_refused(lineage="A", high_risk=True)
+        self.assert_run_approved(SONNET, lineage="B", high_risk=True)
 
     def test_standing_run_uses_the_native_process_without_fallback(self):
         self.standing_run()
         cases = ((ASTRA63, dict(role="review", writer_model=FABLE)), (SOL, dict(role="implement", tier="M", tags=["backend"])),
-                 (None, dict(role="verify", writer_model=FABLE)))
+                 (SOL, dict(role="verify", writer_model=FABLE)))
         for selector, task in cases:
             with self.subTest(task=task):
                 self.write_json(self.task, dict(self.run_task, id="native-" + task["role"], **task))
@@ -1334,8 +1393,7 @@ class DispatchTest(unittest.TestCase):
                 attempt, row = self.records("ORCA_LEDGER")[-2:]
                 self.assertEqual((attempt["dispatch_event"], attempt["checkpoint_id"]), ("dispatch_attempt", row["checkpoint_id"]))
                 self.assertEqual(row["route_lane"], "standing-run")
-                self.assertTrue(row["model_launched"].startswith("openai-codex/"))
-                self.assertIn(row["model_launched"], (selector or row["model_launched"],))
+                self.assertEqual(row["model_launched"], selector)
         (self.root / "FAKE_MISSING_ASTRA63").touch()
         before = len(self.starts())
         self.write_json(self.task, dict(self.run_task, id="missing", role="review", writer_model=FABLE))
