@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import sqlite3
 import stat
 import subprocess
@@ -17,6 +18,7 @@ import sys
 import tempfile
 from threading import Thread
 import time
+import unicodedata
 import unittest
 import uuid
 from unittest.mock import patch
@@ -150,6 +152,10 @@ if args[0] == "terminal":
     sys.exit(0)
 if verb == "create":
     assert args[0] == "worktree" and "--agent" not in args
+    if os.environ.get("FAKE_KILL_DURING_CREATE"):
+        import signal
+        os.kill(os.getppid(), signal.SIGTERM)
+        sys.exit(0)
     wt = os.environ["FAKE_NEW_WORKTREE"]
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "repoId": "fixture", "hostId": "local",
                                                            "path": wt.split("::", 1)[1]}}}))
@@ -252,6 +258,9 @@ elif verb == "dispatch-show":
     print(json.dumps({"ok": True, "result": {"dispatch": {"id": latest}}}))
 elif verb == "show":
     selector = args[args.index("--worktree") + 1]
+    if selector.startswith("name:conductor-") and os.environ.get("FAKE_CREATE_MISSING"):
+        print(json.dumps({"ok": False, "error": {"code": "selector_not_found", "data": {"selector": selector}}}))
+        sys.exit(1)
     wt = os.environ["FAKE_NEW_WORKTREE"] if selector != "name:wrong" else "fixture::/wrong"
     repo, path = wt.split("::", 1)
     print(json.dumps({"ok": True, "result": {"worktree": {"id": wt, "head": "a" * 40, "repoId": repo,
@@ -1811,9 +1820,9 @@ class DispatchTest(unittest.TestCase):
                 self.assertIn("needs-you" if code == 4 else "send_backs_decreased", stopped.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
 
-    def owner_repair_comment(self, *, event="event_42", actor="owner", at=None):
+    def owner_repair_comment(self, *, event="event_42", actor="owner", at=None, text="Duyệt thêm một vòng"):
         event = {"id": event, "actor": {"kind": actor}, "kind": "commented",
-                 "data": {"text": "Approved one more Opus repair round."},
+                 "data": {"text": text, "answers": "e14516", "requestId": "fixture-request"},
                  "at": time.time_ns() // 1_000_000 + 1 if at is None else at}
         self.env["FAKE_OWNER_EVENTS"] = json.dumps([event])
 
@@ -1861,6 +1870,159 @@ class DispatchTest(unittest.TestCase):
         started = self.launch("--decision", json.loads(later.stdout)["id"])
         self.assertEqual(started.returncode, 0, started.stderr)
         self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [1, 2, 3, 4, 5])
+
+    def test_extended_round_requires_the_exact_owner_answer(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        refused = self.audit_extended_round(task, 4)
+        for text in ("stop", "Không. Dừng lại, đừng sửa thêm vòng nào.", "Duyệt review",
+                     "Answer: Duyệt thêm một vòng", "Duyệt thêm một vòng.", "Duyệt  thêm một vòng"):
+            with self.subTest(text=text):
+                self.owner_repair_comment(text=text)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("Duyệt thêm một vòng", result.stderr)
+        self.assertIn("Duyệt thêm một vòng", refused.stderr)
+        text = " \t" + unicodedata.normalize("NFD", "Duyệt thêm một vòng") + "\n"
+        self.owner_repair_comment(text=text)
+        decision = self.approved(selector=opus)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_extended_round_rechecks_text_of_a_preexisting_receipt(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        path = self.decision_file(decision)
+        record = json.loads(path.read_bytes())
+        self.owner_repair_comment(text="stop", at=record["owner_event_at"])
+        # Simulate the compatible on-disk receipt older versions issued for this text.
+        self.write_json(path, dict(record, owner_event_text="stop", owner_event_sha256=sha256(b"stop").hexdigest()))
+        path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest())
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertIn("Duyệt thêm một vòng", result.stderr)
+        self.assertFalse(path.with_suffix(".used").exists())
+        self.assertEqual(len(self.starts()), 1)
+
+    def killed_extended_round(self, *, existing):
+        task = {"id": "T-repair", "lineage": "T-original", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        worktree = self.root / "round 4 workspace"
+        if existing:
+            subprocess.run(["git", "init", "-q", str(worktree)], check=True, env=self.env)
+        else:
+            self.env["FAKE_CREATE_MISSING"] = "1"
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{worktree}"
+        self.env["FAKE_KILL_DURING_CREATE"] = "1"
+        killed = self.launch("--decision", decision)
+        del self.env["FAKE_KILL_DURING_CREATE"]
+        self.assertEqual(killed.returncode, -signal.SIGTERM, killed.stderr)
+        self.assertIn("worktree create", killed.stdout)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertEqual(self.launch("--decision", decision).returncode, 9)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        claim = self.repair_claim(4)
+        log = self.root / "killed-dispatch.log"
+        log.write_text(killed.stdout + killed.stderr)
+        evidence = self.root / "no-start.json"
+        self.write_json(evidence, dict(profile="personal", item=12, lineage="T-original", task="T-repair", round=4,
+                                       worktree="id:" + self.env["FAKE_NEW_WORKTREE"] if existing else None,
+                                       worker_start_invoked=False, dispatch_log=str(log),
+                                       claim_mtime_ns=claim.stat().st_mtime_ns, proof="SIGTERM during worktree create"))
+        return decision, claim, evidence
+
+    def test_killed_extended_round_recovers_when_checkout_was_not_created(self):
+        decision, claim, evidence = self.killed_extended_round(existing=False)
+        task = json.loads(self.task.read_bytes())
+        original_event = self.env["FAKE_OWNER_EVENTS"]
+        self.audit_extended_round(task, 5)
+        self.owner_repair_comment(event="event_43")
+        later = self.record_decision("--owner-ref", "event_43", selector="anthropic/claude-opus-5-6:high")
+        self.assertEqual(later.returncode, 2, later.stderr)
+        self.assertIn("still in preflight", later.stderr)
+        self.write_json(self.task, task)
+        self.env["FAKE_OWNER_EVENTS"] = original_event
+        self.env["FAKE_WORKER_LIST"] = json.dumps({"first": {"scope": {"source": "current-run"}}})
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("scope is not all Runs", refused.stderr)
+        self.assertTrue(claim.exists())
+        del self.env["FAKE_WORKER_LIST"]
+        preview = self.recover_claim(evidence, round_number=4)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(json.loads(preview.stdout)["action"], "would_release")
+        self.assertTrue(claim.exists())
+        applied = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        backup = Path(json.loads(applied.stdout)["backup"])
+        self.assertEqual(backup.read_bytes(), b"dispatch preflight v2\n")
+        self.assertFalse(claim.exists())
+        del self.env["FAKE_CREATE_MISSING"]
+        subprocess.run(["git", "init", "-q", self.root / "round 4 workspace"], check=True, env=self.env)
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual([(row["dispatch_event"], row["repair_round"], row["quota_task"], row["lineage"])
+                          for row in self.records("ORCA_LEDGER")],
+                         [("dispatch", 3, "T-repair", "T-original"),
+                          ("claim_recovery", 4, "T-repair", "T-original"),
+                          ("dispatch", 4, "T-repair", "T-original")])
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_killed_extended_round_recovery_requires_clean_orca_and_ledger_evidence(self):
+        decision, claim, evidence = self.killed_extended_round(existing=True)
+        for key, value, refusal in (
+                ("FAKE_WORKTREE_HOST", "remote", "local and in scope"),
+                ("FAKE_OPEN_CLAUDE", "1", "agent inventory"),
+                ("FAKE_WORKER_LIST", json.dumps({"first": {"scope": {"source": "all"}, "workers": [
+                    {"dispatchId": "ctx_other", "taskId": "task_other", "worktreeId": self.env["FAKE_NEW_WORKTREE"],
+                     "workerState": "outcome_unknown"}], "page": {"hasMore": False}}}), "Orca lists a dispatch")):
+            with self.subTest(key=key):
+                self.env[key] = value
+                refused = self.recover_claim(evidence, "--apply", round_number=4)
+                self.assertEqual(refused.returncode, 7, refused.stderr)
+                self.assertIn(refusal, refused.stderr)
+                self.assertTrue(claim.exists())
+                del self.env[key]
+        ledger_path = Path(self.env["ORCA_LEDGER"])
+        original = ledger_path.read_text()
+        ledger_path.write_text(original + json.dumps(dict(self.records("ORCA_LEDGER")[0], repair_round=4)) + "\n")
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("ledger contains a dispatch", refused.stderr)
+        self.assertTrue(claim.exists())
+        ledger_path.write_text(original)
+        proof = json.loads(evidence.read_bytes())
+        self.write_json(evidence, dict(proof, task="renamed"))
+        refused = self.recover_claim(evidence, "--task", "renamed", "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 9, refused.stderr)
+        self.assertIn("same task and lineage", refused.stderr)
+        self.assertTrue(claim.exists())
+        self.write_json(evidence, proof)
+        log = Path(proof["dispatch_log"])
+        original_log = log.read_text()
+        log.write_text(original_log + "orca orchestration worker-start --json\n")
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("original dispatch log", refused.stderr)
+        self.assertTrue(claim.exists())
+        log.write_text(original_log)
+        applied = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        # Lost worker-start receipt: unlike killed preflight, it is never eligible for recovery.
+        self.env["FAKE_NO_START_RECEIPT"] = "1"
+        self.assertEqual(self.launch("--decision", decision).returncode, 7)
+        self.write_json(evidence, dict(json.loads(evidence.read_bytes()), claim_mtime_ns=claim.stat().st_mtime_ns))
+        refused = self.recover_claim(evidence, "--apply", round_number=4)
+        self.assertEqual(refused.returncode, 7, refused.stderr)
+        self.assertIn("not an unstarted preflight", refused.stderr)
+        self.assertTrue(claim.exists())
 
     def test_extended_round_refuses_unverifiable_or_wrong_approval(self):
         task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
@@ -2055,9 +2217,9 @@ class DispatchTest(unittest.TestCase):
                                        claim_mtime_ns=claim.stat().st_mtime_ns, proof="Original dispatch stopped at agent list"))
         return claim, evidence
 
-    def recover_claim(self, evidence, *extra):
+    def recover_claim(self, evidence, *extra, round_number=1):
         return self.run_bin("claim-recover", "--profile", "personal", "--item", "12", "--lineage", "T-original",
-                            "--task", "T-repair", "--round", "1", "--evidence", str(evidence), *extra)
+                            "--task", "T-repair", "--round", str(round_number), "--evidence", str(evidence), *extra)
 
     def test_legacy_claim_recovery_previews_then_preserves_audit_and_allows_retry(self):
         claim, evidence = self.legacy_claim()

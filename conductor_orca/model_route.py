@@ -27,7 +27,10 @@ OWNER_ONLY_TAGS = {"new_permission", "prod", REVIEW_WAIVER}
 OWNER_FLAGS = OWNER_ONLY_TAGS | {"high_risk"}
 ITEM_OWNER_FLAGS = {"high_risk", "prod"}
 REPAIR_LIMIT = "repair_rounds_exhausted"
-REPAIR_STOP = (f"{REPAIR_LIMIT}: ask the owner on this bot's own item (needs-you) to approve the next Opus round; "
+REPAIR_APPROVAL_TEXT = "Duyệt thêm một vòng"
+REPAIR_PREFLIGHT = b"dispatch preflight v2\n"
+REPAIR_STOP = (f"{REPAIR_LIMIT}: ask the owner on this bot's own item (needs-you) to choose "
+               f'"{REPAIR_APPROVAL_TEXT}" for the next Opus round; '
                "use route-decision record --approver owner --owner-ref <event ID>")
 CONTEXT_LIMIT = "context_over_pool_limit"
 UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_unavailable", "invalid_jev_response",

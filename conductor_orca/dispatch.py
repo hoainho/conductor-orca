@@ -462,7 +462,7 @@ def _reserve_repair(path, row, decision):
         try:
             with os.fdopen(fd, "wb") as handle:
                 # Mark a reservation as preflight, then bind the task durably before launch is possible.
-                handle.write(b"dispatch preflight v2\n")
+                handle.write(model_route.REPAIR_PREFLIGHT)
                 handle.flush()
                 os.fsync(handle.fileno())
                 os.fsync(directory)
@@ -482,13 +482,13 @@ def _reserve_repair(path, row, decision):
                 path.unlink()
 
 
-def _prove_original_worktree(proof):
-    """Bind the claimed target to the legacy existing-worktree preflight log."""
-    error = "original dispatch log does not prove the refused attempt targeted this existing worktree"
+def _prove_original_worktree(proof, *, preflight):
+    """Bind the target to the original preflight trace; only v2 preflight can recover a create."""
+    error = "original dispatch log does not prove the recovery worktree and that setup stopped before worker-start"
     value = proof.get("dispatch_log")
     if not isinstance(value, str) or not Path(value).is_absolute() or not Path(value).is_file():
         raise DispatchError(error, 7)
-    checked = False
+    target = None
     try:
         with open(value, encoding="utf-8") as log:
             for line in log:
@@ -496,16 +496,48 @@ def _prove_original_worktree(proof):
                     argv = shlex.split(line)
                 except ValueError:
                     continue  # Not one of the command traces printed by dispatch.
-                if argv[1:3] in (["worktree", "create"], ["orchestration", "worker-start"]):
+                if argv[1:3] == ["orchestration", "worker-start"]:
                     raise DispatchError(error, 7)
-                if argv[1:3] == ["agent", "list"]:
-                    if checked or argv[3:] != ["--environment", "local", "--worktree", proof["worktree"], "--json"]:
+                if argv[1:3] == ["worktree", "create"]:
+                    if (not preflight or target is not None or argv[3:6] != ["--environment", "local", "--name"]
+                            or argv[7:8] != ["--repo"] or argv[9:] not in (["--json"], ["--no-parent", "--json"])
+                            or not re.fullmatch(r"id:[^\s:]+", argv[8])
+                            or not re.fullmatch(r"conductor-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", argv[6])):
                         raise DispatchError(error, 7)
-                    checked = True
+                    target = argv[8], "name:" + argv[6]
+                if argv[1:3] == ["agent", "list"]:
+                    worktree = proof["worktree"]
+                    if (target is not None or worktree is None
+                            or argv[3:] != ["--environment", "local", "--worktree", worktree, "--json"]):
+                        raise DispatchError(error, 7)
+                    target = worktree.split("::", 1)[0], worktree
     except (OSError, UnicodeError) as exc:
         raise DispatchError(error, 7) from exc
-    if not checked:
+    if target is None:
         raise DispatchError(error, 7)
+    return target
+
+
+def _recovery_worktree(repo, selector, worktree):
+    if selector.startswith("name:"):
+        result = _run(_local("worktree", "show", "--worktree", selector))
+        if result.returncode:
+            try:
+                reply = json.loads(result.stdout)
+            except ValueError:
+                reply = None
+            if (worktree is None and _field(reply, "ok") is False
+                    and _field(reply, "error", "code") == "selector_not_found"
+                    and _field(reply, "error", "data", "selector") == selector):
+                return None
+        shown = _orca_result(result)
+    else:
+        shown = _show("worktree", "show", "--worktree", selector)
+    current = shown.get("worktree") or {}
+    if (worktree is None or current.get("hostId") != "local" or current.get("id") != worktree[3:]
+            or current.get("repoId") != repo[3:]):
+        raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
+    return worktree.split("::", 1)[1]
 
 
 def _before_claim(value, cutoff, *, sqlite_utc=False):
@@ -628,10 +660,12 @@ def _shown_worktrees(worker, worktree_id, cutoff, inventory):
 
 
 def _no_orca_launch(worktree, cutoff):
-    agents = _show("agent", "list", "--worktree", worktree)
-    if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
-        raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
-    worktree_id = worktree[3:]
+    worktree_id = None
+    if worktree is not None:
+        agents = _show("agent", "list", "--worktree", worktree)
+        if agents.get("truncated") is not False or not isinstance(agents.get("agents"), list) or agents["agents"]:
+            raise DispatchError("agent inventory is incomplete or reports an agent in the recovery worktree", 7)
+        worktree_id = worktree[3:]
     cursor, seen, records = None, set(), {}
     inventory = {"rows": 0, "skipped": [], "checked": [],
                  "calls": {"worker-list": 0, "dispatch-show": 0, "worker-show": 0}}
@@ -677,14 +711,15 @@ def _no_ledger_launch(path, proof, worktree_path, cutoff):
             # The same repair blocks at any time and in any worktree; another dispatch in this
             # worktree blocks unless it is proven earlier than the claim.
             if row.get("dispatch") and ((same_item and same_lineage and row.get("repair_round") == proof["round"])
-                                        or (row.get("worktree_path") == worktree_path
+                                        or (worktree_path is not None and row.get("worktree_path") == worktree_path
                                             and not _before_claim(row.get("ts"), cutoff))):
                 raise DispatchError("ledger contains a dispatch for this repair or worktree", 7)
 
 
 def _recover_claim(args):
-    if not (1 <= args.round <= model_route.MAX_REPAIR_ROUNDS and args.lineage.strip() and args.task.strip()):
+    if not (args.round >= 1 and args.lineage.strip() and args.task.strip()):
         raise DispatchError("recovery requires a valid repair round, lineage and task")
+    preflight = args.round > model_route.MAX_REPAIR_ROUNDS
     profile = common.load_active_profile(args.profile)
     binding = {key: getattr(args, key) for key in ("profile", "item", "lineage", "task", "round")}
     encoded = args.evidence.read_bytes()
@@ -692,30 +727,35 @@ def _recover_claim(args):
         proof = json.loads(encoded)
         if (not isinstance(proof, dict) or any(type(proof.get(k)) is not type(v) or proof[k] != v for k, v in binding.items())
                 or proof.get("worker_start_invoked") is not False or type(proof.get("claim_mtime_ns")) is not int
-                or not isinstance(proof.get("proof"), str) or not proof["proof"].strip()
-                or not isinstance(proof.get("worktree"), str) or not re.fullmatch(r"id:[^:]+::/.*", proof["worktree"])):
+                or not isinstance(proof.get("proof"), str) or not proof["proof"].strip()):
             raise ValueError
-    except ValueError as exc:
+        worktree = proof["worktree"]
+        if not (preflight and worktree is None) and (
+                not isinstance(worktree, str) or not re.fullmatch(r"id:[^:]+::/.*", worktree)):
+            raise ValueError
+    except (ValueError, KeyError) as exc:
         raise DispatchError("invalid no-start evidence: bind the exact tuple, claim mtime, local worktree and proof") from exc
-    worktree = proof["worktree"]
-    repo, worktree_path = worktree.split("::", 1)
-    common.require_profile_repo(profile, repo)
     path = model_route.repair_path(args.profile, args.item, args.lineage, args.round)
     ledger_path = common.ledger_path()
     with _repair_lock(path.parent, fcntl.LOCK_EX) as directory:
-        if args.round == model_route.MAX_REPAIR_ROUNDS and os.path.lexists(
+        if args.round >= model_route.MAX_REPAIR_ROUNDS and os.path.lexists(
                 model_route.repair_path(args.profile, args.item, args.lineage, args.round + 1)):
             raise DispatchError("cannot recover the predecessor of a claimed owner-approved repair round", 7)
         original = path.lstat()
-        if not (stat.S_ISREG(original.st_mode) and original.st_size == 0 and original.st_uid == os.geteuid()
-                and stat.S_IMODE(original.st_mode) == 0o600 and original.st_mtime_ns == proof["claim_mtime_ns"]):
-            raise DispatchError("claim is not the empty legacy claim bound to the evidence", 7)
-        _prove_original_worktree(proof)
+        marker = model_route.REPAIR_PREFLIGHT if preflight else b""
+        if not (stat.S_ISREG(original.st_mode) and original.st_size == len(marker)
+                and original.st_uid == os.geteuid() and stat.S_IMODE(original.st_mode) == 0o600
+                and original.st_mtime_ns == proof["claim_mtime_ns"]
+                and (not preflight or path.read_bytes() == marker)):
+            kind = "an unstarted preflight" if preflight else "the empty legacy"
+            raise DispatchError(f"claim is not {kind} claim bound to the evidence", 7)
+        if preflight:
+            route_decision._previous_repair_claim(dict(binding, repair_round=args.round))
+        repo, selector = _prove_original_worktree(proof, preflight=preflight)
+        common.require_profile_repo(profile, repo)
         cutoff = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(
             microseconds=(original.st_mtime_ns - CLAIM_CLOCK_SKEW_NS) // 1000)
-        current = _show("worktree", "show", "--worktree", worktree).get("worktree") or {}
-        if current.get("hostId") != "local" or current.get("id") != worktree[3:] or "id:" + current["repoId"] != repo:
-            raise DispatchError("Orca did not confirm the evidence worktree is local and in scope", 7)
+        worktree_path = _recovery_worktree(repo, selector, worktree)
         _no_ledger_launch(ledger_path, proof, worktree_path, cutoff)
         inventory = _no_orca_launch(worktree, cutoff)
         output = dict(binding, action="would_release", worktree=worktree, claim=str(path),
@@ -726,13 +766,14 @@ def _recover_claim(args):
             backup = path.with_name(f"{path.name}.recovered-{event_id}")
             os.link(path, backup, follow_symlinks=False)  # Keep the original inode and timestamp.
             os.fsync(directory)
+            target = {} if worktree is None else dict(worktree_path=worktree_path, worktree_id=worktree)
             ledger.append_record(dict(run_id=event_id, event_type="update", dispatch_event="claim_recovery",
                                       ts=datetime.now(timezone.utc).isoformat(), company=args.profile, bot=profile["bot"],
                                       item=args.item, task=args.task, quota_task=args.task, lineage=args.lineage,
                                       repair_round=args.round, dispatch=None, role="implement", model_requested="unknown",
                                       model_actual="unknown", provider="unknown", attempt=1, outcome="pending",
-                                      worktree_path=worktree_path, worktree_id=worktree, claim_backup=str(backup),
-                                      claim_mtime_ns=original.st_mtime_ns, evidence_sha256=output["evidence_sha256"]),
+                                      claim_backup=str(backup), claim_mtime_ns=original.st_mtime_ns,
+                                      evidence_sha256=output["evidence_sha256"], **target),
                                  path=ledger_path)
             path.unlink()
             os.fsync(directory)

@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import time
+import unicodedata
 import uuid
 
 from . import common, ledger, model_route, quota, routing
@@ -261,12 +262,8 @@ def _legacy_repair_tasks(profile, item, lineage, number, claim_ns):
         return set()
 
 
-def _repair_predecessor(binding):
+def _previous_repair_claim(binding):
     profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
-    path = model_route.repair_path(profile, item, lineage, number)
-    # Extension claims are contiguous by construction; claim-recover cannot remove their predecessor.
-    if os.path.lexists(path):
-        raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
     try:
         data, info = _read_private(model_route.repair_path(profile, item, lineage, number - 1), with_stat=True)
     except FileNotFoundError as exc:
@@ -274,7 +271,7 @@ def _repair_predecessor(binding):
     if number == model_route.MAX_REPAIR_ROUNDS + 1 and data in (b"", b"dispatch reservation v1\n"):
         tasks = _legacy_repair_tasks(profile, item, lineage, number - 1, info.st_mtime_ns)
         same_task = tasks == {binding["task"]}
-    elif data == b"dispatch preflight v2\n":
+    elif data == model_route.REPAIR_PREFLIGHT:
         raise DecisionError("the previous repair round is still in preflight")
     else:
         same_task = json.loads(data) == {"task": binding["task"]}
@@ -283,10 +280,20 @@ def _repair_predecessor(binding):
     return info.st_mtime_ns
 
 
-def _repair_approval(task, binding, selector, rules, event_at):
+def _repair_predecessor(binding):
+    number = binding["repair_round"]
+    path = model_route.repair_path(binding["profile"], binding["item"], binding["lineage"], number)
+    if os.path.lexists(path):
+        raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
+    return _previous_repair_claim(binding)
+
+
+def _repair_approval(task, binding, selector, rules, text, event_at):
     number = model_route.repair_round(task)
     if number <= model_route.MAX_REPAIR_ROUNDS:
         return {}
+    if unicodedata.normalize("NFC", text.strip()) != model_route.REPAIR_APPROVAL_TEXT:
+        raise DecisionError(f'owner must choose the exact Needs-you option "{model_route.REPAIR_APPROVAL_TEXT}"')
     task_id, lineage = task.get("id"), model_route.task_lineage(task)
     if not isinstance(task_id, str) or not task_id.strip() or lineage is None:
         raise DecisionError("repair approval requires a stable task ID and lineage")
@@ -358,7 +365,7 @@ def _record(args):
         raise DecisionError("owner event already claimed by a route decision")
     text, event_at = _owner_event(args.item, args.owner_ref)
     _require_exact_approval(text, approval)
-    binding.update(_repair_approval(task, binding, args.selector, rules, event_at))
+    binding.update(_repair_approval(task, binding, args.selector, rules, text, event_at))
     if args.dry_run:
         return dict(binding, dry_run=True)
     decision_id, now = uuid.uuid4().hex, int(time.time())
@@ -436,7 +443,7 @@ def load(decision_id, task, binding, expected_selector, rules):
     if text != record["owner_event_text"] or sha256(text.encode("utf-8")).hexdigest() != record["owner_event_sha256"]:
         raise DecisionError("owner event text changed since the decision was recorded")
     _require_exact_approval(text, approval)
-    repair = _repair_approval(task, binding, record["selector"], rules, event_at)
+    repair = _repair_approval(task, binding, record["selector"], rules, text, event_at)
     if any(record.get(key) != value or type(record[key]) is not type(value) for key, value in repair.items()):
         raise DecisionError("repair approval binding changed; record a fresh owner decision")
     if new_flags := flags - recorded_flags:
