@@ -5,6 +5,7 @@ exhausted repair rounds point to the owner. Unroutable inputs are refused.
 Every non-preview decision is appended to the local route decision store.
 """
 import fcntl
+from hashlib import sha256
 import json
 import math
 import os
@@ -26,7 +27,8 @@ OWNER_ONLY_TAGS = {"new_permission", "prod", REVIEW_WAIVER}
 OWNER_FLAGS = OWNER_ONLY_TAGS | {"high_risk"}
 ITEM_OWNER_FLAGS = {"high_risk", "prod"}
 REPAIR_LIMIT = "repair_rounds_exhausted"
-REPAIR_STOP = "ask the owner on this bot's own item (needs-you) whether to stop or re-scope; no routing receipt can extend the limit"
+REPAIR_STOP = (f"{REPAIR_LIMIT}: ask the owner on this bot's own item (needs-you) to approve the next Opus round; "
+               "use route-decision record --approver owner --owner-ref <event ID>")
 CONTEXT_LIMIT = "context_over_pool_limit"
 UNROUTABLE = {"cross_family_impossible", "jev_not_authorized_by_policy", "jev_unavailable", "invalid_jev_response",
               "invalid_choice"}
@@ -138,7 +140,9 @@ def audit_history(task, profile, item, path=None):
             else:
                 sibling_permission = True
         if same_lineage and row["role"] == "implement":
-            observed = max(observed, repair_round(audited))
+            count = repair_round(audited)
+            if count <= MAX_REPAIR_ROUNDS:
+                observed = max(observed, count)   # Beyond the limit, an audit row is not a claimed round.
     # A review waiver is the current task's own request, not a risk of the item: only its tags carry it, never a row.
     # Rows written before this rule hold inherited copies, and the log is append-only.
     flags.discard(REVIEW_WAIVER)
@@ -165,6 +169,11 @@ def repair_round(task):
     if type(count) is not int or count < 0:
         raise ValueError("send_backs must be a nonnegative integer")
     return count
+
+
+def repair_path(profile, item, lineage, round_number):
+    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
+    return state_directory() / "repair-rounds" / key
 
 
 def repair_block(task, observed):

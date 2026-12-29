@@ -100,10 +100,10 @@ if args[:3] == ["bot", "item", "show"]:
     if mode == "cli-error":
         print(json.dumps({"ok": False, "error": {"code": "permission_denied"}}))
         sys.exit(1)
+    events = json.loads(os.environ["FAKE_OWNER_EVENTS"]) if "FAKE_OWNER_EVENTS" in os.environ else [
+        event, dict(event, id="event_43"), dict(event, id="e6532"), dict(event, id="e6571"), dict(event, id="e3641")]
     print(json.dumps({"ok": True, "result": {"item": {"number": number + (mode == "wrong-item")},
-                                             "events": [] if mode == "missing" else
-                                              [event, dict(event, id="event_43"), dict(event, id="e6532"),
-                                               dict(event, id="e6571"), dict(event, id="e3641")]}}))
+                                             "events": [] if mode == "missing" else events}}))
     sys.exit(0)
 verb = args[1]
 if verb not in {"worker-start", "worker-show", "worker-stop", "worker-list", "dispatch-show", "show", "send", "create",
@@ -1809,11 +1809,146 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(stopped.returncode, code, stopped.stderr)
                 self.assertNotIn("worker-start", stopped.stdout)
                 self.assertIn("needs-you" if code == 4 else "send_backs_decreased", stopped.stderr)
-        self.write_json(self.task, dict(task, send_backs=4))
-        refused = self.record_decision("--owner-ref", "event_42", approver="owner")
-        self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertIn("repair_rounds_exhausted", refused.stderr)
         self.assertEqual([c["args"][1] for c in self.records("CALLS")], ["create", "worker-start"])
+
+    def owner_repair_comment(self, *, event="event_42", actor="owner", at=None):
+        event = {"id": event, "actor": {"kind": actor}, "kind": "commented",
+                 "data": {"text": "Approved one more Opus repair round."},
+                 "at": time.time_ns() // 1_000_000 + 1 if at is None else at}
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([event])
+
+    def start_repair_round(self, task, round_number):
+        self.write_json(self.task, dict(task, send_backs=round_number))
+        original = self.launch()
+        self.assertEqual(original.returncode, 0, original.stderr)
+
+    def audit_extended_round(self, task, number):
+        self.write_json(self.task, dict(task, send_backs=number))
+        refused = self.launch()
+        self.assertEqual(refused.returncode, 4, refused.stderr)
+        self.assertIn("repair_rounds_exhausted", json.loads(refused.stdout)["escalation_reasons"])
+        return refused
+
+    def test_owner_approval_extends_exactly_one_round_and_preserves_opus(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement", "tier": "S"}
+        opus = "anthropic/claude-opus-5-6:high"
+        for number in (1, 2, 3):
+            self.start_repair_round(task, number)
+        self.assertEqual([(row["repair_round"], row["model_launched"]) for row in self.records("ORCA_LEDGER")],
+                         [(1, SONNET), (2, opus), (3, opus)])
+        refused = self.audit_extended_round(task, 4)
+        self.assertIn("route-decision record --approver owner --owner-ref", refused.stderr)
+        self.owner_repair_comment()
+        decision = self.approved(selector=opus)
+        preview = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+        self.assertIn("--effort high", preview.stdout)
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["quota_task"], row["lineage"], row["repair_round"], row["model_launched"], row["owner_ref"]),
+                         (task["id"], task["lineage"], 4, opus, "event_42"))
+        self.assertEqual(self.launch("--decision", decision).returncode, 9)
+
+        self.audit_extended_round(task, 5)
+        reused = self.record_decision("--owner-ref", "event_42", selector=opus)
+        self.assertEqual(reused.returncode, 2, reused.stderr)
+        self.assertIn("already claimed", reused.stderr)
+        self.owner_repair_comment(event="event_43")
+        later = self.record_decision("--owner-ref", "event_43", selector=opus)
+        self.assertEqual(later.returncode, 0, later.stderr)
+        started = self.launch("--decision", json.loads(later.stdout)["id"])
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [1, 2, 3, 4, 5])
+
+    def test_extended_round_refuses_unverifiable_or_wrong_approval(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        for at, actor, mode, reason in (
+                (1, "owner", "owner", "newer than"),
+                ("tomorrow", "owner", "owner", "timestamp"),
+                (None, "bot", "owner", "not an owner comment"),
+                (None, "agent", "owner", "not an owner comment"),
+                (None, "owner", "wrong-item", "did not confirm the item"),
+                (None, "owner", "missing", "not an owner comment"),
+                (None, "owner", "cli-error", "could not verify owner approval")):
+            with self.subTest(actor=actor, mode=mode, at=at):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.owner_repair_comment(at=at, actor=actor)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.env.pop("FAKE_ITEM_EVENT")
+        self.owner_repair_comment()
+        for extra, kwargs, reason in (
+                ((), {"selector": opus}, "requires --approver owner with --owner-ref"),
+                (("--owner-ref", "event_42"), {"selector": opus, "approver": "nho"}, "deprecated"),
+                (("--owner-ref", "event_42"), {"selector": SONNET}, "mandatory Opus")):
+            with self.subTest(kwargs=kwargs):
+                result = self.record_decision(*extra, **kwargs)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [3])
+
+    def test_extended_round_requires_preceding_claim_on_same_task_and_lineage(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        opus = "anthropic/claude-opus-5-6:high"
+        self.start_repair_round(task, 3)
+        self.owner_repair_comment()
+        for candidate, number, reason in (
+                (task, 5, "next unclaimed repair round"),
+                (dict(task, id="T-other", lineage="L-other"), 4, "next unclaimed repair round"),
+                (dict(task, id="T-other"), 4, "same task")):
+            with self.subTest(candidate=candidate, number=number):
+                self.audit_extended_round(candidate, number)
+                result = self.record_decision("--owner-ref", "event_42", selector=opus)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.audit_extended_round(task, 4)
+        self.approved(selector=opus)
+
+    def test_extended_round_cannot_reuse_an_ordinary_route_event(self):
+        original = self.launch()
+        self.assertEqual(original.returncode, 0, original.stderr)
+        self.approved()
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        reused = self.record_decision("--owner-ref", "event_42", selector="anthropic/claude-opus-5-6:high")
+        self.assertEqual(reused.returncode, 2, reused.stderr)
+        self.assertIn("already claimed", reused.stderr)
+
+    def test_extended_round_accepts_a_legacy_claim_with_matching_launch_evidence(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        [claim] = (self.root / ".conductor" / "repair-rounds").iterdir()
+        original = claim.stat()
+        claim.write_bytes(b"dispatch reservation v1\n")
+        os.utime(claim, ns=(original.st_atime_ns, original.st_mtime_ns))
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_extended_round_waits_without_opus_quota_and_leaves_receipt_unused(self):
+        task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
+        self.start_repair_round(task, 3)
+        self.audit_extended_round(task, 4)
+        self.owner_repair_comment()
+        decision = self.approved(selector="anthropic/claude-opus-5-6:high")
+        self.write_json(self.env["USAGE"], usage(anthropic=(0.9, 0.91, 6 * DAY), devin=()))
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [3])
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        self.write_json(self.env["USAGE"], self.native_usage())
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_renamed_task_cannot_reset_or_reclaim_the_same_lineage_repair_round(self):
         task = {"id": "T-quota", "role": "implement", "send_backs": 3}

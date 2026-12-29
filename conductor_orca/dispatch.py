@@ -342,7 +342,7 @@ def _approved_route(args, rules):
     try:
         task, spec, binding = route_decision.snapshot(
             args.task_json, args.spec_file, args.profile, args.item, args.repo, args.worktree)
-        decision = route_decision.load(args.decision, task, binding, args.selector)
+        decision = route_decision.load(args.decision, task, binding, args.selector, rules)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
         if route_decision.requires_exact_lane(role, selected):
@@ -427,11 +427,6 @@ Không tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scrat
 """ + evidence
 
 
-def _repair_path(profile, item, lineage, round_number):
-    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
-    return model_route.state_directory() / "repair-rounds" / key
-
-
 def _repeated_repair(round_number):
     raise DispatchError(f"repair round {round_number} already claimed; inspect its dispatch, do not start it again", 7)
 
@@ -451,31 +446,37 @@ def _repair_lock(directory, mode):
 
 
 @contextmanager
-def _reserve_repair(path, round_number):
-    retained = False
-
-    def retain():
-        nonlocal retained
-        retained = True
-
+def _reserve_repair(path, row, decision):
     if path is None:
-        yield retain
+        yield lambda: None
         return
+    retained = False
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with _repair_lock(path.parent, fcntl.LOCK_SH) as directory:
+        if row["repair_round"] > model_route.MAX_REPAIR_ROUNDS:
+            route_decision.verify_repair_predecessor(decision)
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            _repeated_repair(round_number)
+            _repeated_repair(row["repair_round"])
         try:
-            # Old claims were empty even after worker-start. Never let recovery mistake a new
-            # attempt for one of those: persist this marker before a worker can be invoked.
             with os.fdopen(fd, "wb") as handle:
-                handle.write(b"dispatch reservation v1\n")
+                # Mark a reservation as preflight, then bind the task durably before launch is possible.
+                handle.write(b"dispatch preflight v2\n")
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.fsync(directory)
-            yield retain
+                os.fsync(directory)
+
+                def retain():
+                    nonlocal retained
+                    handle.seek(0)
+                    handle.write((json.dumps({"task": row["quota_task"]}) + "\n").encode("utf-8"))
+                    handle.truncate()
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                    retained = True
+
+                yield retain
         finally:
             if not retained:
                 path.unlink()
@@ -699,9 +700,12 @@ def _recover_claim(args):
     worktree = proof["worktree"]
     repo, worktree_path = worktree.split("::", 1)
     common.require_profile_repo(profile, repo)
-    path = _repair_path(args.profile, args.item, args.lineage, args.round)
+    path = model_route.repair_path(args.profile, args.item, args.lineage, args.round)
     ledger_path = common.ledger_path()
     with _repair_lock(path.parent, fcntl.LOCK_EX) as directory:
+        if args.round == model_route.MAX_REPAIR_ROUNDS and os.path.lexists(
+                model_route.repair_path(args.profile, args.item, args.lineage, args.round + 1)):
+            raise DispatchError("cannot recover the predecessor of a claimed owner-approved repair round", 7)
         original = path.lstat()
         if not (stat.S_ISREG(original.st_mode) and original.st_size == 0 and original.st_uid == os.geteuid()
                 and stat.S_IMODE(original.st_mode) == 0o600 and original.st_mtime_ns == proof["claim_mtime_ns"]):
@@ -1117,7 +1121,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     agent, model = _harness(selected)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
-    with _reserve_repair(None if dry_run else repair_path, row.get("repair_round")) as retain, guard_decision:
+    with _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1305,7 +1309,7 @@ def _dispatch(args):
     lineage = model_route.task_lineage(task) or task_key
     round_number = model_route.repair_round(task)
     # A default lineage retains the task-ID claim format used before spec-hash claims.
-    repair_path = _repair_path(args.profile, args.item, lineage, round_number) if round_number else None
+    repair_path = model_route.repair_path(args.profile, args.item, lineage, round_number) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
 
