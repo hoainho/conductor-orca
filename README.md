@@ -114,7 +114,7 @@ The receipt in `~/.conductor/route-decisions/<id>.json` binds the repo, worktree
 
 New scoped S/M plans run `openai-codex/gpt-6.3-astra:high` by default. A native launch checks a fresh Codex weekly balance and any reported 5h limit, checks the OMP profile's catalog, and turns off OMP model fallback for that run. A fresh weekly-only report can serve a plan. When Codex is blocked, or the Devin sweep or share rules apply, the quota gate runs the same model on `devin/gpt-6-3-astra`; if Devin cannot serve it either, the plan waits. A profile or role that does not allow Devin keeps the plan native only. The weekly GPT-out exception (#238) still routes it to Claude at a dispatch boundary. L/architecture/over-272K plans stay on Fable, with Astra 6.3 as the L-tier plan reviewer.
 
-Astra 6.3 is also the default `review` and `security` model for a non-GPT writer, with the same Devin fallback and the usual quota rules. Plan, review and security accept every effort from `off` to `max`, on native Codex and on Devin. Any other role on Astra 6.3 is refused (exit 9) without the exact #297 receipt.
+Astra 6.3 is also the default `review` and `security` model for a non-GPT writer, with the same Devin fallback and the usual quota rules. Plan, review and security accept every effort from `off` to `max`, on native Codex and on Devin. Other roles on Astra 6.3 are refused (exit 9), except for the owner-pinned implement lane below and the exact #297 receipt.
 
 GPT-6.2 Astra is no longer in the routing table. A new dispatch on an old 6.2 plan lineage runs on 6.3. A worker still running on 6.2 cannot be handed off: `dispatch handoff` refuses without stopping it. Let those workers finish before upgrading. `route-decision record` refuses a selector outside the routing table before it claims the owner event; an unused receipt that already names 6.2 is refused at dispatch, so record a new one.
 
@@ -123,6 +123,10 @@ An owner can pin one cross-family `review` to native `openai-codex/gpt-6.3-astra
 The spec makes the review read-only against the material under review. The worker keeps the normal review tools to write its checkpoint and save findings to the scratch/report path named in the spec. It returns the verdict to the dispatcher with `orca orchestration send --type worker_done --report-path <report-path>` as part of the worker handoff.
 
 Fresh Codex 7d quota (15% reserve) is required, with the 5h limit enforced when reported. A weekly-only reading is valid. Quota waits, HTTP 429 and a missing catalog model do not authorize any fallback or handoff. The no-fallback OMP overlay is per run; global settings are unchanged.
+
+An owner can pin one `implement` run to `openai-codex/gpt-6.3-astra:high` with `route-decision record --approver owner --owner-ref <event>` after auditing the task with `model-route`, even when the ordinary route exits 0. Use a separate owner comment on the dispatched item for every run; neither standing approval applies. The task needs an ID, `"native_pool_available": true`, context within native Astra's limit, and a resolved existing local worktree (not `new-child` or `new-top-level`). A review waiver or `send_backs >= 2` is refused; the mandatory Opus repair route and exact #297 exception are unchanged.
+
+Dispatch records `route_lane=implement-astra63-owner` in the receipt and ledger and uses the same pinned OMP terminal and fresh Codex quota checks as the owner review lane. If quota cannot be verified or is short, the run waits without spending the receipt. No fallback or handoff. Declare the launched Astra model as `writer_model` on the later review so routing selects Claude.
 
 For Nick's item 363, after the lane is deployed, use the unchanged review task JSON (`id: nick-363-superset-design-review`, `role: review`, `writer_model: anthropic/claude-fable-5-2:high`), its read-only spec, and the resolved Orca worktree ID. Run from the bot's workspace:
 

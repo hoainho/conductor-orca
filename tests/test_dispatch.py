@@ -1654,20 +1654,20 @@ class DispatchTest(unittest.TestCase):
             "--model", model, "--thinking", effort, "--models", model, "--no-prewalk", "--no-extensions", "--offline",
         ])
 
-    def astra63_implement_task(self, **extra):
+    def astra63_implement_task(self, *, item=12, **extra):
         self.plan_task()
         task = dict({"id": "T-implement-astra63", "role": "implement", "tags": ["backend"],
                      "native_pool_available": True}, **extra)
         self.write_json(self.task, {key: value for key, value in task.items() if value is not None})
         audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
-                                "--task", str(self.task), "--profile", "personal", "--item", "12"],
+                                "--task", str(self.task), "--profile", "personal", "--item", str(item)],
                                capture_output=True, text=True, env=self.env)
-        self.assertIn(audit.returncode, (0, 4), audit.stderr)
+        self.assertIn(audit.returncode, (0, 4), audit.stdout + audit.stderr)
         if not extra:
             self.assertEqual(audit.returncode, 0, audit.stdout)
             self.assertEqual(json.loads(audit.stdout)["selector"], SOL)
         self.env["FAKE_OWNER_TEXT"] = "Approve one implement run on native Astra high."
-        self.plan_usage()
+        self.native_plan_usage()
         return "id:" + self.env["FAKE_NEW_WORKTREE"]
 
     def astra63_implement_receipt(self):
@@ -1733,12 +1733,15 @@ class DispatchTest(unittest.TestCase):
     def test_owner_implement_requires_exact_native_high_selector(self):
         worktree = self.astra63_implement_task()
         for selector in [*(ASTRA63.replace(":high", ":" + effort) for effort in
-                           ("off", "minimal", "low", "medium", "xhigh", "max", "persistent", "High")),
+                           ("off", "minimal", "low", "medium", "xhigh", "max", "persistent")),
                          ASTRA63.replace("6.3", "6-3"), self.ASTRA_DEVIN, "devin/" + ASTRA63.split("/")[1],
                          "other/" + ASTRA63.split("/")[1]]:
             with self.subTest(selector=selector):
                 result = self.record_decision("--owner-ref", "event_42", selector=selector, worktree=worktree)
                 self.assert_implement_refused(result, "exact override")
+        result = self.record_decision("--owner-ref", "event_42", selector=ASTRA63.replace(":high", ":High"),
+                                      worktree=worktree)
+        self.assert_implement_refused(result, "expected a provider/model")
         self.approved(selector=ASTRA63, worktree=worktree)
 
     def test_owner_implement_refuses_non_implement_role(self):
@@ -1767,6 +1770,20 @@ class DispatchTest(unittest.TestCase):
         self.assert_implement_refused(self.launch("--worktree", worktree, "--decision", receipt), "event text changed")
         self.assert_exact_no_start(receipt)
 
+    def test_owner_implement_rechecks_receipt_approver_at_start(self):
+        receipt, flags = self.astra63_implement_receipt()
+        self.rewrite_implement_receipt(receipt, approver="nho")
+        self.assert_implement_refused(self.launch(*flags), "deprecated")
+        self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_gate_event_does_not_authorize_a_launch(self):
+        worktree = self.astra63_implement_task(item=487)
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([
+            {"id": "e14954", "actor": {"kind": "owner"}, "kind": "commented",
+             "data": {"text": "Mở cổng cho Astra viết code trước"}}])
+        result = self.record_decision("--owner-ref", "e14954", "--item", "487", selector=ASTRA63, worktree=worktree)
+        self.assert_implement_refused(result, "approves the Astra implement gate, not a worker launch")
+
     def test_owner_implement_without_receipt_keeps_normal_route_and_standing_approvals(self):
         worktree = self.astra63_implement_task()
         normal = self.launch("--worktree", worktree, "--dry-run")
@@ -1786,7 +1803,8 @@ class DispatchTest(unittest.TestCase):
 
     def test_owner_implement_refuses_ineligible_task_at_record_and_start(self):
         receipt, flags = self.astra63_implement_receipt()
-        original = self.task.read_bytes()
+        history = Path(self.env["ROUTE_LOG"])
+        baseline = history.read_bytes()
         for changes, reason in (
                 ({"id": None}, "requires a task ID"),
                 ({"send_backs": 2}, "mandatory Opus"),
@@ -1797,13 +1815,21 @@ class DispatchTest(unittest.TestCase):
                 ({"native_pool_available": "true"}, "native pool"),
                 ({"context_tokens": 272001}, "context limit")):
             with self.subTest(changes=changes):
+                history.write_bytes(baseline)
                 self.astra63_implement_task(**changes)
                 refused = self.record_decision("--owner-ref", "event_43", selector=ASTRA63, worktree=flags[1])
                 self.assert_implement_refused(refused, reason)
                 self.rewrite_implement_receipt(receipt, task_sha256=sha256(self.task.read_bytes()).hexdigest())
                 self.assert_implement_refused(self.launch(*flags), reason)
-                self.task.write_bytes(original)
         self.assert_exact_no_start(receipt)
+
+    def test_owner_implement_accepts_first_repair_at_native_context_limit(self):
+        worktree = self.astra63_implement_task(send_backs=1, context_tokens=272000)
+        receipt = self.approved(selector=ASTRA63, worktree=worktree)
+        launch = self.launch("--worktree", worktree, "--decision", receipt)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual((row["route_lane"], row["repair_round"], row["model_launched"]), (IMPLEMENT_LANE, 1, ASTRA63))
 
     def test_owner_implement_refuses_new_missing_and_remote_worktrees_at_record_and_start(self):
         receipt, flags = self.astra63_implement_receipt()
@@ -1858,7 +1884,8 @@ class DispatchTest(unittest.TestCase):
         self.assert_implement_refused(self.launch(*flags), "usage unavailable", code=5)
         self.assertFalse(self.decision_file(receipt).with_suffix(".used").exists())
         self.write_json(self.env["USAGE"], weekly_only_codex_usage())
-        self.assertEqual(self.launch(*flags).returncode, 0)
+        launch = self.launch(*flags)
+        self.assertEqual(launch.returncode, 0, launch.stdout + launch.stderr)
 
     def test_owner_implement_rejects_changed_quota_target(self):
         receipt, flags = self.astra63_implement_receipt()
@@ -1903,7 +1930,7 @@ class DispatchTest(unittest.TestCase):
                 self.write_json(self.task, dict(task, writer_model=declared))
                 preview = self.launch("--dry-run")
                 self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
-                self.assertIn("--model claude-opus-5-6", preview.stdout)
+                self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
                 self.assertNotIn(ASTRA63, preview.stdout)
         self.write_json(self.task, task)
         refused = self.launch("--dry-run")
