@@ -1297,15 +1297,31 @@ class DispatchTest(unittest.TestCase):
             calls.append(cmd[2])
             return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "result": {"terminal": terminal}}), stderr="")
 
-        # The time ends after the ledger write, so no terminal is made; or while the terminal comes up, so it is closed.
-        for left, expected in (([500, 0], []), ([500, 500, 0], ["create", "wait", "show", "show", "close"])):
-            with self.subTest(left=left), contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+        # The time ends before the terminal is made; or while it comes up, so it is closed; or the claim cannot be bound.
+        class Output(io.StringIO):
+            def flush(self):
+                clock[0] = min(clock)                                           # the trace itself uses up the time
+
+        sync, closing = os.fsync, ["create", "wait", "show", "show", "close"]
+        for left, clock, broken, expected in (([500, 0], [500], None, []), ([500], [500, 0], None, []),
+                                              ([500, 500, 0], [500], None, closing), ([500] * 3, [500], 3, closing)):
+            syncs = []
+
+            def fsync(fd):
+                syncs.append(fd)
+                if len(syncs) == broken:
+                    raise OSError(5, "fixture I/O error")
+                sync(fd)
+
+            message = "fixture I/O error" if broken else "ended during preparation"
+            with self.subTest(left=left, clock=list(clock), broken=broken), contextlib.redirect_stdout(Output()), patch.object(
+                    dispatch.os, "fsync", fsync), patch.multiple(
                     dispatch, _show=show, _run=run, _exact_running=lambda *a: True, _prepare_scratch=lambda *a, **k: None,
                     _claim_standing_run=lambda *a: None, _native_omp=lambda *a: (["omp"], {}),
                     _pinned_idle_worktree=lambda *a: contextlib.nullcontext()), patch.object(
-                    dispatch.route_decision, "run_time_left", side_effect=left):
+                    dispatch.route_decision, "run_time_left", side_effect=lambda _: left.pop(0) if len(left) > 1 else min(left + clock[:1])):
                 calls.clear()
-                with self.assertRaisesRegex(dispatch.DispatchError, "ended during preparation"):
+                with self.assertRaisesRegex(dispatch.DispatchError, message):
                     dispatch._start(None, dict(row, repair_round=1, quota_task="part"), SOL, "brief",
                                     existing_worktree="fixture::/w", repair_path=claim)
                 self.assertEqual(calls, expected)
@@ -1340,6 +1356,44 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual((attempt["dispatch_event"], started["dispatch"]), ("dispatch_attempt", "ctx_old"))
                 self.assertEqual(attempt["checkpoint_id"], started["checkpoint_id"])
         self.assertFalse([row for row in self.records("ORCA_LEDGER") if row.get("dispatch_event") == "dispatch_refused"])
+
+    def test_standing_run_keeps_the_dispatch_when_later_steps_fail(self):
+        self.standing_run()
+        code = ("import sys\nfrom conductor_orca import dispatch\nif {broken!r} == 'print':\n"
+                "    def echo(text): return OSError(32, 'Broken pipe')\n    dispatch._echo = echo\n"
+                "else:\n    append = dispatch.ledger.append_record\n    def failing(row):\n"
+                "        if row.get('dispatch'): raise OSError(28, 'disk full')\n        return append(row)\n"
+                "    dispatch.ledger.append_record = failing\nsys.exit(dispatch.main(sys.argv[1:]))")
+        args = ("--profile", "personal", "--item", "12", "--task-json", str(self.task), "--spec-file", str(self.spec),
+                "--repo", "id:fixture")
+        for broken, events in (("print", ["dispatch_attempt", "dispatch"]), ("ledger", ["dispatch_attempt"])):
+            with self.subTest(broken=broken):
+                Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+                result = subprocess.run([sys.executable, "-c", code.format(broken=broken), *args], cwd=ROOT, env=self.env,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], events)
+        self.env["FAKE_START_MODEL"] = "claude-other"
+        Path(self.env["ORCA_LEDGER"]).unlink()
+        self.assertEqual(self.launch().returncode, 7)
+        self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], ["dispatch_attempt", "dispatch"])
+
+    def test_standing_run_needs_two_minutes_after_the_last_lookup(self):
+        approval = {"item": 12, "event": "e3641", "text_sha256": "0" * 64, "until": "2999-12-31T23:59:00+07:00"}
+        with patch.object(dispatch.route_decision, "run_approval_current", return_value=True), patch.object(
+                dispatch.route_decision, "run_time_left", return_value=90), patch.object(
+                dispatch.route_decision, "reserve_standing_run") as reserve, patch.object(dispatch, "_ledger_attempt") as attempt:
+            with self.assertRaises(dispatch.DispatchError) as caught:
+                dispatch._claim_standing_run({"standing_run_approval": approval}, SONNET)
+        self.assertEqual(caught.exception.code, 4)
+        reserve.assert_not_called()
+        attempt.assert_not_called()
+
+    def test_standing_run_needs_a_local_worktree_for_the_native_process(self):
+        self.standing_run(tier="M", tags=["backend"])
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        result = self.assert_standing_refused(10, "--worktree", "name:some worktree")
+        self.assertIn("a standing run requires a local worktree", result.stderr)
 
     def test_standing_run_refuses_a_comment_spent_on_a_legacy_receipt(self):
         self.standing_run()
@@ -1376,6 +1430,14 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.launch().returncode, 4)
         self.assert_run_refused(lineage="A", high_risk=True)
         self.assert_run_approved(SONNET, lineage="B", high_risk=True)
+        self.assert_run_refused(high_risk=True)                                 # no ID or lineage now: may be the same task
+
+    def test_standing_run_counts_tags_of_an_unknown_earlier_task(self):
+        self.standing_run(high_risk=False)
+        del self.run_task["id"]
+        self.write_json(self.task, dict(self.run_task, tags=["payments"]))
+        self.assertEqual(self.launch().returncode, 4)
+        self.assert_run_refused(lineage="B", high_risk=True)
 
     def test_standing_run_uses_the_native_process_without_fallback(self):
         self.standing_run()

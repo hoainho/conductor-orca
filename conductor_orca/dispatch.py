@@ -1123,7 +1123,7 @@ def _native_omp(path, row, selector, dry_run):
 
 
 @contextmanager
-def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact"):
+def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact", standing_run=None):
     # Pin actual argv, not the Orca model defaults. The login shell cannot add
     # provider/auth overrides to the exact process via inherited environment.
     env = _exact_env() if env is None else env
@@ -1134,6 +1134,8 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
     if dry_run:
         yield "<created-terminal-handle>"
         return
+    if standing_run is not None:
+        _require_run_open(standing_run)  # Last: the claim, the ledger and the trace above can all be slow.
     terminal = _orca_result(_run(cmd)).get("terminal") or {}
     handle, pid = terminal.get("handle"), terminal.get("processId")
     if (not isinstance(handle, str) or not re.fullmatch(r"term_[a-zA-Z0-9-]+", handle)
@@ -1188,6 +1190,14 @@ def _require_run_time(approval, margin):
 def _require_run_open(approval):
     if route_decision.run_time_left(approval) <= 0:
         raise NotStarted("no worker started; the standing run approval ended during preparation")
+
+
+def _echo(text):
+    """Print a receipt; return the output error instead of raising it."""
+    try:
+        print(text, end="", flush=True)
+    except OSError as exc:
+        return exc
 
 
 def _claim_standing_run(row, selected):
@@ -1258,7 +1268,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
                                                 row["checkpoint_id"], dry_run)
             elif native_omp:
-                terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane)
+                terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane,
+                                                standing_run=standing_run)
             else:
                 print(shlex.join(cmd), flush=True)
             if decision is not None and not native_omp:
@@ -1268,35 +1279,38 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             if standing_run is None and not dry_run:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
-                if standing_run is not None and not dry_run:
-                    _require_run_open(standing_run)  # The claim and ledger writes above can be slow.
                 with terminal as handle:
-                    if exact or native_omp:
-                        cmd = _local("orchestration", "worker-start", "--terminal", handle,
-                                     *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
-                        if native_omp and existing_worktree is None:
-                            cmd += ["--keep-open"]
-                        print(shlex.join(cmd), flush=True)
-                    if native_omp and decision is not None:
-                        route_decision.consume(decision, dry_run=dry_run)
-                    if dry_run:
-                        return
-                    if claude_scope is not None:
-                        row["hook_flags_start"] = _hook_flags_start()
-                    if standing_run is not None:
-                        # A terminal without the brief is not a start, so the repair round is kept only from here.
-                        retain()
-                        try:
+                    try:
+                        if exact or native_omp:
+                            cmd = _local("orchestration", "worker-start", "--terminal", handle,
+                                         *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
+                            if native_omp and existing_worktree is None:
+                                cmd += ["--keep-open"]
+                            print(shlex.join(cmd), flush=True)
+                        if native_omp and decision is not None:
+                            route_decision.consume(decision, dry_run=dry_run)
+                        if dry_run:
+                            return
+                        if claude_scope is not None:
+                            row["hook_flags_start"] = _hook_flags_start()
+                        if standing_run is not None:
+                            # A terminal without the brief is not a start, so the repair round is kept only from here.
+                            retain()
                             _require_run_open(standing_run)
-                        except NotStarted:
-                            retain(False)
+                    except (NotStarted, OSError) as exc:
+                        if standing_run is None:
                             raise
+                        retain(False)
+                        raise exc if isinstance(exc, NotStarted) else NotStarted(f"no worker started; {exc}") from exc
                     result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
-                print(result.stdout, end="", flush=True)
+                if standing_run is None:
+                    print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
                 if state not in ("ready", "starting", "outcome_unknown") or not all(
                         isinstance(value, str) and value for value in (dispatch_id, task_id)):
+                    if standing_run is not None:
+                        _echo(result.stdout)
                     raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
             except (DispatchError, OSError, subprocess.TimeoutExpired) as exc:
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
@@ -1323,7 +1337,11 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
     except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
         context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
+        if standing_run is not None:
+            _echo(result.stdout)
         raise StartAccepted(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
+    if standing_run is not None and (failed := _echo(result.stdout)):  # The dispatch is on record before any output.
+        raise StartAccepted(f"Orca accepted {dispatch_id}; its receipt could not be printed: {failed}; do not start it again", 7)
     if model_launched is None:
         raise StartAccepted(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
     if state != "ready":
