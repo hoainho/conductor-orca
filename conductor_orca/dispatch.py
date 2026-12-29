@@ -60,6 +60,8 @@ _EXACT_FLAGS = ("--model", _EXACT_MODEL, "--thinking", _EXACT_EFFORT, "--models"
                 "--no-title", "--offline", "--no-judge", "--no-spotlight")
 _EXACT_CONTRACT_SHA = "fe74999ec38220144f919904b2630ac7217a5d1cb19c76f5cd662572d43383d0"
 _PLAN_LANE = "plan-astra63"
+_RUN_LANE = "standing-run"      # an OMP run under standing_run_approval: the native process, so OMP cannot change its model
+_RUN_START_MARGIN = 120         # seconds a standing run approval must still have when a start is prepared
 _NATIVE_OMP_SETTINGS = {
     "retry": {"modelFallback": False, "usageAwareFallback": False, "rateLimitWalksChain": False},
     "autoResume": False, "update": {"auto": False},
@@ -73,6 +75,10 @@ class DispatchError(Exception):
         self.gpt_out = gpt_out      # quota-gate's evidence that a waiting GPT writer step has no GPT quota this week
         self.route = route          # the model-route answer behind a needs_split
         self.output = output        # printed on stdout when the error ends the run
+
+
+class NotStarted(DispatchError):
+    """A stop after the terminal exists and before worker-start: the terminal is ours to close."""
 
 
 def _run(cmd, spec=None, env=None):
@@ -150,7 +156,7 @@ def _route(args, task_json, task, profile, rules, repo):
             profile.get("standing_review_approval"), route, rules)):
         return route, standing, None
     if status == ESCALATE and (approved := route_decision.standing_run_approval(
-            profile.get("standing_run_approval"), route, args.item, repo, rules)):
+            profile.get("standing_run_approval"), route, args.item, repo, rules, args.profile)):
         return route, None, approved
     return _accept_route(route, status, output), None, None
 
@@ -1138,18 +1144,48 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
                 raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
             raise DispatchError(f"the terminal process did not match the pinned {lane} OMP argv", 7)
     except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
-        try:
-            current = _show("terminal", "show", "--terminal", handle).get("terminal") or {}
-            if _same_exact_terminal(current, terminal):
-                _show("terminal", "close", "--terminal", handle, "--tab")
-        except (OSError, DispatchError) as cleanup:
-            raise DispatchError(f"{exc}; {lane} terminal cleanup unconfirmed: {cleanup}", 7) from exc
+        _close_pinned_terminal(terminal, lane, exc)
         if isinstance(exc, route_decision.DecisionError):
             raise
         raise DispatchError(str(exc), 7) from exc
     # From here Orca may already supervise the terminal even if the response
     # is lost. Ownership of cleanup moves to orchestration; never close blindly.
-    yield handle
+    try:
+        yield handle
+    except NotStarted as exc:
+        _close_pinned_terminal(terminal, lane, exc)
+        raise
+
+
+def _close_pinned_terminal(terminal, lane, exc):
+    try:
+        current = _show("terminal", "show", "--terminal", terminal["handle"]).get("terminal") or {}
+        if _same_exact_terminal(current, terminal):
+            _show("terminal", "close", "--terminal", terminal["handle"], "--tab")
+    except (OSError, DispatchError) as cleanup:
+        raise DispatchError(f"{exc}; {lane} terminal cleanup unconfirmed: {cleanup}", 7) from exc
+
+
+def _ledger_attempt(row, selected, event, **fields):
+    """A ledger row for a start without a confirmed dispatch; checkpoint_id links it to the later rows of the attempt."""
+    ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=None, dispatch_event=event,
+                              provider=common.provider_of(selected), ts=datetime.now(timezone.utc).isoformat(),
+                              model_actual="unknown", **fields))
+
+
+def _require_run_time(approval, margin):
+    if route_decision.run_time_left(approval) <= margin:
+        raise DispatchError(f"no worker started; the standing run approval ends at {approval['until']}", ESCALATE)
+
+
+def _claim_standing_run(row, selected):
+    """Check the approval again after the slow checks, then record the attempt before any agent process can exist."""
+    approval = row["standing_run_approval"]
+    if not route_decision.run_approval_current(approval):
+        raise DispatchError("no worker started; the owner's standing run comment could not be confirmed again", ESCALATE)
+    _require_run_time(approval, _RUN_START_MARGIN)
+    route_decision.reserve_standing_run(approval)
+    _ledger_attempt(row, selected, "dispatch_attempt", outcome="pending")
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
@@ -1161,7 +1197,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         (decision is not None and (decision.get("route_lane"), decision.get("role"), decision["selector"])
          == (lane, row["role"], selected))
         or (row.get("standing_review_approval") is not None and selected == row["model_requested"]))
-    native_omp = native_plan or pinned_review
+    standing_run = row.get("standing_run_approval")
+    native_omp = native_plan or pinned_review or (
+        lane == _RUN_LANE and standing_run is not None and selected == row["model_requested"])
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
                                       or route_decision.requires_exact_lane(row["role"], selected)):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
@@ -1169,6 +1207,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                   decision["selector"] != selected or existing_worktree is None):
         raise route_decision.DecisionError("exact override cannot be used as a normal route or fallback")
     agent, model = _harness(selected)
+    if standing_run is not None and not dry_run:
+        _require_run_time(standing_run, _RUN_START_MARGIN)
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     with _reserve_repair(None if dry_run else repair_path, row, decision) as retain, guard_decision:
         worktree_id = existing_worktree
@@ -1211,6 +1251,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 print(shlex.join(cmd), flush=True)
             if decision is not None and not native_omp:
                 route_decision.consume(decision, dry_run=dry_run)
+            if standing_run is not None and not dry_run:
+                _claim_standing_run(row, selected)
             if not dry_run:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
@@ -1227,6 +1269,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                         return
                     if claude_scope is not None:
                         row["hook_flags_start"] = _hook_flags_start()
+                    if standing_run is not None and route_decision.run_time_left(standing_run) <= 0:
+                        raise NotStarted("no worker started; the standing run approval ended during preparation")
                     result = _run(cmd, spec)
                 receipt = _orca_result(result, start=True)
                 print(result.stdout, end="", flush=True)
@@ -1347,11 +1391,14 @@ def _dispatch(args):
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
     owner_review = decision is not None and decision.get("route_lane") == route_decision.OWNER_REVIEW_LANE
     pinned_review = owner_review or standing is not None
+    run_lane = run_approval is not None and _harness(requested)[0] == "omp"
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
         if pinned_review:
             raise common.ScopeError("owner-pinned review requires a local worktree")
+        if run_lane:
+            raise common.ScopeError("a standing run requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
         _require_provider(profile, policy, role, requested, decision)
@@ -1480,18 +1527,17 @@ def _dispatch(args):
         row["route_lane"] = _PLAN_LANE
     elif pinned_review:
         row["route_lane"] = route_decision.OWNER_REVIEW_LANE
+    elif run_lane:
+        row["route_lane"] = _RUN_LANE
     try:
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        if (row.get("route_lane") == _PLAN_LANE or pinned_review) and not args.dry_run:
+        if (row.get("route_lane") == _PLAN_LANE or pinned_review or run_approval is not None) and not args.dry_run:
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"
-            ledger.append_record(dict(row, run_id=str(uuid.uuid4()), event_type="update", dispatch=None,
-                                      dispatch_event="dispatch_refused", provider=common.provider_of(selected),
-                                      ts=datetime.now(timezone.utc).isoformat(), reason=reason,
-                                      model_actual="unknown", outcome="failed"))
+            _ledger_attempt(dict(row, reason=reason), selected, "dispatch_refused", outcome="failed")
         raise
     if args.dry_run and run_approval is not None:
         print(f"dispatch: standing_run_approval={run_approval['item']}/{run_approval['event']} until {run_approval['until']}; "
