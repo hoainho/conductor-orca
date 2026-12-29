@@ -1,0 +1,84 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py pre",
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ],
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+            "timeout": 30
+          }
+        ],
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+            "timeout": 30
+          }
+        ],
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit"
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/95ff91a2-4119-4339-b799-63a24dfa0e82/scratch",
+    "CONDUCTOR_TASK_ID": "gate-delegated-approval-487-review1",
+    "CONDUCTOR_DISPATCH_ID": "95ff91a2-4119-4339-b799-63a24dfa0e82",
+    "CONDUCTOR_SCOPE_MODE": "exact",
+    "CONDUCTOR_SCOPE_REQUIRED": "1",
+    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/95ff91a2-4119-4339-b799-63a24dfa0e82/run.json",
+    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/95ff91a2-4119-4339-b799-63a24dfa0e82/scope.json",
+    "CONDUCTOR_HOOK_FLAGS": "/Users/hoainho/.conductor/hook-flags.jsonl"
+  }
+}
