@@ -3,7 +3,7 @@
   "file": "settings.json",
   "existed": false,
   "original_b64": null,
-  "installed_sha256": "d5d518f86b44d720cc06f76904bebafd028e37310ee383176bf0c90687cc9df1",
+  "installed_sha256": "174a276084e82fc61bac49e5050549ebae4a01be6bd5739a7722bf75982e6eaa",
   "exact": true,
   "commands": [
     "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
@@ -21,13 +21,13 @@
     "CONDUCTOR_HOOK_FLAGS": null
   },
   "env_set": {
-    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/3e833f38-5b47-4f1a-9c47-2a6301ecc331/scratch",
-    "CONDUCTOR_TASK_ID": "gate-delegated-approval-487-fix2",
-    "CONDUCTOR_DISPATCH_ID": "3e833f38-5b47-4f1a-9c47-2a6301ecc331",
+    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/scratch",
+    "CONDUCTOR_TASK_ID": "gate-delegated-approval-487-fix3",
+    "CONDUCTOR_DISPATCH_ID": "867badc2-6dee-4b44-8989-28eac610ba8e",
     "CONDUCTOR_SCOPE_MODE": "exact",
     "CONDUCTOR_SCOPE_REQUIRED": "1",
-    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/3e833f38-5b47-4f1a-9c47-2a6301ecc331/run.json",
-    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/3e833f38-5b47-4f1a-9c47-2a6301ecc331/scope.json",
+    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/run.json",
+    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/scope.json",
     "CONDUCTOR_HOOK_FLAGS": "/Users/hoainho/.conductor/hook-flags.jsonl"
   }
 }
