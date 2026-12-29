@@ -486,21 +486,26 @@ def _delegate_grant(profile):
 
 def _delegate_events(item):
     orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
-    seen, last_at = set(), 0
+    last_number, last_at = -1, 0
     try:
         for event in _item_events(orca, item, strict=True):
             event_id, at = event["id"], event["at"]
-            if (not re.fullmatch(r"e[0-9]+", event_id) or event_id in seen
+            if (not re.fullmatch(r"e[0-9]+", event_id) or int(event_id[1:]) <= last_number
                     or type(at) is not int or at <= 0 or at < last_at
                     or not isinstance(event["kind"], str) or not event["kind"]
                     or not isinstance(event["actor"]["kind"], str) or not event["actor"]["kind"]
                     or event["kind"] == "commented" and not isinstance(event.get("data"), dict)):
                 raise DecisionError("unclear Orca item event")
-            seen.add(event_id)
-            last_at = at
+            last_number, last_at = int(event_id[1:]), at
             yield event
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise DecisionError("could not verify delegated approval with Orca: unclear event history or command failed") from exc
+
+
+def _readable_question(question):
+    text = question.get("prompt") if isinstance(question, dict) else question
+    # Zero-width characters are not whitespace to strip(), but nobody can read them.
+    return isinstance(text, str) and any(char.isprintable() and not char.isspace() for char in text)
 
 
 def _delegate_question(item, question_ref, bot_id):
@@ -510,17 +515,17 @@ def _delegate_question(item, question_ref, bot_id):
         if asked_at is not None and actor["kind"] == "owner":
             # Do not treat an unfamiliar owner event kind as proof that the owner stayed silent.
             raise DecisionError("owner acted after the question")
-        if event["kind"] != "commented":
-            continue
-        ask = event["data"].get("ask")
+        if asked_at is not None and actor["kind"] not in ("bot", "orca"):
+            raise DecisionError("unclear actor after the question")
+        data = event.get("data")
+        ask = data.get("ask") if isinstance(data, dict) else None
         if ask is None:
             continue
-        if not isinstance(ask, dict) or not isinstance(questions := ask.get("questions"), list):
+        if event["kind"] != "commented" or not isinstance(ask, dict) or not isinstance(questions := ask.get("questions"), list):
             raise DecisionError("unclear Orca ask")
         if not questions:
             continue
-        if not all(isinstance(question, dict) and question or isinstance(question, str) and question.strip()
-                   for question in questions):
+        if not all(map(_readable_question, questions)):
             raise DecisionError("unclear Orca ask")
         latest = event["id"]
         if latest == question_ref:

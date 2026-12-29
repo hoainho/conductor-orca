@@ -1289,10 +1289,14 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         native_omp, lane = True, lane or "delegate"
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     accepted = []
+    guarded = standing_run is not None or delegated  # An accepted start goes on record inside the guards, before any output.
+    start_errors = (DispatchError, OSError, subprocess.TimeoutExpired)
+    if delegated:  # main() would report these as an input error, exit 2, although Orca can already have the brief.
+        start_errors += (ValueError, KeyError, TypeError, AttributeError, ledger.LedgerError)
 
     def record():
         _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope,
-                      native_omp=native_omp, exact=exact)
+                      native_omp=native_omp, exact=exact, guarded=guarded, delegated=delegated)
 
     with _keep_accepted(accepted), _reserve_repair(repair_path, row, decision, dry_run=dry_run) as retain, guard_decision:
         worktree_id = existing_worktree
@@ -1357,6 +1361,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             else:
                 print(shlex.join(cmd), flush=True)
             if delegated:
+                if claude_scope is not None and not dry_run:
+                    row["hook_flags_start"] = _hook_flags_start()  # Before the receipt is spent: a failure here starts nothing.
                 route_decision.verify_delegated_question(decision)
             if decision is not None and (not native_omp or delegated and dry_run):
                 route_decision.consume(decision, dry_run=dry_run)
@@ -1373,7 +1379,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                             route_decision.consume(decision, dry_run=dry_run)
                         if dry_run:
                             return
-                        if claude_scope is not None:
+                        if claude_scope is not None and not delegated:
                             row["hook_flags_start"] = _hook_flags_start()
                         if standing_run is not None:
                             # A terminal without the brief is not a start, so the repair round is kept only from here.
@@ -1390,32 +1396,35 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 if row.get("standing_repair_approval") is not None:
                     receipt["standing_repair_approval"] = row["standing_repair_approval"]
                     result.stdout = json.dumps(envelope, ensure_ascii=False) + "\n"
-                if standing_run is None:
+                if not guarded:
                     print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
                 if state not in ("ready", "starting", "outcome_unknown") or not all(
                         isinstance(value, str) and value for value in (dispatch_id, task_id)):
-                    if standing_run is not None:
+                    if guarded:
                         _echo(result.stdout)
                     raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
-                if standing_run is not None:
+                if guarded:
                     accepted.append(dispatch_id)
                     record()  # On record before any guard or terminal cleanup can fail.
             except StartAccepted:
                 raise
-            except (DispatchError, OSError, subprocess.TimeoutExpired) as exc:
+            except start_errors as exc:
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
-    if standing_run is None:
+    if not guarded:
         record()
 
 
-def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact):
+def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact,
+                  guarded, delegated):
     """Write the confirmed dispatch to the ledger, then report anything about the start that is not clean."""
-    standing_run = _standing_approval(row)
     agent, model = _harness(selected)
     dispatch_id, task_id, state = receipt["dispatchId"], receipt["taskId"], receipt["state"]
-    effective = (receipt.get("launch") or {}).get("effective") or {}
+    launch = receipt.get("launch") or {}
+    if delegated and not (isinstance(launch, dict) and isinstance(launch.get("effective") or {}, dict)):
+        launch = {"effective": {"agent": "unreadable"}}  # Confirms no model, but must not cost the dispatch its row.
+    effective = launch.get("effective") or {}
     # Adopted terminals may omit effective launch fields. Argv proves the pin unless the receipt contradicts it.
     receipt_matches = (effective.get("agent"), effective.get("model")) == (agent, model)
     if native_omp:
@@ -1437,10 +1446,11 @@ def _record_start(row, selected, result, receipt, worktree_id, existing_worktree
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
     except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
         context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
-        if standing_run is not None:
+        if guarded:
             _echo(result.stdout)
-        raise StartAccepted(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
-    if standing_run is not None and (failed := _echo(result.stdout)):  # The dispatch is on record before any output.
+        start = f"Orca accepted {dispatch_id}" if delegated else "worker start accepted"
+        raise StartAccepted(f"{start}; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
+    if guarded and (failed := _echo(result.stdout)):  # The dispatch is on record before any output.
         raise StartAccepted(f"Orca accepted {dispatch_id}; its receipt could not be printed: {failed}; do not start it again", 7)
     if model_launched is None:
         raise StartAccepted(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
