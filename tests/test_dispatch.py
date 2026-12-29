@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+from datetime import datetime, timedelta, timezone
 import fcntl
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,7 @@ import sys
 import tempfile
 from threading import Thread
 import time
+from types import SimpleNamespace
 import unicodedata
 import unittest
 import uuid
@@ -97,6 +99,12 @@ if args[:3] == ["bot", "item", "show"]:
     assert len(args) == 7 or paged and len(args) == 9 and args[6] == "--after"
     mode = os.environ.get("FAKE_ITEM_EVENT", "owner")
     number = int(args[3])
+    if delay := os.environ.get("FAKE_OWNER_DELAY"):
+        import time
+        time.sleep(float(delay))
+    if (edited := Path(os.environ["CALLS"]).with_name("edit-owner-after")).exists():
+        mode = "edited" if edited.stat().st_size else mode
+        edited.write_text("next read is edited")
     with open(os.environ["OWNER_CALLS"], "a") as handle:
         print(json.dumps(number), file=handle)
     event = {"id": "event_42", "actor": {"kind": "bot" if mode == "bot" else "owner"},
@@ -1174,6 +1182,463 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(row["decision_id"], receipt)
         self.assertNotIn("standing_review_approval", row)
         self.assertTrue(self.decision_file(receipt).with_suffix(".used").exists())
+
+    def standing_run(self, **task):
+        """An owner comment on item 12 lets that item's runs in id:fixture start until a later time."""
+        self.allow_astra_roles()
+        self.plan_task()
+        self.plan_usage()
+        self.env["FAKE_OWNER_TEXT"] = "Yes, today only, invented data only"
+        self.approval = {"item": 12, "event": "e3641", "repo": "id:fixture", "roles": ["plan", "implement", "review", "verify"],
+                         "text_sha256": sha256(self.env["FAKE_OWNER_TEXT"].encode()).hexdigest(),
+                         "until": "2999-12-31T23:59:00+07:00"}
+        self.set_standing_run(self.approval)
+        self.run_task = dict({"id": "part", "role": "implement", "tier": "S", "high_risk": True}, **task)
+        self.write_json(self.task, self.run_task)
+
+    def set_standing_run(self, approval):
+        profile = json.loads(self.profile.read_text())
+        profile.pop("standing_run_approval", None)
+        if approval is not None:
+            profile["standing_run_approval"] = approval
+        self.write_json(self.profile, profile)
+
+    def assert_run_approved(self, selector, **task):
+        self.write_json(self.task, dict(self.run_task, **task))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"standing_run_approval=12/e3641 until {self.approval['until']}; {selector}", result.stderr)
+
+    def assert_run_refused(self, code=4, *args, **task):
+        self.write_json(self.task, dict(self.run_task, **task))
+        return self.assert_standing_refused(code, *(args or ("--dry-run",)))
+
+    def test_standing_run_starts_each_role_on_the_routed_model(self):
+        self.standing_run()
+        self.assert_run_approved(ASTRA63, role="plan")
+        self.assert_run_approved(SONNET)
+        self.assert_run_approved(SOL, tier="M", tags=["backend"])
+        self.assert_run_approved("anthropic/claude-opus-5-6:high", role="review", writer_model=SOL)
+        self.assert_run_approved(SONNET, role="verify", writer_model=SOL)
+        self.assert_run_approved("anthropic/claude-opus-5-6:high", send_backs=2)
+        for tag in ("auth", "authz", "security"):
+            self.assert_run_approved(SONNET, high_risk=False, tags=[tag])
+        self.assertFalse(Path(self.env["ROUTE_LOG"]).exists())
+
+    def test_standing_run_real_starts_record_the_approval_and_keep_the_flag(self):
+        self.standing_run(role="plan")
+        for number in (1, 2):
+            result = self.launch()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(self.starts()), number)
+            row = self.records("ORCA_LEDGER")[-1]
+            self.assertEqual(row["standing_run_approval"],
+                             {key: self.approval[key] for key in ("item", "event", "text_sha256", "until")})
+            self.assertEqual((row["model_launched"], row["route_lane"]), (ASTRA63, "plan-astra63"))
+            self.assertIn("high_risk", row["risk_flags"])
+        self.set_standing_run(None)
+        self.write_json(self.task, dict(self.run_task, high_risk=False))
+        self.assertEqual(self.launch().returncode, 4)                           # the item still carries the flag
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_standing_run_reserves_its_comment_for_good(self):
+        self.standing_run(role="plan")
+        spent = ("--owner-ref", "e3641", "--selector", ASTRA63)
+        self.write_json(self.task, dict(self.run_task, id="paid", role="review", writer_model=SOL,
+                                         tags=["payments", "waive_review"]))
+        self.assertEqual(self.launch().returncode, 4)
+        result = self.record_decision(*spent)                                   # before the first start
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("standing_run_approval", result.stderr)
+        self.write_json(self.task, self.run_task)
+        self.assertEqual(self.launch().returncode, 0)
+        self.write_json(self.task, dict(self.run_task, id="other", role="review", writer_model=SOL,
+                                         tags=["prod", "waive_review"]))
+        self.assertEqual(self.launch().returncode, 4)
+        for approval in (dict(self.approval, until="2020-01-01T00:00:00+07:00"), None):
+            with self.subTest(approval=approval):                               # expired, then removed
+                self.set_standing_run(approval)
+                result = self.record_decision(*spent)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("already claimed", result.stderr)
+        self.assertFalse(list((self.root / ".conductor/route-decisions").glob("*.json")))
+        result = self.record_decision("--owner-ref", "event_42", "--selector", ASTRA63)
+        self.assertEqual(result.returncode, 0, result.stderr)                   # another comment still works
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_standing_run_and_a_receipt_never_share_a_comment(self):
+        self.standing_run()
+        self.set_standing_run(None)
+        self.assertEqual(self.launch().returncode, 4)
+        result = self.record_decision("--owner-ref", "e3641", "--selector", SONNET)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)["id"]
+        self.set_standing_run(self.approval)
+        self.assert_standing_refused(4)                                         # the comment is spent on the receipt
+        result = self.assert_standing_refused(9, "--decision", receipt)
+        self.assertIn("standing_run_approval", result.stderr)
+
+    def test_standing_run_does_not_outlive_slow_checks(self):
+        self.standing_run()
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.set_standing_run(dict(self.approval, until=(now + timedelta(seconds=3)).isoformat()))
+        self.env["FAKE_OWNER_DELAY"] = "4"
+        self.assert_run_refused()
+        self.env.pop("FAKE_OWNER_DELAY")
+        self.set_standing_run(dict(self.approval, until=(now + timedelta(seconds=90)).isoformat()))
+        self.assertEqual(self.launch("--dry-run").returncode, 0)
+        result = self.assert_standing_refused(4)
+        self.assertIn("the standing run approval ends at", result.stderr)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")], ["dispatch_refused"])
+
+    def test_standing_run_reads_the_comment_again_before_the_start(self):
+        for role in ("plan", "implement"):
+            with self.subTest(role=role):
+                self.standing_run(role=role)
+                (self.root / "edit-owner-after").write_text("")                 # the first read passes, later ones are edited
+                result = self.assert_standing_refused(4)
+                self.assertIn("could not be confirmed again", result.stderr)
+
+    def test_standing_run_closes_its_terminal_when_the_time_ends_before_worker_start(self):
+        approval = {"item": 12, "event": "e3641", "text_sha256": "0" * 64, "until": "2999-12-31T23:59:00+07:00"}
+        row = {"role": "implement", "item": 12, "checkpoint_id": str(uuid.uuid4()), "route_lane": "standing-run",
+               "model_requested": SOL, "standing_run_approval": approval}
+        terminal = {"handle": "term_a", "processId": 42, "worktreeId": "fixture::/w", "worktreePath": "/w",
+                    "incarnationId": "i", "executionHostId": "local", "connected": True, "orphaned": False, "agentIdentity": "omp"}
+        claim, calls = self.root / "repair-rounds" / "claim", []
+
+        def show(group, verb, *args):
+            calls.append(verb)
+            return {"wait": {"handle": "term_a", "satisfied": True, "status": "running"}, "terminal": terminal}
+
+        def run(cmd, spec=None, env=None):
+            calls.append(cmd[2])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "result": {"terminal": terminal}}), stderr="")
+
+        # The time ends before the terminal is made; or while it comes up, so it is closed; or the claim cannot be bound.
+        class Output(io.StringIO):
+            def flush(self):
+                clock[0] = min(clock)                                           # the trace itself uses up the time
+
+        sync, closing = os.fsync, ["create", "wait", "show", "show", "close"]
+        for left, clock, broken, expected in (([500, 0], [500], None, []), ([500], [500, 0], None, []),
+                                              ([500, 500, 0], [500], None, closing), ([500] * 3, [500], 3, closing)):
+            syncs = []
+
+            def fsync(fd):
+                syncs.append(fd)
+                if len(syncs) == broken:
+                    raise OSError(5, "fixture I/O error")
+                sync(fd)
+
+            message = "fixture I/O error" if broken else "ended during preparation"
+            with self.subTest(left=left, clock=list(clock), broken=broken), contextlib.redirect_stdout(Output()), patch.object(
+                    dispatch.os, "fsync", fsync), patch.multiple(
+                    dispatch, _show=show, _run=run, _exact_running=lambda *a: True, _prepare_scratch=lambda *a, **k: None,
+                    _claim_standing_run=lambda *a: None, _native_omp=lambda *a: (["omp"], {}),
+                    _pinned_idle_worktree=lambda *a: contextlib.nullcontext()), patch.object(
+                    dispatch.route_decision, "run_time_left", side_effect=lambda _: left.pop(0) if len(left) > 1 else min(left + clock[:1])):
+                calls.clear()
+                with self.assertRaisesRegex(dispatch.DispatchError, message):
+                    dispatch._start(None, dict(row, repair_round=1, quota_task="part"), SOL, "brief",
+                                    existing_worktree="fixture::/w", repair_path=claim)
+                self.assertEqual(calls, expected)
+                self.assertFalse(claim.exists())                                # the repair round is free again
+
+    def test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief(self):
+        self.standing_run(tier="M", tags=["backend"], send_backs=1)
+        rounds = self.root / ".conductor/repair-rounds"
+        self.env["FAKE_EXACT_TERMINAL"] = "no-omp"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertEqual((self.starts(), list(rounds.iterdir())), ([], []))
+        self.env.pop("FAKE_EXACT_TERMINAL")
+        self.env["FAKE_START_TIMEOUT"] = "1"                                    # worker-start was called: unknown result
+        self.assertEqual(self.launch().returncode, 7)
+        self.assertEqual(len(list(rounds.iterdir())), 1)
+        self.env.pop("FAKE_START_TIMEOUT")
+        before = len(self.starts())
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("already claimed", result.stderr)
+        self.assertEqual(len(self.starts()), before)
+
+    def test_standing_run_records_one_outcome_for_an_accepted_start(self):
+        self.standing_run()
+        for state in ("starting", "outcome_unknown"):
+            with self.subTest(state=state):
+                self.env["FAKE_START_STATE"] = state
+                result = self.launch()
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                attempt, started = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], started["dispatch"]), ("dispatch_attempt", "ctx_old"))
+                self.assertEqual(attempt["checkpoint_id"], started["checkpoint_id"])
+        self.assertFalse([row for row in self.records("ORCA_LEDGER") if row.get("dispatch_event") == "dispatch_refused"])
+
+    def test_standing_run_keeps_the_dispatch_when_later_steps_fail(self):
+        self.standing_run(send_backs=1)
+        rounds, both = self.root / ".conductor/repair-rounds", ["dispatch_attempt", "dispatch"]
+        for fault, events, printed, messages in (
+                ("print", both, False, ["could not be printed"]),
+                ("ledger", both[:1], True, ["ledger write failed: [Errno 28]"]),
+                ("guard", both, True, ["cleanup failed: [Errno 5]"]),
+                ("ledger+guard", both[:1], True, ["ledger write failed: [Errno 28]", "cleanup failed: [Errno 5]"])):
+            for state in ("ready", "starting"):
+                with self.subTest(fault=fault, state=state):
+                    Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+                    for claim in rounds.glob("*"):
+                        claim.unlink()
+                    self.env.update(FIXTURE_START_FAULT=fault, FAKE_START_STATE=state)
+                    result = self.launch()
+                    self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                    self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], events)
+                    self.assertEqual('"dispatchId": "ctx_old"' in result.stdout, printed, result.stdout)
+                    for message in messages:
+                        self.assertIn(message, result.stderr)
+                    self.assertEqual(len(list(rounds.iterdir())), 1)
+                    before = len(self.starts())
+                    self.env.pop("FIXTURE_START_FAULT")
+                    result = self.launch()                                      # the round stays claimed
+                    self.assertEqual((result.returncode, len(self.starts())), (7, before), result.stderr)
+                    self.assertIn("already claimed", result.stderr)
+
+    def test_standing_run_prints_a_receipt_it_cannot_read(self):
+        self.standing_run()
+        self.env["FAKE_START_STATE"] = "unknown_state"
+        result = self.launch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("unknown_state", result.stdout)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")], ["dispatch_attempt", "dispatch_refused"])
+
+    def test_standing_run_reports_another_launch_model(self):
+        self.standing_run()
+        self.env["FAKE_START_MODEL"] = "claude-other"
+        self.assertEqual(self.launch().returncode, 7)
+        self.assertEqual([row.get("dispatch_event") for row in self.records("ORCA_LEDGER")], ["dispatch_attempt", "dispatch"])
+
+    def test_standing_run_needs_two_minutes_after_the_last_lookup(self):
+        approval = {"item": 12, "event": "e3641", "text_sha256": "0" * 64, "until": "2999-12-31T23:59:00+07:00"}
+        with patch.object(dispatch.route_decision, "run_approval_current", return_value=True), patch.object(
+                dispatch.route_decision, "run_time_left", return_value=90), patch.object(
+                dispatch.route_decision, "reserve_standing_run") as reserve, patch.object(dispatch, "_ledger_attempt") as attempt:
+            with self.assertRaises(dispatch.DispatchError) as caught:
+                dispatch._claim_standing_run({"standing_run_approval": approval}, SONNET)
+        self.assertEqual(caught.exception.code, 4)
+        reserve.assert_not_called()
+        attempt.assert_not_called()
+
+    def test_standing_run_needs_a_local_worktree_for_the_native_process(self):
+        self.standing_run(tier="M", tags=["backend"])
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        result = self.assert_standing_refused(10, "--worktree", "name:some worktree")
+        self.assertIn("a standing run requires a local worktree", result.stderr)
+
+    def test_standing_run_refuses_a_comment_spent_on_a_legacy_receipt(self):
+        self.standing_run()
+        store = self.root / ".conductor/route-decisions"
+        store.mkdir(mode=0o700, parents=True)
+        for suffix in ("json", "used"):
+            name = "a" * 32
+            record = {"schema": 1, "id": name, "item": 12, "approver": "owner", "owner_ref": "e3641"}
+            path = store / f"{name}.{suffix}"
+            for change, code in (({}, 4), ({"item": 13}, 0), ({"owner_ref": "e1"}, 0)):
+                with self.subTest(suffix=suffix, change=change):
+                    self.write_json(path, dict(record, **change))
+                    path.chmod(0o600)
+                    self.assertEqual(self.launch("--dry-run").returncode, code)
+            path.unlink()
+
+    def test_standing_run_remembers_dropped_tags(self):
+        self.standing_run(high_risk=False)
+        for name, tag in (("first", "payments"), ("second", "deploy")):
+            self.write_json(self.task, dict(self.run_task, id=name, lineage=name, tags=[tag]))
+            self.assertEqual(self.launch().returncode, 4)
+            for change in (dict(id=name, lineage=name), dict(id=name, lineage=name, tags=["security"]),
+                           dict(id=name + "-again", lineage=name)):
+                with self.subTest(tag=tag, change=change):
+                    self.assert_run_refused(**change)
+                    self.assert_standing_refused(4)
+        self.assert_run_approved(SONNET, id="sibling", lineage="sibling")       # another task of the item
+        self.assert_run_refused(id="first", lineage="renamed")                  # the same task under a new lineage
+
+    def test_standing_run_does_not_match_tasks_that_have_no_id(self):
+        self.standing_run(high_risk=False)
+        del self.run_task["id"]
+        self.write_json(self.task, dict(self.run_task, lineage="A", tags=["payments"]))
+        self.assertEqual(self.launch().returncode, 4)
+        self.assert_run_refused(lineage="A", high_risk=True)
+        self.assert_run_approved(SONNET, lineage="B", high_risk=True)
+        self.assert_run_refused(high_risk=True)                                 # no ID or lineage now: may be the same task
+
+    def test_standing_run_counts_tags_of_an_unknown_earlier_task(self):
+        self.standing_run(high_risk=False)
+        del self.run_task["id"]
+        self.write_json(self.task, dict(self.run_task, tags=["payments"]))
+        self.assertEqual(self.launch().returncode, 4)
+        self.assert_run_refused(lineage="B", high_risk=True)
+
+    def test_standing_run_uses_the_native_process_without_fallback(self):
+        self.standing_run()
+        cases = ((ASTRA63, dict(role="review", writer_model=FABLE)), (SOL, dict(role="implement", tier="M", tags=["backend"])),
+                 (SOL, dict(role="verify", writer_model=FABLE)))
+        for selector, task in cases:
+            with self.subTest(task=task):
+                self.write_json(self.task, dict(self.run_task, id="native-" + task["role"], **task))
+                before = len(self.starts())
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                start = self.starts()[before]
+                self.assertIn("--terminal", start)
+                self.assertNotIn("--agent", start)
+                attempt, row = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], attempt["checkpoint_id"]), ("dispatch_attempt", row["checkpoint_id"]))
+                self.assertEqual(row["route_lane"], "standing-run")
+                self.assertEqual(row["model_launched"], selector)
+        (self.root / "FAKE_MISSING_ASTRA63").touch()
+        before = len(self.starts())
+        self.write_json(self.task, dict(self.run_task, id="missing", role="review", writer_model=FABLE))
+        result = self.launch()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("model_missing", result.stderr)
+        self.assertEqual(len(self.starts()), before)
+
+    def test_standing_run_records_the_attempt_before_an_ambiguous_start(self):
+        self.standing_run()
+        for selector, change in ((SONNET, {}), (SOL, dict(id="backend", tier="M", tags=["backend"]))):
+            with self.subTest(selector=selector):
+                self.write_json(self.task, dict(self.run_task, **change))
+                self.env.update(FAKE_NO_START_RECEIPT="1", FAKE_START_TIMEOUT="1")
+                result = self.launch()
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                attempt, refused = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], attempt["outcome"], attempt["model_requested"]),
+                                 ("dispatch_attempt", "pending", selector))
+                self.assertEqual((refused["dispatch_event"], refused["reason"]), ("dispatch_refused", "launch_unconfirmed"))
+                for row in (attempt, refused):
+                    self.assertEqual(row["standing_run_approval"]["event"], "e3641")
+                    self.assertIn("high_risk", row["risk_flags"])
+                    self.assertEqual(row["checkpoint_id"], attempt["checkpoint_id"])
+
+    def test_standing_run_covers_history_and_judge_risk(self):
+        self.standing_run(role="plan", high_risk=False)
+        self.env["FAKE_HIGH_RISK"] = "0.9"
+        self.assert_run_approved(ASTRA63)
+        self.assertEqual(self.launch().returncode, 0)
+        self.env.pop("FAKE_HIGH_RISK")
+        self.assert_run_approved(ASTRA63)
+
+    def test_standing_run_leaves_unescalated_and_astra_review_routes_alone(self):
+        self.standing_run(high_risk=False)
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("standing_run_approval", result.stderr)
+        self.set_standing_review({key: self.approval[key] for key in ("item", "event", "text_sha256")})
+        self.write_json(self.task, dict(self.run_task, high_risk=True, role="review", writer_model=FABLE))
+        result = self.launch("--dry-run")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("standing_review_approval=12/e3641", result.stderr)
+        self.assertNotIn("standing_run_approval", result.stderr)
+
+    def test_standing_run_stops_at_the_end_time(self):
+        self.standing_run()
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        for delta, code in ((-1, 4), (0, 4), (3600, 0)):
+            with self.subTest(delta=delta):
+                self.set_standing_run(dict(self.approval, until=(now + timedelta(seconds=delta)).isoformat()))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+
+    def test_standing_run_refuses_other_item_repo_or_role(self):
+        self.standing_run()
+        for change in ({"item": 13}, {"repo": "id:other"}, {"roles": ["plan", "review", "verify"]}):
+            with self.subTest(change=change):
+                self.set_standing_run(dict(self.approval, **change))
+                self.assert_run_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [])
+        self.set_standing_run(self.approval)
+        for role in ("debug", "research", "security", "mechanical"):
+            with self.subTest(role=role):
+                self.assert_run_refused(role=role, writer_model=SOL)
+
+    def test_standing_run_refuses_acts_on_data_or_live_systems(self):
+        self.standing_run()
+        for tag in ("data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"):
+            for tags in ([tag], ["security", tag]):
+                with self.subTest(tags=tags):
+                    self.assert_run_refused(tags=tags)
+        for tag in ("new_permission", "prod", "waive_review"):
+            for high_risk in (False, True):
+                with self.subTest(tag=tag, high_risk=high_risk):
+                    self.assert_run_refused(tags=[tag], high_risk=high_risk)
+        self.assert_run_refused(send_backs=4)
+        self.write_json(self.task, self.run_task)
+        self.env["FIXTURE_OTHER_OWNER_REASON"] = "future_owner_reason"
+        self.assert_standing_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [])
+
+    def test_standing_run_reviews_need_a_known_writer_of_another_family(self):
+        self.standing_run(role="review")
+        for role, writer in ((role, writer) for role in ("review", "verify") for writer in ("claude-unknown-model", "openai-codex/gpt-6.2-sol:high + anthropic/claude-opus-5-6:high",
+                       "gpt-6-2-sol/claude-opus-5-6")):
+            with self.subTest(role=role, writer=writer):
+                self.assert_run_refused(role=role, writer_model=writer)
+        self.assert_run_refused(2)                                              # no writer: never routed
+        self.env["ROUTING_RULES"] = str(self.root / "routing.json")
+        self.write_json(self.env["ROUTING_RULES"], dict(RULES, independent_roles=["verify", "security"]))
+        self.assert_run_refused(writer_model=SOL)                               # the table would pick a GPT reviewer
+
+    def test_standing_run_requires_a_valid_key_and_a_live_owner_comment(self):
+        self.standing_run()
+        valid = self.approval
+        for value in (None, [], {}, dict(valid, item="12"), dict(valid, item=12.0), dict(valid, item=True),
+                      dict(valid, event="event_42"), dict(valid, event="e3641\n"), dict(valid, text_sha256="x" * 64),
+                      dict(valid, repo=None), dict(valid, roles=[]), dict(valid, roles="implement"),
+                      dict(valid, roles=["implement", "debug"]), dict(valid, roles=[["implement"]]), dict(valid, until=None),
+                      dict(valid, until="2999-12-31"), dict(valid, until="2999-12-31T23:59:00"),
+                      dict(valid, until="2999-13-31T23:59:00+07:00"), dict(valid, until="2999-12-31T23:59:00+07:99"), dict(valid, other="extra"),
+                      {key: valid[key] for key in valid if key != "until"}):
+            with self.subTest(approval=value):
+                self.set_standing_run(value)
+                self.assert_run_refused()
+        self.assertEqual(self.records("OWNER_CALLS"), [])
+        self.set_standing_run(valid)
+        for mode in ("missing", "bot", "status", "wrong-item", "edited", "cli-error"):
+            with self.subTest(mode=mode):
+                self.env["FAKE_ITEM_EVENT"] = mode
+                self.assert_run_refused()
+        self.env.pop("FAKE_ITEM_EVENT")
+        self.env["FAKE_OWNER_TEXT"] += " "
+        self.assert_run_refused()
+        self.env["ORCA"] = str(self.root / "orca-unavailable")
+        self.assert_run_refused()
+
+    def test_standing_run_never_changes_provider_or_model(self):
+        self.standing_run(role="plan")
+        for target in (self.ASTRA_DEVIN, SONNET, ASTRA63.replace("high", "low")):
+            with self.subTest(target=target):
+                self.env["FIXTURE_QUOTA_TARGET"] = target
+                self.assert_standing_refused()
+        self.env.pop("FIXTURE_QUOTA_TARGET")
+        self.plan_usage(codex=0, devin=1)
+        self.assertIn("quota wait", self.assert_standing_refused(5).stderr)
+        self.write_json(self.task, dict(self.run_task, role="implement", tier="M", tags=["backend"]))
+        for devin in (1, 0):                                                    # Devin free, then GPT out everywhere
+            with self.subTest(devin=devin):
+                self.plan_usage(codex=0, devin=devin)
+                result = self.launch("--dry-run")
+                self.assertIn(result.returncode, (5, 6), result.stdout + result.stderr)
+                self.assertNotIn("auto_family_flip", result.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_standing_run_prohibits_handoff(self):
+        self.standing_run(role="plan")
+        self.assertEqual(self.launch().returncode, 0)
+        result = self.run_bin("handoff", "--dispatch", "ctx_plan", "--task", "task_plan",
+                              "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"], "--checkpoint",
+                              str(self.checkpoint), "--rate-limited")
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn("standing run approval prohibits handoff", result.stderr)
+        self.assertFalse(any(call["args"][1] == "worker-stop" for call in self.records("CALLS")))
 
     def test_owner_review_uses_normal_review_tools(self):
         worktree = self.astra63_review_task()
@@ -4247,6 +4712,115 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
         self.assertEqual(self.starts(), [])
         self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def approval_pair(self):
+        self.standing_run()
+        standing = self.approval
+        self.delegation()
+        self.events["12"].insert(0, {"id": standing["event"], "at": 9000, "kind": "commented",
+                                     "actor": {"kind": "owner"}, "data": {"text": self.env["FAKE_OWNER_TEXT"]}})
+        self.env["FAKE_DELEGATION_EVENTS"] = json.dumps(self.events)
+        return standing
+
+    def test_approval_pair_uses_standing_by_default_and_delegate_only_on_request(self):
+        standing = self.approval_pair()
+        decision = self.delegated_receipt()
+        used = self.decision_file(decision).with_suffix(".used")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        attempt, launch = self.records("ORCA_LEDGER")
+        self.assertEqual((attempt["dispatch_event"], launch["dispatch_event"]), ("dispatch_attempt", "dispatch"))
+        for row in (attempt, launch):
+            self.assertEqual(row["standing_run_approval"]["event"], standing["event"])
+            self.assertNotIn("decision_id", row)
+            self.assertNotIn("delegated_approval", row)
+        self.assertFalse(used.exists())
+        replay = self.delegated_record()
+        self.assertEqual(replay.returncode, 2, replay.stdout + replay.stderr)
+        self.assertIn("already claimed", replay.stderr)
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["approver"], row["decision_id"]), ("delegate", decision))
+        self.assertNotIn("standing_run_approval", row)
+        self.assertTrue(used.exists())
+        reentry = self.launch("--decision", decision)
+        self.assertEqual(reentry.returncode, 9, reentry.stdout + reentry.stderr)
+        self.assertIn("already used", reentry.stderr)
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_approval_pair_standing_role_mismatch_only_allows_delegate(self):
+        standing = self.approval_pair()
+        self.set_standing_run(dict(standing, roles=["plan"]))
+        self.assert_standing_refused(4)
+        result = self.launch("--decision", self.delegated_receipt())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["approver"], "delegate")
+
+    def test_approval_pair_expired_standing_approval_does_not_block_a_valid_delegate(self):
+        standing = self.approval_pair()
+        self.set_standing_run(dict(standing, until="2020-01-01T00:00:00+07:00"))
+        self.assert_standing_refused(4, "--dry-run")
+        result = self.launch("--decision", self.delegated_receipt())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        [row] = self.records("ORCA_LEDGER")
+        self.assertEqual(row["approver"], "delegate")
+        self.assertNotIn("standing_run_approval", row)
+
+    def test_approval_pair_short_wait_does_not_fall_back_to_standing_on_explicit_decision(self):
+        standing = self.approval_pair()
+        decision = self.delegated_receipt()
+        self.approval["at"] -= 1000
+        self.assert_delegated_refused("wait")
+        result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("wait", result.stderr)
+        self.assertEqual(self.starts(), [])
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual(row["standing_run_approval"]["event"], standing["event"])
+
+    def test_approval_pair_owner_only_merge_reason_blocks_both(self):
+        self.approval_pair()
+        self.env["FIXTURE_OTHER_OWNER_REASON"] = "merge"
+        result = self.assert_standing_refused(4)
+        self.assertIn("merge", json.loads(result.stdout)["escalation_reasons"])
+        # The fixture injected the owner reason into stdout; feed the same audited reason to record.
+        log = Path(self.env["ROUTE_LOG"])
+        row = self.records("ROUTE_LOG")[-1]
+        with log.open("a") as handle:
+            print(json.dumps(dict(row, escalation_reasons=["high_risk", "merge"])), file=handle)
+        self.assert_delegated_refused("high_risk")
+        self.assertEqual(self.records("ORCA_LEDGER"), [])
+
+    def test_approval_pair_does_not_reuse_the_standing_comment_after_expiry_or_removal(self):
+        standing = self.approval_pair()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.set_delegation(dict(self.grant, item=standing["item"], event=standing["event"],
+                                 text_sha256=standing["text_sha256"]))
+        self.events["12"].append(self.approval)
+        for current, reason in ((dict(standing, until="2020-01-01T00:00:00+07:00"), "standing_run_approval"),
+                                (None, "reserved for standing runs")):
+            with self.subTest(standing=current):
+                self.set_standing_run(current)
+                result = self.delegated_record()
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn(reason, result.stderr)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_approval_pair_does_not_adopt_the_delegate_question_as_standing_approval(self):
+        standing = self.approval_pair()
+        decision = self.delegated_receipt()
+        self.set_standing_run(dict(standing, event=self.question["id"],
+                                   text_sha256=sha256(self.question["data"]["text"].encode()).hexdigest()))
+        self.assert_standing_refused(4)
+        result = self.assert_standing_refused(9, "--decision", decision)
+        self.assertIn("standing_run_approval", result.stderr)
+        self.assertFalse(self.decision_file(decision).with_suffix(".used").exists())
 
     def test_delegate_comment_does_not_count_as_owner(self):
         self.delegation()

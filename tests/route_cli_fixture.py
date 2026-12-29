@@ -10,6 +10,29 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
+def fail_after_start(fault, dispatch, home):
+    """Break one step after Orca accepted the worker: the receipt pipe, the ledger row or a guard's cleanup."""
+    if fault == "print":                                                        # a real pipe nobody reads any more
+        reader, writer = os.pipe()
+        os.close(reader)
+        os.dup2(writer, 1)
+    if "ledger" in fault:
+        def append(row):
+            raise OSError(28, "disk full")
+
+        dispatch.ledger.append_record = append
+    if "guard" in fault:
+        close, guard = os.close, os.stat(Path(home) / ".conductor/repair-rounds")
+
+        def failing(fd):
+            broken = os.path.samestat(os.fstat(fd), guard)
+            close(fd)
+            if broken:
+                raise OSError(5, "guard close failed")
+
+        os.close = failing
+
+
 def main():
     home, command, *args = sys.argv[1:]
     root = Path(__file__).resolve().parents[1]
@@ -44,7 +67,10 @@ def main():
                     route["escalation_reasons"].append(reason)
                     result.stdout = json.dumps(route)
                 return result
-            return run(cmd, spec, env)
+            result = run(cmd, spec, env)
+            if cmd[1:3] == ["orchestration", "worker-start"] and (fault := os.environ.get("FIXTURE_START_FAULT")):
+                fail_after_start(fault, dispatch, home)
+            return result
 
         dispatch._run = child
         if "FIXTURE_EXACT_OMP_SHA" in os.environ:
