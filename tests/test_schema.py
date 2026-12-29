@@ -26,6 +26,20 @@ class SchemaContractTest(unittest.TestCase):
                 profile["standing_review_approval"] = value
                 self.assertTrue(schema.validate(profile, "profile"))
 
+    def test_standing_run_approval_profile_contract(self):
+        profile = json.loads((Path(__file__).parent / "fixtures/policy/profiles/personal.json").read_text())
+        approval = {"item": 12, "event": "e3641", "text_sha256": "a1" * 32, "repo": "id:fixture",
+                    "roles": ["plan", "review"], "until": "2026-12-29T23:59:00+07:00"}
+        profile["standing_run_approval"] = approval
+        self.assertEqual(schema.validate(profile, "profile"), [])
+        for value in (None, {}, dict(approval, item=0), dict(approval, event="event_42"), dict(approval, repo="fixture"),
+                      dict(approval, roles=[]), dict(approval, roles=["security"]), dict(approval, until="2026-12-29"),
+                      dict(approval, until="2026-12-29T23:59:00"),
+                      dict(approval, until="2026-12-29T23:59:00+07:60"), dict(approval, extra=True)):
+            with self.subTest(approval=value):
+                profile["standing_run_approval"] = value
+                self.assertTrue(schema.validate(profile, "profile"))
+
     def test_task_and_report_contracts_validate_realistic_records(self):
         spec = {
             "schema_version": 1, "task": "add gate", "profile": "personal", "repo": "toolkit",
