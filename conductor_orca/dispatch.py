@@ -1328,26 +1328,30 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             else:
                 _prepare_scratch(scratch, bool(row.get("retry_of")), dry_run)
             terminal = nullcontext()
+            before_adoption = None
             if exact:
                 terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
                                                 row["checkpoint_id"], dry_run)
             elif native_omp:
-                before_adoption = None
                 if delegated:
                     argv, env = _native_omp(omp_cwd, row, selected, dry_run, scratch=scratch)
-                    # OMP starts without the brief. Check again before Orca may deliver it to the worker.
-                    before_adoption = lambda: route_decision.verify_delegated_question(decision)
+
+                    # The terminal has no brief yet. Spend the receipt only when Orca can adopt it.
+                    def before_adoption():
+                        route_decision.verify_delegated_question(decision)
+                        route_decision.consume(decision, dry_run=False)
+                        retain()
                 terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane,
                                                 standing_run=standing_run, before_adoption=before_adoption)
             else:
                 print(shlex.join(cmd), flush=True)
             if delegated:
                 route_decision.verify_delegated_question(decision)
-            if decision is not None and (not native_omp or delegated):
+            if decision is not None and (not native_omp or delegated and dry_run):
                 route_decision.consume(decision, dry_run=dry_run)
             if standing_run is not None and not dry_run:
                 _claim_standing_run(row, selected)
-            if standing_run is None and not dry_run:
+            if standing_run is None and not dry_run and before_adoption is None:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
                 with terminal as handle:

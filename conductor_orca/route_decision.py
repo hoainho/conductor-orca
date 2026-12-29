@@ -332,6 +332,13 @@ def _refuse_standing_run_event(profile, item, event):
             raise DecisionError(f"this owner event is the profile's {key}; a receipt needs its own comment")
 
 
+def _refuse_owner_receipt_event(profile, item, event):
+    _refuse_standing_run_event(profile, item, event)
+    grant = profile.get("delegated_approval")
+    if isinstance(grant, dict) and (grant.get("item"), grant.get("event")) == (item, event):
+        raise DecisionError("this owner event is the profile's delegated_approval; a receipt needs its own comment")
+
+
 def run_time_left(approval, now=None):
     return ledger.timestamp(approval["until"]).timestamp() - (time.time() if now is None else now)
 
@@ -764,7 +771,7 @@ def _record(args):
     profile = common.load_active_profile(args.profile)
     common.require_profile_repo(profile, args.repo)
     if not delegated:
-        _refuse_standing_run_event(profile, args.item, args.owner_ref)
+        _refuse_owner_receipt_event(profile, args.item, args.owner_ref)
     if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
@@ -861,7 +868,7 @@ def load(decision_id, task, binding, expected_selector, rules):
     _available(record, path.with_suffix(".used"))
     profile = common.load_active_profile(binding["profile"])
     if record["approver"] != "delegate":
-        _refuse_standing_run_event(profile, binding["item"], record["owner_ref"])
+        _refuse_owner_receipt_event(profile, binding["item"], record["owner_ref"])
     lane = _owner_lane_binding(task, record["selector"])
     if record.get("route_lane") != lane.get("route_lane"):
         raise DecisionError("route decision mismatch: route_lane")
