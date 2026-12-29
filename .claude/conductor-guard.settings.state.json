@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "file": "settings.json",
+  "existed": false,
+  "original_b64": null,
+  "installed_sha256": "f642a4d89afcccdbcec590efe35b816ea92a291ef3d6280de37c25cfcdaa1833",
+  "exact": true,
+  "commands": [
+    "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py post",
+    "python3 -I /Users/hoainho/orca/workspaces/conductor-orca/conductor-v9/hooks/claude-code/conductor_guard.py pre"
+  ],
+  "mode": null,
+  "env_prev": {
+    "CONDUCTOR_SCRATCH_DIR": null,
+    "CONDUCTOR_TASK_ID": null,
+    "CONDUCTOR_DISPATCH_ID": null,
+    "CONDUCTOR_SCOPE_MODE": null,
+    "CONDUCTOR_SCOPE_REQUIRED": null,
+    "CONDUCTOR_RUN_FILE": null,
+    "CONDUCTOR_SCOPE_FILE": null,
+    "CONDUCTOR_HOOK_FLAGS": null
+  },
+  "env_set": {
+    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/d45c61e5-03ec-4eb1-a6e8-3915aa31c235/scratch",
+    "CONDUCTOR_TASK_ID": "gate-repair-487-review1",
+    "CONDUCTOR_DISPATCH_ID": "d45c61e5-03ec-4eb1-a6e8-3915aa31c235",
+    "CONDUCTOR_SCOPE_MODE": "exact",
+    "CONDUCTOR_SCOPE_REQUIRED": "1",
+    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/d45c61e5-03ec-4eb1-a6e8-3915aa31c235/run.json",
+    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/d45c61e5-03ec-4eb1-a6e8-3915aa31c235/scope.json",
+    "CONDUCTOR_HOOK_FLAGS": "/Users/hoainho/.conductor/hook-flags.jsonl"
+  }
+}
