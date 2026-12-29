@@ -1,5 +1,6 @@
 """Run route CLI entrypoints with a disposable OS-account home, independent of the child's HOME."""
 import http.client
+import json
 import os
 import platform
 import pwd
@@ -31,8 +32,18 @@ def main():
         run = dispatch._run
 
         def child(cmd, spec=None, env=None):
+            if cmd[0] == root / "bin/quota-gate" and (target := os.environ.get("FIXTURE_QUOTA_TARGET")):
+                options = {key: cmd[cmd.index("--" + key) + 1] for key in ("role", "family", "current")}
+                return SimpleNamespace(returncode=0, stdout=json.dumps(
+                    dict(options, schema=1, action="handoff", target=target, reason="fixture")))
             if cmd[:4] == [sys.executable, "-I", "-B", root / "bin/model-route"]:
                 cmd = [*cmd[:3], __file__, home, "model-route", *cmd[4:]]
+                result = run(cmd, spec, env)
+                if result.returncode == 4 and (reason := os.environ.get("FIXTURE_OTHER_OWNER_REASON")):
+                    route = json.loads(result.stdout)
+                    route["escalation_reasons"].append(reason)
+                    result.stdout = json.dumps(route)
+                return result
             return run(cmd, spec, env)
 
         dispatch._run = child
