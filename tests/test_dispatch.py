@@ -19,6 +19,7 @@ import sys
 import tempfile
 from threading import Thread
 import time
+from types import SimpleNamespace
 import unicodedata
 import unittest
 import uuid
@@ -94,6 +95,12 @@ if args[:3] == ["bot", "item", "show"]:
     assert args[4:] == ["--environment", "local", "--json"]
     mode = os.environ.get("FAKE_ITEM_EVENT", "owner")
     number = int(args[3])
+    if delay := os.environ.get("FAKE_OWNER_DELAY"):
+        import time
+        time.sleep(float(delay))
+    if (edited := Path(os.environ["CALLS"]).with_name("edit-owner-after")).exists():
+        mode = "edited" if edited.stat().st_size else mode
+        edited.write_text("next read is edited")
     with open(os.environ["OWNER_CALLS"], "a") as handle:
         print(json.dumps(number), file=handle)
     event = {"id": "event_42", "actor": {"kind": "bot" if mode == "bot" else "owner"},
@@ -1216,6 +1223,144 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.launch().returncode, 4)                           # the item still carries the flag
         self.assertEqual(len(self.starts()), 2)
 
+    def test_standing_run_reserves_its_comment_for_good(self):
+        self.standing_run(role="plan")
+        spent = ("--owner-ref", "e3641", "--selector", ASTRA63)
+        self.write_json(self.task, dict(self.run_task, id="paid", role="review", writer_model=SOL,
+                                         tags=["payments", "waive_review"]))
+        self.assertEqual(self.launch().returncode, 4)
+        result = self.record_decision(*spent)                                   # before the first start
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("standing_run_approval", result.stderr)
+        self.write_json(self.task, self.run_task)
+        self.assertEqual(self.launch().returncode, 0)
+        self.write_json(self.task, dict(self.run_task, id="other", role="review", writer_model=SOL,
+                                         tags=["prod", "waive_review"]))
+        self.assertEqual(self.launch().returncode, 4)
+        for approval in (dict(self.approval, until="2020-01-01T00:00:00+07:00"), None):
+            with self.subTest(approval=approval):                               # expired, then removed
+                self.set_standing_run(approval)
+                result = self.record_decision(*spent)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("already claimed", result.stderr)
+        self.assertFalse(list((self.root / ".conductor/route-decisions").glob("*.json")))
+        result = self.record_decision("--owner-ref", "event_42", "--selector", ASTRA63)
+        self.assertEqual(result.returncode, 0, result.stderr)                   # another comment still works
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_standing_run_and_a_receipt_never_share_a_comment(self):
+        self.standing_run()
+        self.set_standing_run(None)
+        self.assertEqual(self.launch().returncode, 4)
+        result = self.record_decision("--owner-ref", "e3641", "--selector", SONNET)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)["id"]
+        self.set_standing_run(self.approval)
+        self.assert_standing_refused(4)                                         # the comment is spent on the receipt
+        result = self.assert_standing_refused(9, "--decision", receipt)
+        self.assertIn("standing_run_approval", result.stderr)
+
+    def test_standing_run_does_not_outlive_slow_checks(self):
+        self.standing_run()
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.set_standing_run(dict(self.approval, until=(now + timedelta(seconds=3)).isoformat()))
+        self.env["FAKE_OWNER_DELAY"] = "4"
+        self.assert_run_refused()
+        self.env.pop("FAKE_OWNER_DELAY")
+        self.set_standing_run(dict(self.approval, until=(now + timedelta(seconds=90)).isoformat()))
+        self.assertEqual(self.launch("--dry-run").returncode, 0)
+        result = self.assert_standing_refused(4)
+        self.assertIn("the standing run approval ends at", result.stderr)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")], ["dispatch_refused"])
+
+    def test_standing_run_reads_the_comment_again_before_the_start(self):
+        for role in ("plan", "implement"):
+            with self.subTest(role=role):
+                self.standing_run(role=role)
+                (self.root / "edit-owner-after").write_text("")                 # the first read passes, later ones are edited
+                result = self.assert_standing_refused(4)
+                self.assertIn("could not be confirmed again", result.stderr)
+
+    def test_standing_run_closes_its_terminal_when_the_time_ends_before_worker_start(self):
+        approval = {"item": 12, "event": "e3641", "text_sha256": "0" * 64, "until": "2999-12-31T23:59:00+07:00"}
+        row = {"role": "implement", "item": 12, "checkpoint_id": str(uuid.uuid4()), "route_lane": "standing-run",
+               "model_requested": SOL, "standing_run_approval": approval}
+        terminal = {"handle": "term_a", "processId": 42, "worktreeId": "fixture::/w", "worktreePath": "/w",
+                    "incarnationId": "i", "executionHostId": "local", "connected": True, "orphaned": False, "agentIdentity": "omp"}
+        calls = []
+
+        def show(group, verb, *args):
+            calls.append(verb)
+            return {"wait": {"handle": "term_a", "satisfied": True, "status": "running"}, "terminal": terminal}
+
+        def run(cmd, spec=None, env=None):
+            calls.append(cmd[2])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "result": {"terminal": terminal}}), stderr="")
+
+        with contextlib.redirect_stdout(io.StringIO()), patch.multiple(
+                dispatch, _show=show, _run=run, _exact_running=lambda *a: True, _prepare_scratch=lambda *a, **k: None,
+                _claim_standing_run=lambda *a: None, _native_omp=lambda *a: (["omp"], {}),
+                _pinned_idle_worktree=lambda *a: contextlib.nullcontext()), patch.object(
+                dispatch.route_decision, "run_time_left", side_effect=[500, 0]):
+            with self.assertRaisesRegex(dispatch.DispatchError, "ended during preparation"):
+                dispatch._start(None, row, SOL, "brief", existing_worktree="fixture::/w")
+        self.assertEqual(calls, ["create", "wait", "show", "show", "close"])
+
+    def test_standing_run_remembers_dropped_tags(self):
+        self.standing_run(high_risk=False)
+        for name, tag in (("first", "payments"), ("second", "deploy")):
+            self.write_json(self.task, dict(self.run_task, id=name, lineage=name, tags=[tag]))
+            self.assertEqual(self.launch().returncode, 4)
+            for change in (dict(id=name, lineage=name), dict(id=name, lineage=name, tags=["security"]),
+                           dict(id=name + "-again", lineage=name)):
+                with self.subTest(tag=tag, change=change):
+                    self.assert_run_refused(**change)
+                    self.assert_standing_refused(4)
+        self.assert_run_approved(SONNET, id="sibling", lineage="sibling")       # another task of the item
+
+    def test_standing_run_uses_the_native_process_without_fallback(self):
+        self.standing_run()
+        cases = ((ASTRA63, dict(role="review", writer_model=FABLE)), (SOL, dict(role="implement", tier="M", tags=["backend"])),
+                 (None, dict(role="verify", writer_model=FABLE)))
+        for selector, task in cases:
+            with self.subTest(task=task):
+                self.write_json(self.task, dict(self.run_task, id="native-" + task["role"], **task))
+                before = len(self.starts())
+                result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                start = self.starts()[before]
+                self.assertIn("--terminal", start)
+                self.assertNotIn("--agent", start)
+                attempt, row = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], attempt["checkpoint_id"]), ("dispatch_attempt", row["checkpoint_id"]))
+                self.assertEqual(row["route_lane"], "standing-run")
+                self.assertTrue(row["model_launched"].startswith("openai-codex/"))
+                self.assertIn(row["model_launched"], (selector or row["model_launched"],))
+        (self.root / "FAKE_MISSING_ASTRA63").touch()
+        before = len(self.starts())
+        self.write_json(self.task, dict(self.run_task, id="missing", role="review", writer_model=FABLE))
+        result = self.launch()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("model_missing", result.stderr)
+        self.assertEqual(len(self.starts()), before)
+
+    def test_standing_run_records_the_attempt_before_an_ambiguous_start(self):
+        self.standing_run()
+        for selector, change in ((SONNET, {}), (SOL, dict(id="backend", tier="M", tags=["backend"]))):
+            with self.subTest(selector=selector):
+                self.write_json(self.task, dict(self.run_task, **change))
+                self.env.update(FAKE_NO_START_RECEIPT="1", FAKE_START_TIMEOUT="1")
+                result = self.launch()
+                self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                attempt, refused = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], attempt["outcome"], attempt["model_requested"]),
+                                 ("dispatch_attempt", "pending", selector))
+                self.assertEqual((refused["dispatch_event"], refused["reason"]), ("dispatch_refused", "launch_unconfirmed"))
+                for row in (attempt, refused):
+                    self.assertEqual(row["standing_run_approval"]["event"], "e3641")
+                    self.assertIn("high_risk", row["risk_flags"])
+                    self.assertEqual(row["checkpoint_id"], attempt["checkpoint_id"])
+
     def test_standing_run_covers_history_and_judge_risk(self):
         self.standing_run(role="plan", high_risk=False)
         self.env["FAKE_HIGH_RISK"] = "0.9"
@@ -1275,10 +1420,10 @@ class DispatchTest(unittest.TestCase):
 
     def test_standing_run_reviews_need_a_known_writer_of_another_family(self):
         self.standing_run(role="review")
-        for writer in ("claude-unknown-model", "openai-codex/gpt-6.2-sol:high + anthropic/claude-opus-5-6:high",
-                       "gpt-6-2-sol/claude-opus-5-6"):
-            with self.subTest(writer=writer):
-                self.assert_run_refused(writer_model=writer)
+        for role, writer in ((role, writer) for role in ("review", "verify") for writer in ("claude-unknown-model", "openai-codex/gpt-6.2-sol:high + anthropic/claude-opus-5-6:high",
+                       "gpt-6-2-sol/claude-opus-5-6")):
+            with self.subTest(role=role, writer=writer):
+                self.assert_run_refused(role=role, writer_model=writer)
         self.assert_run_refused(2)                                              # no writer: never routed
         self.env["ROUTING_RULES"] = str(self.root / "routing.json")
         self.write_json(self.env["ROUTING_RULES"], dict(RULES, independent_roles=["verify", "security"]))
@@ -1292,7 +1437,7 @@ class DispatchTest(unittest.TestCase):
                       dict(valid, repo=None), dict(valid, roles=[]), dict(valid, roles="implement"),
                       dict(valid, roles=["implement", "debug"]), dict(valid, roles=[["implement"]]), dict(valid, until=None),
                       dict(valid, until="2999-12-31"), dict(valid, until="2999-12-31T23:59:00"),
-                      dict(valid, until="2999-13-31T23:59:00+07:00"), dict(valid, other="extra"),
+                      dict(valid, until="2999-13-31T23:59:00+07:00"), dict(valid, until="2999-12-31T23:59:00+07:99"), dict(valid, other="extra"),
                       {key: valid[key] for key in valid if key != "until"}):
             with self.subTest(approval=value):
                 self.set_standing_run(value)

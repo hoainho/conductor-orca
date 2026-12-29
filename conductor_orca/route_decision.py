@@ -206,6 +206,7 @@ _ROUTE_NOTES = {model_route.CONTEXT_LIMIT, "deviates_from_table", "low_confidenc
 RUN_ROLES = ("plan", "implement", "review", "verify")
 # The only high-risk tags a standing run approval covers: they describe rights code, not an act on data or live systems.
 RUN_RISK_TAGS = {"auth", "authz", "security"}
+_RUN_CLAIM = b"standing_run_approval\n"
 
 
 def _writer_family(task, rules):
@@ -221,7 +222,45 @@ def _writer_family(task, rules):
     return model["family"]
 
 
-def standing_run_approval(approval, route, item, repo, rules, now=None):
+def _run_event_free(item, event):
+    """Whether the comment is unused or already reserved for standing runs, never spent on a one-launch receipt."""
+    try:
+        return _read_private(_owner_claim_path(_directory(), item, event)) == _RUN_CLAIM
+    except FileNotFoundError:
+        return True
+
+
+def reserve_standing_run(approval):
+    """Keep the comment for standing runs for good: no receipt can claim it, even after the key expires or is removed."""
+    claim = _owner_claim_path(_directory(), approval["item"], approval["event"])
+    claim.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        _publish(claim, _RUN_CLAIM)
+    except FileExistsError:
+        if _read_private(claim) != _RUN_CLAIM:
+            raise DecisionError("owner event already claimed by a route decision") from None
+
+
+def _refuse_standing_run_event(profile, item, event):
+    approval = profile.get("standing_run_approval")
+    if isinstance(approval, dict) and (approval.get("item"), approval.get("event")) == (item, event):
+        raise DecisionError("this owner event is the profile's standing_run_approval; a receipt needs its own comment")
+
+
+def run_time_left(approval, now=None):
+    return ledger.timestamp(approval["until"]).timestamp() - (time.time() if now is None else now)
+
+
+def run_approval_current(approval):
+    """Read the owner's comment again. The caller checks the time afterwards, because this read can be slow."""
+    try:
+        text = _owner_comment(approval["item"], approval["event"])
+        return sha256(text.encode("utf-8")).hexdigest() == approval["text_sha256"]
+    except (DecisionError, UnicodeError):
+        return False
+
+
+def standing_run_approval(approval, route, item, repo, rules, profile):
     """Return the audit binding for a live owner approval of the runs of one item and repo until a fixed time."""
     if not isinstance(approval, dict) or approval.keys() != {"item", "event", "text_sha256", "repo", "roles", "until"}:
         return None
@@ -231,10 +270,10 @@ def standing_run_approval(approval, route, item, repo, rules, now=None):
             and isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)
             and isinstance(approval["repo"], str) and approval["repo"] == repo
             and isinstance(roles, list) and roles and all(role in RUN_ROLES for role in roles)
-            and isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d", until)):
+            and isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:[0-5]\d", until)):
         return None
-    end = ledger.timestamp(until)
-    if end is None or (time.time() if now is None else now) >= end.timestamp():
+    binding = {"item": item, "event": event, "text_sha256": digest.lower(), "until": until}
+    if ledger.timestamp(until) is None or run_time_left(binding) <= 0:
         return None
     if (not isinstance(route, dict) or route.get("escalate_to") != "owner" or route.get("refusal_reasons")
             or route.get("role") not in roles):
@@ -244,7 +283,8 @@ def standing_run_approval(approval, route, item, repo, rules, now=None):
             not isinstance(reason, str) or reason != "high_risk" and reason not in _ROUTE_NOTES for reason in reasons):
         return None
     task = route.get("task")
-    if not isinstance(task, dict) or (set(task.get("tags") or ()) & set(rules.get("high_risk_tags", ()))) - RUN_RISK_TAGS:
+    restricted = set(rules.get("high_risk_tags", ())) - RUN_RISK_TAGS
+    if not isinstance(task, dict) or restricted.intersection(task.get("tags") or ()):
         return None
     selector = route.get("selector")
     try:
@@ -253,11 +293,14 @@ def standing_run_approval(approval, route, item, repo, rules, now=None):
             return None
         if route["role"] in ("review", "verify") and _writer_family(task, rules) in (None, "", family):
             return None
-        if sha256(_owner_comment(item, event).encode("utf-8")).hexdigest() != digest.lower():
+        # The route itself keeps only high_risk from history, so a tag dropped from a later request is looked up here.
+        if restricted & model_route.audited_tags(task, profile, item) or not _run_event_free(item, event):
             return None
-    except (DecisionError, UnicodeError, AttributeError, KeyError, TypeError):
+        if not run_approval_current(binding) or run_time_left(binding) <= 0:
+            return None
+    except (DecisionError, OSError, ValueError, AttributeError, KeyError, TypeError):
         return None
-    return {"item": item, "event": event, "text_sha256": digest.lower(), "until": until}
+    return binding
 
 
 def standing_review_approval(approval, route, rules):
@@ -434,7 +477,9 @@ def _record(args):
         raise DecisionError("TTL must be a positive duration, e.g. 24h")
     if not re.fullmatch(r"id:[^:]+", args.repo):
         raise common.ScopeError("record requires a stable repo id:<repo-id>")
-    common.require_profile_repo(common.load_active_profile(args.profile), args.repo)
+    profile = common.load_active_profile(args.profile)
+    common.require_profile_repo(profile, args.repo)
+    _refuse_standing_run_event(profile, args.item, args.owner_ref)
     if args.worktree.startswith("id:") and args.worktree.partition("::")[0] != args.repo:
         raise common.ScopeError("worktree does not belong to the requested repo")
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
@@ -506,6 +551,7 @@ def load(decision_id, task, binding, expected_selector, rules):
     if sha256(encoded).hexdigest().encode("ascii") != indexed:
         raise DecisionError("route decision integrity hash does not match")
     _available(record, path.with_suffix(".used"))
+    _refuse_standing_run_event(common.load_active_profile(binding["profile"]), binding["item"], record["owner_ref"])
     review = _owner_review_binding(task, record["selector"])
     if record.get("route_lane") != review.get("route_lane"):
         raise DecisionError("route decision mismatch: route_lane")
