@@ -208,7 +208,7 @@ def mount_points():
 class InventoryChanged(Unverified):
     pass
 
-def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False, measure=False):
+def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False, measure=False, linked=frozenset()):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     tree, dev = Tree(info), os.fstat(parent).st_dev
     digest = sha256() if strong else None
@@ -217,8 +217,11 @@ def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False, m
         key, mode = (s.st_dev, s.st_ino), stat.S_IFMT(s.st_mode)
         tree.newest = max(tree.newest, s.st_mtime_ns, s.st_ctime_ns if mode != stat.S_IFREG else 0)
         if digest is not None:
-            digest.update(repr(('' if root else leaf, key, s.st_mode, s.st_size, s.st_blocks, s.st_nlink, s.st_mtime_ns,
-                                0 if root else s.st_ctime_ns, getattr(s, 'st_flags', 0))).encode('utf-8', 'backslashreplace'))
+            # Removing a sibling clone changes only the link count and ctime of shared inodes.
+            shared = mode == stat.S_IFREG and (s.st_nlink > 1 or key in linked)
+            digest.update(repr(('' if root else leaf, key, s.st_mode, s.st_size, s.st_blocks,
+                                0 if shared else s.st_nlink, s.st_mtime_ns, 0 if root or shared else s.st_ctime_ns,
+                                getattr(s, 'st_flags', 0))).encode('utf-8', 'backslashreplace'))
         if s.st_dev != dev or mounts and Path(current) in mounts:
             tree.unsafe.add('filesystem-boundary')
             return
@@ -437,13 +440,9 @@ def changing_borrowers(path):
 
     result = set()
     for _ in range(2):
-        try:
-            for directory, dirs, _, _ in os.fwalk(path, follow_symlinks=False, onerror=handle):
-                if 'objects' in dirs:
-                    dirs.remove('objects')
-                    result.update(alternate_sources(Path(directory)))
-        except (FileNotFoundError, NotADirectoryError):
-            continue
+        for directory, dirs, _, _ in os.fwalk(path, follow_symlinks=False, onerror=handle):
+            if 'objects' in dirs:
+                result.update(alternate_sources(Path(directory)))
     return result
 
 def git_visible(tree, row):
@@ -483,7 +482,7 @@ def evidence(local, tree, row, durable, allowed, metadata=False):
     return proofs
 
 def apply_one(local, state, stage, original, row, policy, config_path, approved, approval_path, units, report,
-              cache, allowed, removed_links):
+              cache, allowed):
     path = Path(row['path'])
     relative, now = path.relative_to(state), time.time()
     hook = path.parent == state
@@ -498,12 +497,10 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
     mounts = mount_points()
     with open_parent(stage.root, relative) as (parent, name):
         with hook_lock(parent, name, True) if hook else nullcontext():
-            tree = inventory(path, parent, name, policy, mounts, strong=True, hook=hook)
+            tree = inventory(path, parent, name, policy, mounts, strong=True, hook=hook, linked=original.links)
             fresh = plan(path, tree, state, policy, obs, approved, now)
             row.update(company=fresh['company'], items=fresh['items'])
-            # Removing a sibling clone changes the ctime and link count of its shared inodes.
-            if (tree.newest != original.newest
-                    or tree.signature != original.signature and original.links.isdisjoint(removed_links)):
+            if tree.signature != original.signature or tree.newest != original.newest:
                 return [*fresh['reasons'], 'changed-before-stage']
             if fresh['reasons'] or fresh['kind'] != row['kind']:
                 return fresh['reasons'] or ['source-changed']
@@ -519,7 +516,7 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                 if bundles := publish_bundles(local, proofs, folder, state, bundles_at, relative, row, durable):
                     row['bundles'] = bundles
                 archive = publish_uncommitted(proofs, folder, state, bundles_at, path, row)
-                check = inventory(path, parent, name, policy, mount_points(), strong=True, hook=hook)
+                check = inventory(path, parent, name, policy, mount_points(), strong=True, hook=hook, linked=original.links)
                 if check.signature != tree.signature or check.newest != tree.newest or check.unsafe - tree.unsafe:
                     return ['changed-before-stage']
                 inode = [tree.info.st_dev, tree.info.st_ino]
@@ -538,7 +535,8 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                     final = plan(path, tree, state, policy, last, approved, now, cache.refresh_item)
                     row.update(company=final['company'], items=final['items'])
                     processes = last[3] if hook else observe(report, 'processes', lambda: process_snapshot(local, state))
-                    after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook)
+                    after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook,
+                                      linked=original.links)
                     reasons = set(final['reasons'])
                     workspaces = (last[0].owner(path.parent.name).workspaces if last[0] and
                                   relative.parts[0] == 'claude-dispatch' else ())
@@ -564,7 +562,6 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                     return sorted(reasons)
                 stage.mark(fd)
                 wipe(fd, 'payload')
-                removed_links.update(tree.links)
                 row.update(removed=True, rule=final['rule'])
     return []
 
@@ -596,7 +593,7 @@ def dedupe_retained(state, root, plans, cache, approved, config_path, approval_p
     if order:
         offset = int(now // DAY * 2654435761) % len(order)
         order = order[offset:] + order[:offset]  # Do not starve later slots when a scan hits its time limit.
-    count, changed = dedupe(root, state, order, check, deadline, private=policy.private)
+    count, changed = dedupe(root, state, order, check, deadline, private=policy.private, conflicts=report['dedupe_conflicts'])
     report['deduped_files'] = count
     return changed
 
@@ -666,7 +663,7 @@ def sweep(local, args):
                   generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
                   units='private allocation on APFS; allocated blocks where unavailable',
                   entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
-                  stage_leftovers=[], durable_unavailable=[])
+                  stage_leftovers=[], durable_unavailable=[], dedupe_conflicts=set())
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
     previous = {}
     try:
@@ -703,7 +700,7 @@ def sweep(local, args):
                 report['apply_refused'].append('invalid approval file')
                 approved, apply = {}, False
             leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
-            dedupe_leftovers = recover_dedupe(fd, state, obs[3], apply)
+            dedupe_leftovers = recover_dedupe(fd, state, obs[3], apply, conflicts=report['dedupe_conflicts'])
             report['stage_leftovers'] = leftovers + dedupe_leftovers
             conflicts = {state / r['source'] for r in report['stage_leftovers'] if r.get('source')}
             plans, changing, blind = [], [], False
@@ -773,7 +770,6 @@ def sweep(local, args):
                         row['git_reason'] = '; '.join(filter(None, (row['git_reason'], reason)))
             candidates = sorted(((tree, row) for tree, row in plans if apply and row['kind'] and not row['reasons']),
                                 key=lambda pair: (pair[1]['kind'] != 'hook-state', -pair[1]['allocated_bytes']))
-            removed_links = set()
             for index, (tree, row) in enumerate(candidates):
                 if report['apply_refused']:
                     break
@@ -782,7 +778,7 @@ def sweep(local, args):
                     break
                 try:
                     row['reasons'] = apply_one(local, state, stage, tree, row, policy, config_path, approved,
-                                               approval_path, units | staged | restored, report, cache, allowed, removed_links)
+                                               approval_path, units | staged | restored, report, cache, allowed)
                 except BlockingIOError:
                     row['reasons'].append('hook-lock-busy')
                 except ShallowUnpushed:
@@ -797,7 +793,8 @@ def sweep(local, args):
                     report, now, min(start + 1800, time.monotonic() + 120)), set())
                 remaining, _ = stage.leftovers(False, None)
                 report['stage_leftovers'] = remaining + recover_dedupe(
-                    fd, state, lambda: observe(report, 'processes', lambda: process_snapshot(local, state)), True)
+                    fd, state, lambda: observe(report, 'processes', lambda: process_snapshot(local, state)), True,
+                    conflicts=report['dedupe_conflicts'])
                 changed.update(state / r['source'] for r in dedupe_leftovers if r.get('source'))
                 for _, row in plans:
                     path = Path(row['path'])
@@ -808,6 +805,7 @@ def sweep(local, args):
                                        age_days=max(0, now - tree.newest / 1e9) / DAY)
     except ERRORS as exc:
         report['errors'].append(str(exc))
+    report['dedupe_conflicts'] = sorted(str(state / path) for path in report['dedupe_conflicts'])
     summarize(report, state, previous if isinstance(previous, dict) else {})
     report['elapsed_seconds'] = round(time.monotonic() - start, 3)
     observe(report, 'report', lambda: atomic_report(destination, report))

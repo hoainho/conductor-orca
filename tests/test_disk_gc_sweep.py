@@ -994,6 +994,125 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(lender.exists())
         self.git(changing / 'repo', 'log', '-1')
 
+    def test_changing_borrower_inside_objects_is_found_or_fails_closed(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        borrower, lender, unrelated = (self.slot(tag).parent for tag in ('borrower', 'lender', 'standalone'))
+        self.init(str(lender / 'repo'))
+        self.init(str(unrelated / 'repo'))
+        (borrower / 'objects').mkdir()
+        clone = borrower / 'objects' / 'checkout'
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(clone))
+        original = sweep.inventory
+        def transient(path, *args, **kwargs):
+            if path == borrower:
+                raise FileNotFoundError('child moved during inventory')
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=transient):
+            self.put(borrower / 'objects' / 'info', 'this is not a directory')
+            report = self.sweep('--apply')
+            for unit in (lender, unrelated):
+                self.assertIn('git-lending-unverified', self.entries(report)[unit]['reasons'])
+            self.assertEqual(self.deletions(report), {})
+            (borrower / 'objects' / 'info').unlink()
+            report = self.sweep('--apply')
+        self.assertIn('git-lends-objects', self.entries(report)[lender]['reasons'])
+        self.assertEqual(self.deletions(report), {unrelated: 'slot'})
+        self.git(clone, 'log', '-1')
+
+    def linked_slots(self):
+        self.enable_slots()
+        a = self.slot('a', worktree='/work/a', item=201).parent
+        b = self.slot('b', worktree='/work/b', item=202).parent
+        shared = self.put(a / 'object', b'object')
+        os.link(shared, b / 'object')
+        self.put(a / 'big', b'x' * 200_000)
+        return a, b
+
+    def test_hardlinked_sibling_edit_preserving_mtime_is_kept(self):
+        from conductor_orca import disk_gc_stage
+        a, b = self.linked_slots()
+        path = b / 'notes.txt'
+        old = path.stat()
+        wipe = disk_gc_stage.wipe
+        def late(parent, name):
+            result = wipe(parent, name)
+            if a.exists() or not b.exists():
+                return result
+            os.chmod(path, 0o700)
+            os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+            return result
+        with mock.patch.object(disk_gc_stage, 'wipe', side_effect=late):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {a: 'slot'})
+        self.assertIn('changed-before-stage', self.entries(doc)[b]['reasons'])
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o700)
+
+    def changed_during_apply(self, point, write):
+        from conductor_orca import disk_gc_stage, disk_gc_sweep
+        a, b = self.linked_slots()
+        owner, attr = {'publish': (disk_gc_sweep, 'publish_bundles'), 'move': (disk_gc_stage.Stage, 'move')}[point]
+        real = getattr(owner, attr)
+        def hook(*args, **kwargs):
+            result = real(*args, **kwargs)
+            if not a.exists():
+                write(b)
+            return result
+        with mock.patch.object(owner, attr, autospec=True, side_effect=hook):
+            doc = self.sweep('--apply')
+        self.assertEqual(self.deletions(doc), {a: 'slot'})
+        self.assertEqual((b / 'late.txt').read_text(), 'user work')
+        self.assertFalse(doc['stage_leftovers'])
+        return self.entries(doc)[b]['reasons']
+
+    def test_write_while_bundling_keeps_hardlinked_slot(self):
+        reasons = self.changed_during_apply('publish', lambda b: (b / 'late.txt').write_text('user work'))
+        self.assertIn('changed-before-stage', reasons)
+
+    def test_write_into_staged_payload_restores_hardlinked_slot(self):
+        def write(b):
+            if not b.exists():
+                [payload] = (self.state / '.sweep-stage').glob('*/payload')
+                (payload / 'late.txt').write_text('user work')
+        self.assertIn('changed-after-stage', self.changed_during_apply('move', write))
+
+    def test_reopen_event_newer_than_close_holds_the_slot(self):
+        self.enable_slots()
+        unit = self.slot('reopened', item=301).parent
+        at = int((self.clock - 2 * DAY) * 1000)
+        self.items[301].update(closedAt=at, events=[dict(kind='status', at=at, data={'to': 'done'}),
+                                                   dict(kind='status', at=at + 1000, data={'to': 'in_progress'})])
+        doc = self.sweep('--apply')
+        self.assertTrue(unit.exists())
+        self.assertIn('open-item', self.entries(doc)[unit]['reasons'])
+
+    def test_item_that_changed_while_paging_is_read_again(self):
+        from conductor_orca.disk_gc_observe import item_inventory
+        for versions in (('v1', 'v2'), ('v1', 'v2', 'v1')):
+            with self.subTest(versions=versions):
+                shows = []
+                def run(_, *argv, **kwargs):
+                    _, *args = argv
+                    if args[:2] == ['bot', 'list']:
+                        result = {'bots': [{'id': 'boss'}]}
+                    elif args[:3] == ['bot', 'item', 'list']:
+                        result = {'items': [dict(number=7, status='done', closedAt=1, lastEventId=versions[-1])],
+                                  'nextCursor': None}
+                    else:
+                        page = int(args[args.index('--after') + 1]) if '--after' in args else 0
+                        shows.append(page)
+                        result = {'item': dict(number=7, status='done', closedAt=1, lastEventId=versions[page]),
+                                  'events': [dict(kind='comment', data=f'page {page}')],
+                                  'nextCursor': str(page + 1) if page + 1 < len(versions) else None}
+                    return json.dumps({'ok': True, 'result': result}).encode()
+                local = disk_gc.Local(self.home)
+                with mock.patch.object(disk_gc.Local, 'run', autospec=True, side_effect=run):
+                    first = item_inventory(local, self.state)
+                    self.assertNotIn(7, first.activity)
+                    shows.clear()
+                    item_inventory(local, self.state, first)
+                self.assertEqual(shows, list(range(len(versions))))
+
     def test_vanished_slot_does_not_hold_unrelated_git(self):
         from conductor_orca import disk_gc_sweep as sweep
         self.enable_slots()

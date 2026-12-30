@@ -1,6 +1,6 @@
 """APFS copy-on-write deduplication; a swap is provisional until lsof clears it."""
 from collections import defaultdict
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 import ctypes
 from dataclasses import dataclass
 import errno
@@ -16,11 +16,12 @@ import time
 import uuid
 
 from .disk_gc_references import Unverified
-from .disk_gc_stage import open_parent, present, private_dir, scope_path
+from .disk_gc_stage import move_exclusive, open_parent, present, private_dir, scope_path
 
 STAGE = '.sweep-dedupe'
 MINIMUM = 1024**2
 BATCH = 256
+SQLITE_HEADERS = (b'SQLite format 3\0', b'\x37\x7f\x06\x82', b'\x37\x7f\x06\x83')
 TESTED = sys.platform == 'darwin'
 FAILURES = (OSError, ValueError, KeyError, TypeError, Unverified)
 _LIB = ctypes.CDLL(None, use_errno=True)
@@ -163,7 +164,8 @@ def pairs(root, groups, deadline):
             with suppress(OSError, Unverified):
                 with open_file(root, file) as (_, _, fd):
                     sample = tuple(os.pread(fd, 65536, offset) for offset in (0, size // 2, size - 65536))
-                    sizes[blake2b(b''.join(sample), digest_size=16).digest()].append(siblings)
+                    if not sample[0].startswith(SQLITE_HEADERS):
+                        sizes[blake2b(b''.join(sample), digest_size=16).digest()].append(siblings)
         for matches in sizes.values():
             if len(matches) < 2:
                 continue
@@ -198,6 +200,8 @@ def attempt(root, parent, name, source, target, digest):
     with open_file(root, source) as (_, _, src), open_file(root, target) as (dst_parent, leaf, dst):
         if not os.access('.', os.W_OK, dir_fd=dst_parent):
             raise Unverified('dedupe destination directory is read-only')
+        if any(os.pread(fd, 16, 0).startswith(SQLITE_HEADERS) for fd in (src, dst)):
+            raise Unverified('SQLite files cannot be swapped safely')
         xattrs(dst_parent)  # Do not introduce inherited ACL semantics at the target.
         syscall(_LIB.fclonefileat, src, parent, os.fsencode(name), 1)
         with opened(parent, name) as cloned:
@@ -237,7 +241,7 @@ def record_path(record):
     return path
 
 
-def settle(root, parent, name, record, processes):
+def settle(root, parent, name, record, processes, conflicts=None):
     path = record_path(record)
     staged = present(parent, name)
     if staged is None:
@@ -255,21 +259,47 @@ def settle(root, parent, name, record, processes):
         # private copy need not be restored, even if the public name is gone.
         unlink(parent, name)
         return expected is old
-    if expected is clone:
-        raise Unverified('staged clone in use or changed; retained')
-    with open_parent(root, path) as (dst_parent, leaf), opened(dst_parent, leaf) as dst:
-        current = os.fstat(dst)
-        if (current.st_dev != staged.st_dev or not matches(dst, clone, record)
-                or not stable(current, os.stat(leaf, dir_fd=dst_parent, follow_symlinks=False))):
-            raise Unverified('dedupe target replaced or changed; both copies retained')
-        if clean:  # An older journal did not verify the clone before swapping.
-            unlink(parent, name)
-            return True
-        if identity(current) in processes.inodes:
-            raise Unverified('dedupe target in use; both copies retained')
-        exchange(parent, name, dst_parent, leaf)
-    # The public clone could have been opened just after lsof. Leave it with
-    # its journal until a fresh observation can prove it unchanged and unused.
+    with ExitStack() as stack:
+        try:
+            dst_parent, leaf = stack.enter_context(open_parent(root, path))
+        except (FileNotFoundError, NotADirectoryError):
+            dst_parent, leaf = parent, None
+
+        if leaf is not None and expected is not clone:
+            current = None
+            with suppress(OSError, Unverified), opened(dst_parent, leaf) as dst:
+                info = os.fstat(dst)
+                if (info.st_dev == staged.st_dev and matches(dst, clone, record)
+                        and stable(info, os.stat(leaf, dir_fd=dst_parent, follow_symlinks=False))):
+                    current = info
+            if current is not None:
+                if clean:  # An older journal did not verify the clone before swapping.
+                    unlink(parent, name)
+                    return True
+                if identity(current) in processes.inodes:
+                    raise Unverified('dedupe target in use; both copies retained')
+                exchange(parent, name, dst_parent, leaf)
+                # The clone may have been opened just after lsof; do not unlink it in this pass.
+                return False
+
+        if identity(staged) in processes.inodes:
+            raise Unverified('staged dedupe copy in use; retained')
+        token = name
+        while True:
+            suffix = '.sweep-conflict-' + token
+            if leaf is None:
+                dest = Path(STAGE) / ('conflict-' + token)
+            else:
+                limit = os.fpathconf(dst_parent, 'PC_NAME_MAX') - len(suffix)
+                prefix = os.fsencode(leaf)[:limit].decode('utf-8', 'ignore')
+                dest = path.with_name(prefix + suffix)
+            try:
+                move_exclusive(name, dest.name, parent, dst_parent)
+                break
+            except FileExistsError:
+                token = uuid.uuid4().hex
+        if conflicts is not None:
+            conflicts.add(dest)
     return False
 
 
@@ -282,12 +312,18 @@ def staging(root):
         yield parent
 
 
-def recover(root, state, processes, apply):
+def recover(root, state, processes, apply, *, conflicts=None):
     leftovers = []
     if present(root, STAGE) is None:
         return leftovers
     with private_dir(STAGE, root) as parent:
-        entries = [entry for entry in os.listdir(parent) if entry != '.DS_Store']
+        entries = []
+        for entry in os.listdir(parent):
+            if entry.startswith('conflict-'):
+                if conflicts is not None:
+                    conflicts.add(Path(STAGE) / entry)
+            elif entry != '.DS_Store':
+                entries.append(entry)
         if entries and apply and callable(processes):
             processes = processes()
         for entry in entries:
@@ -301,7 +337,7 @@ def recover(root, state, processes, apply):
                     source = str(Path(*record_path(record).parts[:3]))
                     if not apply or processes is None:
                         raise Unverified('pending dedupe swap')
-                    settle(root, parent, name, record, processes)
+                    settle(root, parent, name, record, processes, conflicts)
                     if present(parent, name):
                         raise Unverified('original restored; clone needs a fresh process observation')
                     unlink(parent, entry)
@@ -318,7 +354,7 @@ def recover(root, state, processes, apply):
     return leftovers
 
 
-def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
+def dedupe(root, state, units, observe, deadline, *, private=lambda _: False, conflicts=None):
     changed, replaced = set(), 0
     if not TESTED or not units:
         return replaced, changed
@@ -331,7 +367,7 @@ def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
             batch.append(entry)
             if len(batch) == BATCH:
                 break
-        if not batch or time.monotonic() >= deadline:
+        if not batch:
             break
         involved = {f.unit for source, target, _ in batch for f in (source, target)}
         processes, allowed = observe(involved)
@@ -364,7 +400,7 @@ def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
                 break  # Recover from the persisted swap intent when observation returns.
             for name, record in staged:
                 with suppress(*FAILURES):
-                    if settle(root, parent, name, record, processes):
+                    if settle(root, parent, name, record, processes, conflicts):
                         replaced += 1
                     if not present(parent, name):
                         unlink(parent, name + '.json')
