@@ -1,8 +1,8 @@
 {
-  "approved_by": "",
-  "approved_ref": "",
-  "slots_expire_from": "",
-  "slot_quiet_days": 7,
+  "approved_by": "owner",
+  "approved_ref": "e15113",
+  "slots_expire_from": "2026-12-01T00:00:00+07:00",
+  "done_quiet_hours": 24,
   "durable_repos": [
     "/Users/hoainho/Document/Personal/plugin-jev",
     "/Users/hoainho/Document/Personal/img2interior",

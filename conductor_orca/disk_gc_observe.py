@@ -1,5 +1,6 @@
 """Read-only worker, open-item, and process observations for disk-gc sweep."""
 from bisect import bisect_left
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from dataclasses import dataclass
@@ -28,6 +29,9 @@ class Worker:
     roots: frozenset
     active: bool
     checkpoint: str | None
+    terminal: str | None
+    transferred: bool
+    company: str | None
 
 
 def workspace_path(value):
@@ -43,7 +47,7 @@ def worker_inventory(local, previous=None):
     for attempt in range(3 + (previous is not None)):
         try:
             rows = worker_pages(local, previous if not attempt else None)
-            return Workers(rows, previous.full_at if previous is not None and not attempt else time.monotonic())
+            return Workers(rows, previous.full_at if previous is not None and not attempt else time.monotonic(), local)
         except InventoryDrift:
             if attempt == 2 + (previous is not None):
                 raise
@@ -74,8 +78,13 @@ def worker_pages(local, previous):
                                                 object_field(row, "projection", "workspace", "id"))
                               if (path := workspace_path(value)) is not None)
             checkpoint = row.get("checkpointId") or row.get("checkpoint_id") or object_field(row, "dispatch", "checkpointId")
+            terminal = row.get("agentTerminalHandle")
             rows[ident] = Worker(roots, status not in TERMINAL_DISPATCH or state not in SETTLED_WORKER,
-                                 checkpoint.lower() if isinstance(checkpoint, str) else None)
+                                 checkpoint.lower() if isinstance(checkpoint, str) else None,
+                                 terminal if isinstance(terminal, str) and terminal else None,
+                                 any(object_field(row, *keys) == 'transferred' for keys in (
+                                     ('projection', 'resource', 'state'), ('resource', 'state'))),
+                                 ownership_company(row))
         cursor = object_field(response, "page", "nextCursor")
         more = object_field(response, "page", "hasMore")
         if cursor and (not isinstance(cursor, str) or cursor in cursors or not batch or len(rows) >= total or more is False):
@@ -87,12 +96,57 @@ def worker_pages(local, previous):
         cursors.add(cursor)
 
 class Workers:
-    def __init__(self, rows, full_at):
-        self.rows, self.full_at = rows, full_at
+    def __init__(self, rows, full_at, local):
+        self.rows, self.full_at, self.local = rows, full_at, local
+        self.handoffs = {}
         active = [w for w in rows.values() if w.active]
         self.active_roots = {root for w in active for root in w.roots}
         self.active_checkpoints = {w.checkpoint for w in active if w.checkpoint}
         self.unbound = any(not w.roots and not w.checkpoint for w in active)
+        self.terminals, self.worktrees = defaultdict(set), defaultdict(set)
+        for ident, worker in rows.items():
+            if worker.terminal:
+                self.terminals[worker.terminal].add(ident)
+            for root in worker.roots:
+                self.worktrees[root].add(ident)
+
+    def handed_on_to(self, ident):
+        if ident not in self.handoffs:
+            try:
+                result = self.local.orca('orchestration', 'worker-show', '--dispatch', ident, '--full', timeout=10)
+                successor = result.get('handedOnTo')
+                if (object_field(result, 'worker', 'dispatchId') != ident
+                        or not isinstance(successor, str) or not successor):
+                    successor = None
+            except Unverified:
+                successor = None
+            self.handoffs[ident] = successor
+        return self.handoffs[ident]
+
+    def followups(self, dispatches, linked):
+        pending, related, unknown = list(dispatches), set(), False
+        while pending:
+            ident = pending.pop()
+            chain = set()
+            while ident not in related:
+                related.add(ident)
+                chain.add(ident)
+                worker = self.rows.get(ident)
+                if not worker:
+                    unknown = True
+                    break
+                if worker.terminal:
+                    pending.extend(self.terminals[worker.terminal] - related)
+                for root in worker.roots:
+                    pending.extend(peer for peer in self.worktrees[root].intersection(linked) - related
+                                   if not worker.terminal or not self.rows[peer].terminal)
+                if not worker.transferred:
+                    break
+                ident = self.handed_on_to(ident)
+                if not ident or ident in chain:
+                    unknown = True
+                    break
+        return related, unknown
 
     def busy(self, path, entry):
         if self.unbound or not self.active_checkpoints.isdisjoint(entry.checkpoints):
@@ -107,20 +161,27 @@ class Workers:
         return not roots.isdisjoint(self.active_roots) or any(p.is_relative_to(key) for p in self.active_roots)
 
 
+def under(paths, key):
+    at = bisect_left(paths, key)
+    if at < len(paths) and paths[at] == key:
+        return True
+    prefix = key.rstrip("/") + "/"
+    at = bisect_left(paths, prefix, at)
+    return at < len(paths) and paths[at].startswith(prefix)
+
 class Paths:
-    def __init__(self, paths, args=(), inodes=()):
+    def __init__(self, paths, args=(), inodes=(), cwd=()):
         self.paths = sorted(paths)
         self.args = args
         self.inodes = inodes
+        self.cwd = sorted(cwd)
+
+    def working_in(self, roots):
+        return any(under(self.cwd, str(root)) for root in roots)
 
     def touches(self, path):
         key = str(References.key(path))
-        prefix = key + "/"
-        at = bisect_left(self.paths, key)
-        if at < len(self.paths) and self.paths[at] == key:
-            return True
-        at = bisect_left(self.paths, prefix, at)
-        return (at < len(self.paths) and self.paths[at].startswith(prefix)
+        return (under(self.paths, key)
                 or any(text.startswith(key) and (len(text) == len(key) or text[len(key)] in "/ \t\"'`,;:)}]")
                        for text in self.args))
 
@@ -129,14 +190,18 @@ def process_snapshot(local, state):
     utf8 = copy(local)
     utf8.env = local.env | {"LC_ALL": "en_US.UTF-8"}
     opened = utf8.run("lsof", "-nP", "-p", f"^{os.getpid()}", "-F0fniD", timeout=30, reject_stderr=True)
-    commands = local.run("ps", "-ww", "-axo", "command=", timeout=10)
+    # A reused worker can be reading scratch without a new dispatch or an open descriptor.
+    commands = local.run("ps", "eww", "-axo", "command=", timeout=10)
     if not opened.startswith(b"p") or not commands.strip():
         raise Unverified("empty process inventory")
     key = str(References.key(state))
-    prefix, paths, inodes, ino, dev = key + "/", set(), set(), None, None
+    prefix, paths, inodes, cwds = key + "/", set(), set(), set()
+    ino = dev = None
+    cwd = False
     for field in opened.split(b"\0"):
         field = field.removeprefix(b"\n")
         if field.startswith(b"f"):
+            cwd = field == b"fcwd"
             ino = dev = None
         elif field.startswith(b"D0x"):
             dev = int(field[1:], 16)
@@ -147,21 +212,24 @@ def process_snapshot(local, state):
             # lsof renders newline and tab as ^J/^I; include literal and decoded names.
             names = (value, value.replace("^J", "\n").replace("^I", "\t")) if "^" in value else (value,)
             for name in names:
-                if (text := normalize("NFD", name).casefold() if CASEFOLD else name).startswith(prefix) or text == key:
+                text = normalize("NFD", name).casefold() if CASEFOLD else name
+                if text.startswith(prefix) or text == key:
                     paths.add(text)
+                if cwd:
+                    cwds.add(text)
             if dev is not None and ino is not None:
                 inodes.add((dev, ino))
     starts = re.compile(re.escape(key) + r"(?=/|$)")
     args = [text[m.start():] for line in os.fsdecode(commands).splitlines()
             for text in (str(References.key(Path(line.replace("\\ ", " ")))),) for m in starts.finditer(text)]
-    return Paths(paths, args, inodes)
+    return Paths(paths, args, inodes, cwds)
 
 
 def collect_references(data, state, paths):
     if isinstance(data, (dict, list)):
         for value in data.values() if isinstance(data, dict) else data:
             collect_references(value, state, paths)
-    elif isinstance(data, str):
+    elif isinstance(data, str) and ("/" in data or "%" in data):
         text = unquote(data).replace("file://localhost/", "/").replace("file:///", "/")
         text = re.sub(r"(?<!\w)_+(?=(?:~|\$\{?HOME\}?)?/)", " ", text)
         key = References.key(state)
@@ -183,8 +251,74 @@ def mentions(refs, key):
 
 CLOSED = ("done", "canceled", "cancelled")
 
-def open_item_paths(local, state):
-    paths, opened = set(), set()
+@dataclass(slots=True)
+class Items:
+    paths: set
+    closed_at: dict
+    linked: dict
+    ownership: dict
+
+def ownership_company(row):
+    for value in (row.get('company'), object_field(row, 'dispatch', 'company'),
+                  object_field(row, 'projection', 'company')):
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+def ownership_fields(item):
+    for key in ('company', 'worktree', 'worktree_path', 'worktreePath', 'workspace', 'title'):
+        if isinstance(value := item.get(key), str):
+            yield value
+    links = item.get('links')
+    for link in links if isinstance(links, list) else ():
+        if isinstance(link, dict) and link.get('kind') in ('worktree', 'workspace'):
+            if isinstance(ref := link.get('ref'), str):
+                yield ref
+
+def dispatch_links(data):
+    if isinstance(data, dict):
+        if data.get("kind") == "dispatch" and isinstance(ref := data.get("ref"), str):
+            yield ref
+        for value in data.values():
+            yield from dispatch_links(value)
+    elif isinstance(data, list):
+        for value in data:
+            yield from dispatch_links(value)
+
+def item_activity(local, state, num):
+    paths, linked, seen, ownership = set(), set(), set(), set()
+    after, closed, latest_close, latest_open = None, True, 0, 0
+    while True:
+        response = local.orca("bot", "item", str(num), *(("--after", after) if after else ()),
+                              action="show", timeout=10)
+        item, events = response.get("item"), response.get("events")
+        if item_number(object_field(item, "number")) != num or not isinstance(events, list):
+            raise Unverified("item activity unavailable")
+        closed &= item.get("status") in CLOSED
+        ownership.update(ownership_fields(item))
+        if type(stamp := item.get("closedAt")) is int and stamp > 0:
+            latest_close = max(latest_close, stamp)
+        for event in events:
+            if object_field(event, "kind") == "status":
+                at, status = event.get("at"), object_field(event, "data", "to")
+                if type(at) is not int or at <= 0 or not isinstance(status, str):
+                    raise Unverified("invalid item status event")
+                if status in CLOSED:
+                    latest_close = max(latest_close, at)
+                else:
+                    latest_open = max(latest_open, at)
+        for data in (item, events):
+            collect_references(data, state, paths)
+            linked.update(dispatch_links(data))
+        after = response.get("nextCursor")
+        if not after:
+            return paths, linked, latest_close / 1000 if closed and latest_close > latest_open else None, ownership
+        if not isinstance(after, str) or after in seen or not events:
+            raise Unverified("item activity cursor invalid")
+        seen.add(after)
+
+def item_inventory(local, state):
+    paths, numbers, closed_at, linked, ownership = set(), set(), {}, defaultdict(set), defaultdict(set)
     rows = local.orca("bot", "list", timeout=10).get("bots")
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise Unverified("local bot list unavailable")
@@ -194,7 +328,7 @@ def open_item_paths(local, state):
     for bot in bots:
         cursor, seen = None, set()
         while True:
-            response = local.orca("bot", "item", "--bot", bot, "--limit", "100",
+            response = local.orca("bot", "item", "--bot", bot, "--all", "--limit", "100",
                                   *(("--cursor", cursor) if cursor else ()), action="list", timeout=10)
             items = response.get("items")
             if not isinstance(items, list):
@@ -202,9 +336,11 @@ def open_item_paths(local, state):
             for item in items:
                 if not (num := item_number(object_field(item, "number"))) or not isinstance(item.get("status"), str):
                     raise Unverified("invalid open item")
-                if item.get("status") not in CLOSED:
-                    opened.add(num)
-                    collect_references(item, state, paths)
+                numbers.add(num)
+                ownership[num].update(ownership_fields(item))
+                collect_references(item, state, paths)
+                for ident in dispatch_links(item):
+                    linked[ident].add(num)
             cursor = response.get("nextCursor")
             if not cursor:
                 break
@@ -212,27 +348,12 @@ def open_item_paths(local, state):
                 raise Unverified("open item list cursor invalid")
             seen.add(cursor)
 
-    def activity(num):
-        found, seen, after = set(), set(), None
-        while True:
-            response = local.orca("bot", "item", str(num), *(("--after", after) if after else ()),
-                                  action="show", timeout=10)
-            item, events = response.get("item"), response.get("events")
-            if item_number(object_field(item, "number")) != num or not isinstance(events, list):
-                raise Unverified("open item activity unavailable")
-            if item.get("status") in CLOSED:
-                return found
-            collect_references(item, state, found)
-            collect_references(events, state, found)
-            after = response.get("nextCursor")
-            if not after:
-                return found
-            if not isinstance(after, str) or after in seen or not events:
-                raise Unverified("open item activity cursor invalid")
-            seen.add(after)
-
-    if opened:
-        with ThreadPoolExecutor(max_workers=4) as readers:
-            for found in readers.map(activity, sorted(opened)):
-                paths.update(found)
-    return paths
+    ordered = sorted(numbers)
+    with ThreadPoolExecutor(max_workers=4) as readers:
+        for num, (refs, dispatches, stamp, signals) in zip(ordered, readers.map(lambda n: item_activity(local, state, n), ordered)):
+            paths.update(refs)
+            closed_at[num] = stamp
+            ownership[num].update(signals)
+            for ident in dispatches:
+                linked[ident].add(num)
+    return Items(paths, closed_at, linked, ownership)

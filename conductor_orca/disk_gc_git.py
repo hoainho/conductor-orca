@@ -2,11 +2,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from hashlib import sha256
+from gzip import GzipFile
+from hashlib import file_digest, sha256
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import re
 import stat
+import tarfile
 import tempfile
 
 from .disk_gc import directory_at
@@ -153,6 +157,7 @@ class Proof:
     reason: str | None
     prerequisites: set
     shallow: bool
+    dirty: dict
 
 class ShallowUnpushed(Unverified):
     pass
@@ -186,13 +191,15 @@ def prove(local, root, admins, durable, allowed):
             raise Unverified('invalid Git worktree back-reference')
     refs, extra, staged = {}, set(), set()
     modified = untracked = 0
+    dirty = {}
     stashed = os.path.lexists(root / 'logs/refs/stash')
     checkouts = {root: root.parent if root.name == '.git' else None, **{p: m.parent for p, m in admins.items()}}
     for store, checkout in checkouts.items():
         found = ref_map(local, store)
         stashed |= b'refs/stash' in found
         extra.update(oid for ref, oid in found.items() if refs.setdefault(ref, oid) != oid)
-        extra.add(git(local, store, 'rev-parse', '--verify', 'HEAD').strip())
+        head = git(local, store, 'rev-parse', '--verify', 'HEAD').strip()
+        extra.add(head)
         extra.update(git(local, store, 'rev-list', '--reflog', '--not', '--all').splitlines())
         if os.path.lexists(store / 'FETCH_HEAD'):
             extra.update(line.split(b'\t', 1)[0] for line in read(store / 'FETCH_HEAD').splitlines() if line)
@@ -207,6 +214,8 @@ def prove(local, root, admins, durable, allowed):
                        '--untracked-files=all', '--no-renames', '--ignore-submodules=all').split(b'\0')[:-1]
         new = sum(line.startswith(b'?? ') for line in statuses)
         untracked, modified = untracked + new, modified + len(statuses) - new
+        if statuses:
+            dirty[checkout] = (head, statuses)
     extra.update(line.split()[2] for line in git(local, root, 'fsck', '--connectivity-only', '--no-reflogs',
                                                  '--unreachable').splitlines() if line.startswith(b'unreachable commit '))
     if not all(map(OID.fullmatch, extra)):
@@ -220,7 +229,120 @@ def prove(local, root, admins, durable, allowed):
     shallow = (root / 'shallow').exists()
     reason = 'git-shallow-unpushed' if missing and shallow and not prerequisites else 'git-stash' if stashed else None
     return Proof(root, refs, missing, bool(missing or set(refs.values()) - commits),
-                 modified, untracked, reason, prerequisites, shallow)
+                 modified, untracked, reason, prerequisites, shallow, dirty)
+
+FILE_LIMIT = 1024**2
+ARCHIVE_LIMIT = 20 * FILE_LIMIT
+ARCHIVE_NAME = 'uncommitted.tar.gz'
+ARCHIVE_GLOB = 'uncommitted-*.tar.gz'
+
+def sensitive_path(path):
+    for part in path.parts:
+        name = part.casefold()
+        if (name in {'id_rsa', 'id_ed25519', '.npmrc', '.netrc', 'auth.json', 'kubeconfig'}
+                or name.startswith(('.env', 'credentials', 'secrets.', 'token'))
+                or name.endswith(('.pem', '.key', '.p12'))
+                or name.startswith('service-account') and name.endswith('.json')):
+            return True
+    return False
+
+def archive_digest(path):
+    with regular_file(path) as handle:
+        return file_digest(handle, 'sha256').hexdigest()
+
+def publish_uncommitted(proofs, folder, state, dest, unit, row):
+    dirty = {repo: record for proof in proofs for repo, record in proof.dirty.items()}
+    if not dirty:
+        return None
+    tmp = folder / ARCHIVE_NAME
+    manifests, skipped, checks, symlinks = {}, [], {}, {}
+    remaining = ARCHIVE_LIMIT
+    with directory_at(unit) as root, tmp.open('xb') as output:
+        os.fchmod(output.fileno(), 0o600)
+        with GzipFile(filename='', mode='wb', fileobj=output, mtime=0) as compressed, tarfile.open(
+                fileobj=compressed, mode='w|') as tar:
+            def add(name, data, mode=0o600):
+                entry = tarfile.TarInfo(name)
+                entry.mode, entry.size = mode, len(data)
+                tar.addfile(entry, BytesIO(data))
+
+            for checkout, (head, statuses) in sorted(dirty.items()):
+                repo = checkout.relative_to(unit)
+                manifests[str(repo)] = head.decode('ascii')
+                for status in sorted(statuses, key=lambda line: line[3:]):
+                    relative = Path(os.fsdecode(status[3:]))
+                    if not relative.parts or relative.is_absolute() or {'..', '.git'}.intersection(relative.parts):
+                        raise Unverified('invalid uncommitted Git path')
+                    path = repo / relative
+                    reason = 'secret-like' if sensitive_path(path) else None
+                    if reason is None:
+                        with open_parent(root, path) as (parent, name):
+                            try:
+                                info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                            except FileNotFoundError:
+                                if b'D' not in status[:2]:
+                                    raise
+                                reason = 'deleted'
+                            else:
+                                if stat.S_ISLNK(info.st_mode):
+                                    link = os.readlink(name, dir_fd=parent)
+                                    data = os.fsencode(link)
+                                    if len(data) > FILE_LIMIT or len(data) > remaining:
+                                        reason = 'size-limit'
+                                    else:
+                                        symlinks[str(path)] = link
+                                        checks[path] = (None, sha256(data).hexdigest())
+                                        remaining -= len(data)
+                                elif not stat.S_ISREG(info.st_mode):
+                                    raise Unverified('cannot archive a non-regular uncommitted file')
+                                elif info.st_size > FILE_LIMIT or info.st_size > remaining:
+                                    reason = 'size-limit'
+                                else:
+                                    data = uncommitted_data(parent, name, info.st_size)
+                                    checks[path] = (len(data), sha256(data).hexdigest())
+                                    add(str(Path('files') / path), data, stat.S_IMODE(info.st_mode) & 0o777)
+                                    remaining -= len(data)
+                    if reason is not None:
+                        skipped.append(dict(path=str(path), reason=reason))
+            add('manifest.json', json.dumps(dict(repositories=manifests, skipped=skipped, symlinks=symlinks,
+                sha256={str(p): digest for p, (_, digest) in checks.items()}), sort_keys=True).encode())
+        output.flush()
+        os.fsync(output.fileno())
+    row['uncommitted_skipped'] = skipped
+    expected = archive_digest(tmp)
+    target = dest / f'uncommitted-{expected}.tar.gz'
+    with directory_at(state) as base, open_parent(base, target.relative_to(state), create=True) as (parent, name):
+        try:
+            os.link(tmp, name, dst_dir_fd=parent, follow_symlinks=False)
+        except FileExistsError:
+            if archive_digest(target) != expected:
+                raise Unverified('existing uncommitted archive differs')
+        os.fsync(parent)
+    row['uncommitted_archive'] = str(target)
+    return target, expected, checks
+
+def uncommitted_data(parent, name, size):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, 'rb') as handle:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Unverified('uncommitted file changed type')
+        data = handle.read(size + 1)
+    if len(data) != size:
+        raise Unverified('uncommitted file changed size')
+    return data
+
+def verify_uncommitted(snapshot, stage_fd):
+    if snapshot is None:
+        return
+    archive, expected, checks = snapshot
+    if archive_digest(archive) != expected:
+        raise Unverified('uncommitted archive changed before deletion')
+    with directory_at('payload', stage_fd) as root:
+        for path, (size, digest) in checks.items():
+            with open_parent(root, path) as (parent, name):
+                data = os.fsencode(os.readlink(name, dir_fd=parent)) if size is None else uncommitted_data(parent, name, size)
+                if sha256(data).hexdigest() != digest:
+                    raise Unverified('uncommitted file changed before deletion')
 
 def publish_bundles(local, proofs, folder, state, dest, unit, row, durable):
     published = []

@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -18,12 +19,31 @@ from pathlib import Path
 args = sys.argv[1:]
 fixture = Path.home() / 'source-faults.json'
 faults = json.loads(fixture.read_text()) if fixture.exists() else ()
+item_data = Path.home() / 'items.json'
+items = json.loads(item_data.read_text()) if item_data.exists() else {}
 if args[:2] == ['bot', 'list']:
     if 'open items' in faults:
         sys.exit(90)
     result = {'bots': [{'id': 'nho'}]}
 elif args[:3] == ['bot', 'item', 'list']:
-    result = {'items': []}
+    result = {'items': [{k: v for k, v in item.items() if k != 'pages'} for item in items.values()
+                        if '--all' in args or item['status'] not in ('done', 'canceled')]}
+elif args[:3] == ['bot', 'item', 'show']:
+    number = args[args.index('--environment') + 2]
+    item = items.get(number)
+    if item is None:
+        sys.exit(91)
+    if 'reopen_on_show' in item or 'fail_on_show' in item:
+        counter = Path.home() / ('item-' + number + '-reads')
+        count = int(counter.read_text()) + 1 if counter.exists() else 1
+        counter.write_text(str(count))
+        if count >= item.get('fail_on_show', float('inf')):
+            sys.exit(91)
+        if count >= item.get('reopen_on_show', float('inf')):
+            item['status'] = 'in_progress'
+    pages = item.pop('pages', [[]])
+    page = int(args[args.index('--after') + 1]) if '--after' in args else 0
+    result = {'item': item, 'events': pages[page], 'nextCursor': str(page + 1) if page + 1 < len(pages) else None}
 elif args[:2] == ['orchestration', 'worker-list']:
     if fixture.exists():
         with (Path.home() / 'calls').open('a') as calls:
@@ -33,6 +53,12 @@ elif args[:2] == ['orchestration', 'worker-list']:
     source = Path.home() / 'workers.json'
     workers = json.loads(source.read_text()) if source.exists() else []
     result = {'workers': workers, 'scope': {'source': 'all'}, 'page': {'total': len(workers)}}
+elif args[:2] == ['orchestration', 'worker-show']:
+    ident = args[args.index('--dispatch') + 1]
+    handoffs = json.loads((Path.home() / 'handoffs.json').read_text())
+    if ident not in handoffs or '--full' not in args:
+        sys.exit(92)
+    result = {'worker': {'dispatchId': ident}, 'handedOnTo': handoffs[ident]}
 else:
     sys.exit(90)
 print(json.dumps({'ok': True, 'result': result}))
@@ -278,7 +304,7 @@ class DailySweepTests(unittest.TestCase):
         (self.state / 'keep.tsv').write_text('item:300\ttest\towner\t2026-12-28\n')
         return config
 
-    def old_slots(self, names):
+    def old_slots(self, names, *, hours=216, owners=None):
         config = self.install_real_sweep()
         config.update(approved_by='owner', approved_ref='item:393', slots_expire_from='2000-01-01T00:00:00Z', durable_repos=[])
         (self.toolkit / 'config/retention.json').write_text(json.dumps(config))
@@ -287,7 +313,7 @@ class DailySweepTests(unittest.TestCase):
         code = core.read_text()
         stamp = 'time.time()'
         self.assertEqual(code.count(stamp), 2)
-        core.write_text(code.replace(stamp, '(time.time() + 9 * DAY)'))
+        core.write_text(code.replace(stamp, f'(time.time() + {hours} * 3600)'))
         slots, ledger, workers = [], [], []
         for name in names:
             path = self.state / 'claude-dispatch' / name / 'scratch'
@@ -295,13 +321,383 @@ class DailySweepTests(unittest.TestCase):
             (path / 'payload').write_text('fixture')
             slots.append(path)
             workspace = f'/work/{name}'
-            ledger.append(dict(checkpoint_id=name, dispatch=name, dispatch_event='dispatch', company='personal',
-                               item=301, ts='2026-12-01T06:00:00Z', worktree_path=workspace))
+            number, company = owners[name] if owners else (301, 'personal')
+            ledger.append(dict(checkpoint_id=name, dispatch=name, dispatch_event='dispatch', company=company,
+                               item=number, ts='2026-12-01T06:00:00Z', worktree_path=workspace))
             workers.append(dict(dispatchId=name, dispatchStatus='completed', workerState='succeeded',
                                 worktreeId=workspace))
         (self.home / 'workers.json').write_text(json.dumps(workers))
         (self.state / 'orca-ledger.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in ledger))
+        self.set_items([dict(number=row['item'], status='done') for row in ledger if row['item'] is not None])
         return slots
+
+    def sweep_report(self, *args):
+        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args])
+        report = json.loads((self.state / 'storage-report.json').read_text())
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr, report['errors']))
+        return report
+
+    def set_items(self, items):
+        old = int((time.time() - 48 * 3600) * 1000)
+        (self.home / 'items.json').write_text(json.dumps({row['number']: dict(closedAt=old, **row)
+                                                       if 'closedAt' not in row else row for row in items}))
+
+    def test_done_slots_at_25_hours_require_all_linked_items_closed(self):
+        statuses = {'done': 'done', 'canceled': 'canceled', 'in-progress': 'in_progress', 'waiting': 'waiting',
+                    'planned': 'planned', 'missing': None, 'unavailable': 'done', 'no-item': None, 'mixed': 'done'}
+        owners = {name: (None if name == 'no-item' else index, 'pixelforge' if name == 'canceled' else 'personal')
+                  for index, name in enumerate(statuses, 301)}
+        slots = dict(zip(statuses, self.old_slots(statuses, hours=25, owners=owners)))
+        self.set_items([dict(number=owners[name][0], status=status, **({'fail_on_show': 2} if name == 'unavailable' else {}))
+                        for name, status in statuses.items() if status] + [dict(number=510, status='planned')])
+        ledger = self.state / 'orca-ledger.jsonl'
+        mixed = next(row for row in map(json.loads, ledger.read_text().splitlines()) if row['checkpoint_id'] == 'mixed')
+        with ledger.open('a') as out:
+            out.write(json.dumps(dict(mixed, item=510, dispatch_event='result')) + '\n')
+        report = self.sweep_report('--apply')
+        candidates = {Path(row['path']): row['rule'] for row in report['deletions']}
+        self.assertEqual(candidates, {slots['done']: 'slot-done', slots['canceled']: 'slot-done'})
+        for name, path in slots.items():
+            self.assertEqual(path.exists(), name not in ('done', 'canceled'), name)
+        held = {Path(row['path']): row for row in report['entries'] if not row['removed']}
+        self.assertEqual(held[slots['mixed']]['items'], [owners['mixed'][0], 510])
+        self.assertTrue(all('open-item' in row['reasons'] for row in held.values()))
+
+    def test_done_slot_at_23_hours_is_kept(self):
+        [unit] = self.old_slots(('short',), hours=23)
+        self.set_items([dict(number=301, status='done')])
+        report = self.sweep_report('--apply')
+        self.assertTrue(unit.exists())
+        self.assertIn('recent', report['entries'][0]['reasons'])
+
+    def test_done_rule_omitted_defaults_to_24_hours(self):
+        [unit] = self.old_slots(('legacy',), hours=25)
+        config = self.toolkit / 'config/retention.json'
+        settings = json.loads(config.read_text())
+        del settings['done_quiet_hours']
+        config.write_text(json.dumps(settings))
+        self.set_items([dict(number=301, status='done')])
+        self.assertEqual(self.sweep_report('--apply')['entries'][0]['rule'], 'slot-done')
+        self.assertFalse(unit.exists())
+
+    def test_done_slot_reopened_after_stage_is_restored(self):
+        [unit] = self.old_slots(('reopened',), hours=25)
+        self.set_items([dict(number=301, status='done', reopen_on_show=3)])
+        report = self.sweep_report('--apply')
+        self.assertEqual((self.home / 'item-301-reads').read_text(), '3')
+        self.assertTrue((unit / 'payload').is_file())
+        self.assertIn('open-item', report['entries'][0]['reasons'])
+        self.assertFalse(report['stage_leftovers'])
+
+    def test_slot_requires_24_hours_since_latest_close(self):
+        names = ('newly-closed', 'closed-long-enough', 'closed-too-recently', 'closed-again')
+        units = self.old_slots(names, hours=26, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        now = time.time() + 26 * 3600
+        at = lambda hours: int((now - hours * 3600) * 1000)
+        self.set_items([dict(number=301, status='done', closedAt=at(5 / 60)),
+                        dict(number=302, status='done', closedAt=at(25)),
+                        dict(number=303, status='done', closedAt=at(23)),
+                        dict(number=304, status='done', closedAt=at(25),
+                             pages=[[dict(kind='status', at=at(23), data={'to': 'done'})]])])
+        report = self.sweep_report('--apply')
+        self.assertEqual([unit.exists() for unit in units], [True, False, True, True])
+        self.assertTrue(all('recently-closed' in entry['reasons'] for entry in report['entries'] if not entry['removed']))
+
+    def test_followup_on_same_terminal_links_open_item_even_after_30_days(self):
+        names = ('followed', 'unidentified-followup', 'still-open', 'worker-reading')
+        slots = self.old_slots(names, hours=30 * 24, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        for index, worker in enumerate(workers[:2]):
+            worker['agentTerminalHandle'] = f'terminal-{index}'
+            workers.append(dict(worker, dispatchId=f'followup-{index}', worktreeId=f'/new-worktree/{index}'))
+        worker_file.write_text(json.dumps(workers))
+        self.set_items([dict(number=301, status='done'), dict(number=302, status='done'),
+                        dict(number=303, status='waiting'), dict(number=304, status='done'),
+                        dict(number=4001, status='in_progress', links=[dict(kind='dispatch', ref='followup-0')])])
+        keeper_env = self.env | {'CONDUCTOR_SCRATCH_DIR': str(slots[3])}
+        worktree = self.home / 'current-worktree'
+        worktree.mkdir()
+        ledger = self.state / 'orca-ledger.jsonl'
+        ledger.write_text(ledger.read_text().replace('/work/worker-reading', str(worktree)))
+        with subprocess.Popen(['/bin/sleep', '60'], cwd=worktree, env=keeper_env) as keeper:
+            try:
+                report = self.sweep_report('--apply')
+            finally:
+                keeper.terminate()
+        self.assertFalse(report['deletions'])
+        self.assertTrue(all(slot.exists() for slot in slots))
+        entries = {row['path']: row for row in report['entries']}
+        for path in (slots[0], slots[2]):
+            self.assertIn('open-item', entries[str(path)]['reasons'])
+        self.assertEqual(entries[str(slots[1])]['reasons'], ['unknown-followup'])
+        self.assertEqual(entries[str(slots[0])]['items'], [301, 4001])
+        self.assertIn('process-active-or-unverified', entries[str(slots[3])]['reasons'])
+
+    def test_handoffs_end_to_end_unknown_item_unreadable_and_cycle(self):
+        names = ('verified', 'unknown', 'unreadable', 'cycle')
+        slots = self.old_slots(names, hours=25, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        handoffs = {}
+        linked = [dict(number=301 + i, status='done') for i in range(len(names))]
+        for worker in list(workers):
+            name = worker['dispatchId']
+            transferred = dict(agentTerminalHandle=None, projection={'resource': {'state': 'transferred'}})
+            worker.update(transferred)
+            middle, end = f'{name}:middle', f'{name}:end'
+            workers.append(dict(worker, dispatchId=middle, worktreeId=f'/other/{middle}'))
+            workers.append(dict(worker, dispatchId=end, worktreeId=f'/other/{end}', projection={}, agentTerminalHandle=end))
+            if name != 'unreadable':
+                handoffs[name] = middle
+            handoffs[middle] = name if name == 'cycle' else end
+            linked.append(dict(number=401 + names.index(name), status='done', links=[dict(kind='dispatch', ref=middle)]))
+            if name == 'verified':
+                linked.append(dict(number=501, status='done', links=[dict(kind='dispatch', ref=end)]))
+        worker_file.write_text(json.dumps(workers))
+        (self.home / 'handoffs.json').write_text(json.dumps(handoffs))
+        self.set_items(linked)
+        report = self.sweep_report('--apply')
+        self.assertEqual([slot.exists() for slot in slots], [False, True, True, True])
+        self.assertTrue(all(entry['reasons'] == ['unknown-followup'] for entry in report['entries'] if not entry['removed']))
+        self.assertEqual(report['item_attention_totals']['unknown-followup']['slots'], 3)
+        self.assertFalse(report['item_attention'])
+
+    def test_followup_company_comes_from_dispatch_worktree_and_items(self):
+        names = ('missing-terminal', 'ledger-pp', 'ledger-smart', 'workspace', 'linked-ledger', 'worker-company', 'item-company')
+        slots = self.old_slots(names, hours=25, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        ledger = self.state / 'orca-ledger.jsonl'
+        items = [dict(number=301 + i, status='done') for i in range(len(names))]
+        with ledger.open('a') as out:
+            for i, worker in enumerate(list(workers)):
+                name = worker['dispatchId']
+                terminal, followup = f'terminal-{name}', f'follows-{name}'
+                worker.update(agentTerminalHandle=terminal)
+                successor = dict(worker, dispatchId=followup, worktreeId='/w/unrelated')
+                if name == 'missing-terminal':
+                    successor.update(agentTerminalHandle=None, worktreeId=worker['worktreeId'])
+                if name == 'workspace':
+                    successor.update(worktreeId='/w/playpark-app')
+                if name == 'linked-ledger':
+                    worker.update(agentTerminalHandle=None)
+                    successor.update(worktreeId=worker['worktreeId'])
+                if name == 'worker-company':
+                    successor.update(company='smartosc')
+                workers.append(successor)
+                num = 500 + i
+                items.append(dict(number=num, status='waiting' if name == 'missing-terminal' else 'done',
+                                  company='playpark' if name == 'item-company' else None,
+                                  links=[dict(kind='dispatch', ref=followup)]))
+                if name.startswith('ledger-') or name == 'linked-ledger':
+                    out.write(json.dumps(dict(item=num, dispatch=followup if name != 'linked-ledger' else 'elsewhere',
+                                             checkpoint_id=f'other-{name}', company='smartosc' if name == 'ledger-smart' else 'playpark',
+                                             worktree_path=f'/other/{name}', dispatch_event='dispatch',
+                                             ts='2026-12-01T06:00:00Z')) + '\n')
+        worker_file.write_text(json.dumps(workers))
+        self.set_items(items)
+        report = self.sweep_report('--apply')
+        self.assertTrue(all(slot.exists() for slot in slots))
+        rows = {row['path']: row for row in report['entries']}
+        self.assertIn('open-item', rows[str(slots[0])]['reasons'])
+        for slot in slots[1:]:
+            self.assertIn('report-only-company', rows[str(slot)]['reasons'])
+            self.assertIn(rows[str(slot)]['company'], ('playpark', 'smartosc'))
+
+    def test_closed_item_references_in_reports_close_notes_and_later_events(self):
+        linked, noted, paged, plain = self.old_slots(('linked', 'noted', 'paged', 'plain'), hours=25)
+        self.set_items([dict(number=301, status='done',
+                             links=[dict(kind='dispatch', ref='linked', report={'body': str(linked / 'payload')})]),
+                        dict(number=4002, status='done', closeNote=str(noted / 'payload')),
+                        dict(number=4003, status='canceled', pages=[
+                            [dict(kind='commented', data={'text': 'no reference here'})],
+                            [dict(kind='commented', data={'text': str(paged / 'payload')})]])])
+        report = self.sweep_report('--apply')
+        self.assertEqual([unit.exists() for unit in (linked, noted, paged, plain)], [True, True, True, False])
+        self.assertTrue(all('item-reference' in entry['reasons'] for entry in report['entries'] if not entry['removed']))
+
+    def git(self, *args):
+        result = self.command(['git', *args])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout.strip()
+
+    def dirty_repo(self, unit):
+        repo = unit / 'repo'
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                        GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
+                        GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
+        self.git('init', '--initial-branch=fixture-base', str(repo))
+        (repo / '.gitignore').write_text('ignored.tmp\n')
+        (repo / 'tracked.txt').write_text('base\n')
+        self.git('-C', str(repo), 'add', '.')
+        self.git('-C', str(repo), 'commit', '-m', 'base')
+        return repo
+
+    def test_killed_compression_cleans_partial_stage_and_retries(self):
+        [unit] = self.old_slots(('killed',), hours=25)
+        repo = self.dirty_repo(unit)
+        (repo / 'tracked.txt').write_text('recover this')
+        source = self.toolkit / 'conductor_orca/disk_gc_git.py'
+        code = source.read_text()
+        needle = '                tar.addfile(entry, BytesIO(data))'
+        source.write_text(code.replace(needle, needle + '\n                os.kill(os.getpid(), 9)', 1))
+        try:
+            killed = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', '--apply'])
+        finally:
+            source.write_text(code)
+        self.assertEqual(killed.returncode, -signal.SIGKILL, killed.stdout + killed.stderr)
+        self.assertTrue(list((self.state / '.sweep-stage').glob('*/uncommitted.tar.gz')))
+        self.assertTrue(unit.exists())
+        report = self.sweep_report('--apply')
+        self.assertFalse(unit.exists())
+        self.assertFalse(report['stage_leftovers'])
+        self.assertFalse(list((self.state / '.sweep-stage').iterdir()))
+
+    def test_archive_republished_after_restore_at_exact_input_limit(self):
+        [unit] = self.old_slots(('republish',), hours=25)
+        repo = self.dirty_repo(unit)
+        self.set_items([dict(number=301, status='done', reopen_on_show=3)])
+        first = b'x' * (1024**2)
+        (repo / 'tracked.txt').write_bytes(first)
+        kept = self.sweep_report('--apply')
+        self.assertTrue(unit.exists())
+        old = Path(kept['entries'][0]['uncommitted_archive'])
+        self.set_items([dict(number=301, status='done')])
+        for index in range(19):
+            (repo / f'part-{index}').write_bytes(os.urandom(1024**2))
+        replacement = os.urandom(1024**2)
+        (repo / 'tracked.txt').write_bytes(replacement)
+        removed = self.sweep_report('--apply')
+        [row] = removed['deletions']
+        new = Path(row['uncommitted_archive'])
+        self.assertNotEqual(old, new)
+        self.assertGreater(new.stat().st_size, 20 * 1024**2)
+        self.assertFalse(unit.exists())
+        for archive, data in ((old, first), (new, replacement)):
+            with tarfile.open(archive) as saved:
+                self.assertEqual(saved.extractfile('files/repo/tracked.txt').read(), data)
+
+    def test_qualifying_slot_archives_only_bounded_non_secret_git_changes(self):
+        [unit] = self.old_slots(('recoverable',), hours=25)
+        repo = self.dirty_repo(unit)
+        head = self.git('-C', str(repo), 'rev-parse', 'HEAD')
+        secrets = ('.env.local', 'tls.pem', 'local.key', 'credentials.json', 'id_rsa', 'id_ed25519',
+                   '.npmrc', '.netrc', 'cert.p12', 'secrets.yaml', 'service-account-prod.json', 'auth.json',
+                   'token.txt', 'kubeconfig')
+        for name, content in (('tracked.txt', 'changed'), ('new.py', 'print(1)'), ('ignored.tmp', 'ignored'),
+                              *((name, 'excluded') for name in secrets)):
+            (repo / name).write_text(content)
+        (repo / 'new.py').chmod(0o751)
+        with (repo / 'oversize').open('wb') as handle:
+            handle.truncate(1024**2 + 1)
+        for index in range(21):
+            with (repo / f'z-chunk-{index:02}').open('wb') as handle:
+                handle.truncate(1024**2)
+        report = self.sweep_report('--apply')
+        [row] = report['deletions']
+        self.assertFalse(unit.exists())
+        archive = Path(row['uncommitted_archive'])
+        self.assertRegex(archive.name, r'^uncommitted-[a-f0-9]{64}\.tar\.gz$')
+        self.assertEqual(Path(row['bundles'][0]).parent, archive.parent)
+        self.assertLessEqual(archive.stat().st_size, 20 * 1024**2)
+        skipped = {entry['path']: entry['reason'] for entry in row['uncommitted_skipped']}
+        with tarfile.open(archive) as saved:
+            manifest = json.load(saved.extractfile('manifest.json'))
+            self.assertEqual(manifest['repositories'], {'repo': head})
+            for name, content in (('tracked.txt', b'changed'), ('new.py', b'print(1)')):
+                restored = self.home / name
+                restored.write_bytes(saved.extractfile(f'files/repo/{name}').read())
+                self.assertEqual(restored.read_bytes(), content)
+            self.assertFalse(set('files/' + name for name in skipped).intersection(saved.getnames()))
+            self.assertNotIn('files/repo/ignored.tmp', saved.getnames())
+            self.assertEqual(saved.getmember('files/repo/new.py').mode, 0o751)
+        self.assertEqual(skipped['repo/oversize'], 'size-limit')
+        self.assertEqual(skipped['repo/z-chunk-19'], 'size-limit')
+        self.assertEqual(skipped['repo/z-chunk-20'], 'size-limit')
+        for name in secrets:
+            self.assertEqual(skipped['repo/' + name], 'secret-like')
+
+    def approval_file(self, *, mismatch=None):
+        fingerprints = self.sweep_report()['entries']
+        path = self.home / 'approve.tsv'
+        path.write_text(''.join(f"{row['path']}\t{'0' * 64 if Path(row['path']) == mismatch else row['fingerprint']}\n"
+                                for row in fingerprints))
+        return ('--approve-file', str(path), '--approved-ref', 'item:393')
+
+    def test_approval_at_two_hours_requires_matching_fingerprint(self):
+        valid, changed = self.old_slots(('approved', 'changed'), hours=2)
+        report = self.sweep_report('--apply', *self.approval_file(mismatch=changed))
+        self.assertFalse(valid.exists())
+        self.assertTrue(changed.exists())
+        self.assertEqual([(row['path'], row['rule']) for row in report['deletions']], [(str(valid), 'approval')])
+        self.assertIn('approval-changed', next(row['reasons'] for row in report['entries'] if row['path'] == str(changed)))
+
+    def test_approval_at_30_minutes_is_kept(self):
+        [unit] = self.old_slots(('too-recent',), hours=0.5)
+        report = self.sweep_report('--apply', *self.approval_file())
+        self.assertTrue(unit.exists())
+        self.assertIn('recent', report['entries'][0]['reasons'])
+
+    def test_done_slots_still_honor_safeguards_and_bundle_unbacked_commits(self):
+        held = {'keep-item': 'keep-list', 'keep-path': 'keep-list', 'ref': 'item-reference',
+                'worker': 'worker-active-or-unverified', 'process': 'process-active-or-unverified',
+                'unknown': 'unknown-company', 'playpark': 'report-only-company', 'smartosc': 'report-only-company',
+                'git-broken': 'git-unverified'}
+        names = [*held, 'bundle']
+        owners = {name: (number, name if name in ('unknown', 'playpark', 'smartosc') else 'personal')
+                  for number, name in enumerate(names, 301)}
+        slots = dict(zip(names, self.old_slots(names, hours=25, owners=owners)))
+        self.set_items([dict(number=number, status='done') for number, _ in owners.values()] +
+                       [dict(number=510, status='in_progress', title=str(slots['ref']))])
+        (self.state / 'keep.tsv').write_text(f"item:{owners['keep-item'][0]}\ttest\towner\t2026-12-28\n"
+                                           f"{slots['keep-path']}\ttest\towner\t2026-12-28\n")
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        busy = next(row for row in workers if row['dispatchId'] == 'worker')
+        busy.update(dispatchStatus='dispatched', workerState='ready')
+        worker_file.write_text(json.dumps(workers))
+
+        def git(*args):
+            p = self.command(['git', *args])
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            return p.stdout.strip()
+
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                        GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
+                        GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
+        durable = self.home / 'durable'
+        git('init', '--initial-branch=fixture-base', str(durable))
+        git('-C', str(durable), 'commit', '--allow-empty', '-m', 'backed')
+        settings_path = self.toolkit / 'config/retention.json'
+        settings = json.loads(settings_path.read_text())
+        settings_path.write_text(json.dumps(dict(settings, durable_repos=[str(durable)])))
+        broken = slots['git-broken'] / 'repo'
+        clone = slots['bundle'] / 'repo'
+        for repo in (broken, clone):
+            git('clone', str(durable), str(repo))
+        (broken / '.git/MERGE_HEAD').write_text('broken\n')
+        git('-C', str(clone), 'commit', '--allow-empty', '-m', 'unbacked')
+        oid = git('-C', str(clone), 'rev-parse', 'HEAD')
+
+        with subprocess.Popen([sys.executable, '-IB', '-c', 'print("ready", flush=True); __import__("time").sleep(60)'],
+                              cwd=slots['process'], stdout=subprocess.PIPE, text=True) as keeper:
+            try:
+                self.assertEqual(keeper.stdout.readline().strip(), 'ready')
+                report = self.sweep_report('--apply')
+            finally:
+                keeper.terminate()
+        entries = {row['path']: row for row in report['entries']}
+        for name, reason in held.items():
+            with self.subTest(protection=name):
+                self.assertTrue(slots[name].exists())
+                self.assertIn(reason, entries[str(slots[name])]['reasons'])
+        [row] = report['deletions']
+        self.assertEqual((row['path'], row['rule']), (str(slots['bundle']), 'slot-done'))
+        self.assertFalse(slots['bundle'].exists())
+        [bundle] = row['bundles']
+        git('-C', str(durable), 'bundle', 'verify', bundle)
+        self.assertIn(oid, git('-C', str(durable), 'bundle', 'list-heads', bundle))
 
     def test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids(self):
         first, second, fd, cwd = self.old_slots(('delete-one', 'delete-two', 'open-file', 'cwd'))

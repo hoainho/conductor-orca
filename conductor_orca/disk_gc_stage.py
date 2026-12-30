@@ -173,8 +173,8 @@ class Stage:
                                 with open_parent(self.root, relative) as (parent, leaf):
                                     self.restore(parent, leaf, fd)
                                 restored.add(self.state / relative)
-                        elif any(n not in ('delete', 'intent', 'intent.tmp') and not n.startswith('bundle-')
-                                 and not n.endswith('.json') for n in os.listdir(fd)):
+                        elif any(n not in ('delete', 'intent', 'intent.tmp', 'uncommitted.tar.gz')
+                                 and not n.startswith('bundle-') and not n.endswith('.json') for n in os.listdir(fd)):
                             raise Unverified('unrecognized stage payload')
                     if apply:
                         wipe(stage, name)

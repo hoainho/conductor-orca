@@ -68,6 +68,8 @@ class SweepTests(unittest.TestCase):
                ts='2026-12-01T06:00:00Z', event='dispatch'):
         row = dict(checkpoint_id=name, dispatch=ident, dispatch_event=event, item=item,
                    bot='boss', worktree_path=worktree, ts=ts)
+        if item:
+            self.items.setdefault(item, dict(number=item, status='done', closedAt=int((self.clock - 2 * DAY) * 1000)))
         if company is not None:
             row['company'] = company
         if hook:
@@ -107,8 +109,8 @@ class SweepTests(unittest.TestCase):
             elif args[:3] == ['bot', 'item', 'list']:
                 bot = args[args.index('--bot') + 1].lower()
                 self.assertIn(bot, ('boss', 'studio'))
-                result = {'items': [row for row in self.items.values()
-                                    if row.get('bot', 'boss') == bot and row['status'] == 'in_progress'],
+                self.assertIn('--all', args)
+                result = {'items': [row for row in self.items.values() if row.get('bot', 'boss') == bot],
                           'nextCursor': None}
             elif args[:3] == ['bot', 'item', 'show']:
                 row = self.items[int(args[args.index("--environment") + 2])]
@@ -212,6 +214,7 @@ class SweepTests(unittest.TestCase):
             inode = scratch.stat().st_ino
             evidence = self.put(scratch / 'evidence.txt', 'original attempt')
             self.workers.append(self.worker(original['dispatch'], worktree=str(worktree)))
+            self.items[101] = dict(number=101, status='done', closedAt=int((self.clock - 2 * DAY) * 1000))
             self.settings['slots_expire_from'] = first.isoformat()
             self.assertEqual(self.deletions(self.sweep()), {scratch: 'slot'})
 
@@ -256,7 +259,8 @@ class SweepTests(unittest.TestCase):
         self.launch('older', 'handoff', event='handoff', ts='2026-12-03T00:00:00Z')
         self.workers.append(self.worker('handoff'))
         recent = self.slot('recent')
-        os.utime(recent, (self.clock - DAY, self.clock - DAY))
+        stamp = self.clock - 23 * 3600
+        os.utime(recent, (stamp, stamp))
         approved = self.put('scratch/item-101/bundle.txt').parent
         legacy = self.put('checkpoints/101-evidence/shot.png')
         permanent = self.put('checkpoints/unowned.md')
@@ -314,6 +318,25 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(self.deletions(self.sweep('--apply')))
         self.assertTrue(target.exists())
 
+    def test_item_attention_lists_large_slots_blocked_by_items(self):
+        from conductor_orca.disk_gc_sweep import summarize
+        gib = 1024**3
+        base = dict(kind='slot', company='personal', age_days=3, removed=False)
+        rows = [dict(base, path='/linked', allocated_bytes=gib, reasons=['item-reference']),
+                dict(base, path='/open', allocated_bytes=2 * gib, reasons=['open-item']),
+                dict(base, path='/small', allocated_bytes=gib - 1, reasons=['open-item']),
+                dict(base, path='/kept', allocated_bytes=3 * gib, reasons=['keep-list'])]
+        report = dict(entries=rows, apply=True, owner_review=[], item_attention=[], deletions=[])
+        summarize(report, self.state, {})
+        self.assertEqual([row['path'] for row in report['item_attention']], ['/open', '/linked'])
+
+    def test_done_quiet_hours_rejects_values_below_minimum_or_not_integers(self):
+        for value in (23, 24.0, '24', True, None):
+            with self.subTest(value=value):
+                self.settings['done_quiet_hours'] = value
+                doc = self.sweep(status=1)
+                self.assertIn('done_quiet_hours', doc['errors'][0])
+
     def test_approval_validation_changed_unit_and_unknown(self):
         self.launch('seed', 'seed', item=257)
         self.workers.append(self.worker('seed'))
@@ -357,7 +380,7 @@ class SweepTests(unittest.TestCase):
         doc = self.sweep('--apply', *flags)
         self.assertFalse(self.deletions(doc))
         for unit in units:
-            self.assertIn('open-item-reference', self.entries(doc)[unit]['reasons'])
+            self.assertIn('item-reference', self.entries(doc)[unit]['reasons'])
 
     def test_r1_open_reference_checkpoint_trailing_slash(self):
         self.enable_slots()
@@ -368,7 +391,7 @@ class SweepTests(unittest.TestCase):
                                          description=template.format(checkpoint))
         doc = self.sweep('--apply')
         self.assertFalse(self.deletions(doc))
-        self.assertTrue(all('open-item-reference' in row['reasons'] for row in doc['entries']))
+        self.assertTrue(all('item-reference' in row['reasons'] for row in doc['entries']))
 
     def test_open_item_roots_and_literal_glob_prefix(self):
         self.enable_slots()
@@ -384,7 +407,7 @@ class SweepTests(unittest.TestCase):
                                    '~/.conductor/scratch/nho393-*')))
         doc = self.sweep('--apply', *flags)
         self.assertEqual(self.deletions(doc), {slot: 'slot', scratch: 'approval', checkpoint: 'approval'})
-        self.assertEqual(self.entries(doc)[matched]['reasons'], ['open-item-reference'])
+        self.assertEqual(self.entries(doc)[matched]['reasons'], ['item-reference'])
 
     def test_v7_hook_batch_observes_workers_once(self):
         self.enable_slots()
@@ -744,7 +767,7 @@ class SweepTests(unittest.TestCase):
         from conductor_orca import disk_gc_sweep as sweep
         self.enable_slots()
         for i in range(50):
-            self.slot(f'ttl-{i:02d}')
+            self.slot(f'ttl-{i:02d}x')
         start = time.perf_counter()
         with (mock.patch.object(sweep, 'retention', wraps=sweep.retention) as retention,
               mock.patch.object(sweep, 'read_keep', wraps=sweep.read_keep) as keep,
@@ -770,7 +793,7 @@ class SweepTests(unittest.TestCase):
               mock.patch.object(sweep, 'wipe', side_effect=remove)):
             doc = self.sweep('--apply')
         self.assertEqual(self.deletions(doc), {a: 'slot'})
-        self.assertEqual(self.entries(doc)[b]['reasons'], ['open-item-reference'])
+        self.assertEqual(self.entries(doc)[b]['reasons'], ['item-reference'])
         self.assertEqual(self.bot_reads, 2)
 
     def test_r2_refreshes_expired_sources_after_rename(self):
@@ -795,7 +818,7 @@ class SweepTests(unittest.TestCase):
                 self.assertEqual(self.bot_reads - before, 1 if elapsed < 60 else 2)
                 self.assertEqual(unit.exists(), elapsed >= 60)
                 if elapsed >= 60:
-                    self.assertIn('open-item-reference' if tag == 'late-item' else 'protection-changed-after-stage',
+                    self.assertIn('item-reference' if tag == 'late-item' else 'protection-changed-after-stage',
                                   self.entries(doc)[unit]['reasons'])
                     self.keep.write_text(self.keep.read_text() + f'{unit}\treviewed\towner\t2026-12-28\n')
                 self.items.pop(800, None)
@@ -843,7 +866,8 @@ class SweepTests(unittest.TestCase):
         link.unlink()
         after = file.stat().st_ctime_ns
         self.assertGreater(after, before)
-        self.clock = (before + (after - before) // 2) / 1e9 + 7 * DAY
+        self.clock = (before + (after - before) // 2) / 1e9 + DAY
+        self.items[101]['closedAt'] = int((self.clock - 2 * DAY) * 1000)
         doc = self.sweep('--apply')
         self.assertEqual(self.deletions(doc), {file.parent: 'slot'}, self.entries(doc))
 
@@ -1024,6 +1048,26 @@ class SweepTests(unittest.TestCase):
         finally:
             process.kill()
             process.wait()
+
+    def test_uncommitted_hash_mismatch_restores_staged_slot(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        unit = self.slot('checksum').parent
+        repo = self.init(str(unit / 'repo'))
+        (repo / 'proof.txt').write_text('first')
+        verify = sweep.verify_uncommitted
+
+        def tamper(snapshot, fd):
+            [staged] = (self.state / '.sweep-stage').glob('*/payload/repo/proof.txt')
+            staged.write_text('other')
+            return verify(snapshot, fd)
+
+        with mock.patch.object(sweep, 'verify_uncommitted', side_effect=tamper):
+            report = self.sweep('--apply', status=1)
+        self.assertEqual((repo / 'proof.txt').read_text(), 'other')
+        self.assertFalse(report['deletions'])
+        self.assertTrue(any('uncommitted file changed before deletion' in error for error in report['errors']))
+        self.assertFalse(report['stage_leftovers'])
 
     def test_v1_empty_bots_and_source_errors_fail_closed(self):
         self.enable_slots()
