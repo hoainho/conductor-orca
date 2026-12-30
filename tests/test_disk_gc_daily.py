@@ -43,6 +43,8 @@ elif args[:3] == ['bot', 'item', 'show']:
             item['status'] = 'in_progress'
     pages = item.pop('pages', [[]])
     page = int(args[args.index('--after') + 1]) if '--after' in args else 0
+    if versions := item.pop('pageVersions', []):
+        item['lastEventId'] = versions[page]
     result = {'item': item, 'events': pages[page], 'nextCursor': str(page + 1) if page + 1 < len(pages) else None}
 elif args[:2] == ['orchestration', 'worker-list']:
     if fixture.exists():
@@ -131,8 +133,8 @@ class DailySweepTests(unittest.TestCase):
                 raise
             return subprocess.CompletedProcess(command, proc.returncode, output, errors)
 
-    def finished(self, expected_calls):
-        deadline = time.monotonic() + 5
+    def finished(self, expected_calls, timeout=5):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             calls = self.home / 'calls'
             if calls.exists() and len(calls.read_text().splitlines()) >= expected_calls:
@@ -262,14 +264,14 @@ class DailySweepTests(unittest.TestCase):
         keep.write_text('broken\n')
         fault_file.write_text('[]')
         self.assertEqual(self.run_daily().returncode, 1)
-        self.finished(1)
+        self.finished(1, timeout=45)  # Real lsof and ps can take longer than the fake runner.
 
         keep.write_text(valid_keep)
         fault_file.write_text('["workers"]')
         keep_alert = self.run_daily()
-        self.finished(2)
+        self.finished(2, timeout=45)
         worker_alert = self.run_daily()
-        self.finished(3)
+        self.finished(3, timeout=45)
         keep.write_text('broken\n')
         (self.state / 'orca-ledger.jsonl').write_text('{broken\n')
         self.fake('lsof', '#!/bin/sh\nexit 1\n')
@@ -331,8 +333,8 @@ class DailySweepTests(unittest.TestCase):
         self.set_items([dict(number=row['item'], status='done') for row in ledger if row['item'] is not None])
         return slots
 
-    def sweep_report(self, *args):
-        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args])
+    def sweep_report(self, *args, timeout=45):
+        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args], timeout=timeout)
         report = json.loads((self.state / 'storage-report.json').read_text())
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr, report['errors']))
         return report
@@ -362,6 +364,156 @@ class DailySweepTests(unittest.TestCase):
         held = {Path(row['path']): row for row in report['entries'] if not row['removed']}
         self.assertEqual(held[slots['mixed']]['items'], [owners['mixed'][0], 510])
         self.assertTrue(all('open-item' in row['reasons'] for row in held.values()))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_dedupe_retained_slots_with_real_process_inventory(self):
+        first, second, active = self.old_slots(('dedupe-a', 'dedupe-b', 'dedupe-active'), hours=25)
+        self.set_items([dict(number=301, status='in_progress')])
+        data = os.urandom(2**20)
+        paths = [slot / 'large' for slot in (first, second, active)]
+        for path in paths:
+            path.write_bytes(data)
+        initial = [p.stat().st_ino for p in paths]
+        with subprocess.Popen(['/bin/sleep', '45'], cwd=active, env=self.env) as reader:
+            try:
+                report = self.sweep_report('--apply', timeout=120)
+            finally:
+                reader.terminate()
+        self.assertEqual(report['deduped_files'], 1)
+        current = [p.stat().st_ino for p in paths]
+        self.assertEqual(current[2], initial[2])
+        self.assertEqual(sum(a != b for a, b in zip(initial, current)), 1)
+        self.assertEqual([p.read_bytes() for p in paths], [data] * 3)
+        # Remove the previously busy independent copy; identical extents alone are never rehashed.
+        paths[2].unlink()
+        second_run = self.sweep_report('--apply', timeout=120)
+        self.assertEqual(second_run['deduped_files'], 0)
+        self.assertEqual([p.stat().st_ino for p in paths[:2]], current[:2])
+        def measurements(document):
+            return {row['path']: (row['fingerprint'], row['files'], row['allocated_bytes']) for row in document['entries']
+                    if row['path'] in {str(first), str(second)}}
+        self.assertEqual(measurements(report), measurements(second_run))
+
+    def dedupe_pair(self, names, *, owners=None):
+        slots = self.old_slots(names, hours=25, owners=owners)
+        data = os.urandom(2**20)
+        for path in slots:
+            (path / 'large').write_bytes(data)
+        return slots, data
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_swap_back_is_finished_in_the_same_run(self):
+        (a, b), data = self.dedupe_pair(('one', 'two'))
+        self.set_items([dict(number=301, status='in_progress')])
+        code = '''import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[4])
+from conductor_orca.disk_gc import directory_at
+from conductor_orca.disk_gc_dedupe import File, attempt, contents, staging, xattrs
+state, a, b = map(Path, sys.argv[1:4])
+def file(p):
+    return File(p.parent, p.relative_to(state), p.stat())
+with directory_at(state) as root, staging(root) as stage, a.open('rb') as h, b.open('ab') as old:
+    attempt(root, stage, 'c' * 32, file(a), file(b), (contents(h.fileno()), xattrs(h.fileno())))
+    old.write(b'late line')
+    old.flush()
+    if sys.argv[5:] == ['conflict']:
+        with b.open('ab') as new:
+            new.write(b'new public')
+'''
+        command = [sys.executable, '-IBc', code, self.state, a / 'large', b / 'large', ROOT]
+        subprocess.run(command, check=True, env=self.env)
+        self.assertEqual((b / 'large').read_bytes(), data)
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual((b / 'large').read_bytes(), data + b'late line')
+        self.assertFalse(report['stage_leftovers'])
+        self.assertFalse(list((self.state / '.sweep-dedupe').iterdir()))
+
+        (b / 'large').write_bytes(data)
+        subprocess.run([*command, 'conflict'], check=True, env=self.env)
+        report = self.sweep_report('--apply', timeout=120)
+        [saved] = map(Path, report['dedupe_conflicts'])
+        self.assertEqual(saved.parent, b)
+        self.assertEqual(saved.read_bytes(), data + b'late line')
+        self.assertEqual((b / 'large').read_bytes(), data + b'new public')
+        self.assertFalse(report['stage_leftovers'])
+        self.assertFalse(list((self.state / '.sweep-dedupe').iterdir()))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_slot_with_running_worker_is_not_deduped_even_when_kept(self):
+        owners = dict(idle=(301, 'personal'), busy=(302, 'personal'))
+        paths, _ = self.dedupe_pair(tuple(owners), owners=owners)
+        self.set_items([dict(number=n, status='in_progress') for n, _ in owners.values()])
+        (self.state / 'keep.tsv').write_text('item:302\ttest\towner\t2026-12-28\nitem:301\ttest\towner\t2026-12-28\n')
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        next(w for w in workers if w['dispatchId'] == 'busy').update(dispatchStatus='dispatched', workerState='ready')
+        worker_file.write_text(json.dumps(workers))
+        before = [(s / 'large').stat().st_ino for s in paths]
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual(report['deduped_files'], 0)
+        self.assertEqual([(s / 'large').stat().st_ino for s in paths], before)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_kept_slots_are_deduped(self):
+        paths, data = self.dedupe_pair(('one', 'two'))
+        (self.state / 'keep.tsv').write_text('item:301\ttest\towner\t2026-12-28\n')
+        self.assertEqual(self.sweep_report('--apply', timeout=120)['deduped_files'], 1)
+        self.assertEqual([(s / 'large').read_bytes() for s in paths], [data, data])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_slots_with_pending_stale_approval_are_not_deduped(self):
+        paths, _ = self.dedupe_pair(('one', 'two'))
+        self.set_items([dict(number=301, status='in_progress')])
+        approval = self.home / 'approve.tsv'
+        approval.write_text(''.join(f'{s}\t{"0" * 64}\n' for s in paths))
+        before = [(s / 'large').stat().st_ino for s in paths]
+        report = self.sweep_report('--apply', '--approve-file', str(approval), '--approved-ref', 'item:393', timeout=120)
+        self.assertEqual(report['deduped_files'], 0)
+        self.assertEqual([(s / 'large').stat().st_ino for s in paths], before)
+
+    def test_readonly_dedupe_directories_leave_no_stage_journal(self):
+        units = self.old_slots(('readonly-a', 'readonly-b'), hours=25)
+        self.set_items([dict(number=301, status='in_progress')])
+        data = os.urandom(2**20)
+        paths = [unit / 'duplicate' for unit in units]
+        for path in paths:
+            path.write_bytes(data)
+            path.parent.chmod(0o555)
+            self.addCleanup(path.parent.chmod, 0o755)
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual(report['deduped_files'], 0)
+        self.assertFalse(report['stage_leftovers'])
+        self.assertFalse(list((self.state / '.sweep-dedupe').glob('*.json')))
+        self.assertEqual([p.read_bytes() for p in paths], [data, data])
+
+    def test_three_hardlinked_clones_are_removed_in_one_sweep(self):
+        units = self.old_slots(('clone-a', 'clone-b', 'clone-c'), hours=30)
+        anchor = self.home / 'source'
+        self.dirty_repo(self.home).rename(anchor)
+        config = self.toolkit / 'config/retention.json'
+        settings = json.loads(config.read_text())
+        settings['durable_repos'] = [str(anchor)]
+        config.write_text(json.dumps(settings))
+        for unit in units:
+            self.git('clone', str(anchor), str(unit / 'repo'))
+        oid = self.git('-C', str(anchor), 'rev-parse', 'HEAD')
+        obj = f'.git/objects/{oid[:2]}/{oid[2:]}'
+        self.assertEqual([(unit / 'repo' / obj).stat().st_nlink for unit in units], [4, 4, 4])
+        report = self.sweep_report('--apply', timeout=180)
+        self.assertCountEqual([row['path'] for row in report['deletions']], map(str, units))
+        self.assertTrue(all(not unit.exists() for unit in units))
+        self.assertEqual((anchor / obj).stat().st_nlink, 1)
+
+    def test_item_changing_between_pages_keeps_reference_without_refusing_sweep(self):
+        held, deletable = self.old_slots(('paged-ref', 'plain-slot'), hours=30)
+        self.set_items([dict(number=301, status='done', lastEventId='first', pageVersions=['first', 'second'],
+                             pages=[[dict(kind='comment', data='hello')],
+                                    [dict(kind='comment', data=str(held / 'payload'))]])])
+        report = self.sweep_report('--apply')
+        self.assertFalse(report['apply_refused'])
+        self.assertEqual([row['path'] for row in report['deletions']], [str(deletable)])
+        self.assertTrue((held / 'payload').exists())
 
     def test_done_slot_at_23_hours_is_kept(self):
         [unit] = self.old_slots(('short',), hours=23)

@@ -425,8 +425,10 @@ current step, write the checkpoint, and stop. Never start a second writer.
 
 ## Thư mục tạm của lượt này
 Đặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `{scratch}`.
-`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục
-đã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.
+Chép cây thư mục bằng `cp -cR`, clone kho cục bộ bằng `git clone <đường dẫn>` không kèm `--no-hardlinks`, và chỉ giữ bản build còn đang so sánh.
+Trước khi chạy omp với HOME tạm, tạo `<HOME tạm>/.omp/` nếu chưa có rồi chạy `cp -cR ~/.omp/natives <HOME tạm>/.omp/`.
+Trước khi báo xong, xóa ảnh, video, bản dựng và bản thử trung gian do chính lượt này tạo; giữ tệp được nêu trong báo cáo, mã chưa commit và tệp việc sau còn cần.
+`disk-gc sweep` có thể dọn dữ liệu tạm theo chính sách lưu giữ; thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.
 Không tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.
 """ + evidence
 

@@ -253,10 +253,18 @@ CLOSED = ("done", "canceled", "cancelled")
 
 @dataclass(slots=True)
 class Items:
-    paths: set
     closed_at: dict
     linked: dict
     ownership: dict
+    activity: dict
+    exact: set
+    ordered: list
+    wild: set
+
+    def protects(self, key):
+        text = str(key)
+        return (under(self.ordered, text) or any(str(parent) in self.exact for parent in key.parents)
+                or mentions(self.wild, key))
 
 def ownership_company(row):
     for value in (row.get('company'), object_field(row, 'dispatch', 'company'),
@@ -285,15 +293,28 @@ def dispatch_links(data):
         for value in data:
             yield from dispatch_links(value)
 
-def item_activity(local, state, num):
+def item_version(item):
+    event = item.get('lastEventId')
+    return (event, item.get('status'), item.get('closedAt')) if isinstance(event, str) and event else None
+
+
+def item_activity(local, state, num, previous=None):
     paths, linked, seen, ownership = set(), set(), set(), set()
-    after, closed, latest_close, latest_open = None, True, 0, 0
+    after, version, closed, latest_close, latest_open = None, None, True, 0, 0
     while True:
         response = local.orca("bot", "item", str(num), *(("--after", after) if after else ()),
                               action="show", timeout=10)
         item, events = response.get("item"), response.get("events")
         if item_number(object_field(item, "number")) != num or not isinstance(events, list):
             raise Unverified("item activity unavailable")
+        if after is None:
+            version = item_version(item)
+            if version is not None and previous and previous[0] == version:
+                _, refs, dispatches, stamp, signals = previous
+                collect_references(item, state, paths)
+                return version, paths | refs, set(dispatch_links(item)) | dispatches, stamp, set(ownership_fields(item)) | signals
+        elif item_version(item) != version:
+            version = None  # Use this observation, but do not cache a mixed version.
         closed &= item.get("status") in CLOSED
         ownership.update(ownership_fields(item))
         if type(stamp := item.get("closedAt")) is int and stamp > 0:
@@ -312,13 +333,13 @@ def item_activity(local, state, num):
             linked.update(dispatch_links(data))
         after = response.get("nextCursor")
         if not after:
-            return paths, linked, latest_close / 1000 if closed and latest_close > latest_open else None, ownership
+            return version, paths, linked, latest_close / 1000 if closed and latest_close > latest_open else None, ownership
         if not isinstance(after, str) or after in seen or not events:
             raise Unverified("item activity cursor invalid")
         seen.add(after)
 
-def item_inventory(local, state):
-    paths, numbers, closed_at, linked, ownership = set(), set(), {}, defaultdict(set), defaultdict(set)
+def item_inventory(local, state, prior=None):
+    paths, numbers, closed_at, linked, ownership = set(), {}, {}, defaultdict(set), defaultdict(set)
     rows = local.orca("bot", "list", timeout=10).get("bots")
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise Unverified("local bot list unavailable")
@@ -336,7 +357,8 @@ def item_inventory(local, state):
             for item in items:
                 if not (num := item_number(object_field(item, "number"))) or not isinstance(item.get("status"), str):
                     raise Unverified("invalid open item")
-                numbers.add(num)
+                version = item_version(item)
+                numbers[num] = version if numbers.get(num, version) == version else None
                 ownership[num].update(ownership_fields(item))
                 collect_references(item, state, paths)
                 for ident in dispatch_links(item):
@@ -348,12 +370,19 @@ def item_inventory(local, state):
                 raise Unverified("open item list cursor invalid")
             seen.add(cursor)
 
-    ordered = sorted(numbers)
+    def read(num):
+        previous = prior.activity.get(num) if prior is not None else None
+        return previous if previous and numbers[num] and previous[0] == numbers[num] else item_activity(local, state, num)
+    activity = {}
     with ThreadPoolExecutor(max_workers=4) as readers:
-        for num, (refs, dispatches, stamp, signals) in zip(ordered, readers.map(lambda n: item_activity(local, state, n), ordered)):
+        for num, record in zip(numbers, readers.map(read, numbers)):
+            version, refs, dispatches, stamp, signals = record
+            if version is not None:
+                activity[num] = record
             paths.update(refs)
             closed_at[num] = stamp
             ownership[num].update(signals)
             for ident in dispatches:
                 linked[ident].add(num)
-    return Items(paths, closed_at, linked, ownership)
+    exact = {p for p, wildcard in paths if not wildcard}
+    return Items(closed_at, linked, ownership, activity, exact, sorted(exact), {r for r in paths if r[1]})

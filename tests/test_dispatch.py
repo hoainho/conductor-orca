@@ -489,7 +489,8 @@ class DispatchTest(unittest.TestCase):
         scratch = root / row["checkpoint_id"] / "scratch"
         self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o700)
         spec = self.records("CALLS")[-1]["spec"]
-        for text in (str(scratch), "7 ngày", "commit", "đính kèm", "~/.conductor/checkpoints", "~/.conductor/scratch"):
+        for text in (str(scratch), "cp -cR", "Trước khi báo xong", "cp -cR ~/.omp/natives <HOME tạm>/.omp/",
+                     "commit", "đính kèm", "~/.conductor/checkpoints", "~/.conductor/scratch"):
             self.assertIn(text, spec)
         self.assertTrue(spec.rstrip().endswith("NanoBrain không trả lời"))
 
