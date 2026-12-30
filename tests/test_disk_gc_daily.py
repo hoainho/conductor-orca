@@ -387,6 +387,23 @@ class DailySweepTests(unittest.TestCase):
         self.assertEqual(self.sweep_report('--apply')['deduped_files'], 0)
         self.assertEqual([p.stat().st_ino for p in paths[:2]], current[:2])
 
+    def test_closed_referenced_slot_only_purges_raw_files_and_never_touches_keep(self):
+        names = ('referenced-closed', 'referenced-kept')
+        unit, kept = self.old_slots(names, hours=30, owners={name: (401 + i, 'personal') for i, name in enumerate(names)})
+        for path in (unit, kept):
+            (path / 'report.md').write_text('evidence')
+            (path / 'artifact.png').write_text('referenced')
+            (path / 'raw.glb').write_text('temporary')
+        self.set_items([dict(number=401, status='done', closeNote=f'`{unit}/artifact.png:3`'),
+                        dict(number=402, status='done', closeNote=f'`{kept}/artifact.png`')])
+        with (self.state / 'keep.tsv').open('a') as handle:
+            handle.write('item:402\tfixture\towner\t2026-12-28\n')
+        doc = self.sweep_report('--apply')
+        self.assertEqual([row['path'] for row in doc['partial_purges']], [str(unit)])
+        self.assertEqual({path.name for path in unit.iterdir()}, {'report.md', 'artifact.png'})
+        self.assertEqual({path.name for path in kept.iterdir()}, {'report.md', 'artifact.png', 'raw.glb', 'payload'})
+        self.assertFalse(doc['stage_leftovers'])
+
     def test_done_slot_at_23_hours_is_kept(self):
         [unit] = self.old_slots(('short',), hours=23)
         self.set_items([dict(number=301, status='done')])

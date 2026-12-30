@@ -17,9 +17,10 @@ import time
 from . import common, ledger
 from .disk_gc import DAY, atomic_report, directory_at, disk_lock, dispatch_index, ledger_time
 from .disk_gc_dedupe import dedupe, recover as recover_dedupe
-from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, alternate_sources, durable_refs, git_history,
+from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, alternate_sources, durable_refs, git, git_history,
                           publish_bundles, publish_uncommitted, regular_file, verify_uncommitted)
 from .disk_gc_observe import dispatched_time, item_activity, item_inventory, mentions, process_snapshot, worker_inventory
+from .disk_gc_purge import GitHub, apply_partial, cross_references, kept_git, plan_files, snapshot
 from .disk_gc_references import References, Unverified
 from .disk_gc_space import private_bytes
 from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
@@ -339,7 +340,7 @@ def process_busy(processes, path, tree, workspaces=()):
     return (processes is None or processes.touches(path) or not processes.inodes.isdisjoint(tree.links)
             or processes.working_in(workspaces))
 
-def plan(path, tree, state, policy, obs, approved, now, refresh_item=None):
+def plan(path, tree, state, policy, obs, approved, now, refresh_item=None, *, partial=False):
     bindings, keep, workers, processes, items = obs
     hook, slot = path.parent == state, path.parent.parent == state / 'claude-dispatch'
     item = path.parent.name if slot else path.name
@@ -381,7 +382,7 @@ def plan(path, tree, state, policy, obs, approved, now, refresh_item=None):
     rule = 'slot-done' if source == 'slot' else source
     quiet = policy.done_hours * 3600 if source == 'slot' else 3600 if source == 'approval' else 7 * DAY
     if source == 'slot':
-        read_item = refresh_item if not reasons else None
+        read_item = refresh_item if not reasons or partial else None
         if items is None or not owner.items:
             reasons.add('open-item')
         elif items:
@@ -544,6 +545,80 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                 row.update(removed=True, rule=final['rule'])
     return []
 
+def purge_retained(local, stage, plans, cache, approved, config_path, approval_path, units, report, allowed, now, deadline):
+    policy, state = cache.policy, stage.state
+    def eligible(row):
+        reasons = row['reasons']
+        return (row['kind'] == 'slot' and row['company'] in PERSONAL and not row['removed']
+                and all(r == 'item-reference' or r.startswith('git-') for r in reasons))
+    candidates = [(tree, row) for tree, row in plans if row['reasons'] and eligible(row)]
+    if not candidates or report['apply_refused'] or time.monotonic() >= deadline:
+        return
+    sources = {Path(row['path']): row['company'] in PERSONAL and 'report-only-company' not in row['reasons']
+               for _, row in plans if not row['removed'] and Path(row['path']).parent != state}
+    try:
+        links, attached = cross_references(state, sources, deadline)
+    except ERRORS as exc:
+        report['partial_purge_deferred'] = type(exc).__name__
+        return
+    github = GitHub(local)
+    for tree, row in sorted(candidates, key=lambda pair: -pair[1]['allocated_bytes']):
+        path = Path(row['path'])
+        if time.monotonic() >= deadline or report['apply_refused']:
+            break
+        try:
+            with open_parent(stage.root, path.relative_to(state)) as (parent, leaf):
+                if inventory(path, parent, leaf, policy, mount_points(), strong=True).signature != tree.signature:
+                    continue
+                with directory_at(leaf, parent) as folder:
+                    initial = snapshot(folder)
+            obs = cache.read()
+            if not eligible(plan(path, tree, state, policy, obs, approved, now)) or report['apply_refused']:
+                continue
+            refs = obs[-1].paths
+            external = set().union(*(rows for unit, rows in links.items() if unit != path)) | attached[path]
+            lender = any(r in row['reasons'] for r in ('git-lends-objects', 'git-lending-unverified'))
+            git_keep, git_roots = kept_git(local, github, path, tree, lender, allowed)
+            roots = {p.parent if p.name == '.git' else p for p in tree.stores} | {p.parent for p in tree.markers}
+            files = plan_files(path, initial, refs | external, roots, git_keep)
+            if not files:
+                continue
+            heads = {}
+            for root in git_roots:
+                try:
+                    heads[root] = git(local, root, 'rev-parse', '--verify', 'HEAD')
+                except Unverified:
+                    pass  # A broken or unborn repository is still kept untouched.
+            def recheck(staged):
+                if time.monotonic() >= deadline or retention(config_path) != policy or approvals(approval_path, units) != approved:
+                    return False
+                fresh = cache.read(after=obs)
+                if report['apply_refused'] or fresh[-1].paths != refs:
+                    return False
+                fresh = (fresh[0], read_keep(state / 'keep.tsv'), *fresh[2:])
+                seen = set()
+                def items(number):
+                    events, stamp, ownership = cache.refresh_item(number)
+                    seen.update(events)
+                    return events, stamp, ownership
+                checked = plan(path, tree, state, policy, fresh, approved, now, items, partial=True)
+                if not eligible(checked) or not seen.issubset(refs):
+                    return False
+                processes = process_snapshot(local, state)
+                workspaces = fresh[0].owner(path.parent.name).workspaces
+                return not process_busy(processes, path, tree, workspaces) and (staged is None or not processes.touches(staged))
+            count, saved = apply_partial(stage, path, initial, files, recheck)
+            if count:
+                report['partial_purges'].append(dict(path=str(path), files=count, allocated_bytes=saved))
+                for root, head in heads.items():
+                    if git(local, root, 'rev-parse', '--verify', 'HEAD') != head:
+                        raise Unverified('retained Git HEAD changed after partial purge')
+                with open_parent(stage.root, path.relative_to(state)) as (parent, leaf):
+                    refreshed = inventory(path, parent, leaf, policy, mount_points(), measure=True)
+                row.update(allocated_bytes=refreshed.private_size, files=refreshed.files)
+        except ERRORS as exc:
+            report['errors'].append(f'{path}: partial purge: {exc}')
+
 def dedupe_retained(state, root, plans, cache, approved, config_path, approval_path, units, report, now, deadline):
     if not plans:
         return
@@ -626,7 +701,9 @@ def summarize(report, state, previous):
                 report['owner_review'].append(row)
     report['item_attention'].sort(key=lambda row: (-row['allocated_bytes'], row['path']))
     report['item_attention_totals'] = dict(attention)
-    report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'], budget_bytes=sizes['budget_bytes'],
+    partial_bytes = sum(row['allocated_bytes'] for row in report['partial_purges'])
+    report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'] + partial_bytes,
+                             partial_removed_bytes=partial_bytes, budget_bytes=sizes['budget_bytes'],
                              unknown_bytes=sizes['unknown_bytes'], would_delete_by_kind=deleted, kept_by_reason=kept)
     report['free_bytes'] = shutil.disk_usage(state if state.is_dir() else state.parent).free
     old = previous.get('budget')
@@ -642,7 +719,7 @@ def sweep(local, args):
     report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=args.approved_ref, deferred_units=0,
                   generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
                   units='private allocation on APFS; allocated blocks where unavailable',
-                  entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
+                  entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[], partial_purges=[],
                   stage_leftovers=[], durable_unavailable=[])
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
     previous = {}
@@ -735,6 +812,8 @@ def sweep(local, args):
                     report['errors'].append(f"{row['path']}: {exc}")
             if apply:
                 if not args.metadata_only:
+                    purge_retained(local, stage, plans, cache, approved, config_path, approval_path,
+                                   units | staged | restored, report, allowed, now, start + 1800)
                     observe(report, 'dedupe', lambda: dedupe_retained(
                         state, fd, plans, cache, approved, config_path, approval_path, units | staged | restored,
                         report, now, min(start + 1800, time.monotonic() + 120)))

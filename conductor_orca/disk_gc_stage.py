@@ -156,20 +156,28 @@ class Stage:
                 folder, relative = self.state / STAGE / name, None
                 try:
                     with private_dir(name, stage) as fd:
-                        marker = 'delete' if present(fd, 'delete') else 'intent'
-                        if info := present(fd, 'payload'):
+                        from .disk_gc_purge import COMMITTED, MANIFEST, finish
+                        partial = present(fd, MANIFEST) is not None
+                        committed = present(fd, COMMITTED) is not None
+                        marker = COMMITTED if committed else 'delete' if present(fd, 'delete') else 'intent'
+                        info = present(fd, 'payload')
+                        if info or partial and committed:
                             flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
                             with os.fdopen(os.open(marker, flags, dir_fd=fd), 'rb') as handle:
                                 if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                                     raise Unverified('not a regular stage journal')
                                 record = json.load(handle)
                             relative = Path(record['source'])
-                            if not scope_path(relative) or [info.st_dev, info.st_ino] != record['inode']:
+                            if (not scope_path(relative) or info and [info.st_dev, info.st_ino] != record['inode']
+                                    or partial and (len(relative.parts) != 3 or marker == 'delete')):
                                 raise Unverified('stage journal does not match payload')
                             if not apply or processes.touches(folder):
                                 remaining.append({'path': str(folder), 'state': marker, 'source': str(relative)})
                                 continue
-                            if marker == 'intent':
+                            if partial:
+                                finish(self, fd, relative, committed)
+                                restored.add(self.state / relative)
+                            elif marker == 'intent':
                                 with open_parent(self.root, relative) as (parent, leaf):
                                     self.restore(parent, leaf, fd)
                                 restored.add(self.state / relative)
