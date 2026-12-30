@@ -270,19 +270,24 @@ def _require_owner(approver, owner_ref, flags):
         raise DecisionError(f"{reason} requires --approver owner with --owner-ref (item event ID)")
 
 
+def _item_show(orca, item, after=None):
+    cmd = [orca, "bot", "item", "show", str(item), "--environment", "local",
+           *(("--after", after) if after else ()), "--json"]
+    result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+    reply = json.loads(result.stdout)
+    if reply["ok"] is not True or reply["result"]["item"]["number"] != item:
+        raise DecisionError("Orca did not confirm the item for owner approval")
+    return reply["result"]
+
+
 def _item_events(orca, item, *, strict=False):
     """Every event of the item, oldest first. `item show` returns one page; `nextCursor` says there are more."""
     after, asked = None, set()
     while True:
-        cmd = [orca, "bot", "item", "show", str(item), "--environment", "local",
-               *(("--after", after) if after else ()), "--json"]
-        result = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
-        reply = json.loads(result.stdout)
-        if reply["ok"] is not True or reply["result"]["item"]["number"] != item:
-            raise DecisionError("Orca did not confirm the item for owner approval")
-        events = reply["result"]["events"]
-        cursor = reply["result"].get("nextCursor")
-        if strict and (type(reply["result"]["item"]["number"]) is not int or not isinstance(events, list)
+        result = _item_show(orca, item, after)
+        events = result["events"]
+        cursor = result.get("nextCursor")
+        if strict and (type(result["item"]["number"]) is not int or not isinstance(events, list)
                        or after is not None and not events
                        or cursor is not None and (not events or cursor != events[-1]["id"])):
             raise DecisionError("unclear Orca item event page")
@@ -323,6 +328,8 @@ RUN_ROLES = ("plan", "implement", "review", "verify")
 # Standing and delegated approvals cover rights-related code, not actions on data or live systems.
 RUN_RISK_TAGS = {"auth", "authz", "security"}
 _RUN_CLAIM = b"standing_run_approval\n"
+DELIVERY_APPROVAL = "standing_delivery_approval"
+_DELIVERY_CLAIM = b"standing_delivery_approval\n"
 _RUN_FIELDS = {"item", "event", "text_sha256", "repo", "until"}
 _REPAIR_APPROVAL_WINDOW_MS = 14 * 86400 * 1000
 
@@ -356,28 +363,34 @@ def _require_approval_scope(task, role, selector, rules, profile, item):
         raise DecisionError("audited risk tags reserved for the owner: " + ", ".join(sorted(blocked)))
 
 
-def _run_event_free(item, event):
-    """Whether the comment is unused or already reserved for standing runs, never spent on a one-launch receipt."""
+def _standing_claim(approval):
+    return _DELIVERY_CLAIM if "items" in approval else _RUN_CLAIM
+
+
+def _run_event_free(approval):
+    """An unused comment or one already reserved for the same kind of standing grant."""
+    item, event = approval["item"], approval["event"]
     try:
-        return _read_private(_owner_claim_path(_directory(), item, event)) == _RUN_CLAIM
+        return _read_private(_owner_claim_path(_directory(), item, event)) == _standing_claim(approval)
     except FileNotFoundError:
         _reject_legacy_owner_event(_directory(), item, event)  # Schema-1 receipts spent a comment without a claim file.
         return True
 
 
 def reserve_standing_run(approval):
-    """Keep the comment for standing runs for good: no receipt can claim it, even after the key expires or is removed."""
+    """Keep the comment for standing use for good: no receipt can claim it after the grant is revoked."""
     claim = _owner_claim_path(_directory(), approval["item"], approval["event"])
+    marker = _standing_claim(approval)
     claim.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        _publish(claim, _RUN_CLAIM)
+        _publish(claim, marker)
     except FileExistsError:
-        if _read_private(claim) != _RUN_CLAIM:
-            raise DecisionError("owner event already claimed by a route decision") from None
+        if _read_private(claim) != marker:
+            raise DecisionError("owner event already claimed by a route decision or other standing approval") from None
 
 
 def _refuse_standing_run_event(profile, item, event):
-    for key in ("standing_run_approval", "standing_repair_approval"):
+    for key in ("standing_run_approval", "standing_repair_approval", DELIVERY_APPROVAL):
         approval = profile.get(key)
         if isinstance(approval, dict) and (approval.get("item"), approval.get("event")) == (item, event):
             raise DecisionError(f"this owner event is the profile's {key}; a receipt needs its own comment")
@@ -418,9 +431,17 @@ def _standing_run_binding(approval, route, item, repo, rules, profile, *, repair
             and isinstance(until, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:[0-5]\d", until)):
         return None
     binding = {"item": item, "event": event, "text_sha256": digest.lower(), "until": until}
-    if ledger.timestamp(until) is None or run_time_left(binding) <= 0:
+    if ledger.timestamp(until) is None:
         return None
-    allowed = {"high_risk", model_route.REPAIR_LIMIT} if repair_round else {"high_risk"}
+    if repair_round:
+        binding["round"] = repair_round
+    return _verified_standing_binding(binding, route, item, rules, profile)
+
+
+def _verified_standing_binding(binding, route, item, rules, profile):
+    if run_time_left(binding) <= 0:
+        return None
+    allowed = {"high_risk", model_route.REPAIR_LIMIT} if "round" in binding else {"high_risk"}
     reasons = route.get("escalation_reasons")
     if (route.get("escalate_to") != "owner" or route.get("refusal_reasons")
             or not isinstance(reasons, list) or any(
@@ -435,9 +456,7 @@ def _standing_run_binding(approval, route, item, repo, rules, profile, *, repair
         if requires_exact_lane(route["role"], selector):
             return None
         _require_approval_scope(task, route["role"], selector, rules, profile, item)
-        if repair_round:
-            binding["round"] = repair_round
-        if not _run_event_free(item, event) or not run_approval_current(binding) or run_time_left(binding) <= 0:
+        if not _run_event_free(binding) or not run_approval_current(binding) or run_time_left(binding) <= 0:
             return None
     except (DecisionError, OSError, ValueError, AttributeError, KeyError, TypeError):
         return None
@@ -465,22 +484,75 @@ def standing_repair_approval(approval, route, item, repo, rules, profile):
             or not all(isinstance(lineage, str) and lineage.strip() for lineage in lineages)
             or len(set(lineages)) != len(lineages)):
         return None
-    task = route.get("task")
-    if not isinstance(task, dict) or task.get("budget_exceeded"):
-        return None
-    try:
-        number = model_route.repair_round(task)
-        if not 1 <= number <= limit or model_route.task_lineage(task) not in lineages:
-            return None
-        if number > model_route.MAX_REPAIR_ROUNDS and (not isinstance(task.get("id"), str) or not task["id"].strip()):
-            return None
-        default = routing.default_route(task, rules)
-        if (route.get("selector") != default["selector"] or route.get("choice") != default["model"]
-                or default["selector"] not in default["fallback_chain"]):
-            return None
-    except (ValueError, KeyError, TypeError):
+    number = _standing_repair_round(route, rules)
+    if not number or number > limit or model_route.task_lineage(route["task"]) not in lineages:
         return None
     return _standing_run_binding(approval, route, item, repo, rules, profile, repair_round=number)
+
+
+def _standing_repair_round(route, rules):
+    task = route.get("task")
+    if not isinstance(task, dict) or task.get("budget_exceeded"):
+        return 0
+    try:
+        number = model_route.repair_round(task)
+        lineage = model_route.task_lineage(task)
+        if not number or lineage is None or (number > model_route.MAX_REPAIR_ROUNDS and (
+                not isinstance(task.get("id"), str) or not task["id"].strip())):
+            return 0
+        default = routing.default_route(task, rules)
+        if (route.get("selector") == default["selector"] and route.get("choice") == default["model"]
+                and default["selector"] in default["fallback_chain"]):
+            return number
+    except (ValueError, KeyError, TypeError):
+        pass
+    return 0
+
+
+def _delivery_grant(approval):
+    contract = schema.load_schema("profile")["properties"][DELIVERY_APPROVAL]
+    if not schema.validate_node(approval, contract, contract) and ledger.timestamp(approval["until"]) is not None:
+        return dict(approval, text_sha256=approval["text_sha256"].lower())
+    return None
+
+
+def verify_delivery_item(item):
+    orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    try:
+        shown = _item_show(orca, item)["item"]
+        status = shown.get("status") if type(shown["number"]) is int else None
+    except (DecisionError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        status = None
+    if status in ("done", "canceled"):
+        raise DecisionError(f"covered item {item} is {status}")
+    if status not in ("planned", "in_progress", "waiting", "needs_you"):
+        raise DecisionError(f"could not verify that covered item {item} is open in Orca")
+
+
+def standing_delivery_approval(approval, route, item, rules, profile):
+    """Bind an owner grant to a repair only while the covered item is open."""
+    if not isinstance(route, dict) or route.get("role") != "implement" or approval is None:
+        return None
+    grant = _delivery_grant(approval)
+    if grant is None or item not in grant["items"] or not (number := _standing_repair_round(route, rules)):
+        return None
+    binding = _verified_standing_binding(dict(grant, round=number), route, item, rules, profile)
+    if binding is not None:
+        try:
+            verify_delivery_item(item)
+        except DecisionError:
+            return None
+        if run_time_left(binding) > 0:
+            return binding
+    return None
+
+
+def verify_delivery_current(profile, item, binding):
+    """Recheck live item and profile after setup; the binding is not a cached permission to launch."""
+    verify_delivery_item(item)
+    grant = _delivery_grant(common.load_active_profile(profile).get(DELIVERY_APPROVAL))
+    if grant is None or dict(grant, round=binding["round"]) != binding:
+        raise DecisionError("the profile's standing delivery approval was removed or changed")
 
 
 def standing_review_approval(approval, route, rules):
@@ -530,7 +602,7 @@ def _delegate_grant(profile):
         claimed = _read_private(_owner_claim_path(_directory(), item, event))
     except FileNotFoundError:
         claimed = None
-    if claimed == _RUN_CLAIM:
+    if claimed in (_RUN_CLAIM, _DELIVERY_CLAIM):
         raise DecisionError("this owner event was reserved for standing runs; delegation needs its own grant")
     return dict(grant, bot_id=grant["bot_id"].lower(), text_sha256=grant["text_sha256"].lower())
 

@@ -67,6 +67,23 @@ class SchemaContractTest(unittest.TestCase):
                 profile["standing_repair_approval"] = value
                 self.assertTrue(schema.validate(profile, "profile"))
 
+    def test_standing_delivery_approval_profile_contract(self):
+        profile = json.loads((Path(__file__).parent / "fixtures/policy/profiles/personal.json").read_text())
+        approval = {"item": 527, "event": "e16159", "text_sha256": "a1" * 32,
+                    "items": [506, 511], "until": "2026-12-29T23:59:00+07:00"}
+        for items in ([506], [1, 2, 3, 4, 5], [506, 511]):
+            self.assertEqual(schema.validate(dict(profile, standing_delivery_approval=dict(approval, items=items)),
+                                             "profile"), [])
+        missing = ({key: value for key, value in approval.items() if key != field} for field in approval)
+        for value in (None, [], *missing, dict(approval, item=True), dict(approval, item=0),
+                      dict(approval, event="e16159\n"), dict(approval, text_sha256="x" * 64),
+                      dict(approval, items="506"), dict(approval, items=[]), dict(approval, items=[506, 506]),
+                      dict(approval, items=[1, 2, 3, 4, 5, 6]), dict(approval, items=[True]),
+                      dict(approval, items=[506.0]), dict(approval, items=[0]), dict(approval, items=["506"]),
+                      dict(approval, until="2026-12-29T23:59:00"), dict(approval, extra=True)):
+            with self.subTest(approval=value):
+                self.assertTrue(schema.validate(dict(profile, standing_delivery_approval=value), "profile"))
+
     def test_task_and_report_contracts_validate_realistic_records(self):
         spec = {
             "schema_version": 1, "task": "add gate", "profile": "personal", "repo": "toolkit",

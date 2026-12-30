@@ -147,8 +147,10 @@ def audit_history(task, profile, item, path=None):
                 sibling_permission = True
         if same_lineage and row["role"] == task.get("role") == "implement":
             count = repair_round(audited)
-            if count <= MAX_REPAIR_ROUNDS:
-                observed = max(observed, count)   # Beyond the limit, an audit row is not a claimed round.
+            # Beyond the limit, an audit row alone is not a claimed round.
+            if count <= MAX_REPAIR_ROUNDS or os.path.lexists(repair_path(
+                    profile, int(item) if str(item).isdigit() else item, lineage, count)):
+                observed = max(observed, count)
         elif same_lineage and row["role"] == task.get("role") == "plan":
             count = audited.get("send_backs")     # older plan rows were never validated
             # Past the limit only a claimed round counts; lowering send_backs must not reopen an ordinary route.
@@ -252,12 +254,10 @@ def latest_plan_claim(profile, item, lineage, path=None):
 
 def repair_block(task, observed):
     count = repair_round(task)
-    if task.get("role") == "plan" and send_back_count(task) < observed:
-        return "send_backs_decreased"   # past the limit too: a plan never steps back to an unclaimed round
+    if task.get("role") in REPAIR_ROLES and send_back_count(task) < observed:
+        return "send_backs_decreased"
     if count > MAX_REPAIR_ROUNDS:
         return REPAIR_LIMIT
-    if task.get("role") == "implement" and count < observed:
-        return "send_backs_decreased"
     if count and task_lineage(task) is None:
         return "repair_round_requires_stable_lineage"
     return None

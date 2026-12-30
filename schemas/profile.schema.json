@@ -66,6 +66,18 @@
         "until": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-5][0-9](?![\\s\\S])"}
       }
     },
+    "standing_delivery_approval": {
+      "type": "object",
+      "required": ["item", "event", "text_sha256", "items", "until"],
+      "additionalProperties": false,
+      "properties": {
+        "item": {"type": "integer", "minimum": 1},
+        "event": {"type": "string", "pattern": "^e[0-9]+(?![\\s\\S])"},
+        "text_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}(?![\\s\\S])"},
+        "items": {"type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
+        "until": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-5][0-9](?![\\s\\S])"}
+      }
+    },
     "repos": {
       "type": "array",
       "items": {

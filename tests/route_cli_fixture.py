@@ -74,7 +74,8 @@ def main():
         if expiry := os.environ.get("FIXTURE_OWNER_EXPIRES"):
             clock, expires = time.time, datetime.fromisoformat(expiry).timestamp()
             calls = Path(os.environ["OWNER_CALLS"])
-            time.time = lambda: expires if calls.exists() and len(calls.read_text().splitlines()) >= 2 else clock()
+            after = int(os.environ.get("FIXTURE_OWNER_EXPIRES_AT_CALL", "2"))
+            time.time = lambda: expires if calls.exists() and len(calls.read_text().splitlines()) >= after else clock()
 
         def child(cmd, spec=None, env=None):
             if cmd[0] == root / "bin/quota-gate" and (target := os.environ.get("FIXTURE_QUOTA_TARGET")):
@@ -85,12 +86,15 @@ def main():
                 cmd = [*cmd[:3], __file__, home, "model-route", *cmd[4:]]
                 result = run(cmd, spec, env)
                 reason, refusal = os.environ.get("FIXTURE_OTHER_OWNER_REASON"), os.environ.get("FIXTURE_ROUTE_REFUSAL")
-                if result.returncode == 4 and (reason or refusal):
+                selector = os.environ.get("FIXTURE_ROUTE_SELECTOR")
+                if result.returncode == 4 and (reason or refusal or selector):
                     route = json.loads(result.stdout)
                     if reason:
                         route["escalation_reasons"].append(reason)
                     if refusal:
                         route["refusal_reasons"] = [refusal]
+                    if selector:
+                        route["selector"] = selector
                     result.stdout = json.dumps(route)
                 return result
             result = run(cmd, spec, env)

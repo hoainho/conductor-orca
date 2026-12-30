@@ -1,7 +1,7 @@
 """Minimal JSON Schema (draft 2020-12 subset) validator, stdlib only, plus schema loading and stamping.
 
 Supported: type (string or list), enum, const, required, dependentRequired, properties, additionalProperties (bool or schema),
-items, minItems, uniqueItems, minLength, pattern, minimum, minProperties, $ref (#/definitions/...), oneOf, anyOf.
+items, minItems, maxItems, uniqueItems, minLength, pattern, minimum, minProperties, $ref (#/definitions/...), oneOf, anyOf.
 Unknown keywords are ignored on purpose so schemas stay readable; the tests pin every keyword used by schemas/.
 """
 import json
@@ -83,6 +83,8 @@ def _walk(value, schema, root, path, errors):
     if isinstance(value, list):
         if len(value) < schema.get("minItems", 0):
             errors.append("%s: fewer than %d items" % (path, schema["minItems"]))
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errors.append("%s: more than %d items" % (path, schema["maxItems"]))
         if schema.get("uniqueItems") and len({json.dumps(x, sort_keys=True) for x in value}) != len(value):
             errors.append("%s: items are not unique" % path)
         if "items" in schema:

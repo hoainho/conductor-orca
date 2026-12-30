@@ -133,8 +133,20 @@ if args[:3] == ["bot", "item", "show"]:
     if mode == "edited":
         events = [dict(entry, data=dict(entry["data"], text="Edited owner comment")) for entry in events]
     if os.environ.get("FAKE_STANDING_OWNER_ITEM", str(number)) != str(number):
-        events = [entry for entry in events if entry["id"] != "e3641"]
+        events = [entry for entry in events if entry["id"] not in ("e3641", "e16159")]
     result = {"item": {"number": number + (mode == "wrong-item")}, "events": [] if mode == "missing" else events}
+    if fixture := os.environ.get("FAKE_DELIVERY_ITEM"):
+        status = json.loads(fixture).get(str(number), "in_progress")
+        calls = Path(os.environ["CALLS"])
+        late = os.environ.get("FAKE_DELIVERY_AFTER_CREATE")
+        if late and calls.is_file() and any(
+                json.loads(line)["args"][:2] == ["worktree", "create"] for line in calls.read_text().splitlines()):
+            status = json.loads(late).get(str(number), status)
+        if status == "unreadable":
+            print("not JSON")
+            sys.exit(0)
+        if status is not None:
+            result["item"]["status"] = status
     if paged and number == 12 and len(events) > 1:
         if "--after" in args:
             assert args[7] == events[0]["id"]
@@ -189,6 +201,11 @@ if args[0] == "terminal":
     sys.exit(0)
 if verb == "create":
     assert args[0] == "worktree" and "--agent" not in args
+    if os.environ.get("FAKE_REMOVE_DELIVERY_GRANT"):
+        profile = Path(os.environ["POLICY_DIR"]) / "profiles/personal.json"
+        value = json.loads(profile.read_text())
+        value.pop("standing_delivery_approval")
+        profile.write_text(json.dumps(value))
     if os.environ.get("FAKE_KILL_DURING_CREATE"):
         import signal
         os.kill(os.getppid(), signal.SIGTERM)
@@ -3228,6 +3245,301 @@ class DispatchTest(unittest.TestCase):
                 self.assertIn("standing_run_approval" if number < 4 else "standing_repair_approval", row)
                 self.assertNotIn("standing_repair_approval" if number < 4 else "standing_run_approval", row)
                 self.assertEqual(row["model_launched"], SONNET if number == 1 else self.OPUS)
+
+    def set_standing_delivery(self, approval):
+        profile = json.loads(self.profile.read_text())
+        if approval is None:
+            profile.pop("standing_delivery_approval", None)
+        else:
+            profile["standing_delivery_approval"] = approval
+        self.write_json(self.profile, profile)
+
+    def standing_delivery(self, number=6, *, predecessor=True, grant_item=527, **task_changes):
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        self.delivery_event_at = now - timedelta(days=1)
+        text = "Sửa cổng, không giới hạn vòng đến khi có video"
+        self.owner_repair_comment(event="e16159", at=int(self.delivery_event_at.timestamp() * 1000), text=text)
+        self.env["FAKE_STANDING_OWNER_ITEM"] = str(grant_item)
+        self.env["FAKE_DELIVERY_ITEM"] = "{}"
+        self.delivery_approval = {"item": grant_item, "event": "e16159", "items": [12, 511],
+                                  "text_sha256": sha256(text.encode()).hexdigest(),
+                                  "until": (now + timedelta(days=1)).isoformat()}
+        self.set_standing_delivery(self.delivery_approval)
+        task = {"id": "T-delivery", "lineage": "new-video-cut", "role": "implement", "tier": "S", "send_backs": number}
+        task.update(task_changes)
+        self.write_json(self.task, task)
+        if predecessor and number >= 4:
+            self.seed_repair_claim(number - 1, task)
+        return task
+
+    def close_delivery_run(self, row):
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({row["dispatch"]: {"dispatch": {
+            "id": row["dispatch"], "taskId": row["task"], "status": "completed",
+            "completedAt": datetime.now(timezone.utc).isoformat()}, "worker": {"state": "succeeded"}}})
+        result = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append"), "result",
+                                 "--profile", "personal", "--dispatch", row["dispatch"], "--outcome", "send_back",
+                                 "--evidence", "review:video-check"], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_delivery_approval_covers_later_rounds_and_other_covered_items(self):
+        task = self.standing_delivery()
+        before = set(self.root.rglob("*"))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn("standing_delivery_approval=527/e16159 round 6", preview.stderr)
+        self.assertIn(self.OPUS, preview.stderr)
+        self.assertEqual(set(self.root.rglob("*")) - before, {Path(self.env["OWNER_CALLS"])})
+        self.assertEqual(self.records("OWNER_CALLS"), [527, 12])
+        self.assertEqual(self.starts(), [])
+        for item, number in ((12, 6), (12, 7), (511, 120)):
+            with self.subTest(item=item, round=number):
+                if item == 511:
+                    task = dict(task, id="video-export", lineage="another-video")
+                    self.seed_repair_claim(number - 1, task, item=item)
+                self.write_json(self.task, dict(task, send_backs=number))
+                self.env["FAKE_START_IDS"] = json.dumps(dict(dispatchId=f"ctx_delivery_{number}"))
+                result = self.launch("--item", str(item))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                expected = dict(self.delivery_approval, round=number)
+                self.assertEqual(json.loads(result.stdout.splitlines()[-1])["result"]["standing_delivery_approval"], expected)
+                attempt, opened = self.records("ORCA_LEDGER")[-2:]
+                self.assertEqual((attempt["dispatch_event"], opened["dispatch_event"]), ("dispatch_attempt", "dispatch"))
+                self.assertEqual(opened["model_launched"], self.OPUS)
+                for row in (attempt, opened):
+                    self.assertEqual(row["standing_delivery_approval"], expected)
+                    self.assertEqual((row["item"], row["lineage"], row["repair_round"]), (item, task["lineage"], number))
+                    self.assertIn("repair_rounds_exhausted", row["risk_flags"])
+                    self.assertNotIn("owner_ref", row)
+                    self.assertNotIn("decision_id", row)
+                self.close_delivery_run(opened)
+        self.assertEqual(len(self.starts()), 3)
+        self.assertEqual(self.records("OWNER_CALLS")[-4:], [527, 511, 527, 511])
+
+    def test_delivery_approval_is_for_covered_implement_repairs_with_owner_escalation_only(self):
+        task = self.standing_delivery()
+        self.assert_standing_refused(4, "--dry-run", "--item", "13")
+        for change in ({"role": "plan"}, {"role": "review", "writer_model": SONNET, "high_risk": True},
+                       {"send_backs": 0, "high_risk": True}, {"budget_exceeded": True}, {"context_tokens": 2_000_000}):
+            with self.subTest(change=change):
+                self.write_json(self.task, dict(task, **change))
+                self.assert_standing_refused(4, "--dry-run")
+        self.write_json(self.task, dict(task, send_backs=1))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertNotIn("standing_delivery_approval", preview.stderr)
+        self.write_json(self.task, dict(task, send_backs=1, high_risk=True))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertIn(f"round 1 until {self.delivery_approval['until']}; {SONNET}", preview.stderr)
+        self.assertEqual(self.starts(), [])
+
+    def test_delivery_approval_never_overrides_owner_only_flags_or_route_refusal(self):
+        task = self.standing_delivery()
+        for tag in ("new_permission", "prod", "waive_review"):
+            with self.subTest(tag=tag):
+                self.write_json(self.task, dict(task, tags=[tag]))
+                self.assert_standing_refused(4)
+        self.write_json(self.task, task)
+        self.assert_standing_refused(4, "--dry-run")  # Inherited prod and same-lineage new_permission.
+        Path(self.env["ROUTE_LOG"]).unlink()
+        self.env["FIXTURE_OTHER_OWNER_REASON"] = "unexpected_owner_reason"
+        self.assert_standing_refused()
+        self.env.pop("FIXTURE_OTHER_OWNER_REASON")
+        self.env["FIXTURE_ROUTE_REFUSAL"] = "budget_exceeded"
+        self.assert_standing_refused(2)
+        self.env.pop("FIXTURE_ROUTE_REFUSAL")
+        self.env["FIXTURE_ROUTE_SELECTOR"] = SONNET
+        self.assert_standing_refused()
+
+    def test_delivery_approval_cannot_clear_restricted_tags_or_scope(self):
+        task = self.standing_delivery()
+        for tag in ("data_migration", "data_deletion", "deploy", "publishing", "credentials", "payments"):
+            with self.subTest(tag=tag):
+                self.write_json(self.task, dict(task, tags=[tag]))
+                self.assert_standing_refused(4, "--dry-run")
+        self.write_json(self.task, dict(task, id="old-task", tags=["publishing"]))
+        self.assert_standing_refused()
+        self.write_json(self.task, task)
+        self.assert_standing_refused(4, "--dry-run")
+        Path(self.env["ROUTE_LOG"]).unlink()
+        self.assert_standing_refused(10, "--dry-run", "--repo", "id:other")
+        self.write_json(self.task, dict(task, scope=[]))
+        self.assert_standing_refused(2, "--dry-run")
+        self.write_json(self.task, task)
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile, dict(profile, providers_allowed=["openai-codex"]))
+        self.assert_standing_refused(2, "--dry-run")
+
+    def test_delivery_approval_requires_verified_owner_comment_within_fourteen_days(self):
+        self.standing_delivery()
+        for until, expected in ((self.delivery_event_at.isoformat(), 4),
+                                ((self.delivery_event_at + timedelta(days=14)).isoformat(), 0),
+                                ((self.delivery_event_at + timedelta(days=14, seconds=1)).isoformat(), 4),
+                                ("2026-02-30T00:00:00+00:00", 4)):
+            with self.subTest(until=until):
+                self.set_standing_delivery(dict(self.delivery_approval, until=until))
+                result = self.launch("--dry-run")
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        self.set_standing_delivery(self.delivery_approval)
+        [event] = json.loads(self.env["FAKE_OWNER_EVENTS"])
+        for events in ([], [dict(event, actor={"kind": "bot"})], [dict(event, kind="status")],
+                       [dict(event, at=None)], [dict(event, at=True)],
+                       [dict(event, at=event["at"] + 3 * DAY * 1000)], [dict(event, data={"text": "Edited"})]):
+            with self.subTest(events=events):
+                self.env["FAKE_OWNER_EVENTS"] = json.dumps(events)
+                self.assert_standing_refused(4, "--dry-run")
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([event])
+        self.env["FAKE_STANDING_OWNER_ITEM"] = "12"
+        self.assert_standing_refused(4, "--dry-run")
+
+    def test_delivery_approval_stops_when_key_is_removed_or_item_state_is_closed_or_unknown(self):
+        self.standing_delivery()
+        for status in ("done", "canceled", None, "unreadable", "unrecognized", True):
+            with self.subTest(status=status):
+                self.env["FAKE_DELIVERY_ITEM"] = json.dumps({"12": status})
+                self.assert_standing_refused(4, "--dry-run")
+        self.env["FAKE_DELIVERY_ITEM"] = json.dumps({"527": "done", "12": "waiting"})
+        self.assertEqual(self.launch("--dry-run").returncode, 0)  # Only the covered item's state governs.
+        self.set_standing_delivery(None)
+        self.assert_standing_refused(4, "--dry-run")
+
+    def test_delivery_approval_rechecks_item_when_setup_is_done(self):
+        self.standing_delivery()
+        for status in ("done", "canceled", "unreadable"):
+            with self.subTest(status=status):
+                self.env["FAKE_DELIVERY_AFTER_CREATE"] = json.dumps({"12": status})
+                result = self.assert_standing_refused()
+                self.assertIn("covered item 12", result.stderr)
+                self.assertFalse(self.repair_claim(6, lineage="new-video-cut").exists())
+                self.assertEqual(self.records("OWNER_CALLS")[-4:], [527, 12, 527, 12])
+                Path(self.env["CALLS"]).unlink()
+
+    def test_delivery_approval_rechecks_comment_profile_and_time_during_setup(self):
+        self.standing_delivery()
+        edit = self.root / "edit-owner-after"
+        edit.touch()
+        self.assertIn("comment could not be confirmed again", self.assert_standing_refused().stderr)
+        edit.unlink()
+        self.env["FAKE_REMOVE_DELIVERY_GRANT"] = "1"
+        self.assertIn("removed or changed", self.assert_standing_refused().stderr)
+        self.env.pop("FAKE_REMOVE_DELIVERY_GRANT")
+        self.set_standing_delivery(self.delivery_approval)
+        Path(self.env["OWNER_CALLS"]).unlink()
+        self.env.update(FIXTURE_OWNER_EXPIRES=self.delivery_approval["until"], FIXTURE_OWNER_EXPIRES_AT_CALL="4")
+        self.assertIn("ended during preparation", self.assert_standing_refused().stderr)
+        self.assertFalse(self.repair_claim(6, lineage="new-video-cut").exists())
+
+    def test_delivery_approval_needs_launch_margin(self):
+        self.standing_delivery()
+        self.set_standing_delivery(dict(self.delivery_approval,
+                                       until=(datetime.now(timezone.utc).replace(microsecond=0)
+                                              + timedelta(seconds=90)).isoformat()))
+        result = self.assert_standing_refused()
+        self.assertIn("standing delivery approval ends at", result.stderr)
+        self.assertFalse((self.root / ".conductor/route-decisions").exists())
+
+    def test_delivery_approval_and_owner_receipt_cannot_share_the_comment(self):
+        task = self.standing_delivery(grant_item=12)
+        self.set_standing_delivery(None)
+        self.audit_extended_round(task, 6)
+        self.owner_repair_comment(event="e16159")
+        result = self.record_decision("--owner-ref", "e16159", selector=self.OPUS)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)["id"]
+        [owner] = json.loads(self.env["FAKE_OWNER_EVENTS"])
+        owner["at"] = int(self.delivery_event_at.timestamp() * 1000)
+        self.env["FAKE_OWNER_EVENTS"] = json.dumps([owner])
+        self.set_standing_delivery(dict(self.delivery_approval, text_sha256=sha256(owner["data"]["text"].encode()).hexdigest()))
+        self.assert_standing_refused(4, "--dry-run")
+        result = self.assert_standing_refused(9, "--decision", receipt)
+        self.assertIn("standing_delivery_approval", result.stderr)
+
+    def test_delivery_approval_reserves_grant_on_its_own_item_after_use(self):
+        self.standing_delivery()
+        self.write_json(self.task, {"id": "grant-item-audit", "role": "implement", "tier": "S", "high_risk": True})
+        audited = self.launch("--item", "527")
+        self.assertEqual(audited.returncode, 4, audited.stderr)
+        refused = self.record_decision("--item", "527", "--owner-ref", "e16159", "--dry-run")
+        self.assertIn("standing_delivery_approval", refused.stderr)
+        self.write_json(self.task, {"id": "T-delivery", "lineage": "new-video-cut", "role": "implement", "send_backs": 6})
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.set_standing_delivery(None)
+        self.write_json(self.task, {"id": "grant-item-audit", "role": "implement", "tier": "S", "high_risk": True})
+        refused = self.record_decision("--item", "527", "--owner-ref", "e16159")
+        self.assertIn("already claimed", refused.stderr)
+
+    def test_delivery_approval_checks_previous_claim_and_previous_writer_verdict(self):
+        task = self.standing_delivery(predecessor=False)
+        self.seed_repair_claim(5, dict(task, lineage="other-cut"))
+        self.assertIn("claimed predecessor", self.assert_standing_refused(4, "--dry-run").stderr)
+        claim = self.seed_repair_claim(5, dict(task, id="renamed"))
+        self.assertIn("same task and lineage", self.assert_standing_refused(4, "--dry-run").stderr)
+        claim.write_bytes(b"dispatch preflight v2\n")
+        self.assertIn("still in preflight", self.assert_standing_refused(4, "--dry-run").stderr)
+        self.seed_repair_claim(5, task)
+        row = self.outcome_predecessor(lineage=task["lineage"], quota_task=task["id"], repair_round=5)
+        self.env.pop("CONDUCTOR_REQUIRE_OUTCOME_FROM")
+        self.write_json(self.task, task)
+        refused = self.assert_standing_refused(2, "--dry-run")
+        self.assertIn("ended implement dispatch ctx_prev has no final outcome", refused.stderr)
+        states = json.loads(self.env["FAKE_RECOVERY_SHOWS"])
+        states["ctx_prev"]["dispatch"]["status"] = "running"
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps(states)
+        self.assertIn("previous writer ctx_prev is still active", self.assert_standing_refused(2).stderr)
+        self.env["FAKE_RECOVERY_SHOWS"] = "{}"
+        self.assertIn("Orca status unavailable", self.assert_standing_refused(2).stderr)
+        self.close_delivery_run(row)
+        self.assertEqual(self.launch("--dry-run").returncode, 0)
+        pending = dict(row, dispatch=None, dispatch_event="dispatch_attempt")
+        Path(self.env["ORCA_LEDGER"]).write_text(json.dumps(pending) + "\n", encoding="utf-8")
+        self.assertIn("previous repair round 5 has no confirmed launch", self.assert_standing_refused(2, "--dry-run").stderr)
+
+    def test_delivery_approval_respects_quota_pinning_and_disallows_handoff(self):
+        self.standing_delivery()
+        self.write_json(self.env["USAGE"], usage(anthropic=(.99, .99, 6 * DAY)))
+        self.assert_standing_refused(5)
+        self.write_json(self.env["USAGE"], self.native_usage())
+        for selector in ("devin/claude-opus-5-6:high", SONNET, SOL):
+            with self.subTest(selector=selector):
+                self.env["FIXTURE_QUOTA_TARGET"] = selector
+                self.assert_standing_refused(5)
+        self.assertFalse(self.repair_claim(6, lineage="new-video-cut").exists())
+        self.assertFalse((self.root / ".conductor/route-decisions").exists())
+        self.env.pop("FIXTURE_QUOTA_TARGET")
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        before = self.records("CALLS")
+        result = self.retry("--rate-limited")
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn("standing delivery approval prohibits handoff", result.stderr)
+        self.assertEqual(self.records("CALLS"), before)
+
+    def test_delivery_approval_respects_one_writer_round_claims_and_send_backs(self):
+        task = self.standing_delivery()
+        self.env["FAKE_OPEN_CLAUDE"] = "1"
+        result = self.assert_standing_refused(2, "--worktree", "id:" + self.env["FAKE_NEW_WORKTREE"])
+        self.assertIn("no open Claude agent", result.stderr)
+        self.assertFalse(self.repair_claim(6, lineage="new-video-cut").exists())
+        self.env.pop("FAKE_OPEN_CLAUDE")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.launch(), range(2)))
+        self.assertEqual(sorted(result.returncode for result in results), [0, 7],
+                         [result.stdout + result.stderr for result in results])
+        self.assertEqual(len(self.starts()), 1)
+        [opened] = [row for row in self.records("ORCA_LEDGER") if row["dispatch_event"] == "dispatch"]
+        self.close_delivery_run(opened)
+        refused = self.launch()
+        self.assertEqual(refused.returncode, 7, refused.stdout + refused.stderr)
+        self.assertIn("repair round 6 already claimed", refused.stderr)
+        self.seed_repair_claim(3, task)
+        for number in (4, 2, 0):
+            with self.subTest(number=number):
+                self.write_json(self.task, dict(task, send_backs=number))
+                refused = self.launch()
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                self.assertIn("send_backs_decreased", refused.stderr)
+        self.assertEqual(len(self.starts()), 1)
 
     def test_owner_approval_extends_exactly_one_round_and_preserves_opus(self):
         task = {"id": "T-repair", "lineage": "L-repair", "role": "implement", "tier": "S"}
