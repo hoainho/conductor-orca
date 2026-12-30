@@ -234,31 +234,36 @@ def prove(local, root, admins, durable, allowed):
 FILE_LIMIT = 1024**2
 ARCHIVE_LIMIT = 20 * FILE_LIMIT
 ARCHIVE_NAME = 'uncommitted.tar.gz'
+ARCHIVE_GLOB = 'uncommitted-*.tar.gz'
 
 def sensitive_path(path):
-    return any(p.casefold().startswith(('.env', 'credentials')) or p.casefold().endswith(('.pem', '.key'))
-               for p in path.parts)
+    for part in path.parts:
+        name = part.casefold()
+        if (name in {'id_rsa', 'id_ed25519', '.npmrc', '.netrc', 'auth.json', 'kubeconfig'}
+                or name.startswith(('.env', 'credentials', 'secrets.', 'token'))
+                or name.endswith(('.pem', '.key', '.p12'))
+                or name.startswith('service-account') and name.endswith('.json')):
+            return True
+    return False
 
 def archive_digest(path):
     with regular_file(path) as handle:
-        if os.fstat(handle.fileno()).st_size > ARCHIVE_LIMIT:
-            raise Unverified('uncommitted archive exceeds size limit')
         return file_digest(handle, 'sha256').hexdigest()
 
 def publish_uncommitted(proofs, folder, state, dest, unit, row):
     dirty = {repo: record for proof in proofs for repo, record in proof.dirty.items()}
     if not dirty:
         return None
-    tmp, target = folder / ARCHIVE_NAME, dest / ARCHIVE_NAME
+    tmp = folder / ARCHIVE_NAME
     manifests, skipped, checks, symlinks = {}, [], {}, {}
     remaining = ARCHIVE_LIMIT
     with directory_at(unit) as root, tmp.open('xb') as output:
         os.fchmod(output.fileno(), 0o600)
         with GzipFile(filename='', mode='wb', fileobj=output, mtime=0) as compressed, tarfile.open(
                 fileobj=compressed, mode='w|') as tar:
-            def add(name, data):
+            def add(name, data, mode=0o600):
                 entry = tarfile.TarInfo(name)
-                entry.mode, entry.size = 0o600, len(data)
+                entry.mode, entry.size = mode, len(data)
                 tar.addfile(entry, BytesIO(data))
 
             for checkout, (head, statuses) in sorted(dirty.items()):
@@ -281,8 +286,13 @@ def publish_uncommitted(proofs, folder, state, dest, unit, row):
                             else:
                                 if stat.S_ISLNK(info.st_mode):
                                     link = os.readlink(name, dir_fd=parent)
-                                    symlinks[str(path)] = link
-                                    checks[path] = (None, sha256(os.fsencode(link)).hexdigest())
+                                    data = os.fsencode(link)
+                                    if len(data) > FILE_LIMIT or len(data) > remaining:
+                                        reason = 'size-limit'
+                                    else:
+                                        symlinks[str(path)] = link
+                                        checks[path] = (None, sha256(data).hexdigest())
+                                        remaining -= len(data)
                                 elif not stat.S_ISREG(info.st_mode):
                                     raise Unverified('cannot archive a non-regular uncommitted file')
                                 elif info.st_size > FILE_LIMIT or info.st_size > remaining:
@@ -290,7 +300,7 @@ def publish_uncommitted(proofs, folder, state, dest, unit, row):
                                 else:
                                     data = uncommitted_data(parent, name, info.st_size)
                                     checks[path] = (len(data), sha256(data).hexdigest())
-                                    add(str(Path('files') / path), data)
+                                    add(str(Path('files') / path), data, stat.S_IMODE(info.st_mode) & 0o777)
                                     remaining -= len(data)
                     if reason is not None:
                         skipped.append(dict(path=str(path), reason=reason))
@@ -300,6 +310,7 @@ def publish_uncommitted(proofs, folder, state, dest, unit, row):
         os.fsync(output.fileno())
     row['uncommitted_skipped'] = skipped
     expected = archive_digest(tmp)
+    target = dest / f'uncommitted-{expected}.tar.gz'
     with directory_at(state) as base, open_parent(base, target.relative_to(state), create=True) as (parent, name):
         try:
             os.link(tmp, name, dst_dir_fd=parent, follow_symlinks=False)

@@ -53,6 +53,12 @@ elif args[:2] == ['orchestration', 'worker-list']:
     source = Path.home() / 'workers.json'
     workers = json.loads(source.read_text()) if source.exists() else []
     result = {'workers': workers, 'scope': {'source': 'all'}, 'page': {'total': len(workers)}}
+elif args[:2] == ['orchestration', 'worker-show']:
+    ident = args[args.index('--dispatch') + 1]
+    handoffs = json.loads((Path.home() / 'handoffs.json').read_text())
+    if ident not in handoffs or '--full' not in args:
+        sys.exit(92)
+    result = {'worker': {'dispatchId': ident}, 'handedOnTo': handoffs[ident]}
 else:
     sys.exit(90)
 print(json.dumps({'ok': True, 'result': result}))
@@ -422,10 +428,82 @@ class DailySweepTests(unittest.TestCase):
         self.assertFalse(report['deletions'])
         self.assertTrue(all(slot.exists() for slot in slots))
         entries = {row['path']: row for row in report['entries']}
-        for path in slots[:3]:
+        for path in (slots[0], slots[2]):
             self.assertIn('open-item', entries[str(path)]['reasons'])
+        self.assertEqual(entries[str(slots[1])]['reasons'], ['unknown-followup'])
         self.assertEqual(entries[str(slots[0])]['items'], [301, 4001])
         self.assertIn('process-active-or-unverified', entries[str(slots[3])]['reasons'])
+
+    def test_handoffs_end_to_end_unknown_item_unreadable_and_cycle(self):
+        names = ('verified', 'unknown', 'unreadable', 'cycle')
+        slots = self.old_slots(names, hours=25, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        handoffs = {}
+        linked = [dict(number=301 + i, status='done') for i in range(len(names))]
+        for worker in list(workers):
+            name = worker['dispatchId']
+            transferred = dict(agentTerminalHandle=None, projection={'resource': {'state': 'transferred'}})
+            worker.update(transferred)
+            middle, end = f'{name}:middle', f'{name}:end'
+            workers.append(dict(worker, dispatchId=middle, worktreeId=f'/other/{middle}'))
+            workers.append(dict(worker, dispatchId=end, worktreeId=f'/other/{end}', projection={}, agentTerminalHandle=end))
+            if name != 'unreadable':
+                handoffs[name] = middle
+            handoffs[middle] = name if name == 'cycle' else end
+            linked.append(dict(number=401 + names.index(name), status='done', links=[dict(kind='dispatch', ref=middle)]))
+            if name == 'verified':
+                linked.append(dict(number=501, status='done', links=[dict(kind='dispatch', ref=end)]))
+        worker_file.write_text(json.dumps(workers))
+        (self.home / 'handoffs.json').write_text(json.dumps(handoffs))
+        self.set_items(linked)
+        report = self.sweep_report('--apply')
+        self.assertEqual([slot.exists() for slot in slots], [False, True, True, True])
+        self.assertTrue(all(entry['reasons'] == ['unknown-followup'] for entry in report['entries'] if not entry['removed']))
+        self.assertEqual(report['item_attention_totals']['unknown-followup']['slots'], 3)
+        self.assertFalse(report['item_attention'])
+
+    def test_followup_company_comes_from_dispatch_worktree_and_items(self):
+        names = ('missing-terminal', 'ledger-pp', 'ledger-smart', 'workspace', 'linked-ledger', 'worker-company', 'item-company')
+        slots = self.old_slots(names, hours=25, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        ledger = self.state / 'orca-ledger.jsonl'
+        items = [dict(number=301 + i, status='done') for i in range(len(names))]
+        with ledger.open('a') as out:
+            for i, worker in enumerate(list(workers)):
+                name = worker['dispatchId']
+                terminal, followup = f'terminal-{name}', f'follows-{name}'
+                worker.update(agentTerminalHandle=terminal)
+                successor = dict(worker, dispatchId=followup, worktreeId='/w/unrelated')
+                if name == 'missing-terminal':
+                    successor.update(agentTerminalHandle=None, worktreeId=worker['worktreeId'])
+                if name == 'workspace':
+                    successor.update(worktreeId='/w/playpark-app')
+                if name == 'linked-ledger':
+                    worker.update(agentTerminalHandle=None)
+                    successor.update(worktreeId=worker['worktreeId'])
+                if name == 'worker-company':
+                    successor.update(company='smartosc')
+                workers.append(successor)
+                num = 500 + i
+                items.append(dict(number=num, status='waiting' if name == 'missing-terminal' else 'done',
+                                  company='playpark' if name == 'item-company' else None,
+                                  links=[dict(kind='dispatch', ref=followup)]))
+                if name.startswith('ledger-') or name == 'linked-ledger':
+                    out.write(json.dumps(dict(item=num, dispatch=followup if name != 'linked-ledger' else 'elsewhere',
+                                             checkpoint_id=f'other-{name}', company='smartosc' if name == 'ledger-smart' else 'playpark',
+                                             worktree_path=f'/other/{name}', dispatch_event='dispatch',
+                                             ts='2026-12-01T06:00:00Z')) + '\n')
+        worker_file.write_text(json.dumps(workers))
+        self.set_items(items)
+        report = self.sweep_report('--apply')
+        self.assertTrue(all(slot.exists() for slot in slots))
+        rows = {row['path']: row for row in report['entries']}
+        self.assertIn('open-item', rows[str(slots[0])]['reasons'])
+        for slot in slots[1:]:
+            self.assertIn('report-only-company', rows[str(slot)]['reasons'])
+            self.assertIn(rows[str(slot)]['company'], ('playpark', 'smartosc'))
 
     def test_closed_item_references_in_reports_close_notes_and_later_events(self):
         linked, noted, paged, plain = self.old_slots(('linked', 'noted', 'paged', 'plain'), hours=25)
@@ -439,28 +517,78 @@ class DailySweepTests(unittest.TestCase):
         self.assertEqual([unit.exists() for unit in (linked, noted, paged, plain)], [True, True, True, False])
         self.assertTrue(all('item-reference' in entry['reasons'] for entry in report['entries'] if not entry['removed']))
 
-    def test_qualifying_slot_archives_only_bounded_non_secret_git_changes(self):
-        [unit] = self.old_slots(('recoverable',), hours=25)
+    def git(self, *args):
+        result = self.command(['git', *args])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout.strip()
+
+    def dirty_repo(self, unit):
         repo = unit / 'repo'
         self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
                         GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
                         GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
-
-        def git(*args):
-            result = self.command(['git', *args])
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return result.stdout.strip()
-
-        git('init', '--initial-branch=fixture-base', str(repo))
+        self.git('init', '--initial-branch=fixture-base', str(repo))
         (repo / '.gitignore').write_text('ignored.tmp\n')
         (repo / 'tracked.txt').write_text('base\n')
-        git('-C', str(repo), 'add', '.')
-        git('-C', str(repo), 'commit', '-m', 'base')
-        head = git('-C', str(repo), 'rev-parse', 'HEAD')
+        self.git('-C', str(repo), 'add', '.')
+        self.git('-C', str(repo), 'commit', '-m', 'base')
+        return repo
+
+    def test_killed_compression_cleans_partial_stage_and_retries(self):
+        [unit] = self.old_slots(('killed',), hours=25)
+        repo = self.dirty_repo(unit)
+        (repo / 'tracked.txt').write_text('recover this')
+        source = self.toolkit / 'conductor_orca/disk_gc_git.py'
+        code = source.read_text()
+        needle = '                tar.addfile(entry, BytesIO(data))'
+        source.write_text(code.replace(needle, needle + '\n                os.kill(os.getpid(), 9)', 1))
+        try:
+            killed = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', '--apply'])
+        finally:
+            source.write_text(code)
+        self.assertEqual(killed.returncode, -signal.SIGKILL, killed.stdout + killed.stderr)
+        self.assertTrue(list((self.state / '.sweep-stage').glob('*/uncommitted.tar.gz')))
+        self.assertTrue(unit.exists())
+        report = self.sweep_report('--apply')
+        self.assertFalse(unit.exists())
+        self.assertFalse(report['stage_leftovers'])
+        self.assertFalse(list((self.state / '.sweep-stage').iterdir()))
+
+    def test_archive_republished_after_restore_at_exact_input_limit(self):
+        [unit] = self.old_slots(('republish',), hours=25)
+        repo = self.dirty_repo(unit)
+        self.set_items([dict(number=301, status='done', reopen_on_show=3)])
+        first = b'x' * (1024**2)
+        (repo / 'tracked.txt').write_bytes(first)
+        kept = self.sweep_report('--apply')
+        self.assertTrue(unit.exists())
+        old = Path(kept['entries'][0]['uncommitted_archive'])
+        self.set_items([dict(number=301, status='done')])
+        for index in range(19):
+            (repo / f'part-{index}').write_bytes(os.urandom(1024**2))
+        replacement = os.urandom(1024**2)
+        (repo / 'tracked.txt').write_bytes(replacement)
+        removed = self.sweep_report('--apply')
+        [row] = removed['deletions']
+        new = Path(row['uncommitted_archive'])
+        self.assertNotEqual(old, new)
+        self.assertGreater(new.stat().st_size, 20 * 1024**2)
+        self.assertFalse(unit.exists())
+        for archive, data in ((old, first), (new, replacement)):
+            with tarfile.open(archive) as saved:
+                self.assertEqual(saved.extractfile('files/repo/tracked.txt').read(), data)
+
+    def test_qualifying_slot_archives_only_bounded_non_secret_git_changes(self):
+        [unit] = self.old_slots(('recoverable',), hours=25)
+        repo = self.dirty_repo(unit)
+        head = self.git('-C', str(repo), 'rev-parse', 'HEAD')
+        secrets = ('.env.local', 'tls.pem', 'local.key', 'credentials.json', 'id_rsa', 'id_ed25519',
+                   '.npmrc', '.netrc', 'cert.p12', 'secrets.yaml', 'service-account-prod.json', 'auth.json',
+                   'token.txt', 'kubeconfig')
         for name, content in (('tracked.txt', 'changed'), ('new.py', 'print(1)'), ('ignored.tmp', 'ignored'),
-                              ('.env.local', 'excluded'), ('tls.pem', 'excluded'), ('local.key', 'excluded'),
-                              ('credentials.json', 'excluded')):
+                              *((name, 'excluded') for name in secrets)):
             (repo / name).write_text(content)
+        (repo / 'new.py').chmod(0o751)
         with (repo / 'oversize').open('wb') as handle:
             handle.truncate(1024**2 + 1)
         for index in range(21):
@@ -469,8 +597,8 @@ class DailySweepTests(unittest.TestCase):
         report = self.sweep_report('--apply')
         [row] = report['deletions']
         self.assertFalse(unit.exists())
-        archive = unit.parent / 'uncommitted.tar.gz'
-        self.assertEqual(row['uncommitted_archive'], str(archive))
+        archive = Path(row['uncommitted_archive'])
+        self.assertRegex(archive.name, r'^uncommitted-[a-f0-9]{64}\.tar\.gz$')
         self.assertEqual(Path(row['bundles'][0]).parent, archive.parent)
         self.assertLessEqual(archive.stat().st_size, 20 * 1024**2)
         skipped = {entry['path']: entry['reason'] for entry in row['uncommitted_skipped']}
@@ -483,10 +611,11 @@ class DailySweepTests(unittest.TestCase):
                 self.assertEqual(restored.read_bytes(), content)
             self.assertFalse(set('files/' + name for name in skipped).intersection(saved.getnames()))
             self.assertNotIn('files/repo/ignored.tmp', saved.getnames())
+            self.assertEqual(saved.getmember('files/repo/new.py').mode, 0o751)
         self.assertEqual(skipped['repo/oversize'], 'size-limit')
         self.assertEqual(skipped['repo/z-chunk-19'], 'size-limit')
         self.assertEqual(skipped['repo/z-chunk-20'], 'size-limit')
-        for name in ('.env.local', 'tls.pem', 'local.key', 'credentials.json'):
+        for name in secrets:
             self.assertEqual(skipped['repo/' + name], 'secret-like')
 
     def approval_file(self, *, mismatch=None):

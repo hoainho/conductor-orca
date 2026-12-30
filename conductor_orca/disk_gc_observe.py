@@ -30,6 +30,8 @@ class Worker:
     active: bool
     checkpoint: str | None
     terminal: str | None
+    transferred: bool
+    company: str | None
 
 
 def workspace_path(value):
@@ -45,7 +47,7 @@ def worker_inventory(local, previous=None):
     for attempt in range(3 + (previous is not None)):
         try:
             rows = worker_pages(local, previous if not attempt else None)
-            return Workers(rows, previous.full_at if previous is not None and not attempt else time.monotonic())
+            return Workers(rows, previous.full_at if previous is not None and not attempt else time.monotonic(), local)
         except InventoryDrift:
             if attempt == 2 + (previous is not None):
                 raise
@@ -79,7 +81,10 @@ def worker_pages(local, previous):
             terminal = row.get("agentTerminalHandle")
             rows[ident] = Worker(roots, status not in TERMINAL_DISPATCH or state not in SETTLED_WORKER,
                                  checkpoint.lower() if isinstance(checkpoint, str) else None,
-                                 terminal if isinstance(terminal, str) and terminal else None)
+                                 terminal if isinstance(terminal, str) and terminal else None,
+                                 any(object_field(row, *keys) == 'transferred' for keys in (
+                                     ('projection', 'resource', 'state'), ('resource', 'state'))),
+                                 ownership_company(row))
         cursor = object_field(response, "page", "nextCursor")
         more = object_field(response, "page", "hasMore")
         if cursor and (not isinstance(cursor, str) or cursor in cursors or not batch or len(rows) >= total or more is False):
@@ -91,8 +96,9 @@ def worker_pages(local, previous):
         cursors.add(cursor)
 
 class Workers:
-    def __init__(self, rows, full_at):
-        self.rows, self.full_at = rows, full_at
+    def __init__(self, rows, full_at, local):
+        self.rows, self.full_at, self.local = rows, full_at, local
+        self.handoffs = {}
         active = [w for w in rows.values() if w.active]
         self.active_roots = {root for w in active for root in w.roots}
         self.active_checkpoints = {w.checkpoint for w in active if w.checkpoint}
@@ -104,17 +110,43 @@ class Workers:
             for root in worker.roots:
                 self.worktrees[root].add(ident)
 
+    def handed_on_to(self, ident):
+        if ident not in self.handoffs:
+            try:
+                result = self.local.orca('orchestration', 'worker-show', '--dispatch', ident, '--full', timeout=10)
+                successor = result.get('handedOnTo')
+                if (object_field(result, 'worker', 'dispatchId') != ident
+                        or not isinstance(successor, str) or not successor):
+                    successor = None
+            except Unverified:
+                successor = None
+            self.handoffs[ident] = successor
+        return self.handoffs[ident]
+
     def followups(self, dispatches, linked):
-        related = set(dispatches)
-        for ident in dispatches:
-            if (worker := self.rows.get(ident)) is not None:
+        pending, related, unknown = list(dispatches), set(), False
+        while pending:
+            ident = pending.pop()
+            chain = set()
+            while ident not in related:
+                related.add(ident)
+                chain.add(ident)
+                worker = self.rows.get(ident)
+                if not worker:
+                    unknown = True
+                    break
                 if worker.terminal:
-                    related.update(self.terminals[worker.terminal])
-                else:
-                    # Older inventory rows lack handles. Only use worktree matches with confirmed item links.
-                    for root in worker.roots:
-                        related.update(self.worktrees[root].intersection(linked))
-        return related
+                    pending.extend(self.terminals[worker.terminal] - related)
+                for root in worker.roots:
+                    pending.extend(peer for peer in self.worktrees[root].intersection(linked) - related
+                                   if not worker.terminal or not self.rows[peer].terminal)
+                if not worker.transferred:
+                    break
+                ident = self.handed_on_to(ident)
+                if not ident or ident in chain:
+                    unknown = True
+                    break
+        return related, unknown
 
     def busy(self, path, entry):
         if self.unbound or not self.active_checkpoints.isdisjoint(entry.checkpoints):
@@ -224,6 +256,24 @@ class Items:
     paths: set
     closed_at: dict
     linked: dict
+    ownership: dict
+
+def ownership_company(row):
+    for value in (row.get('company'), object_field(row, 'dispatch', 'company'),
+                  object_field(row, 'projection', 'company')):
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+def ownership_fields(item):
+    for key in ('company', 'worktree', 'worktree_path', 'worktreePath', 'workspace', 'title'):
+        if isinstance(value := item.get(key), str):
+            yield value
+    links = item.get('links')
+    for link in links if isinstance(links, list) else ():
+        if isinstance(link, dict) and link.get('kind') in ('worktree', 'workspace'):
+            if isinstance(ref := link.get('ref'), str):
+                yield ref
 
 def dispatch_links(data):
     if isinstance(data, dict):
@@ -236,7 +286,7 @@ def dispatch_links(data):
             yield from dispatch_links(value)
 
 def item_activity(local, state, num):
-    paths, linked, seen = set(), set(), set()
+    paths, linked, seen, ownership = set(), set(), set(), set()
     after, closed, latest_close, latest_open = None, True, 0, 0
     while True:
         response = local.orca("bot", "item", str(num), *(("--after", after) if after else ()),
@@ -245,6 +295,7 @@ def item_activity(local, state, num):
         if item_number(object_field(item, "number")) != num or not isinstance(events, list):
             raise Unverified("item activity unavailable")
         closed &= item.get("status") in CLOSED
+        ownership.update(ownership_fields(item))
         if type(stamp := item.get("closedAt")) is int and stamp > 0:
             latest_close = max(latest_close, stamp)
         for event in events:
@@ -261,13 +312,13 @@ def item_activity(local, state, num):
             linked.update(dispatch_links(data))
         after = response.get("nextCursor")
         if not after:
-            return paths, linked, latest_close / 1000 if closed and latest_close > latest_open else None
+            return paths, linked, latest_close / 1000 if closed and latest_close > latest_open else None, ownership
         if not isinstance(after, str) or after in seen or not events:
             raise Unverified("item activity cursor invalid")
         seen.add(after)
 
 def item_inventory(local, state):
-    paths, numbers, closed_at, linked = set(), set(), {}, defaultdict(set)
+    paths, numbers, closed_at, linked, ownership = set(), set(), {}, defaultdict(set), defaultdict(set)
     rows = local.orca("bot", "list", timeout=10).get("bots")
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise Unverified("local bot list unavailable")
@@ -286,6 +337,7 @@ def item_inventory(local, state):
                 if not (num := item_number(object_field(item, "number"))) or not isinstance(item.get("status"), str):
                     raise Unverified("invalid open item")
                 numbers.add(num)
+                ownership[num].update(ownership_fields(item))
                 collect_references(item, state, paths)
                 for ident in dispatch_links(item):
                     linked[ident].add(num)
@@ -298,9 +350,10 @@ def item_inventory(local, state):
 
     ordered = sorted(numbers)
     with ThreadPoolExecutor(max_workers=4) as readers:
-        for num, (refs, dispatches, stamp) in zip(ordered, readers.map(lambda n: item_activity(local, state, n), ordered)):
+        for num, (refs, dispatches, stamp, signals) in zip(ordered, readers.map(lambda n: item_activity(local, state, n), ordered)):
             paths.update(refs)
             closed_at[num] = stamp
+            ownership[num].update(signals)
             for ident in dispatches:
                 linked[ident].add(num)
-    return Items(paths, closed_at, linked)
+    return Items(paths, closed_at, linked, ownership)
