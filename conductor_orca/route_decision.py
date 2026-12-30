@@ -504,8 +504,9 @@ def _delegate_events(item):
 
 def _readable_question(question):
     text = question.get("prompt") if isinstance(question, dict) else question
-    # Zero-width characters are not whitespace to strip(), but nobody can read them.
-    return isinstance(text, str) and any(char.isprintable() and not char.isspace() for char in text)
+    # Marks, symbols and zero-width characters can be invisible alone. The Hangul fillers are letters, but blank.
+    return isinstance(text, str) and any(unicodedata.category(char)[0] in "LN" and char not in "\u115f\u1160\u3164\uffa0"
+                                         for char in text)
 
 
 def _delegate_question(item, question_ref, bot_id):

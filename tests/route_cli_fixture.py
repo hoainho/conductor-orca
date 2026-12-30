@@ -35,7 +35,7 @@ def fail_after_start(fault, dispatch, home):
             broken = os.path.samestat(os.fstat(fd), guard)
             close(fd)
             if broken:
-                raise OSError(5, "guard close failed")
+                raise RuntimeError if "runtime" in fault else OSError(5, "guard close failed")
 
         os.close = failing
 
