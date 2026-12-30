@@ -72,13 +72,13 @@
     ]
   },
   "env": {
-    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/scratch",
+    "CONDUCTOR_SCRATCH_DIR": "/Users/hoainho/.conductor/claude-dispatch/57ab5acb-43a8-44c8-863d-702e21821e72/scratch",
     "CONDUCTOR_TASK_ID": "gate-delegated-approval-487-fix3",
-    "CONDUCTOR_DISPATCH_ID": "867badc2-6dee-4b44-8989-28eac610ba8e",
+    "CONDUCTOR_DISPATCH_ID": "57ab5acb-43a8-44c8-863d-702e21821e72",
     "CONDUCTOR_SCOPE_MODE": "exact",
     "CONDUCTOR_SCOPE_REQUIRED": "1",
-    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/run.json",
-    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/867badc2-6dee-4b44-8989-28eac610ba8e/scope.json",
+    "CONDUCTOR_RUN_FILE": "/Users/hoainho/.conductor/claude-dispatch/57ab5acb-43a8-44c8-863d-702e21821e72/run.json",
+    "CONDUCTOR_SCOPE_FILE": "/Users/hoainho/.conductor/claude-dispatch/57ab5acb-43a8-44c8-863d-702e21821e72/scope.json",
     "CONDUCTOR_HOOK_FLAGS": "/Users/hoainho/.conductor/hook-flags.jsonl"
   }
 }

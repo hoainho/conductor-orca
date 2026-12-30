@@ -239,7 +239,8 @@ if verb == "worker-start":
             receipt["launch"] = {"effective": {"agent": "omp", "model": os.environ["FAKE_START_MODEL"]}}
         if "FAKE_START_LAUNCH" in os.environ:
             receipt["launch"] = json.loads(os.environ["FAKE_START_LAUNCH"])
-        print(json.dumps({"ok": True, "result": receipt}))
+        receipt.update(json.loads(os.environ.get("FAKE_START_IDS", "{}")))
+        print(json.dumps({"ok": json.loads(os.environ.get("FAKE_START_OK", "true")), "result": receipt}))
         sys.exit(0 if state == "ready" else 1)
     if os.environ.get("FAKE_NO_START_RECEIPT"):
         sys.exit(1)
@@ -273,7 +274,8 @@ if verb == "worker-start":
         receipt["effects"] = [{"kind": "worktree", "action": action, "id": os.environ["FAKE_NEW_WORKTREE"]}]
     if state == "outcome_unknown":
         receipt.update(stage="turn_start_unobserved", turnStart="unobserved")
-    print(json.dumps({"ok": True, "result": receipt}))
+    receipt.update(json.loads(os.environ.get("FAKE_START_IDS", "{}")))
+    print(json.dumps({"ok": json.loads(os.environ.get("FAKE_START_OK", "true")), "result": receipt}))
     sys.exit(0 if state == "ready" else 1)
 elif verb == "worker-show":
     if "FAKE_RELEASE_SHOW" in os.environ:
@@ -5287,6 +5289,100 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(self.records("ORCA_LEDGER"), [])
                 self.assert_delegated_repair_spent(decision, before + 1)
 
+    def assert_delegated_start_named(self, selector, dispatch_id, case, messages, *, recorded=False, **env):
+        """An accepted start followed by an unexpected error: exit 7 with the ID, the receipt, and never a refusal."""
+        decision, before = self.delegated_repair(selector, case), len(self.starts())
+        with patch.dict(self.env, env):
+            result = self.launch("--decision", decision)
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        for message in (f"Orca accepted {dispatch_id}", *messages):
+            self.assertIn(message, result.stderr)
+        self.assertEqual(result.stdout.count(f'"dispatchId": "{dispatch_id}"'), 1, result.stdout)
+        self.assertEqual([(row["dispatch_event"], row["dispatch"]) for row in self.records("ORCA_LEDGER")],
+                         [("dispatch", dispatch_id)] if recorded else [])
+        self.assert_delegated_repair_spent(decision, before + 1)
+        return result
+
+    def test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step(self):
+        for selector, dispatch_id in ((SONNET, "ctx_old"), (SOL, "ctx_plan")):
+            for case, value, cause in (("index", "!!int ''", "string index out of range"),
+                                       ("nesting", "[" * 550 + "]" * 550, "maximum recursion depth exceeded")):
+                with self.subTest(selector=selector, case=case):
+                    config = self.root / f"{case}.yml"
+                    config.write_text(f"modelRoles: {{default: {value}}}\n", encoding="utf-8")
+                    result = self.assert_delegated_start_named(
+                        selector, dispatch_id, case, [f"ledger write failed: {cause}"], OMP_CONFIG=str(config))
+                    self.assertNotIn("cleanup failed", result.stderr)
+            with self.subTest(selector=selector, case="TypeError"):
+                result = self.assert_delegated_start_named(
+                    selector, dispatch_id, "type", ["ledger write failed: policy is not an object"],
+                    FIXTURE_START_FAULT="provenance")
+                self.assertNotIn("cleanup failed", result.stderr)
+
+    def test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup(self):
+        for selector, dispatch_id in ((SONNET, "ctx_old"), (SOL, "ctx_plan")):
+            with self.subTest(selector=selector, case="cleanup"):
+                result = self.assert_delegated_start_named(
+                    selector, dispatch_id, "cleanup", ["cleanup failed: RuntimeError()"], recorded=True,
+                    FIXTURE_START_FAULT="guard-runtime")
+                self.assertNotIn("ledger write failed", result.stderr)
+            with self.subTest(selector=selector, case="both"):
+                self.assert_delegated_start_named(
+                    selector, dispatch_id, "both", ["ledger write failed: [Errno 28]", "cleanup failed: RuntimeError()"],
+                    FIXTURE_START_FAULT="ledger+guard-runtime")
+
+    MALFORMED_STARTS = ({"FAKE_START_IDS": '{"dispatchId": " "}'}, {"FAKE_START_IDS": '{"taskId": " "}'},
+                        {"FAKE_START_OK": '"false"'})
+
+    def test_delegated_run_does_not_confirm_a_malformed_start_receipt(self):
+        for selector in (SONNET, SOL):
+            for env in self.MALFORMED_STARTS:
+                with self.subTest(selector=selector, env=env):
+                    decision, before = self.delegated_repair(selector, "malformed"), len(self.starts())
+                    with patch.dict(self.env, env):
+                        result = self.launch("--decision", decision)
+                    self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                    self.assertIn("did not confirm a worker start", result.stderr)
+                    self.assertEqual(result.stdout.count('"dispatchId": '), 1, result.stdout)
+                    [row] = self.records("ORCA_LEDGER")
+                    self.assertEqual((row["dispatch_event"], row["dispatch"], row["outcome"]),
+                                     ("dispatch_refused", None, "failed"))
+                    self.assert_delegated_repair_spent(decision, before + 1)
+
+    def test_run_without_a_delegated_receipt_reads_the_start_receipt_as_before(self):
+        for env in self.MALFORMED_STARTS:
+            with self.subTest(env=env):
+                Path(self.env["ORCA_LEDGER"]).unlink(missing_ok=True)
+                with patch.dict(self.env, env):
+                    result = self.launch()
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")], ["dispatch"])
+
+    def test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object(self):
+        for value in ([], False, "", 0):
+            for launch in (value, {"effective": value}):
+                with self.subTest(launch=launch):
+                    decision, before = self.delegated_repair(SOL, "fields"), len(self.starts())
+                    with patch.dict(self.env, FAKE_START_LAUNCH=json.dumps(launch)):
+                        result = self.launch("--decision", decision)
+                    self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+                    self.assertIn("did not confirm the selected launch model for ctx_plan", result.stderr)
+                    [row] = self.records("ORCA_LEDGER")
+                    self.assertEqual((row["dispatch_event"], row["dispatch"], row["model_launched"]),
+                                     ("dispatch", "ctx_plan", None))
+                    self.assert_delegated_repair_spent(decision, before + 1)
+
+    def test_delegated_omp_run_accepts_a_missing_or_null_launch_field(self):
+        for env in ({}, *({"FAKE_START_LAUNCH": text} for text in ("null", "{}", '{"effective": null}'))):
+            with self.subTest(env=env):
+                decision = self.delegated_repair(SOL, "omitted")
+                with patch.dict(self.env, env):
+                    result = self.launch("--decision", decision)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                [row] = self.records("ORCA_LEDGER")
+                self.assertEqual((row["dispatch"], row["model_launched"]), ("ctx_plan", SOL))
+
     def test_delegated_run_records_a_refusal_when_the_start_receipt_is_not_text(self):
         for selector in (SONNET, SOL):
             with self.subTest(selector=selector):
@@ -5432,9 +5528,13 @@ class DispatchTest(unittest.TestCase):
                 self.env.pop("FAKE_DELEGATION_PAGE", None)
 
     GOOD_QUESTIONS = ("Run?", {"prompt": "Run?"},
-                      {"prompt": "Run?", "options": [{"label": "Yes"}, {"label": "No"}], "recommended": 0})
+                      {"prompt": "Run?", "options": [{"label": "Yes"}, {"label": "No"}], "recommended": 0},
+                      *(unicodedata.normalize(form, "Ch\u1ea1y \u0111\u01b0\u1ee3c kh\u00f4ng?") for form in ("NFC", "NFD")),
+                      "\u0e40\u0e23\u0e34\u0e48\u0e21\u0e44\u0e14\u0e49\u0e44\u0e2b\u0e21?", "\u2705 Run\ufe0f?", "2?")
     BAD_QUESTIONS = ({"prompt": "  "}, {"prompt": None}, {"prompt": 5}, {"prompt": ["Run?"]}, {"irrelevant": True}, {},
-                     {"question": "Run?"}, "", " ", "\u200b", {"prompt": "\u200b\ufeff"}, None, 5, True, ["Run?"])
+                     {"question": "Run?"}, "", " ", "\u200b", {"prompt": "\u200b\ufeff"}, None, 5, True, ["Run?"],
+                     # No letter or number: joiner, variation selector, blank Braille, punctuation, then the Hangul fillers.
+                     "\u034f", {"prompt": "\ufe0f"}, "\u2800", "?!", "\u115f", "\u1160", {"prompt": "\u3164"}, "\uffa0")
 
     def test_delegate_accepts_every_readable_question_shape(self):
         for question in self.GOOD_QUESTIONS:
