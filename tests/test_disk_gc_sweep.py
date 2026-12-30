@@ -314,6 +314,13 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(self.deletions(self.sweep('--apply')))
         self.assertTrue(target.exists())
 
+    def test_done_quiet_hours_rejects_values_below_minimum_or_not_integers(self):
+        for value in (23, 24.0, '24', True, None):
+            with self.subTest(value=value):
+                self.settings['done_quiet_hours'] = value
+                doc = self.sweep(status=1)
+                self.assertIn('done_quiet_hours', doc['errors'][0])
+
     def test_approval_validation_changed_unit_and_unknown(self):
         self.launch('seed', 'seed', item=257)
         self.workers.append(self.worker('seed'))

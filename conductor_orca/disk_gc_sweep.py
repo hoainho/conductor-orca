@@ -17,7 +17,7 @@ import time
 from . import common, ledger
 from .disk_gc import DAY, atomic_report, directory_at, disk_lock, dispatch_index, ledger_time
 from .disk_gc_git import Durable, ShallowUnpushed, alternate_sources, durable_refs, git_history, publish_bundles, regular_file
-from .disk_gc_observe import dispatched_time, mentions, open_item_paths, process_snapshot, worker_inventory
+from .disk_gc_observe import dispatched_time, item_is_closed, mentions, open_item_paths, process_snapshot, worker_inventory
 from .disk_gc_references import References, Unverified
 from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
 
@@ -41,6 +41,7 @@ class Policy:
     patterns: dict
     expiry: datetime | None
     days: int
+    done_hours: int | None
 
     def private(self, value):
         return next((c for c, ps in self.patterns.items() if c in value.casefold() or any(p.search(value) for p in ps)), None)
@@ -55,13 +56,17 @@ def retention(path):
             raise Unverified('invalid retention list')
         return rows
     expiry, days = raw.get('slots_expire_from', ''), raw.get('slot_quiet_days', 7)
+    done_hours = raw.get('done_quiet_hours')
+    if 'done_quiet_hours' in raw and (type(done_hours) is not int or done_hours < 24):
+        raise Unverified('done_quiet_hours must be an integer of at least 24')
     stamp = ledger_time(expiry)
     if expiry != '' and stamp is None or type(days) is not int or days < 7 or set(patterns) - set(PRIVATE):
         raise Unverified('invalid retention cutoff, quiet days or privacy patterns')
     approved = all(isinstance(raw.get(k), str) and raw[k].strip() for k in ('approved_by', 'approved_ref'))
     try:
         return Policy(approved, tuple(map(Path, strings(raw.get('durable_repos', [])))),
-                      {c: tuple(re.compile(p, re.I) for p in strings(patterns.get(c, []))) for c in PRIVATE}, stamp, days)
+                      {c: tuple(re.compile(p, re.I) for p in strings(patterns.get(c, []))) for c in PRIVATE},
+                      stamp, days, done_hours)
     except re.error as exc:
         raise Unverified('invalid privacy pattern') from exc
 
@@ -261,6 +266,18 @@ class Observations:
         self.local, self.state, self.policy, self.report = local, state, policy, report
         self.read_at = self.process_at = float('-inf')
         self.slow, self.workers, self.processes = (None, None), None, None
+        self.closed = {}
+
+    def all_closed(self, items, *, refresh=False):
+        for item in sorted(items):
+            if refresh or item not in self.closed:
+                try:
+                    self.closed[item] = item_is_closed(self.local, item)
+                except ERRORS:
+                    self.closed[item] = False  # Unverified status cannot shorten the existing quiet period.
+            if not self.closed[item]:
+                return False
+        return bool(items)
 
     def read(self, after=None, *, hook=False):
         local, state, report = self.local, self.state, self.report
@@ -292,7 +309,7 @@ class Observations:
             report['apply_refused'].append('required observation unavailable' if None in obs else 'ledger has no launches')
         return obs
 
-def plan(path, tree, state, policy, obs, approved, now):
+def plan(path, tree, state, policy, obs, approved, now, all_closed):
     bindings, keep, workers, processes, refs = obs
     hook, slot = path.parent == state, path.parent.parent == state / 'claude-dispatch'
     item = path.parent.name if slot else path.name
@@ -303,14 +320,12 @@ def plan(path, tree, state, policy, obs, approved, now):
         reasons.add('report-only-company')
     elif not hook and company == 'unknown':
         reasons.add('unknown-company')
-    age = (now - tree.newest / 1e9) / DAY
+    age = now - tree.newest / 1e9
     source = 'hook-state' if hook else 'approval' if path in approved else None
     if slot and policy.expiry is not None and owner.first:
         stamp, first_company = owner.first
         if first_company in PERSONAL and company == first_company and stamp is not None and stamp >= policy.expiry:
             source = source or 'slot'
-    if age < (policy.days if source == 'slot' else 7):
-        reasons.add('recent')
     fingerprint, drop = approved.get(path, (None, False))
     if fingerprint and fingerprint != tree.fingerprint():
         reasons.add('approval-changed')
@@ -328,18 +343,25 @@ def plan(path, tree, state, policy, obs, approved, now):
     git_reason = '; '.join(r if r == 'git-bundle-file' else 'nonphysical .git marker' for r in sorted(blockers)) or None
     if drop:
         reasons -= blockers
-    return dict(path=str(path), company=company, items=sorted(owner.items), age_days=age, drop_git=drop, git_reason=git_reason,
-                allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source,
+    rule = 'slot-quiet' if source == 'slot' else source
+    quiet = policy.days * DAY if source == 'slot' else 3600 if source == 'approval' else 7 * DAY
+    if (not reasons and source == 'slot' and policy.done_hours is not None
+            and policy.done_hours * 3600 <= age < quiet and all_closed(owner.items)):
+        rule, quiet = 'slot-done', policy.done_hours * 3600
+    if age < quiet:
+        reasons.add('recent')
+    return dict(path=str(path), company=company, items=sorted(owner.items), age_days=age / DAY, drop_git=drop, git_reason=git_reason,
+                allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source, rule=rule,
                 git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
                 removed=False, reasons=sorted(reasons))
 
-def scan_unit(fd, path, state, policy, mounts, apply, obs, approved, now):
+def scan_unit(fd, path, state, policy, mounts, apply, obs, approved, now, all_closed):
     hook = path.parent == state
     for retry in (False, True):
         try:
             with open_parent(fd, path.relative_to(state)) as (parent, name):
                 tree = inventory(path, parent, name, policy, mounts, strong=apply, hook=hook)
-                row = plan(path, tree, state, policy, obs, approved, now)
+                row = plan(path, tree, state, policy, obs, approved, now, all_closed)
                 if hook and not row['reasons']:
                     try:
                         with hook_lock(parent, name, False):
@@ -396,6 +418,9 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
         if retention(config_path) != policy or approvals(approval_path, units) != approved:
             raise Unverified('retention or approval changed during sweep')
 
+    def currently_closed(items):
+        return cache.all_closed(items, refresh=True)
+
     check_authorization()
     obs = cache.read(hook=hook)
     if report['apply_refused']:
@@ -404,7 +429,7 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
     with open_parent(stage.root, relative) as (parent, name):
         with hook_lock(parent, name, True) if hook else nullcontext():
             tree = inventory(path, parent, name, policy, mounts, strong=True, hook=hook)
-            fresh = plan(path, tree, state, policy, obs, approved, now)
+            fresh = plan(path, tree, state, policy, obs, approved, now, cache.all_closed)
             if tree.signature != original.signature or tree.newest != original.newest:
                 return [*fresh['reasons'], 'changed-before-stage']
             if fresh['reasons'] or fresh['kind'] != row['kind']:
@@ -429,13 +454,13 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                         return ['changed-before-stage']
                     check_authorization()
                     obs = (obs[0], read_keep(state / 'keep.tsv'), *obs[2:])
-                    if reasons := plan(path, tree, state, policy, obs, approved, now)['reasons']:
+                    if reasons := plan(path, tree, state, policy, obs, approved, now, currently_closed)['reasons']:
                         return reasons
                     stage.move(parent, name, relative, inode, fd)
                 try:
                     last = cache.read(after=obs, hook=hook)
-                    final = plan(path, tree, state, policy, last, approved, now)
                     after = inventory(folder / 'payload', fd, 'payload', policy, mount_points(), strong=True, hook=hook)
+                    final = plan(path, tree, state, policy, last, approved, now, currently_closed)
                     reasons = final['reasons']
                     if report['apply_refused'] or final['kind'] != row['kind']:
                         reasons.append('protection-changed-after-stage')
@@ -455,7 +480,7 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                     return reasons
                 stage.mark(fd)
                 wipe(fd, 'payload')
-                row['removed'] = True
+                row.update(removed=True, rule=final['rule'])
     return []
 
 def bundle_bytes(state):
@@ -546,7 +571,7 @@ def sweep(local, args):
             mounts, plans, blind = mount_points(), [], False
             for path in sorted(units | restored):
                 try:
-                    tree, row = scan_unit(fd, path, state, policy, mounts, apply, obs, approved, now)
+                    tree, row = scan_unit(fd, path, state, policy, mounts, apply, obs, approved, now, cache.all_closed)
                     if path in conflicts or path in restored:
                         row['reasons'].append('stage-conflict' if path in conflicts else 'recovered-stage')
                     report['entries'].append(row)

@@ -18,12 +18,26 @@ from pathlib import Path
 args = sys.argv[1:]
 fixture = Path.home() / 'source-faults.json'
 faults = json.loads(fixture.read_text()) if fixture.exists() else ()
+item_data = Path.home() / 'items.json'
+items = json.loads(item_data.read_text()) if item_data.exists() else {}
 if args[:2] == ['bot', 'list']:
     if 'open items' in faults:
         sys.exit(90)
     result = {'bots': [{'id': 'nho'}]}
 elif args[:3] == ['bot', 'item', 'list']:
-    result = {'items': []}
+    result = {'items': [item for item in items.values() if item['status'] not in ('done', 'canceled')]}
+elif args[:3] == ['bot', 'item', 'show']:
+    number = args[args.index('--environment') + 2]
+    item = items.get(number)
+    if item is None or item.get('unavailable'):
+        sys.exit(91)
+    if 'reopen_on_show' in item:
+        counter = Path.home() / ('item-' + number + '-reads')
+        count = int(counter.read_text()) + 1 if counter.exists() else 1
+        counter.write_text(str(count))
+        if count >= item['reopen_on_show']:
+            item['status'] = 'in_progress'
+    result = {'item': item, 'events': []}
 elif args[:2] == ['orchestration', 'worker-list']:
     if fixture.exists():
         with (Path.home() / 'calls').open('a') as calls:
@@ -278,7 +292,7 @@ class DailySweepTests(unittest.TestCase):
         (self.state / 'keep.tsv').write_text('item:300\ttest\towner\t2026-12-28\n')
         return config
 
-    def old_slots(self, names):
+    def old_slots(self, names, *, hours=216, owners=None):
         config = self.install_real_sweep()
         config.update(approved_by='owner', approved_ref='item:393', slots_expire_from='2000-01-01T00:00:00Z', durable_repos=[])
         (self.toolkit / 'config/retention.json').write_text(json.dumps(config))
@@ -287,7 +301,7 @@ class DailySweepTests(unittest.TestCase):
         code = core.read_text()
         stamp = 'time.time()'
         self.assertEqual(code.count(stamp), 2)
-        core.write_text(code.replace(stamp, '(time.time() + 9 * DAY)'))
+        core.write_text(code.replace(stamp, f'(time.time() + {hours} * 3600)'))
         slots, ledger, workers = [], [], []
         for name in names:
             path = self.state / 'claude-dispatch' / name / 'scratch'
@@ -295,13 +309,151 @@ class DailySweepTests(unittest.TestCase):
             (path / 'payload').write_text('fixture')
             slots.append(path)
             workspace = f'/work/{name}'
-            ledger.append(dict(checkpoint_id=name, dispatch=name, dispatch_event='dispatch', company='personal',
-                               item=301, ts='2026-12-01T06:00:00Z', worktree_path=workspace))
+            number, company = owners[name] if owners else (301, 'personal')
+            ledger.append(dict(checkpoint_id=name, dispatch=name, dispatch_event='dispatch', company=company,
+                               item=number, ts='2026-12-01T06:00:00Z', worktree_path=workspace))
             workers.append(dict(dispatchId=name, dispatchStatus='completed', workerState='succeeded',
                                 worktreeId=workspace))
         (self.home / 'workers.json').write_text(json.dumps(workers))
         (self.state / 'orca-ledger.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in ledger))
         return slots
+
+    def sweep_report(self, *args):
+        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args])
+        report = json.loads((self.state / 'storage-report.json').read_text())
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr, report['errors']))
+        return report
+
+    def set_items(self, items):
+        (self.home / 'items.json').write_text(json.dumps({row['number']: row for row in items}))
+
+    def test_done_slots_at_25_hours_require_all_linked_items_closed(self):
+        statuses = {'done': 'done', 'canceled': 'canceled', 'in-progress': 'in_progress', 'waiting': 'waiting',
+                    'planned': 'planned', 'missing': None, 'unavailable': 'done', 'no-item': None, 'mixed': 'done'}
+        owners = {name: (None if name == 'no-item' else index, 'pixelforge' if name == 'canceled' else 'personal')
+                  for index, name in enumerate(statuses, 301)}
+        slots = dict(zip(statuses, self.old_slots(statuses, hours=25, owners=owners)))
+        self.set_items([dict(number=owners[name][0], status=status, unavailable=name == 'unavailable')
+                        for name, status in statuses.items() if status] + [dict(number=510, status='planned')])
+        ledger = self.state / 'orca-ledger.jsonl'
+        mixed = next(row for row in map(json.loads, ledger.read_text().splitlines()) if row['checkpoint_id'] == 'mixed')
+        with ledger.open('a') as out:
+            out.write(json.dumps(dict(mixed, item=510, dispatch_event='result')) + '\n')
+        report = self.sweep_report('--apply')
+        candidates = {Path(row['path']): row['rule'] for row in report['deletions']}
+        self.assertEqual(candidates, {slots['done']: 'slot-done', slots['canceled']: 'slot-done'})
+        for name, path in slots.items():
+            self.assertEqual(path.exists(), name not in ('done', 'canceled'), name)
+        held = {Path(row['path']): row for row in report['entries'] if not row['removed']}
+        self.assertEqual(held[slots['mixed']]['items'], [owners['mixed'][0], 510])
+        self.assertTrue(all('recent' in row['reasons'] for row in held.values()))
+
+    def test_done_slot_at_23_hours_is_kept(self):
+        [unit] = self.old_slots(('short',), hours=23)
+        self.set_items([dict(number=301, status='done')])
+        report = self.sweep_report('--apply')
+        self.assertTrue(unit.exists())
+        self.assertIn('recent', report['entries'][0]['reasons'])
+
+    def test_done_rule_omitted_keeps_old_slot_threshold(self):
+        [unit] = self.old_slots(('legacy',), hours=25)
+        config = self.toolkit / 'config/retention.json'
+        settings = json.loads(config.read_text())
+        del settings['done_quiet_hours']
+        config.write_text(json.dumps(settings))
+        self.set_items([dict(number=301, status='done')])
+        self.assertEqual(self.sweep_report('--apply')['entries'][0]['rule'], 'slot-quiet')
+        self.assertTrue(unit.exists())
+
+    def test_done_slot_reopened_after_stage_is_restored(self):
+        [unit] = self.old_slots(('reopened',), hours=25)
+        self.set_items([dict(number=301, status='done', reopen_on_show=3)])
+        report = self.sweep_report('--apply')
+        self.assertEqual((self.home / 'item-301-reads').read_text(), '3')
+        self.assertTrue((unit / 'payload').is_file())
+        self.assertIn('recent', report['entries'][0]['reasons'])
+        self.assertFalse(report['stage_leftovers'])
+
+    def approval_file(self, *, mismatch=None):
+        fingerprints = self.sweep_report()['entries']
+        path = self.home / 'approve.tsv'
+        path.write_text(''.join(f"{row['path']}\t{'0' * 64 if Path(row['path']) == mismatch else row['fingerprint']}\n"
+                                for row in fingerprints))
+        return ('--approve-file', str(path), '--approved-ref', 'item:393')
+
+    def test_approval_at_two_hours_requires_matching_fingerprint(self):
+        valid, changed = self.old_slots(('approved', 'changed'), hours=2)
+        report = self.sweep_report('--apply', *self.approval_file(mismatch=changed))
+        self.assertFalse(valid.exists())
+        self.assertTrue(changed.exists())
+        self.assertEqual([(row['path'], row['rule']) for row in report['deletions']], [(str(valid), 'approval')])
+        self.assertIn('approval-changed', next(row['reasons'] for row in report['entries'] if row['path'] == str(changed)))
+
+    def test_approval_at_30_minutes_is_kept(self):
+        [unit] = self.old_slots(('too-recent',), hours=0.5)
+        report = self.sweep_report('--apply', *self.approval_file())
+        self.assertTrue(unit.exists())
+        self.assertIn('recent', report['entries'][0]['reasons'])
+
+    def test_done_slots_still_honor_safeguards_and_bundle_unbacked_commits(self):
+        held = {'keep-item': 'keep-list', 'keep-path': 'keep-list', 'ref': 'open-item-reference',
+                'worker': 'worker-active-or-unverified', 'process': 'process-active-or-unverified',
+                'unknown': 'unknown-company', 'playpark': 'report-only-company', 'smartosc': 'report-only-company',
+                'git-broken': 'git-unverified'}
+        names = [*held, 'bundle']
+        owners = {name: (number, name if name in ('unknown', 'playpark', 'smartosc') else 'personal')
+                  for number, name in enumerate(names, 301)}
+        slots = dict(zip(names, self.old_slots(names, hours=25, owners=owners)))
+        self.set_items([dict(number=number, status='done') for number, _ in owners.values()] +
+                       [dict(number=510, status='in_progress', title=str(slots['ref']))])
+        (self.state / 'keep.tsv').write_text(f"item:{owners['keep-item'][0]}\ttest\towner\t2026-12-28\n"
+                                           f"{slots['keep-path']}\ttest\towner\t2026-12-28\n")
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        busy = next(row for row in workers if row['dispatchId'] == 'worker')
+        busy.update(dispatchStatus='dispatched', workerState='ready')
+        worker_file.write_text(json.dumps(workers))
+
+        def git(*args):
+            p = self.command(['git', *args])
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            return p.stdout.strip()
+
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                        GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
+                        GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
+        durable = self.home / 'durable'
+        git('init', '--initial-branch=fixture-base', str(durable))
+        git('-C', str(durable), 'commit', '--allow-empty', '-m', 'backed')
+        settings_path = self.toolkit / 'config/retention.json'
+        settings = json.loads(settings_path.read_text())
+        settings_path.write_text(json.dumps(dict(settings, durable_repos=[str(durable)])))
+        broken = slots['git-broken'] / 'repo'
+        clone = slots['bundle'] / 'repo'
+        for repo in (broken, clone):
+            git('clone', str(durable), str(repo))
+        (broken / '.git/MERGE_HEAD').write_text('broken\n')
+        git('-C', str(clone), 'commit', '--allow-empty', '-m', 'unbacked')
+        oid = git('-C', str(clone), 'rev-parse', 'HEAD')
+
+        with subprocess.Popen([sys.executable, '-IB', '-c', 'print("ready", flush=True); __import__("time").sleep(60)'],
+                              cwd=slots['process'], stdout=subprocess.PIPE, text=True) as keeper:
+            try:
+                self.assertEqual(keeper.stdout.readline().strip(), 'ready')
+                report = self.sweep_report('--apply')
+            finally:
+                keeper.terminate()
+        entries = {row['path']: row for row in report['entries']}
+        for name, reason in held.items():
+            with self.subTest(protection=name):
+                self.assertTrue(slots[name].exists())
+                self.assertIn(reason, entries[str(slots[name])]['reasons'])
+        [row] = report['deletions']
+        self.assertEqual((row['path'], row['rule']), (str(slots['bundle']), 'slot-done'))
+        self.assertFalse(slots['bundle'].exists())
+        [bundle] = row['bundles']
+        git('-C', str(durable), 'bundle', 'verify', bundle)
+        self.assertIn(oid, git('-C', str(durable), 'bundle', 'list-heads', bundle))
 
     def test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids(self):
         first, second, fd, cwd = self.old_slots(('delete-one', 'delete-two', 'open-file', 'cwd'))

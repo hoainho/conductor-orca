@@ -183,6 +183,13 @@ def mentions(refs, key):
 
 CLOSED = ("done", "canceled", "cancelled")
 
+def item_page(local, number, *args):
+    return local.orca("bot", "item", str(number), *args, action="show", timeout=10)
+
+def item_is_closed(local, number):
+    item = item_page(local, number).get("item")
+    return item_number(object_field(item, "number")) == number and item.get("status") in CLOSED
+
 def open_item_paths(local, state):
     paths, opened = set(), set()
     rows = local.orca("bot", "list", timeout=10).get("bots")
@@ -215,8 +222,7 @@ def open_item_paths(local, state):
     def activity(num):
         found, seen, after = set(), set(), None
         while True:
-            response = local.orca("bot", "item", str(num), *(("--after", after) if after else ()),
-                                  action="show", timeout=10)
+            response = item_page(local, num, *(("--after", after) if after else ()))
             item, events = response.get("item"), response.get("events")
             if item_number(object_field(item, "number")) != num or not isinstance(events, list):
                 raise Unverified("open item activity unavailable")
