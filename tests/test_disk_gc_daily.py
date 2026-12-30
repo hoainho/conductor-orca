@@ -43,6 +43,8 @@ elif args[:3] == ['bot', 'item', 'show']:
             item['status'] = 'in_progress'
     pages = item.pop('pages', [[]])
     page = int(args[args.index('--after') + 1]) if '--after' in args else 0
+    if versions := item.pop('pageVersions', []):
+        item['lastEventId'] = versions[page]
     result = {'item': item, 'events': pages[page], 'nextCursor': str(page + 1) if page + 1 < len(pages) else None}
 elif args[:2] == ['orchestration', 'worker-list']:
     if fixture.exists():
@@ -331,8 +333,8 @@ class DailySweepTests(unittest.TestCase):
         self.set_items([dict(number=row['item'], status='done') for row in ledger if row['item'] is not None])
         return slots
 
-    def sweep_report(self, *args):
-        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args])
+    def sweep_report(self, *args, timeout=45):
+        result = self.command([sys.executable, '-IB', self.toolkit / 'bin/disk-gc', 'sweep', *args], timeout=timeout)
         report = json.loads((self.state / 'storage-report.json').read_text())
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr, report['errors']))
         return report
@@ -374,7 +376,7 @@ class DailySweepTests(unittest.TestCase):
         initial = [p.stat().st_ino for p in paths]
         with subprocess.Popen(['/bin/sleep', '45'], cwd=active, env=self.env) as reader:
             try:
-                report = self.sweep_report('--apply')
+                report = self.sweep_report('--apply', timeout=120)
             finally:
                 reader.terminate()
         self.assertEqual(report['deduped_files'], 1)
@@ -384,28 +386,55 @@ class DailySweepTests(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in paths], [data] * 3)
         # Remove the previously busy independent copy; identical extents alone are never rehashed.
         paths[2].unlink()
-        self.assertEqual(self.sweep_report('--apply')['deduped_files'], 0)
+        second_run = self.sweep_report('--apply', timeout=120)
+        self.assertEqual(second_run['deduped_files'], 0)
         self.assertEqual([p.stat().st_ino for p in paths[:2]], current[:2])
+        def measurements(document):
+            return {row['path']: (row['fingerprint'], row['files'], row['allocated_bytes']) for row in document['entries']
+                    if row['path'] in {str(first), str(second)}}
+        self.assertEqual(measurements(report), measurements(second_run))
 
-    def test_closed_referenced_slot_only_purges_raw_files_and_never_touches_keep(self):
-        names = ('referenced-closed', 'referenced-kept')
-        unit, kept = self.old_slots(names, hours=30, owners={name: (401 + i, 'personal') for i, name in enumerate(names)})
-        for path in (unit, kept):
-            (path / 'report.md').write_text('evidence')
-            (path / 'artifact.png').write_text('referenced')
-            (path / 'raw.glb').write_text('temporary')
-        (unit / 'checkpoint.png').write_text('cited in checkpoint')
-        (self.state / 'checkpoints').mkdir()
-        (self.state / 'checkpoints/referenced-closed.md').write_text(f'Result: `{unit}/checkpoint.png`\n')
-        self.set_items([dict(number=401, status='done', closeNote=f'`{unit}/artifact.png:3`'),
-                        dict(number=402, status='done', closeNote=f'`{kept}/artifact.png`')])
-        with (self.state / 'keep.tsv').open('a') as handle:
-            handle.write('item:402\tfixture\towner\t2026-12-28\n')
-        doc = self.sweep_report('--apply')
-        self.assertEqual([row['path'] for row in doc['partial_purges']], [str(unit)])
-        self.assertEqual({path.name for path in unit.iterdir()}, {'report.md', 'artifact.png', 'checkpoint.png'})
-        self.assertEqual({path.name for path in kept.iterdir()}, {'report.md', 'artifact.png', 'raw.glb', 'payload'})
-        self.assertFalse(doc['stage_leftovers'])
+    def test_readonly_dedupe_directories_leave_no_stage_journal(self):
+        units = self.old_slots(('readonly-a', 'readonly-b'), hours=25)
+        self.set_items([dict(number=301, status='in_progress')])
+        data = os.urandom(2**20)
+        paths = [unit / 'duplicate' for unit in units]
+        for path in paths:
+            path.write_bytes(data)
+            path.parent.chmod(0o555)
+            self.addCleanup(path.parent.chmod, 0o755)
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual(report['deduped_files'], 0)
+        self.assertFalse(report['stage_leftovers'])
+        self.assertEqual([p.read_bytes() for p in paths], [data, data])
+
+    def test_three_hardlinked_clones_are_removed_in_one_sweep(self):
+        units = self.old_slots(('clone-a', 'clone-b', 'clone-c'), hours=30)
+        anchor = self.home / 'source'
+        self.dirty_repo(self.home).rename(anchor)
+        config = self.toolkit / 'config/retention.json'
+        settings = json.loads(config.read_text())
+        settings['durable_repos'] = [str(anchor)]
+        config.write_text(json.dumps(settings))
+        for unit in units:
+            self.git('clone', str(anchor), str(unit / 'repo'))
+        oid = self.git('-C', str(anchor), 'rev-parse', 'HEAD')
+        obj = f'.git/objects/{oid[:2]}/{oid[2:]}'
+        self.assertEqual([(unit / 'repo' / obj).stat().st_nlink for unit in units], [4, 4, 4])
+        report = self.sweep_report('--apply', timeout=180)
+        self.assertCountEqual([row['path'] for row in report['deletions']], map(str, units))
+        self.assertTrue(all(not unit.exists() for unit in units))
+        self.assertEqual((anchor / obj).stat().st_nlink, 1)
+
+    def test_item_changing_between_pages_keeps_reference_without_refusing_sweep(self):
+        held, deletable = self.old_slots(('paged-ref', 'plain-slot'), hours=30)
+        self.set_items([dict(number=301, status='done', lastEventId='first', pageVersions=['first', 'second'],
+                             pages=[[dict(kind='comment', data='hello')],
+                                    [dict(kind='comment', data=str(held / 'payload'))]])])
+        report = self.sweep_report('--apply')
+        self.assertFalse(report['apply_refused'])
+        self.assertEqual([row['path'] for row in report['deletions']], [str(deletable)])
+        self.assertTrue((held / 'payload').exists())
 
     def test_done_slot_at_23_hours_is_kept(self):
         [unit] = self.old_slots(('short',), hours=23)

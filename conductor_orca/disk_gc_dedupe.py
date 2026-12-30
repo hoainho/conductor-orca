@@ -15,13 +15,12 @@ import sys
 import time
 import uuid
 
-from .disk_gc import directory_at
 from .disk_gc_references import Unverified
 from .disk_gc_stage import open_parent, present, private_dir, scope_path
 
 STAGE = '.sweep-dedupe'
 MINIMUM = 1024**2
-BATCH = 16
+BATCH = 256
 TESTED = sys.platform == 'darwin'
 FAILURES = (OSError, ValueError, KeyError, TypeError, Unverified)
 _LIB = ctypes.CDLL(None, use_errno=True)
@@ -170,17 +169,17 @@ def pairs(root, groups, deadline):
                 continue
             digests = {}
             for siblings in matches:
-                if time.monotonic() >= deadline:
-                    return
-                # Preserve a group already sharing extents; use one representative as a source.
-                file = siblings[0]
-                with suppress(OSError, Unverified):
-                    with open_file(root, file) as (_, _, fd):
-                        digest = contents(fd), xattrs(fd)
-                        if not stable(file.info, os.fstat(fd)):
-                            continue
-                    source = digests.setdefault(digest, file)
-                    if source != file and len(siblings) == 1:
+                for file in siblings:
+                    if time.monotonic() >= deadline:
+                        return
+                    with suppress(OSError, Unverified):
+                        with open_file(root, file) as (_, _, fd):
+                            digest = contents(fd), xattrs(fd)
+                            if not stable(file.info, os.fstat(fd)):
+                                continue
+                        group, source = digests.setdefault(digest, (siblings, file))
+                        if group is siblings:
+                            break  # Preserve this extent group; hash each destination in other groups.
                         yield source, file, digest
 
 
@@ -197,6 +196,8 @@ def unlink(parent, name):
 
 def attempt(root, parent, name, source, target, digest):
     with open_file(root, source) as (_, _, src), open_file(root, target) as (dst_parent, leaf, dst):
+        if not os.access('.', os.W_OK, dir_fd=dst_parent):
+            raise Unverified('dedupe destination directory is read-only')
         xattrs(dst_parent)  # Do not introduce inherited ACL semantics at the target.
         syscall(_LIB.fclonefileat, src, parent, os.fsencode(name), 1)
         with opened(parent, name) as cloned:
@@ -204,12 +205,13 @@ def attempt(root, parent, name, source, target, digest):
             os.utime(cloned, ns=(target.info.st_atime_ns, target.info.st_mtime_ns))
             os.fsync(cloned)
             fresh = os.fstat(cloned)
-            if (not stable(source.info, os.fstat(src)) or not stable(target.info, os.fstat(dst))
-                    or signature(fresh)[2:] != signature(target.info)[2:] or xattrs(cloned) != digest[1]
+            if ((contents(cloned), xattrs(cloned)) != digest or not stable(fresh, os.fstat(cloned))
+                    or not stable(source.info, os.fstat(src)) or not stable(target.info, os.fstat(dst))
+                    or signature(fresh)[2:] != signature(target.info)[2:]
                     or (current := present(dst_parent, leaf)) is None or not stable(current, target.info)):
                 raise Unverified('dedupe metadata changed')
         record = dict(path=str(target.path), original=signature(target.info), clone=signature(fresh),
-                      content=digest[0], attrs=digest[1])
+                      content=digest[0], attrs=digest[1], verified=True)
         with os.fdopen(os.open(name + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent), 'w') as handle:
             json.dump(record, handle)
             handle.flush()
@@ -222,7 +224,8 @@ def attempt(root, parent, name, source, target, digest):
 
 def matches(fd, expected, record):
     info = os.fstat(fd)
-    return (list(signature(info)) == expected and xattrs(fd) == record['attrs']
+    # st_dev can change across a reboot; the live device is still used for lsof.
+    return (signature(info)[1:] == tuple(expected[1:]) and xattrs(fd) == record['attrs']
             and contents(fd) == record['content'] and stable(info, os.fstat(fd)))
 
 
@@ -234,34 +237,40 @@ def record_path(record):
     return path
 
 
-def settle(root, parent, name, record, processes, keep):
+def settle(root, parent, name, record, processes):
     path = record_path(record)
     staged = present(parent, name)
     if staged is None:
         return False
-    old, clone = list(record['original']), list(record['clone'])
-    with open_parent(root, path) as (dst_parent, leaf), opened(parent, name) as stage_fd, opened(dst_parent, leaf) as dst_fd:
-        if list(identity(staged)) == clone[:2]:
-            if (list(identity(os.fstat(dst_fd))) != old[:2] or identity(staged) in processes.inodes
-                    or not matches(stage_fd, clone, record)):
-                raise Unverified('staged clone in use or changed')
-            unlink(parent, name)  # Crash before the swap, or after the rollback.
-            return False
-        if not matches(dst_fd, clone, record):
-            raise Unverified('dedupe target replaced or changed; both copies retained')
-        destination = os.fstat(dst_fd)
-        rollback = not keep or identity(staged) in processes.inodes or not matches(stage_fd, old, record)
-        if not stable(destination, os.stat(leaf, dir_fd=dst_parent, follow_symlinks=False)):
-            raise Unverified('dedupe target replaced or changed; both copies retained')
-        if rollback:
-            if tuple(clone[:2]) in processes.inodes:
-                raise Unverified('dedupe target in use; both copies retained')
-            exchange(parent, name, dst_parent, leaf)
-            if list(identity(os.stat(name, dir_fd=parent, follow_symlinks=False))) != clone[:2]:
-                raise Unverified('dedupe target replaced during rollback; both copies retained')
-        # Only a verified inode in the private directory is unlinked.
+    old, clone = record['original'], record['clone']
+    if not all(isinstance(e, (tuple, list)) and len(e) == len(signature(staged)) for e in (old, clone)):
+        raise Unverified('invalid dedupe inode record')
+    expected = old if staged.st_ino == old[1] else clone if staged.st_ino == clone[1] else None
+    clean = False
+    if expected is not None and identity(staged) not in processes.inodes:
+        with suppress(OSError, Unverified), opened(parent, name) as fd:
+            clean = matches(fd, expected, record)
+    if clean and (expected is clone or record.get('verified') is True):
+        # The public name holds the verified bytes or newer user work; an unchanged
+        # private copy need not be restored, even if the public name is gone.
         unlink(parent, name)
-        return not rollback
+        return expected is old
+    if expected is clone:
+        raise Unverified('staged clone in use or changed; retained')
+    with open_parent(root, path) as (dst_parent, leaf), opened(dst_parent, leaf) as dst:
+        current = os.fstat(dst)
+        if (current.st_dev != staged.st_dev or not matches(dst, clone, record)
+                or not stable(current, os.stat(leaf, dir_fd=dst_parent, follow_symlinks=False))):
+            raise Unverified('dedupe target replaced or changed; both copies retained')
+        if clean:  # An older journal did not verify the clone before swapping.
+            unlink(parent, name)
+            return True
+        if identity(current) in processes.inodes:
+            raise Unverified('dedupe target in use; both copies retained')
+        exchange(parent, name, dst_parent, leaf)
+    # The public clone could have been opened just after lsof. Leave it with
+    # its journal until a fresh observation can prove it unchanged and unused.
+    return False
 
 
 @contextmanager
@@ -278,7 +287,10 @@ def recover(root, state, processes, apply):
     if present(root, STAGE) is None:
         return leftovers
     with private_dir(STAGE, root) as parent:
-        for entry in os.listdir(parent):
+        entries = [entry for entry in os.listdir(parent) if entry != '.DS_Store']
+        if entries and apply and callable(processes):
+            processes = processes()
+        for entry in entries:
             if not present(parent, entry):
                 continue
             if entry.endswith('.json'):
@@ -287,9 +299,11 @@ def recover(root, state, processes, apply):
                     with opened(parent, entry) as journal, os.fdopen(os.dup(journal), 'r') as stream:
                         record = json.load(stream)
                     source = str(Path(*record_path(record).parts[:3]))
-                    if not apply or processes is None or processes.touches(state / STAGE):
+                    if not apply or processes is None:
                         raise Unverified('pending dedupe swap')
-                    settle(root, parent, name, record, processes, False)
+                    settle(root, parent, name, record, processes)
+                    if present(parent, name):
+                        raise Unverified('original restored; clone needs a fresh process observation')
                     unlink(parent, entry)
                 except FAILURES as exc:
                     leftovers.append({'path': str(state / STAGE / entry), 'state': 'dedupe',
@@ -321,8 +335,10 @@ def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
             break
         involved = {f.unit for source, target, _ in batch for f in (source, target)}
         processes, allowed = observe(involved)
-        if processes is None or not allowed:
+        if processes is None:
             break
+        if not allowed:
+            continue
         with staging(root) as parent:
             staged = []
             for source, target, digest in batch:
@@ -332,21 +348,24 @@ def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
                 name = uuid.uuid4().hex
                 try:
                     record = attempt(root, parent, name, source, target, digest)
-                    staged.append((name, record, source, target))
+                    staged.append((name, record))
+                    changed.update((source.unit, target.unit))
                 except FAILURES:
-                    if not present(parent, name + '.json'):
+                    if present(parent, name + '.json'):
+                        changed.update((source.unit, target.unit))
+                    else:
                         for entry in (name, name + '.tmp'):
                             with suppress(FileNotFoundError):
                                 unlink(parent, entry)
             if not staged:
                 continue
-            processes, allowed = observe(involved)
+            processes, _ = observe(involved)
             if processes is None:
                 break  # Recover from the persisted swap intent when observation returns.
-            for name, record, source, target in staged:
+            for name, record in staged:
                 with suppress(*FAILURES):
-                    if settle(root, parent, name, record, processes, target.unit in allowed):
+                    if settle(root, parent, name, record, processes):
                         replaced += 1
-                    changed.update((source.unit, target.unit))
-                    unlink(parent, name + '.json')
+                    if not present(parent, name):
+                        unlink(parent, name + '.json')
     return replaced, changed

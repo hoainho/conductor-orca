@@ -326,7 +326,7 @@ class SweepTests(unittest.TestCase):
                 dict(base, path='/open', allocated_bytes=2 * gib, reasons=['open-item']),
                 dict(base, path='/small', allocated_bytes=gib - 1, reasons=['open-item']),
                 dict(base, path='/kept', allocated_bytes=3 * gib, reasons=['keep-list'])]
-        report = dict(entries=rows, apply=True, owner_review=[], item_attention=[], deletions=[], partial_purges=[])
+        report = dict(entries=rows, apply=True, owner_review=[], item_attention=[], deletions=[])
         summarize(report, self.state, {})
         self.assertEqual([row['path'] for row in report['item_attention']], ['/open', '/linked'])
 
@@ -732,7 +732,7 @@ class SweepTests(unittest.TestCase):
         for ident in ('clean', 'private', 'kept', 'busy', 'recent'):
             self.workers = [self.worker(ident, worktree='/workspace/busy' if ident == 'busy' else '/workspace/shared')
                             if row['dispatchId'] == ident else row for row in self.workers]
-        os.utime(recent, (self.clock - DAY, self.clock - DAY))
+        os.utime(recent, (self.clock - 1800, self.clock - 1800))
         flags = self.approval(clean, private, kept, busy, recent)
         tsv = Path(flags[1])
         content = tsv.read_text()
@@ -741,6 +741,7 @@ class SweepTests(unittest.TestCase):
         tsv.write_text(content.replace('\n', '\tdrop-git\n'))
         doc = self.sweep('--apply', *flags)
         self.assertEqual(self.deletions(doc), {clean: 'approval'})
+        self.assertIn('recent', self.entries(doc)[recent]['reasons'])
         row = self.entries(doc)[clean]
         self.assertTrue(row['drop_git'])
         self.assertTrue(row['git_reason'])
@@ -992,6 +993,50 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(self.deletions(doc), {unrelated: 'slot'})
         self.assertTrue(lender.exists())
         self.git(changing / 'repo', 'log', '-1')
+
+    def test_vanished_slot_does_not_hold_unrelated_git(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        payload = self.slot('vanished')
+        repo_slot = self.slot('other').parent
+        self.init(str(repo_slot / 'repo'))
+        original = sweep.inventory
+        def disappear(path, *args, **kwargs):
+            if path == payload.parent:
+                payload.unlink(missing_ok=True)
+                if path.exists():
+                    path.rmdir()
+                raise FileNotFoundError(path)
+            return original(path, *args, **kwargs)
+        with mock.patch.object(sweep, 'inventory', side_effect=disappear):
+            doc = self.sweep('--apply')
+        self.assertNotIn(payload.parent, self.entries(doc))
+        self.assertEqual(self.deletions(doc), {repo_slot: 'slot'})
+
+    def test_borrower_walk_keeps_targets_from_both_passes(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        unit = self.state / 'unit'
+        first, second = unit / 'first', unit / 'second'
+        left, right = self.state / 'old/objects', self.state / 'new/objects'
+        with (mock.patch.object(sweep.os, 'fwalk', side_effect=[iter([(first, ['objects'], [], 0)]),
+                                                               iter([(second, ['objects'], [], 0)])]),
+              mock.patch.object(sweep, 'alternate_sources', side_effect=[[left], [right]]) as read):
+            self.assertEqual(sweep.changing_borrowers(unit), {left, right})
+        self.assertEqual([call.args[0] for call in read.call_args_list], [first, second])
+
+    def test_corrupt_dedupe_journal_does_not_block_other_slots_or_remove_payload(self):
+        self.enable_slots()
+        other = self.slot('other').parent
+        state = self.state / '.sweep-dedupe'
+        state.mkdir(mode=0o700)
+        name = 'a' * 32
+        corrupt = self.put(state / (name + '.json'), '{')
+        payload = self.put(state / name, 'keep this copy')
+        report = self.sweep('--apply', status=1)
+        self.assertEqual(self.deletions(report), {other: 'slot'})
+        self.assertFalse(report['apply_refused'])
+        self.assertEqual([Path(row['path']) for row in report['stage_leftovers']], [corrupt])
+        self.assertEqual(payload.read_text(), 'keep this copy')
 
     def test_held_units_skip_git_content_checks(self):
         from conductor_orca import disk_gc_sweep as sweep

@@ -253,7 +253,6 @@ CLOSED = ("done", "canceled", "cancelled")
 
 @dataclass(slots=True)
 class Items:
-    paths: set
     closed_at: dict
     linked: dict
     ownership: dict
@@ -314,8 +313,8 @@ def item_activity(local, state, num, previous=None):
                 _, refs, dispatches, stamp, signals = previous
                 collect_references(item, state, paths)
                 return version, paths | refs, set(dispatch_links(item)) | dispatches, stamp, set(ownership_fields(item)) | signals
-        elif version is not None and item_version(item) != version:
-            raise Unverified("item changed during activity pagination")
+        elif item_version(item) != version:
+            version = None  # Use this observation, but do not cache a mixed version.
         closed &= item.get("status") in CLOSED
         ownership.update(ownership_fields(item))
         if type(stamp := item.get("closedAt")) is int and stamp > 0:
@@ -377,11 +376,13 @@ def item_inventory(local, state, prior=None):
     activity = {}
     with ThreadPoolExecutor(max_workers=4) as readers:
         for num, record in zip(numbers, readers.map(read, numbers)):
-            _, refs, dispatches, stamp, signals = activity[num] = record
+            version, refs, dispatches, stamp, signals = record
+            if version is not None:
+                activity[num] = record
             paths.update(refs)
             closed_at[num] = stamp
             ownership[num].update(signals)
             for ident in dispatches:
                 linked[ident].add(num)
     exact = {p for p, wildcard in paths if not wildcard}
-    return Items(paths, closed_at, linked, ownership, activity, exact, sorted(exact), {r for r in paths if r[1]})
+    return Items(closed_at, linked, ownership, activity, exact, sorted(exact), {r for r in paths if r[1]})

@@ -17,10 +17,9 @@ import time
 from . import common, ledger
 from .disk_gc import DAY, atomic_report, directory_at, disk_lock, dispatch_index, ledger_time
 from .disk_gc_dedupe import dedupe, recover as recover_dedupe
-from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, alternate_sources, durable_refs, git, git_history,
+from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, alternate_sources, durable_refs, git_history,
                           publish_bundles, publish_uncommitted, regular_file, verify_uncommitted)
 from .disk_gc_observe import dispatched_time, item_activity, item_inventory, mentions, process_snapshot, worker_inventory
-from .disk_gc_purge import GitHub, apply_partial, cross_references, kept_git, plan_files, snapshot
 from .disk_gc_references import References, Unverified
 from .disk_gc_space import children, private_bytes
 from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
@@ -342,7 +341,7 @@ def process_busy(processes, path, tree, workspaces=()):
     return (processes is None or processes.touches(path) or not processes.inodes.isdisjoint(tree.links)
             or processes.working_in(workspaces))
 
-def plan(path, tree, state, policy, obs, approved, now, refresh_item=None, *, partial=False):
+def plan(path, tree, state, policy, obs, approved, now, refresh_item=None):
     bindings, keep, workers, processes, items = obs
     hook, slot = path.parent == state, path.parent.parent == state / 'claude-dispatch'
     item = path.parent.name if slot else path.name
@@ -384,7 +383,7 @@ def plan(path, tree, state, policy, obs, approved, now, refresh_item=None, *, pa
     rule = 'slot-done' if source == 'slot' else source
     quiet = policy.done_hours * 3600 if source == 'slot' else 3600 if source == 'approval' else 7 * DAY
     if source == 'slot':
-        read_item = refresh_item if not reasons or partial else None
+        read_item = refresh_item if not reasons else None
         if items is None or not owner.items:
             reasons.add('open-item')
         elif items:
@@ -431,20 +430,20 @@ def dry_inventory(fd, state, units, policy, mounts, cache):
         return pending.result(), scanned
 
 def changing_borrowers(path):
-    """A moving child is not evidence that every repository is an alternate lender."""
+    """Collect alternate targets as we walk; a borrower may move between passes."""
     def handle(exc):
         if not isinstance(exc, (FileNotFoundError, NotADirectoryError)):
             raise exc
 
     result = set()
-    for directory, dirs, _, fd in os.fwalk(path, follow_symlinks=False, onerror=handle):
-        if 'objects' in dirs:
-            dirs.remove('objects')
-            try:
-                os.stat('objects/info/alternates', dir_fd=fd, follow_symlinks=False)
-            except (FileNotFoundError, NotADirectoryError):
-                continue
-            result.add(Path(directory))
+    for _ in range(2):
+        try:
+            for directory, dirs, _, _ in os.fwalk(path, follow_symlinks=False, onerror=handle):
+                if 'objects' in dirs:
+                    dirs.remove('objects')
+                    result.update(alternate_sources(Path(directory)))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
     return result
 
 def git_visible(tree, row):
@@ -484,7 +483,7 @@ def evidence(local, tree, row, durable, allowed, metadata=False):
     return proofs
 
 def apply_one(local, state, stage, original, row, policy, config_path, approved, approval_path, units, report,
-              cache, allowed):
+              cache, allowed, removed_links):
     path = Path(row['path'])
     relative, now = path.relative_to(state), time.time()
     hook = path.parent == state
@@ -502,7 +501,9 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
             tree = inventory(path, parent, name, policy, mounts, strong=True, hook=hook)
             fresh = plan(path, tree, state, policy, obs, approved, now)
             row.update(company=fresh['company'], items=fresh['items'])
-            if tree.signature != original.signature or tree.newest != original.newest:
+            # Removing a sibling clone changes the ctime and link count of its shared inodes.
+            if (tree.newest != original.newest
+                    or tree.signature != original.signature and original.links.isdisjoint(removed_links)):
                 return [*fresh['reasons'], 'changed-before-stage']
             if fresh['reasons'] or fresh['kind'] != row['kind']:
                 return fresh['reasons'] or ['source-changed']
@@ -563,86 +564,11 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                     return sorted(reasons)
                 stage.mark(fd)
                 wipe(fd, 'payload')
+                removed_links.update(tree.links)
                 row.update(removed=True, rule=final['rule'])
     return []
 
-def purge_retained(local, stage, plans, cache, approved, config_path, approval_path, units, report, allowed, now, deadline):
-    policy, state = cache.policy, stage.state
-    def eligible(row):
-        reasons = row['reasons']
-        return (row['kind'] == 'slot' and row['company'] in PERSONAL and not row['removed']
-                and all(r == 'item-reference' or r.startswith('git-') for r in reasons))
-    candidates = [(tree, row) for tree, row in plans if row['reasons'] and eligible(row)]
-    if not candidates or report['apply_refused'] or time.monotonic() >= deadline:
-        return
-    sources = {Path(row['path']): row['company'] in PERSONAL and 'report-only-company' not in row['reasons']
-               for _, row in plans if not row['removed'] and Path(row['path']).parent != state}
-    try:
-        links, attached = cross_references(state, sources, deadline)
-    except ERRORS as exc:
-        report['partial_purge_deferred'] = type(exc).__name__
-        return
-    github = GitHub(local)
-    for tree, row in sorted(candidates, key=lambda pair: -pair[1]['allocated_bytes']):
-        path = Path(row['path'])
-        if time.monotonic() >= deadline or report['apply_refused']:
-            break
-        try:
-            with open_parent(stage.root, path.relative_to(state)) as (parent, leaf):
-                if inventory(path, parent, leaf, policy, mount_points(), strong=True).signature != tree.signature:
-                    continue
-                with directory_at(leaf, parent) as folder:
-                    initial = snapshot(folder)
-            obs = cache.read()
-            if not eligible(plan(path, tree, state, policy, obs, approved, now)) or report['apply_refused']:
-                continue
-            refs = obs[-1].paths
-            external = set().union(*(rows for unit, rows in links.items() if unit != path)) | attached[path]
-            lender = any(r in row['reasons'] for r in ('git-lends-objects', 'git-lending-unverified'))
-            git_keep, git_roots = kept_git(local, github, path, tree, lender, allowed)
-            roots = {p.parent if p.name == '.git' else p for p in tree.stores} | {p.parent for p in tree.markers}
-            files = plan_files(path, initial, refs | external, roots, git_keep)
-            if not files:
-                continue
-            heads = {}
-            for root in git_roots:
-                try:
-                    heads[root] = git(local, root, 'rev-parse', '--verify', 'HEAD')
-                except Unverified:
-                    pass  # A broken or unborn repository is still kept untouched.
-            def recheck(staged):
-                if time.monotonic() >= deadline or retention(config_path) != policy or approvals(approval_path, units) != approved:
-                    return False
-                fresh = cache.read(after=obs)
-                if report['apply_refused'] or fresh[-1].paths != refs:
-                    return False
-                fresh = (fresh[0], read_keep(state / 'keep.tsv'), *fresh[2:])
-                seen = set()
-                def items(number):
-                    events, stamp, ownership = cache.refresh_item(number)
-                    seen.update(events)
-                    return events, stamp, ownership
-                checked = plan(path, tree, state, policy, fresh, approved, now, items, partial=True)
-                if not eligible(checked) or not seen.issubset(refs):
-                    return False
-                processes = process_snapshot(local, state)
-                workspaces = fresh[0].owner(path.parent.name).workspaces
-                return not process_busy(processes, path, tree, workspaces) and (staged is None or not processes.touches(staged))
-            count, saved = apply_partial(stage, path, initial, files, recheck)
-            if count:
-                report['partial_purges'].append(dict(path=str(path), files=count, allocated_bytes=saved))
-                for root, head in heads.items():
-                    if git(local, root, 'rev-parse', '--verify', 'HEAD') != head:
-                        raise Unverified('retained Git HEAD changed after partial purge')
-                with open_parent(stage.root, path.relative_to(state)) as (parent, leaf):
-                    refreshed = inventory(path, parent, leaf, policy, mount_points(), measure=True)
-                row.update(allocated_bytes=refreshed.private_size, files=refreshed.files)
-        except ERRORS as exc:
-            report['errors'].append(f'{path}: partial purge: {exc}')
-
 def dedupe_retained(state, root, plans, cache, approved, config_path, approval_path, units, report, now, deadline):
-    if not plans:
-        return
     policy = cache.policy
     blockers = {'worker-active-or-unverified', 'process-active-or-unverified', 'report-only-company',
                 'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
@@ -672,14 +598,7 @@ def dedupe_retained(state, root, plans, cache, approved, config_path, approval_p
         order = order[offset:] + order[:offset]  # Do not starve later slots when a scan hits its time limit.
     count, changed = dedupe(root, state, order, check, deadline, private=policy.private)
     report['deduped_files'] = count
-    delta = 0
-    for path in changed:
-        with open_parent(root, path.relative_to(state)) as (parent, leaf):
-            tree = inventory(path, parent, leaf, policy, set(), measure=True)
-            row = kept[path][1]
-            delta += row['allocated_bytes'] - tree.private_size
-            row['allocated_bytes'] = tree.private_size
-    report['dedupe_private_bytes_saved'] = delta
+    return changed
 
 def bundle_bytes(state):
     seen = {}
@@ -730,9 +649,7 @@ def summarize(report, state, previous):
                 report['owner_review'].append(row)
     report['item_attention'].sort(key=lambda row: (-row['allocated_bytes'], row['path']))
     report['item_attention_totals'] = dict(attention)
-    partial_bytes = sum(row['allocated_bytes'] for row in report['partial_purges'])
-    report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'] + partial_bytes,
-                             partial_removed_bytes=partial_bytes, budget_bytes=sizes['budget_bytes'],
+    report['summary'] = dict(sizes, removed_bytes=sizes['removed_bytes'], budget_bytes=sizes['budget_bytes'],
                              unknown_bytes=sizes['unknown_bytes'], would_delete_by_kind=deleted, kept_by_reason=kept)
     report['free_bytes'] = shutil.disk_usage(state if state.is_dir() else state.parent).free
     old = previous.get('budget')
@@ -748,7 +665,7 @@ def sweep(local, args):
     report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=args.approved_ref, deferred_units=0,
                   generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
                   units='private allocation on APFS; allocated blocks where unavailable',
-                  entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[], partial_purges=[],
+                  entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
                   stage_leftovers=[], durable_unavailable=[])
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
     previous = {}
@@ -788,9 +705,6 @@ def sweep(local, args):
             leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
             dedupe_leftovers = recover_dedupe(fd, state, obs[3], apply)
             report['stage_leftovers'] = leftovers + dedupe_leftovers
-            if apply and any(r['state'] == 'dedupe' and not r.get('source') for r in dedupe_leftovers):
-                report['apply_refused'].append('unidentified dedupe journal')
-                apply = False
             conflicts = {state / r['source'] for r in report['stage_leftovers'] if r.get('source')}
             plans, changing, blind = [], [], False
             for path in sorted(units | restored):
@@ -813,11 +727,11 @@ def sweep(local, args):
                     if apply or tree.stores or tree.markers:
                         plans.append((tree, row))
                 except (InventoryChanged, FileNotFoundError, NotADirectoryError):
-                    changing.append(path)
                     try:
                         s = path.lstat()
                     except (FileNotFoundError, NotADirectoryError):
                         continue
+                    changing.append(path)
                     tree = Tree(s, unsafe={'inventory-changed'})
                     report['entries'].append(plan(path, tree, state, policy, obs, approved, now))
                 except ERRORS as exc:
@@ -837,18 +751,20 @@ def sweep(local, args):
                     pass
             if not args.metadata_only and visible:
                 base, lenders = References.key(state), set()
-                origins = [(r, References.key(Path(row['path']))) for tree, row in plans for r in tree.stores]
+                def borrow(alternates, origin):
+                    lenders.update(unit_for(p, base) for alt in alternates
+                                   if (p := References.key(alt)).is_relative_to(base) and not p.is_relative_to(origin))
                 for path in changing:
                     try:
-                        origins.extend((r, References.key(path)) for r in changing_borrowers(path))
+                        borrow(changing_borrowers(path), References.key(path))
                     except ERRORS:
                         blind = True
-                for root, origin in origins:
-                    try:
-                        lenders.update(unit_for(p, base) for alt in alternate_sources(root)
-                                       if (p := References.key(alt)).is_relative_to(base) and not p.is_relative_to(origin))
-                    except ERRORS:
-                        blind = True  # Never report pointer contents or paths.
+                for tree, row in plans:
+                    for root in tree.stores:
+                        try:
+                            borrow(alternate_sources(root), References.key(Path(row['path'])))
+                        except ERRORS:
+                            blind = True  # Never report pointer contents or paths.
                 for _, row in plans:
                     unit = Path(row['path'])
                     if reason := ('git-lends-objects' if References.key(unit) in lenders else
@@ -857,6 +773,7 @@ def sweep(local, args):
                         row['git_reason'] = '; '.join(filter(None, (row['git_reason'], reason)))
             candidates = sorted(((tree, row) for tree, row in plans if apply and row['kind'] and not row['reasons']),
                                 key=lambda pair: (pair[1]['kind'] != 'hook-state', -pair[1]['allocated_bytes']))
+            removed_links = set()
             for index, (tree, row) in enumerate(candidates):
                 if report['apply_refused']:
                     break
@@ -865,7 +782,7 @@ def sweep(local, args):
                     break
                 try:
                     row['reasons'] = apply_one(local, state, stage, tree, row, policy, config_path, approved,
-                                               approval_path, units | staged | restored, report, cache, allowed)
+                                               approval_path, units | staged | restored, report, cache, allowed, removed_links)
                 except BlockingIOError:
                     row['reasons'].append('hook-lock-busy')
                 except ShallowUnpushed:
@@ -875,14 +792,20 @@ def sweep(local, args):
                     row['reasons'].append('apply-error')
                     report['errors'].append(f"{row['path']}: {exc}")
             if apply:
-                if not args.metadata_only:
-                    purge_retained(local, stage, plans, cache, approved, config_path, approval_path,
-                                   units | staged | restored, report, allowed, now, start + 1800)
-                    observe(report, 'dedupe', lambda: dedupe_retained(
-                        state, fd, plans, cache, approved, config_path, approval_path, units | staged | restored,
-                        report, now, min(start + 1800, time.monotonic() + 120)))
+                changed = observe(report, 'dedupe', lambda: dedupe_retained(
+                    state, fd, plans, cache, approved, config_path, approval_path, units | staged | restored,
+                    report, now, min(start + 1800, time.monotonic() + 120)), set())
                 remaining, _ = stage.leftovers(False, None)
-                report['stage_leftovers'] = remaining + recover_dedupe(fd, state, None, False)
+                report['stage_leftovers'] = remaining + recover_dedupe(
+                    fd, state, lambda: observe(report, 'processes', lambda: process_snapshot(local, state)), True)
+                changed.update(state / r['source'] for r in dedupe_leftovers if r.get('source'))
+                for _, row in plans:
+                    path = Path(row['path'])
+                    if path in changed and not row['removed']:
+                        tree = observe(report, 'dedupe inventory', lambda: scan_unit(fd, path, state, policy, mounts, False))
+                        if tree is not None:
+                            row.update(allocated_bytes=tree.private_size, files=tree.files, fingerprint=tree.fingerprint(),
+                                       age_days=max(0, now - tree.newest / 1e9) / DAY)
     except ERRORS as exc:
         report['errors'].append(str(exc))
     summarize(report, state, previous if isinstance(previous, dict) else {})
