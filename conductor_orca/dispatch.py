@@ -1097,7 +1097,7 @@ def _native_omp_env():
                                             "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
 
 
-def _native_omp(path, row, selector, dry_run):
+def _native_omp(path, row, selector, dry_run, *, scratch=None):
     omp = shutil.which(os.environ.get("OMP", "omp"))
     if not omp:
         raise DispatchError("catalog_unavailable: OMP executable not found")
@@ -1117,8 +1117,10 @@ def _native_omp(path, row, selector, dry_run):
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
         # Retries share the checkpoint ID, and an earlier preparation may have left its overlay: never reuse a directory.
-        directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
-        directory.mkdir(mode=0o700, parents=True)
+        directory = scratch
+        if directory is None:
+            directory = model_route.state_directory() / row["route_lane"] / f"{row['checkpoint_id']}-{uuid.uuid4().hex}"
+            directory.mkdir(mode=0o700, parents=True)
         overlay = directory / "omp-config.yml"
         with os.fdopen(os.open(overlay, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400), "w") as handle:
             json.dump(_NATIVE_OMP_SETTINGS, handle)
@@ -1133,7 +1135,8 @@ def _native_omp(path, row, selector, dry_run):
                     raise ValueError("effective settings differ")
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
             overlay.unlink()
-            directory.rmdir()
+            if scratch is None:
+                directory.rmdir()
             raise DispatchError("fallback_unproven: OMP did not load the no-downgrade overlay") from exc
     base, effort = selector.split(":")
     return [str(Path(omp).resolve()), "--config", str(overlay), "--cwd", str(path), "--model", base,
@@ -1141,7 +1144,8 @@ def _native_omp(path, row, selector, dry_run):
 
 
 @contextmanager
-def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact", standing_run=None):
+def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, lane="exact",
+                         standing_run=None, before_adoption=None):
     # Pin actual argv, not the Orca model defaults. The login shell cannot add
     # provider/auth overrides to the exact process via inherited environment.
     env = _exact_env() if env is None else env
@@ -1170,6 +1174,8 @@ def _pinned_omp_terminal(worktree, argv, checkpoint_id, dry_run, *, env=None, la
             if lane == "exact":
                 raise route_decision.DecisionError("exact override BLOCKED: the terminal process did not match the pinned OMP argv")
             raise DispatchError(f"the terminal process did not match the pinned {lane} OMP argv", 7)
+        if before_adoption is not None:
+            before_adoption(handle)
     except (OSError, ValueError, subprocess.SubprocessError, DispatchError, route_decision.DecisionError) as exc:
         _close_pinned_terminal(terminal, lane, exc)
         if isinstance(exc, route_decision.DecisionError):
@@ -1223,17 +1229,18 @@ def _echo(text):
 
 
 @contextmanager
-def _keep_accepted(accepted):
+def _keep_accepted(accepted, delegated):
     """Once Orca accepted the worker, an error while leaving the guards is not a refusal."""
     try:
         yield
     except StartAccepted:
         raise
-    except (DispatchError, OSError) as exc:
+    except (Exception if delegated else (DispatchError, OSError)) as exc:
         if not accepted:
             raise
         earlier = f"{exc.__context__}; " if isinstance(exc.__context__, StartAccepted) else ""
-        raise StartAccepted(f"{earlier}Orca accepted {accepted[0]}; cleanup failed: {exc}; do not start it again", 7) from exc
+        cause = str(exc) or repr(exc) if delegated else exc
+        raise StartAccepted(f"{earlier}Orca accepted {accepted[0]}; cleanup failed: {cause}; do not start it again", 7) from exc
 
 
 def _standing_approval(row):
@@ -1259,6 +1266,7 @@ def _claim_standing_run(row, selected):
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
            repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
     exact = exact_omp is not None
+    delegated = decision is not None and decision["approver"] == "delegate"
     lane = row.get("route_lane")
     native_plan = lane == _PLAN_LANE and route_decision.is_native_astra_plan(row["role"], selected)
     pinned_receipt = lane in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE) and (
@@ -1278,14 +1286,20 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     agent, model = _harness(selected)
     if standing_run is not None and not dry_run:
         _require_run_time(standing_run, _RUN_START_MARGIN)
+    if delegated and agent == "omp":
+        native_omp, lane = True, lane or "delegate"
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     accepted = []
+    guarded = standing_run is not None or delegated  # An accepted start goes on record inside the guards, before any output.
+    start_errors = (DispatchError, OSError, subprocess.TimeoutExpired)
+    if delegated:  # main() would report these as an input error, exit 2, although Orca can already have the brief.
+        start_errors += (ValueError, KeyError, TypeError, AttributeError, ledger.LedgerError)
 
     def record():
         _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope,
-                      native_omp=native_omp, exact=exact)
+                      native_omp=native_omp, exact=exact, guarded=guarded, delegated=delegated)
 
-    with _keep_accepted(accepted), _reserve_repair(repair_path, row, decision, dry_run=dry_run) as retain, guard_decision:
+    with _keep_accepted(accepted, delegated), _reserve_repair(repair_path, row, decision, dry_run=dry_run) as retain, guard_decision:
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1297,7 +1311,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 guard_worktree = _idle_claude_worktree(worktree_id, path, dry_run)
         if native_omp:
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
-            argv, env = _native_omp(Path.cwd() if dry_run and existing_worktree is None else path, row, selected, dry_run)
+            omp_cwd = Path.cwd() if dry_run and existing_worktree is None else path
+            if not delegated:
+                argv, env = _native_omp(omp_cwd, row, selected, dry_run)
             if not dry_run:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
@@ -1310,6 +1326,15 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             if agent in ("claude", "codex", "omp"):
                 cmd += ["--effort", routing.level_of(selected)]
         config = _exact_overlay(path, exact_omp, row["checkpoint_id"], dry_run) if exact else nullcontext()
+
+        def adoption_cmd(handle):
+            start = _local("orchestration", "worker-start", "--terminal", handle,
+                           *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
+            if native_omp and existing_worktree is None:
+                start += ["--keep-open"]
+            print(shlex.join(start), flush=True)
+            return start
+
         with guard_worktree, config as overlay:
             scratch = _scratch_path(row["checkpoint_id"])
             if claude_scope is not None:
@@ -1317,34 +1342,45 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             else:
                 _prepare_scratch(scratch, bool(row.get("retry_of")), dry_run)
             terminal = nullcontext()
+            before_adoption = None
             if exact:
                 terminal = _pinned_omp_terminal(worktree_id, _exact_argv(exact_omp, overlay, path),
                                                 row["checkpoint_id"], dry_run)
             elif native_omp:
+                if delegated:
+                    argv, env = _native_omp(omp_cwd, row, selected, dry_run, scratch=scratch)
+
+                    # The terminal has no brief yet. Spend the receipt only when Orca can adopt it.
+                    def before_adoption(handle):
+                        nonlocal cmd
+                        cmd = adoption_cmd(handle)  # First: closed output must not cost the receipt or the round.
+                        route_decision.verify_delegated_question(decision)
+                        route_decision.consume(decision, dry_run=False)
+                        retain()
                 terminal = _pinned_omp_terminal(worktree_id, argv, row["checkpoint_id"], dry_run, env=env, lane=lane,
-                                                standing_run=standing_run)
+                                                standing_run=standing_run, before_adoption=before_adoption)
             else:
                 print(shlex.join(cmd), flush=True)
-            if decision is not None and not native_omp:
+            if delegated:
+                if claude_scope is not None and not dry_run:
+                    row["hook_flags_start"] = _hook_flags_start()  # Before the receipt is spent: a failure here starts nothing.
+                route_decision.verify_delegated_question(decision)
+            if decision is not None and (not native_omp or delegated and dry_run):
                 route_decision.consume(decision, dry_run=dry_run)
             if standing_run is not None and not dry_run:
                 _claim_standing_run(row, selected)
-            if standing_run is None and not dry_run:
+            if standing_run is None and not dry_run and before_adoption is None:
                 retain()  # The next operation can start a process; a lost receipt must not permit replay.
             try:
                 with terminal as handle:
                     try:
-                        if exact or native_omp:
-                            cmd = _local("orchestration", "worker-start", "--terminal", handle,
-                                         *(retry or ("--item", str(row["item"]), "--spec-file", "-")))
-                            if native_omp and existing_worktree is None:
-                                cmd += ["--keep-open"]
-                            print(shlex.join(cmd), flush=True)
-                        if native_omp and decision is not None:
+                        if cmd is None:  # An exact or native run whose line before_adoption has not printed.
+                            cmd = adoption_cmd(handle)
+                        if native_omp and decision is not None and not delegated:
                             route_decision.consume(decision, dry_run=dry_run)
                         if dry_run:
                             return
-                        if claude_scope is not None:
+                        if claude_scope is not None and not delegated:
                             row["hook_flags_start"] = _hook_flags_start()
                         if standing_run is not None:
                             # A terminal without the brief is not a start, so the repair round is kept only from here.
@@ -1361,32 +1397,38 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 if row.get("standing_repair_approval") is not None:
                     receipt["standing_repair_approval"] = row["standing_repair_approval"]
                     result.stdout = json.dumps(envelope, ensure_ascii=False) + "\n"
-                if standing_run is None:
+                if not guarded:
                     print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
                 if state not in ("ready", "starting", "outcome_unknown") or not all(
-                        isinstance(value, str) and value for value in (dispatch_id, task_id)):
-                    if standing_run is not None:
+                        isinstance(value, str) and value for value in (dispatch_id, task_id)) or delegated and not (
+                        envelope["ok"] is True and dispatch_id.strip() and task_id.strip()):
+                    if guarded:
                         _echo(result.stdout)
                     raise DispatchError("Orca did not confirm a worker start; inspect its receipt before retrying", 7)
-                if standing_run is not None:
+                if guarded:
                     accepted.append(dispatch_id)
                     record()  # On record before any guard or terminal cleanup can fail.
             except StartAccepted:
                 raise
-            except (DispatchError, OSError, subprocess.TimeoutExpired) as exc:
+            except start_errors as exc:
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
-    if standing_run is None:
+    if not guarded:
         record()
 
 
-def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact):
+def _record_start(row, selected, result, receipt, worktree_id, existing_worktree, claude_scope, *, native_omp, exact,
+                  guarded, delegated):
     """Write the confirmed dispatch to the ledger, then report anything about the start that is not clean."""
-    standing_run = _standing_approval(row)
     agent, model = _harness(selected)
     dispatch_id, task_id, state = receipt["dispatchId"], receipt["taskId"], receipt["state"]
-    effective = (receipt.get("launch") or {}).get("effective") or {}
+    launch = receipt.get("launch") or {}
+    optional_object = (dict, type(None))
+    if delegated and not (isinstance(receipt.get("launch"), optional_object)
+                          and isinstance(launch.get("effective"), optional_object)):
+        launch = {"effective": {"agent": "unreadable"}}  # Confirms no model, but must not cost the dispatch its row.
+    effective = launch.get("effective") or {}
     # Adopted terminals may omit effective launch fields. Argv proves the pin unless the receipt contradicts it.
     receipt_matches = (effective.get("agent"), effective.get("model")) == (agent, model)
     if native_omp:
@@ -1406,12 +1448,14 @@ def _record_start(row, selected, result, receipt, worktree_id, existing_worktree
                                   task=task_id, provider=common.provider_of(selected), selected=selected,
                                   ts=datetime.now(timezone.utc).isoformat(),
                                   model_launched=model_launched, model_actual="unknown", outcome="pending"))
-    except (KeyError, OSError, ValueError, ledger.LedgerError) as exc:
+    except (Exception if delegated else (KeyError, OSError, ValueError, ledger.LedgerError)) as exc:
         context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
-        if standing_run is not None:
+        if guarded:
             _echo(result.stdout)
-        raise StartAccepted(f"worker start accepted; ledger write failed: {exc}{context}; do not retry blindly", 7) from exc
-    if standing_run is not None and (failed := _echo(result.stdout)):  # The dispatch is on record before any output.
+        start = f"Orca accepted {dispatch_id}" if delegated else "worker start accepted"
+        cause = str(exc) or repr(exc) if delegated else exc
+        raise StartAccepted(f"{start}; ledger write failed: {cause}{context}; do not retry blindly", 7) from exc
+    if guarded and (failed := _echo(result.stdout)):  # The dispatch is on record before any output.
         raise StartAccepted(f"Orca accepted {dispatch_id}; its receipt could not be printed: {failed}; do not start it again", 7)
     if model_launched is None:
         raise StartAccepted(f"Orca did not confirm the selected launch model for {dispatch_id}; inspect the dispatch", 7)
@@ -1496,14 +1540,15 @@ def _dispatch(args):
         except DispatchError as exc:
             split, route = exc, _context_flip(exc, rules)
     task, role, requested = route["task"], route["role"], route["selector"]
-    _harness(requested)
+    agent, _ = _harness(requested)
     native_plan_requested = route_decision.is_native_astra_plan(role, requested)
+    delegated = decision is not None and decision["approver"] == "delegate"
     owner_lane = decision.get("route_lane") if decision is not None else None
     owner_pinned = owner_lane in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE)
     pinned_review = owner_lane == route_decision.OWNER_REVIEW_LANE or standing is not None
     if owner_lane == route_decision.OWNER_IMPLEMENT_LANE:
         route_decision.require_owner_implement_worktree(args.worktree, existing)
-    run_lane = run_approval is not None and _harness(requested)[0] == "omp"
+    run_lane = run_approval is not None and agent == "omp"
     repair_approval = run_approval is not None and "round" in run_approval
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
@@ -1512,6 +1557,8 @@ def _dispatch(args):
             raise common.ScopeError("owner-pinned review requires a local worktree")
         if run_lane:
             raise common.ScopeError("a standing run requires a local worktree")
+        if delegated and agent == "omp":
+            raise common.ScopeError("delegated OMP run requires a local worktree")
     policy = common.load_json(Path(common.policy_dir()) / "providers.json")
     if split is None:                   # a GPT route that cannot hold the task is only asked about, never started
         _require_provider(profile, policy, role, requested, decision)
@@ -1567,7 +1614,7 @@ def _dispatch(args):
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
-    pinned = owner_pinned or standing is not None or run_approval is not None  # approved for the routed selector only
+    pinned = owner_pinned or standing is not None or run_approval is not None or delegated
     share = decision is None and not pinned and devin_allowed
     flip = {}
     try:
@@ -1602,7 +1649,7 @@ def _dispatch(args):
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if standing is not None or run_approval is not None:
             _accept_route(route, ESCALATE, json.dumps(route, ensure_ascii=False, indent=1) + "\n")
-        if owner_pinned:
+        if owner_pinned or delegated:
             raise DispatchError(f"quota wait: no alternate for {requested}", WAIT)
         if decision is not None:
             fallback = routing.selector_for(route["choice"], rules, "devin", routing.level_of(requested))
@@ -1628,7 +1675,8 @@ def _dispatch(args):
         row["repair_round"] = round_number
     if decision is not None:
         row.update(decision_id=decision["id"], approver=decision["approver"], risk_flags=decision["risk_flags"])
-        row.update({key: decision[key] for key in ("override_by", "owner_ref") if decision.get(key) is not None})
+        row.update({key: decision[key] for key in ("override_by", "owner_ref", *route_decision.DELEGATE_FIELDS)
+                    if decision.get(key) is not None})
         if route["independence_waived_quota"]:
             row["independence_waived_quota"] = True
     else:
@@ -1649,8 +1697,8 @@ def _dispatch(args):
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope)
     except (DispatchError, OSError) as exc:
-        # A standing run whose worker Orca accepted already has its rows; a refusal would contradict them.
-        accepted = run_approval is not None and isinstance(exc, StartAccepted)
+        # A standing or delegated run whose worker Orca accepted already has its rows; a refusal would contradict them.
+        accepted = (run_approval is not None or delegated) and isinstance(exc, StartAccepted)
         if (row.get("route_lane") == _PLAN_LANE or pinned) and not (args.dry_run or accepted):
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
@@ -1661,6 +1709,9 @@ def _dispatch(args):
         round_note = f" round {round_number}" if repair_approval else ""
         print(f"dispatch: {approval_key}={run_approval['item']}/{run_approval['event']}{round_note} until "
               f"{run_approval['until']}; {selected}, no alternate", file=sys.stderr)
+    elif args.dry_run and delegated:
+        print(json.dumps({key: row[key] for key in ("approver", *route_decision.DELEGATE_FIELDS)}, sort_keys=True),
+              file=sys.stderr)
     if args.dry_run and row.get("route_lane") == _PLAN_LANE:
         print(f"dispatch: {selected} reason=scoped_{str(task.get('tier') or 'M').upper()}_plan; quota={reason}; no in-run fallback",
               file=sys.stderr)
@@ -1837,6 +1888,8 @@ def _clean_release_stop_receipt(executable, stop, helpers):
 
 def _handoff(args):
     old, signal = _predecessor_rows(args.dispatch, args.task)
+    if old.get("approver") == "delegate":
+        raise DispatchError("quota wait: delegated approval authorizes no alternate or handoff; old worker was not stopped", WAIT)
     runtime_check = args.running_credential is not None or (signal and signal["reason"] == devin.SEAT_STOPPED)
     if not runtime_check:
         if not args.checkpoint.is_file():
@@ -2022,7 +2075,7 @@ def main(argv=None):
         parser.add_argument("--task-json", required=True)
         parser.add_argument("--spec-file", required=True, type=Path)
         parser.add_argument("--repo", required=True)
-        parser.add_argument("--decision", help="apply an unused human decision on the audited Jev route")
+        parser.add_argument("--decision", help="apply an unused approval receipt on the audited Jev route")
         parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
         parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
     parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "

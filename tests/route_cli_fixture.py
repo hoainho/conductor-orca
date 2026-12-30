@@ -23,6 +23,11 @@ def fail_after_start(fault, dispatch, home):
             raise OSError(28, "disk full")
 
         dispatch.ledger.append_record = append
+    if fault == "provenance":                                                   # the ledger re-raises this for a policy it cannot read
+        def provenance(*args):
+            raise TypeError("policy is not an object")
+
+        dispatch.ledger._provenance = provenance
     if "guard" in fault:
         close, guard = os.close, os.stat(Path(home) / ".conductor/repair-rounds")
 
@@ -30,9 +35,20 @@ def fail_after_start(fault, dispatch, home):
             broken = os.path.samestat(os.fstat(fd), guard)
             close(fd)
             if broken:
-                raise OSError(5, "guard close failed")
+                raise RuntimeError if "runtime" in fault else OSError(5, "guard close failed")
 
         os.close = failing
+
+
+def fail_after_terminal(fault, dispatch, home):
+    """Break one step between the terminal create and worker-start: the output pipe or the receipt claim."""
+    if fault == "consume":
+        def link(*args, **kwargs):
+            raise OSError(28, "disk full")
+
+        os.link = link
+    else:
+        fail_after_start(fault, dispatch, home)
 
 
 def main():
@@ -80,9 +96,16 @@ def main():
             result = run(cmd, spec, env)
             if cmd[1:3] == ["orchestration", "worker-start"] and (fault := os.environ.get("FIXTURE_START_FAULT")):
                 fail_after_start(fault, dispatch, home)
+            if cmd[1:3] == ["terminal", "create"] and (fault := os.environ.get("FIXTURE_TERMINAL_FAULT")):
+                fail_after_terminal(fault, dispatch, home)
             return result
 
         dispatch._run = child
+        if "FIXTURE_HOOK_MARK_FAULT" in os.environ:                             # its warning can meet a closed stderr
+            def hook_mark():
+                raise BrokenPipeError(32, "Broken pipe")
+
+            dispatch._hook_flags_start = hook_mark
         if "FIXTURE_EXACT_OMP_SHA" in os.environ:
             dispatch._EXACT_PLATFORM = sys.platform, platform.machine()
             dispatch._EXACT_OMP_SHA = os.environ["FIXTURE_EXACT_OMP_SHA"]

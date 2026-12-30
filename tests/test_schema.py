@@ -40,6 +40,19 @@ class SchemaContractTest(unittest.TestCase):
                 profile["standing_run_approval"] = value
                 self.assertTrue(schema.validate(profile, "profile"))
 
+    def test_delegated_approval_profile_contract(self):
+        profile = json.loads((Path(__file__).parent / "fixtures/policy/profiles/personal.json").read_text())
+        self.assertEqual(schema.validate(profile, "profile"), [])
+        grant = {"item": 487, "event": "e14413", "text_sha256": "AB" * 32,
+                 "bot_id": "e91d3982-20f9-42db-8fc0-84ba99f298b4", "wait_minutes": 15}
+        self.assertEqual(schema.validate(dict(profile, delegated_approval=grant), "profile"), [])
+        for value in (None, {}, dict(grant, bot_id="bad"), dict(grant, bot_id=grant["bot_id"] + "\n"),
+                      dict(grant, wait_minutes=14), dict(grant, wait_minutes=True), dict(grant, wait_minutes=15.0),
+                      dict(grant, item=True), dict(grant, event="e14413\n"),
+                      dict(grant, text_sha256="x" * 64), dict(grant, other=True)):
+            with self.subTest(value=value):
+                self.assertTrue(schema.validate(dict(profile, delegated_approval=value), "profile"))
+
     def test_standing_repair_approval_profile_contract(self):
         profile = json.loads((Path(__file__).parent / "fixtures/policy/profiles/personal.json").read_text())
         approval = {"item": 12, "event": "e15021", "text_sha256": "a1" * 32, "repo": "id:fixture",
