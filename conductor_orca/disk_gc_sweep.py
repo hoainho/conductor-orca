@@ -20,6 +20,7 @@ from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, 
                           publish_bundles, publish_uncommitted, regular_file, verify_uncommitted)
 from .disk_gc_observe import dispatched_time, item_activity, item_inventory, mentions, process_snapshot, worker_inventory
 from .disk_gc_references import References, Unverified
+from .disk_gc_space import private_bytes
 from .disk_gc_stage import Stage, hook_lock, hook_state, open_parent, present, wipe
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'config/retention.json'
@@ -184,6 +185,7 @@ class Bindings:
 class Tree:
     info: os.stat_result
     size: int = 0
+    private_size: int = 0
     files: int = 0
     newest: int = 0
     unsafe: set = field(default_factory=set)
@@ -205,7 +207,7 @@ def mount_points():
 class InventoryChanged(Unverified):
     pass
 
-def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
+def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False, measure=False):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     tree, dev = Tree(info), os.fstat(parent).st_dev
     digest = sha256() if strong else None
@@ -223,6 +225,8 @@ def inventory(path, parent, name, policy, mounts, *, strong=False, hook=False):
             tree.unsafe.add('immutable')
         if mode == stat.S_IFDIR or s.st_nlink < 2 or key not in tree.links:
             tree.size += s.st_blocks * 512
+            if measure:
+                tree.private_size += private_bytes(current, s)
         if mode != stat.S_IFDIR:
             tree.files += 1
             if s.st_nlink > 1:
@@ -398,7 +402,7 @@ def plan(path, tree, state, policy, obs, approved, now, refresh_item=None):
     if source and age < quiet:
         reasons.add('recent')
     return dict(path=str(path), company=company, items=sorted(owner.items), age_days=age / DAY, drop_git=drop, git_reason=git_reason,
-                allocated_bytes=tree.size, files=tree.files, fingerprint=tree.fingerprint(), kind=source, rule=rule,
+                allocated_bytes=tree.private_size, files=tree.files, fingerprint=tree.fingerprint(), kind=source, rule=rule,
                 git_repos=len(tree.stores), unbacked_commits=count, modified_files=count, untracked_files=count,
                 removed=False, reasons=sorted(reasons))
 
@@ -407,7 +411,7 @@ def scan_unit(fd, path, state, policy, mounts, apply, obs, approved, now):
     for retry in (False, True):
         try:
             with open_parent(fd, path.relative_to(state)) as (parent, name):
-                tree = inventory(path, parent, name, policy, mounts, strong=apply, hook=hook)
+                tree = inventory(path, parent, name, policy, mounts, strong=apply, hook=hook, measure=True)
                 row = plan(path, tree, state, policy, obs, approved, now)
                 if hook and not row['reasons']:
                     try:
@@ -552,7 +556,9 @@ def bundle_bytes(state):
         for pattern in ('*.bundle', ARCHIVE_NAME, ARCHIVE_GLOB):
             for path in glob(pattern):
                 if stat.S_ISREG((s := path.lstat()).st_mode):
-                    seen[(s.st_dev, s.st_ino)] = s.st_blocks * 512
+                    identity = s.st_dev, s.st_ino
+                    if identity not in seen:
+                        seen[identity] = private_bytes(path, s)
     return sum(seen.values())
 
 def summarize(report, state, previous):
@@ -600,7 +606,8 @@ def sweep(local, args):
     destination, config_path = args.report or state / 'storage-report.json', args.retention or DEFAULT_CONFIG
     approval_path = args.approve_file
     report = dict(mode='sweep', apply=args.apply, metadata_only=args.metadata_only, approved_ref=args.approved_ref, deferred_units=0,
-                  generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(), units='allocated bytes; APFS may reclaim less',
+                  generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                  units='private allocation on APFS; allocated blocks where unavailable',
                   entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
                   stage_leftovers=[], durable_unavailable=[])
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
@@ -707,7 +714,7 @@ def sweep(local, args):
     pending = len(report['stage_leftovers'])
     if pending:
         print(f'stage_leftovers={pending}')
-    print(f"APFS: cấp phát, không phải chỗ thu hồi; {report['elapsed_seconds']:.2f}s; {destination}")
+    print(f"Dung lượng riêng trên APFS; {report['elapsed_seconds']:.2f}s; {destination}")
     if report['budget']['changed'] and (report['budget']['outside_keep_over'] or report['budget']['free_under']):
         print('Cảnh báo: ngân sách lưu trữ vừa đổi.')
     return int(bool(report['errors'] or args.apply and (pending or report['apply_refused'])))
