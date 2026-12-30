@@ -23,6 +23,8 @@ class DuplicateRunError(LedgerError):
 
 
 FINAL_OUTCOMES = ("accepted", "send_back", "failed", "abandoned")
+_FAILURE_KINDS = ("provider_failure", "transport_failure")
+_RESULT_EVIDENCE = re.compile(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}")
 WRITER_ROLES = ("implement", "fix")
 _RESULT_MARKER = "result"
 _TERMINAL_RUN_STATES = ("succeeded", "failed", "aborted", "unknown")
@@ -209,7 +211,8 @@ def _check_result(current, value):
     number, previous = current
     same_evidence = previous.get("result_evidence") == value["result_evidence"]
     if replaces is None:
-        if previous["outcome"] == value["outcome"] and same_evidence:
+        if previous["outcome"] == value["outcome"] and same_evidence and (
+                previous.get("failure_kind") == value.get("failure_kind")):
             return previous
         raise LedgerError(f"dispatch already has a final outcome at line {number}; use --replace {number} with new evidence")
     if replaces != number:
@@ -217,6 +220,37 @@ def _check_result(current, value):
     if same_evidence:
         raise LedgerError("replacing a final outcome requires new evidence")
     return None
+
+
+def resume_verdict(handle, predecessor, *, expected=None):
+    """Read the prerequisite verdict, also under the append lock when claiming a resume."""
+    dispatch = predecessor.get("retry_of") if expected is not None else predecessor["dispatch"]
+    company, task = predecessor["company"], predecessor["task"]
+    verdict = None
+    for _, row in _ledger_rows(handle):
+        if row is None:
+            raise LedgerError("unreadable ledger row; cannot prove the predecessor's resume history")
+        if row.get("company") != company:
+            continue
+        if (row.get("retry_of") == dispatch
+                and (row.get("dispatch_event") == "resume_attempt" or launch_event(row))):
+            raise LedgerError("the predecessor already has a replacement attempt; inspect it, do not replay")
+        if (launch_event(row) and row.get("role") == predecessor["role"] and work_key(row) == work_key(predecessor)
+                and type(row.get("repair_round")) is int and row["repair_round"] > predecessor["repair_round"]):
+            raise LedgerError("a higher repair round has already started")
+        if row.get("dispatch") == dispatch and final_outcome(row):
+            if row["outcome"] in ("accepted", "send_back"):
+                raise LedgerError(f"predecessor has an {row['outcome']} verdict; do not resume this round")
+            verdict = row
+    if (verdict is None or verdict.get("dispatch_event") != _RESULT_MARKER or not _dispatch_row_valid(verdict)
+            or verdict.get("dispatch_status") != "failed" or verdict.get("task") != task
+            or not _RESULT_EVIDENCE.fullmatch(verdict.get("result_evidence") or "")
+            or not verdict.get("run_id") or verdict["outcome"] == "failed"
+            and verdict.get("failure_kind") not in _FAILURE_KINDS):
+        raise LedgerError("resume requires a recorded abandoned or provider/transport-failed result with evidence")
+    if expected is not None and verdict["run_id"] != expected:
+        raise LedgerError("predecessor verdict changed during resume; no replacement started")
+    return verdict
 
 
 def append_once(path, value):
@@ -227,6 +261,9 @@ def append_once(path, value):
     is_result = value.get("dispatch_event") == _RESULT_MARKER
     with open(path, "a+b") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
+        if value.get("dispatch_event") == "resume_attempt":
+            handle.seek(0)
+            resume_verdict(handle, value, expected=value["resume_result"])
         if run_id:
             handle.seek(0)
             current = None
@@ -275,7 +312,7 @@ def append_record(record, path=None, policy_path=None, omp_config=None, *, requi
     return append_once(path, value)
 
 
-def _record_result(profile, dispatch_id, outcome, evidence, replaces):
+def _record_result(profile, dispatch_id, outcome, evidence, replaces, failure_kind=None):
     path = ledger_path()
     launch = current = None
     with open(path, "rb") as handle:
@@ -289,6 +326,8 @@ def _record_result(profile, dispatch_id, outcome, evidence, replaces):
     if launch is None:
         raise LedgerError("no gate launch for this profile and dispatch")
     result = dict(outcome=outcome, result_evidence=evidence)
+    if failure_kind is not None:
+        result["failure_kind"] = failure_kind
     if replaces is not None:
         result["replaces_line"] = replaces
     if (same := _check_result(current, result)) is not None:
@@ -318,6 +357,8 @@ def main(argv=None):
         parser.add_argument("--outcome", required=True, choices=FINAL_OUTCOMES)
         parser.add_argument("--evidence", required=True, metavar="{review,test,owner}:REF",
                             help="reference to an existing review, test artifact or owner decision")
+        parser.add_argument("--failure-kind", choices=_FAILURE_KINDS,
+                            help="classify a failed or abandoned attempt using the recorded evidence")
         parser.add_argument("--replace", type=int, metavar="LINE",
                             help="supersede the current result at this 1-based ledger line with new evidence")
     else:
@@ -325,11 +366,14 @@ def main(argv=None):
     args = parser.parse_args(argv[1:] if recording else argv)
     try:
         if recording:
-            if not re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence):
+            if not _RESULT_EVIDENCE.fullmatch(args.evidence):
                 raise LedgerError("expected a review:, test:, or owner: evidence reference without free text")
             if args.replace is not None and args.replace < 1:
                 raise LedgerError("--replace must name a positive ledger line number")
-            result = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace)
+            if args.failure_kind is not None and args.outcome not in ("abandoned", "failed"):
+                raise LedgerError("--failure-kind requires an abandoned or failed outcome")
+            result = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace,
+                                    args.failure_kind)
         elif args.record == "-":
             result = append_record(json.load(sys.stdin))
         else:

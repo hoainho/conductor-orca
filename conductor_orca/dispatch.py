@@ -61,6 +61,7 @@ _EXACT_FLAGS = ("--model", _EXACT_MODEL, "--thinking", _EXACT_EFFORT, "--models"
 _EXACT_CONTRACT_SHA = "fe74999ec38220144f919904b2630ac7217a5d1cb19c76f5cd662572d43383d0"
 _PLAN_LANE = "plan-astra63"
 _RUN_LANE = "standing-run"      # an OMP run under standing_run_approval: the native process, so OMP cannot change its model
+_RESUME_LANE = "repair-resume"
 _RUN_START_MARGIN = 120         # seconds a standing run approval must still have when a start is prepared
 _NATIVE_OMP_SETTINGS = {
     "retry": {"modelFallback": False, "usageAwareFallback": False, "rateLimitWalksChain": False},
@@ -223,8 +224,10 @@ def _context_flip(split, rules):
 
 def _quota(role, family, current, task, context, *, boundary=False, rate_limited=False, dry_run=False,
            weekly_error=False, failed_id=None, allow_devin_share=True, pin_current=False, running_id=None,
-           native_only=False):
+           native_only=False, resume=False):
     cmd = [BIN / "quota-gate", "--role", role, "--family", family, "--current", current, "--task", task, "--no-notify"]
+    if resume:
+        cmd += ["--verbose"]
     if context is not None:
         cmd += ["--context-tokens", str(context)]
     if boundary:
@@ -273,6 +276,10 @@ def _quota(role, family, current, task, context, *, boundary=False, rate_limited
                             WAIT if action == "wait" else EXHAUSTED, decision.get("gpt_out"))
     if action not in ("continue", "handoff", "rotate_day") or (action == "handoff" and not decision["target"]):
         raise DispatchError("quota-gate returned no runnable selector")
+    if resume and (action != "continue" or decision["target"] not in (None, current)
+                   or _field(decision, "detail", "pool") != common.provider_of(current)
+                   or not _field(decision, "detail", "account")):
+        raise DispatchError("quota wait: the exact native selector needs proven quota without a rotation or alternate", WAIT)
     if weekly_error and decision.get("devin_retry_safe") is not True:
         raise DispatchError("quota wait: weekly_exhausted; OMP could still select an exhausted or unproven credential",
                             WAIT)
@@ -856,7 +863,7 @@ def _local_worktree(placement, existing, row, dry_run, lane="Claude"):
 
 
 def _prepare_scratch(scratch, reuse, dry_run, *, preflight=False):
-    if dry_run:
+    if dry_run and not preflight:
         print(f"mkdir {'-p ' if reuse else ''}{shlex.quote(str(scratch))} (0700)", flush=True)
         return
     parent = scratch.parent
@@ -877,7 +884,8 @@ def _prepare_scratch(scratch, reuse, dry_run, *, preflight=False):
         if path != root and stat.S_IMODE(info.st_mode) != 0o700:
             if not reuse:
                 raise DispatchError(f"dispatch scratch directory must have mode 0700: {path}")
-            os.chmod(path, 0o700, follow_symlinks=False)
+            if not dry_run:
+                os.chmod(path, 0o700, follow_symlinks=False)
 
 
 def _prepare_claude(path, row, scope, scratch, dry_run):
@@ -1034,11 +1042,15 @@ def _pinned_idle_worktree(worktree, path, lane="exact"):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise DispatchError(f"another {lane} dispatch is preparing this worktree", 7) from exc
-        for group, key in (("agent", "agents"), ("terminal", "terminals")):
-            listing = _show(group, "list", "--worktree", "id:" + worktree)
-            if listing.get("truncated") is not False or listing.get(key) != []:
-                raise DispatchError(f"{lane} worktree has an open {group} or incomplete inventory", 7)
+        _require_idle_omp_worktree(worktree, lane)
         yield
+
+
+def _require_idle_omp_worktree(worktree, lane):
+    for group, key in (("agent", "agents"), ("terminal", "terminals")):
+        listing = _show(group, "list", "--worktree", "id:" + worktree)
+        if listing.get("truncated") is not False or listing.get(key) != []:
+            raise DispatchError(f"{lane} worktree has an open {group} or incomplete inventory", 7)
 
 
 def _exact_running(terminal_pid, argv):
@@ -1098,7 +1110,7 @@ def _native_omp_env():
                                             "XDG_CONFIG_HOME", "DO_NOT_TRACK", "OTEL_SDK_DISABLED") if key in os.environ}
 
 
-def _native_omp(path, row, selector, dry_run, *, scratch=None):
+def _native_omp(path, row, selector, dry_run, *, scratch=None, before_config=None):
     omp = shutil.which(os.environ.get("OMP", "omp"))
     if not omp:
         raise DispatchError("catalog_unavailable: OMP executable not found")
@@ -1117,6 +1129,8 @@ def _native_omp(path, row, selector, dry_run, *, scratch=None):
         raise DispatchError(f"model_missing: {provider}/{name} unavailable in the OMP profile")
     overlay = Path("<run-private-directory>/omp-config.yml")
     if not dry_run:
+        if before_config is not None:
+            before_config()
         # Retries share the checkpoint ID, and an earlier preparation may have left its overlay: never reuse a directory.
         directory = scratch
         if directory is None:
@@ -1265,7 +1279,7 @@ def _claim_standing_run(row, selected):
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None):
+           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None, resume_guard=None):
     exact = exact_omp is not None
     delegated = decision is not None and decision["approver"] == "delegate"
     lane = row.get("route_lane")
@@ -1276,7 +1290,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     pinned_review = (lane == route_decision.OWNER_REVIEW_LANE and row.get("standing_review_approval") is not None
                      and selected == row["model_requested"])
     standing_run = _standing_approval(row)
-    native_omp = native_plan or pinned_receipt or pinned_review or (
+    native_omp = (resume_guard is not None and lane == _RESUME_LANE) or native_plan or pinned_receipt or pinned_review or (
         lane == _RUN_LANE and standing_run is not None and selected == row["model_requested"])
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
                                       or route_decision.requires_exact_lane(row["role"], selected)):
@@ -1291,7 +1305,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         native_omp, lane = True, lane or "delegate"
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
     accepted = []
-    guarded = standing_run is not None or delegated  # An accepted start goes on record inside the guards, before any output.
+    guarded = standing_run is not None or delegated or resume_guard is not None
     start_errors = (DispatchError, OSError, subprocess.TimeoutExpired)
     if delegated:  # main() would report these as an input error, exit 2, although Orca can already have the brief.
         start_errors += (ValueError, KeyError, TypeError, AttributeError, ledger.LedgerError)
@@ -1314,8 +1328,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
             omp_cwd = Path.cwd() if dry_run and existing_worktree is None else path
             if not delegated:
-                argv, env = _native_omp(omp_cwd, row, selected, dry_run)
-            if not dry_run:
+                argv, env = _native_omp(omp_cwd, row, selected, dry_run, before_config=resume_guard)
+            if not dry_run and resume_guard is None:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
             path = Path(worktree_id.partition("::")[2]).resolve()
@@ -1339,6 +1353,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
         with guard_worktree, config as overlay:
             scratch = _scratch_path(row["checkpoint_id"])
             if claude_scope is not None:
+                if resume_guard is not None and not dry_run:
+                    resume_guard()
                 _prepare_claude(path, row, claude_scope, scratch, dry_run)
             else:
                 _prepare_scratch(scratch, bool(row.get("retry_of")), dry_run)
@@ -1401,6 +1417,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                 if not guarded:
                     print(result.stdout, end="", flush=True)
                 dispatch_id, task_id, state = receipt.get("dispatchId"), receipt.get("taskId"), receipt.get("state")
+                if resume_guard is not None and (task_id != row["task"] or receipt.get("runId") != retry[3]
+                                                 or dispatch_id == row["retry_of"]):
+                    raise DispatchError("Orca did not confirm the resume Task, Run and new dispatch; inspect the receipt", 7)
                 if state not in ("ready", "starting", "outcome_unknown") or not all(
                         isinstance(value, str) and value for value in (dispatch_id, task_id)) or delegated and not (
                         envelope["ok"] is True and dispatch_id.strip() and task_id.strip()):
@@ -1887,24 +1906,36 @@ def _clean_release_stop_receipt(executable, stop, helpers):
             and "orchestration.worker-stop-helpers.v1" in capabilities)
 
 
-def _handoff(args):
-    old, signal = _predecessor_rows(args.dispatch, args.task)
-    if old.get("approver") == "delegate":
+def _require_handoff_lane(old, *, rate_limited=False, delegated=True):
+    if delegated and old.get("approver") == "delegate":
         raise DispatchError("quota wait: delegated approval authorizes no alternate or handoff; old worker was not stopped", WAIT)
-    runtime_check = args.running_credential is not None or (signal and signal["reason"] == devin.SEAT_STOPPED)
-    if not runtime_check:
-        if not args.checkpoint.is_file():
-            raise DispatchError("checkpoint must be a regular file")
-        if not args.checkpoint.read_text(encoding="utf-8").strip():
-            raise DispatchError("checkpoint is empty")
     if old.get("route_lane") in (route_decision.OWNER_REVIEW_LANE, route_decision.OWNER_IMPLEMENT_LANE):
-        reason = "rate_limit_429" if args.rate_limited else f"owner-pinned {old['role']} prohibits handoff"
+        reason = "rate_limit_429" if rate_limited else f"owner-pinned {old['role']} prohibits handoff"
         raise DispatchError(f"quota wait: {reason}; no alternate; the old worker was not stopped", WAIT)
     if _standing_approval(old) is not None:
         kind = "repair" if old.get("standing_repair_approval") is not None else "run"
         raise DispatchError(f"quota wait: a standing {kind} approval prohibits handoff; the old worker was not stopped", WAIT)
     if route_decision.requires_exact_lane(old["role"], old["model_launched"]):
         raise route_decision.DecisionError("exact override prohibits handoff; the old worker was not stopped")
+
+
+def _require_latest(args):
+    latest = _show("orchestration", "dispatch-show", "--task", args.task).get("dispatch")
+    if not latest or latest["id"] != args.dispatch:
+        raise DispatchError("old dispatch is no longer the latest attempt; no replacement started", 7)
+
+
+def _handoff(args):
+    old, signal = _predecessor_rows(args.dispatch, args.task)
+    if old.get("approver") == "delegate":
+        _require_handoff_lane(old)
+    runtime_check = args.running_credential is not None or (signal and signal["reason"] == devin.SEAT_STOPPED)
+    if not runtime_check:
+        if not args.checkpoint.is_file():
+            raise DispatchError("checkpoint must be a regular file")
+        if not args.checkpoint.read_text(encoding="utf-8").strip():
+            raise DispatchError("checkpoint is empty")
+    _require_handoff_lane(old, rate_limited=args.rate_limited, delegated=False)
     predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
     ctx = predecessor["dispatch"]
     worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]
@@ -1916,12 +1947,7 @@ def _handoff(args):
     profile = common.load_active_profile(old["company"])
     common.require_profile_repo(profile, "id:" + worktree["repoId"])
 
-    def require_latest():
-        latest = _show("orchestration", "dispatch-show", "--task", args.task).get("dispatch")
-        if not latest or latest["id"] != args.dispatch:
-            raise DispatchError("old dispatch is no longer the latest attempt; no replacement started", 7)
-
-    require_latest()
+    _require_latest(args)
     current = old["model_launched"]
     rules = quota.load_rules()
     is_devin = common.provider_of(current) == "devin"
@@ -2005,7 +2031,7 @@ def _handoff(args):
                 raise DispatchError(clean_stop_error, 7)
         elif (verdict, source) != ("exited", "execution_host") or not _field(stopped, "dispatch", "capabilityRevokedAt"):
             raise DispatchError("execution host did not prove the old writer exited; no replacement started", 7)
-        require_latest()
+        _require_latest(args)
         sha = _show("worktree", "show", "--worktree", "id:" + worktree_id)["worktree"]["head"]
         brief = args.checkpoint.read_text(encoding="utf-8") if args.checkpoint.is_file() else ""
         if not brief.strip():
@@ -2040,14 +2066,177 @@ def _handoff(args):
            existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope, retry=retry)
 
 
+def _resume_exited(shown):
+    ctx, worker = shown["dispatch"], shown["worker"]
+    if (ctx.get("status") not in ENDED_DISPATCH or not ledger.timestamp(ctx.get("capabilityRevokedAt"))
+            or worker.get("state") not in SETTLED_WORKER
+            or _field(shown, "projection", "liveness", "verdict") != "exited"):
+        return False
+    source = _field(shown, "projection", "liveness", "source")
+    if source == "execution_host":
+        return True
+    return source == "resource_release" and _released_worker_exited(
+        shown, ctx["id"], ctx["taskId"], worker.get("worktreeId"))
+
+
+def _require_helpers_exited(predecessor):
+    # Orca keeps helper starts in their creator's Run. worker-list gives the retained dispatch IDs;
+    # worker-show gives creatorDispatchId (Task parentage and the resource's worktree are not ancestry).
+    ctx = predecessor["dispatch"]
+    old_id, run_id = ctx["id"], ctx["runId"]
+    cursor, cursors, attempts = None, set(), {}
+    error = DispatchError("Orca could not prove a complete helper inventory for the predecessor", 7)
+    while True:
+        result = _show("orchestration", "worker-list", "--run", run_id, "--limit", "100",
+                       *(("--cursor", cursor) if cursor else ()))
+        if (result.get("scope") != {"source": "flag", "run": run_id} or result.get("partialHostErrors")
+                or not isinstance(result.get("workers"), list)):
+            raise error
+        for row in result["workers"]:
+            if not isinstance(row, dict):
+                raise error
+            dispatch_id = row.get("dispatchId")
+            if (not isinstance(dispatch_id, str) or not dispatch_id or dispatch_id in attempts
+                    or row.get("runId") != run_id):
+                raise error
+            shown = predecessor if dispatch_id == old_id else _show("orchestration", "worker-show", "--dispatch", dispatch_id)
+            record = shown.get("dispatch") or {}
+            if ((record.get("id"), record.get("taskId"), record.get("runId"), _field(shown, "worker", "dispatchId"))
+                    != (dispatch_id, row.get("taskId"), run_id, dispatch_id)
+                    or "creatorDispatchId" not in record):
+                raise error
+            attempts[dispatch_id] = record["creatorDispatchId"], _resume_exited(shown)
+        page = result.get("page") or {}
+        cursor = page.get("nextCursor")
+        if page.get("hasMore") is False and cursor is None:
+            if old_id not in attempts or len(attempts) != page.get("total"):
+                raise error
+            break
+        if page.get("hasMore") is not True or not isinstance(cursor, str) or not cursor or cursor in cursors:
+            raise error
+        cursors.add(cursor)
+
+    children = {}
+    for dispatch_id, (parent, _) in attempts.items():
+        if parent is not None and (not isinstance(parent, str) or parent not in attempts and dispatch_id != old_id):
+            raise error
+        children.setdefault(parent, []).append(dispatch_id)
+    seen, pending = {old_id}, children.get(old_id, []).copy()
+    while pending:
+        dispatch_id = pending.pop()
+        if dispatch_id in seen:
+            raise error
+        if not attempts[dispatch_id][1]:
+            raise DispatchError(f"Orca did not prove helper {dispatch_id} exited; no replacement started", 7)
+        seen.add(dispatch_id)
+        pending.extend(children.get(dispatch_id, ()))
+
+
+def _require_resume_checkpoint(old):
+    path = _checkpoint_path(old["checkpoint_id"])
+    try:
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), encoding="utf-8") as checkpoint:
+            if not stat.S_ISREG(os.fstat(checkpoint.fileno()).st_mode) or not checkpoint.read().strip():
+                raise ValueError
+    except (OSError, ValueError) as exc:
+        raise DispatchError(f"resume requires a nonempty regular checkpoint: {path}") from exc
+
+
+def _resume(args):
+    old, _ = _predecessor_rows(args.dispatch, args.task)
+    _require_handoff_lane(old)
+    role, current, round_number = old["role"], old["model_launched"], old.get("repair_round")
+    if (role != "implement" or type(round_number) is not int
+            or not 1 <= round_number <= model_route.MAX_REPAIR_ROUNDS):
+        raise DispatchError("resume requires a claimed implement repair round within the normal limit")
+    if not old.get("lineage") or not old.get("quota_task"):
+        raise DispatchError("predecessor has no verified lineage or original task key")
+    repair = model_route.repair_path(old["company"], old["item"], old["lineage"], round_number, role)
+    if not repair.is_file():
+        raise DispatchError("original repair claim is missing; no replacement started", 7)
+    with (nullcontext() if args.dry_run else _repair_lock(repair.parent, fcntl.LOCK_EX)):
+        with os.fdopen(os.open(repair, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), encoding="utf-8") as claim:
+            if not stat.S_ISREG(os.fstat(claim.fileno()).st_mode) or json.load(claim) != {"task": old["quota_task"]}:
+                raise DispatchError("original repair claim does not bind the predecessor task", 7)
+        _resume_claimed(args, old, current)
+
+
+def _resume_claimed(args, old, current):
+    role, round_number = old["role"], old["repair_round"]
+    predecessor = _show("orchestration", "worker-show", "--dispatch", args.dispatch)
+    ctx = predecessor["dispatch"]
+    if ((ctx.get("id"), ctx.get("taskId"), _field(predecessor, "worker", "dispatchId"), old["task"])
+            != (args.dispatch, args.task, args.dispatch, args.task) or not ctx.get("runId")):
+        raise DispatchError("old dispatch does not match the requested task")
+    worktree = _show("worktree", "show", "--worktree", args.worktree)["worktree"]
+    worktree_id, path = worktree["id"], worktree["path"]
+    if (_field(ctx, "hostScope", "kind") != "local" or worktree.get("hostId") != "local"
+            or not Path(path).is_absolute() or worktree_id != f'{worktree["repoId"]}::{path}'
+            or _field(predecessor, "worker", "worktreeId") != worktree_id or old.get("worktree_path") != path):
+        raise common.ScopeError("predecessor does not own the requested local worktree")
+    profile = common.load_active_profile(old["company"])
+    common.require_profile_repo(profile, "id:" + worktree["repoId"])
+    if old["bot"] != profile["bot"]:
+        raise common.ScopeError("predecessor does not match the active profile bot")
+
+    _require_latest(args)
+    if (ctx.get("status") != "failed" or _field(predecessor, "worker", "state") not in ("failed", "stopped", "abandoned")
+            or not _resume_exited(predecessor)):
+        raise DispatchError("Orca did not prove the failed predecessor exited; no replacement started", 7)
+    with open(common.ledger_path(), "rb") as handle:
+        verdict = ledger.resume_verdict(handle, old)
+    _require_resume_checkpoint(old)
+
+    rules = quota.load_rules()
+    family, key = routing.family_of(current, rules), routing.model_key(current, rules)
+    if (not key or routing.selector_for(key, rules, level=routing.level_of(current)) != current
+            or old.get("provider") != common.provider_of(current)):
+        raise DispatchError("predecessor did not launch a verified native selector in the current routing table")
+    _require_provider(profile, common.load_json(Path(common.policy_dir()) / "providers.json"), role, current)
+    identity = dict(id=old["quota_task"], lineage=old["lineage"], role=role, send_backs=round_number)
+    _, historical_flags, observed, _ = model_route.audit_history(identity, old["company"], old["item"])
+    owner_flags = model_route.OWNER_FLAGS & (historical_flags | set(old.get("risk_flags") or ()))
+    if owner_flags or old.get("independence_waived_quota") or observed > round_number:
+        raise DispatchError("resume cannot bypass owner risk flags or a higher recorded repair round", ESCALATE)
+
+    _require_helpers_exited(predecessor)
+    _require_idle_omp_worktree(worktree_id, _RESUME_LANE)
+    _prepare_scratch(_scratch_path(old["checkpoint_id"]), True, True, preflight=True)
+    _quota(role, family, current, old["quota_task"], old["context_tokens"], dry_run=True,
+           allow_devin_share=False, pin_current=True, native_only=True, resume=True)
+    claude_scope = None
+    if _harness(current)[0] == "claude":
+        claude_scope = _scope_bytes({"role": role, "scope": old.get("claude_handoff_scope")})
+    row = {key: old[key] for key in ("company", "bot", "item", "task", "role", "quota_task", "lineage",
+                                    "context_tokens", "checkpoint_id", "repair_round", "risk_flags",
+                                    "decision_id", "approver", "owner_ref", "override_by", "auto_default",
+                                    "auto_default_reasons", "jev_choice", "claude_handoff_scope") if key in old}
+    row.update(dispatch_event="handoff", attempt=old["attempt"] + 1, sha=worktree["head"],
+               retry_of=args.dispatch, model_requested=current, from_model=current, to_model=current,
+               reason="same_round_" + verdict.get("failure_kind", "abandoned"), resume_evidence=verdict["result_evidence"])
+    if claude_scope is None:
+        row["route_lane"] = _RESUME_LANE
+    retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]
+
+    def claim_resume():
+        # Keep the replay fence if Orca accepts a start but its receipt is lost.
+        _require_latest(args)
+        _ledger_attempt(row, current, "resume_attempt", outcome="pending", resume_result=verdict["run_id"])
+
+    _start(lambda agent, model: [*retry, "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model],
+           row, current, existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope,
+           retry=retry, resume_guard=claim_resume)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    mode = argv[0] if argv[:1] in (["handoff"], ["claim-recover"]) else None
+    mode = argv[0] if argv[:1] in (["handoff"], ["claim-recover"], ["resume"]) else None
     handoff = mode == "handoff"
+    resume = mode == "resume"
     recovery = mode == "claim-recover"
     parser = argparse.ArgumentParser(prog=f"dispatch {mode}" if mode else "dispatch", description=__doc__)
     if not recovery:
-        parser.add_argument("--worktree", required=handoff, default="new-child")
+        parser.add_argument("--worktree", required=handoff or resume, default="new-child")
     if recovery:
         parser.add_argument("--profile", required=True)
         parser.add_argument("--item", required=True, type=int)
@@ -2058,11 +2247,12 @@ def main(argv=None):
         action = parser.add_mutually_exclusive_group()
         action.add_argument("--dry-run", action="store_true", help="check and preview recovery (default)")
         action.add_argument("--apply", action="store_true", help="archive the claim, append an audit event, then release")
-    elif handoff:
+    elif handoff or resume:
         parser.add_argument("--dispatch", required=True)
         parser.add_argument("--task", required=True)
-        parser.add_argument("--checkpoint", required=True, type=Path)
         parser.add_argument("--dry-run", action="store_true", help="preview without stopping or starting a worker or persisting state")
+    if handoff:
+        parser.add_argument("--checkpoint", required=True, type=Path)
         errors = parser.add_mutually_exclusive_group()
         errors.add_argument("--rate-limited", action="store_true", help="the current provider returned HTTP 429")
         errors.add_argument("--weekly-exhausted", action="store_true",
@@ -2070,7 +2260,7 @@ def main(argv=None):
         errors.add_argument("--running-credential", type=int,
                             help="check the exact running Devin credential for exhaustion or overage before fencing")
         parser.add_argument("--credential-id", type=int, help="known credential of that failed turn (optional)")
-    else:
+    elif mode is None:
         parser.add_argument("--profile", required=True)
         parser.add_argument("--item", required=True, type=int)
         parser.add_argument("--task-json", required=True)
@@ -2092,9 +2282,9 @@ def main(argv=None):
     if mode is None and args.selector is not None and args.decision is None:
         parser.error("--selector requires --decision")
     try:
-        if not handoff and args.item < 1:
+        if (mode is None or recovery) and args.item < 1:
             raise DispatchError("item must be positive")
-        (_recover_claim if recovery else _handoff if handoff else _dispatch)(args)
+        (_recover_claim if recovery else _handoff if handoff else _resume if resume else _dispatch)(args)
     except route_decision.DecisionError as exc:
         print(f"dispatch: {exc}", file=sys.stderr)
         return route_decision.REFUSED

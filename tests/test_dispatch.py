@@ -221,6 +221,11 @@ if verb == "worker-start":
         if "--retry-of" in args:
             assert "--spec-file" not in args and "--item" not in args
             assert (opt("--task"), opt("--run")) == ("task_orca", "run_test")
+            if os.environ.get("FAKE_RETRY_RACE"):
+                print(json.dumps({"ok": False, "error": {"code": "task_not_startable", "effectsApplied": False}}))
+                sys.exit(1)
+            if os.environ.get("FAKE_NO_START_RECEIPT"):
+                sys.exit(1)
             print(json.dumps({"ok": True, "result": {"dispatchId": "ctx_native", "taskId": "task_orca",
                                                     "runId": "run_test", "state": "ready"}}))
             sys.exit(0)
@@ -4986,6 +4991,261 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual((retry["repair_round"], retry["retry_of"], retry["checkpoint_id"]),
                          (2, initial["dispatch"], initial["checkpoint_id"]))
         self.assertIn("--retry-of ctx_old", result.stdout)
+
+    def resume(self, *extra, task="task_orca", worktree="name:some worktree"):
+        return self.run_bin("resume", "--dispatch", "ctx_old", "--task", task, "--worktree", worktree, *extra)
+
+    def resume_inventory(self, *helpers):
+        old = json.loads((ROOT / "tests/fixtures/orca-stopped-resource-release.json").read_text())
+        worktree = self.env["FAKE_NEW_WORKTREE"]
+        old["worker"]["worktreeId"] = old["terminalResource"]["worktreeId"] = old["projection"]["workspace"]["id"] = worktree
+        old["dispatch"]["creatorDispatchId"] = None
+        shows = {"ctx_old": old}
+        first_page = {"scope": {"source": "flag", "run": "run_test"},
+                      "workers": [{"dispatchId": "ctx_old", "taskId": "task_orca", "runId": "run_test"}],
+                      "page": {"hasMore": bool(helpers), "total": 1 + len(helpers),
+                               "nextCursor": "opaque-page" if helpers else None}}
+        pages = {"first": first_page}
+        if helpers:
+            pages["next"] = dict(first_page, workers=[],
+                                 page=dict(first_page["page"], hasMore=False, nextCursor=None))
+        for dispatch_id, creator, verdict in helpers:
+            task = "task_" + dispatch_id
+            pages["next"]["workers"].append({"dispatchId": dispatch_id, "taskId": task, "runId": "run_test"})
+            shows[dispatch_id] = {
+                "dispatch": dict(old["dispatch"], id=dispatch_id, taskId=task, creatorDispatchId=creator),
+                "worker": {"dispatchId": dispatch_id, "state": "stopped", "worktreeId": "fixture::/helper-worktree"},
+                "projection": {"liveness": {"verdict": verdict, "source": "execution_host"}},
+            }
+        self.env.update(FAKE_RECOVERY_SHOWS=json.dumps(shows), FAKE_WORKER_LIST=json.dumps(pages))
+        return shows
+
+    def record_resume_result(self, outcome, *extra, evidence="test:provider-output"):
+        return subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "ledger-append",
+                               "result", "--profile", "personal", "--dispatch", "ctx_old", "--outcome", outcome,
+                               "--evidence", evidence, *extra], capture_output=True, text=True, env=self.env)
+
+    def prepare_resume(self, *, outcome="abandoned", failure_kind=None, claude=False):
+        if claude:
+            self.write_json(self.task, dict(id="T-repair", role="implement", tier="S",
+                                           lineage="T-original", send_backs=1))
+            self.write_json(self.env["USAGE"], self.native_usage())
+        else:
+            self.gpt_task("T-repair", lineage="T-original", send_backs=1)
+            self.gpt_usage(codex=.9)
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        [old] = self.records("ORCA_LEDGER")
+        self.assertEqual(old["model_launched"], SONNET if claude else SOL)
+        self.resume_inventory()
+        if outcome:
+            result = self.record_resume_result(outcome, *(("--failure-kind", failure_kind) if failure_kind else ()))
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.resume_checkpoint = self.root / "checkpoints" / f"{old['checkpoint_id']}.md"
+        self.resume_checkpoint.parent.mkdir()
+        self.resume_checkpoint.write_text("The provider failed; continue the existing draft.\n", encoding="utf-8")
+        self.draft = Path(old["worktree_path"]) / "draft.py"
+        self.draft.write_text("draft = True\n", encoding="utf-8")
+        if not claude:
+            self.env.update(OMP=str(self.script("omp", OMP)), FIXTURE_PLAN_OMP="1")
+        return old
+
+    def resume_state(self):
+        roots = [self.root / ".conductor", self.resume_checkpoint.parent, Path(self.draft.parent)]
+        state = {str(path.relative_to(self.root)): path.read_bytes()
+                 for root in roots for path in root.rglob("*") if ".git" not in path.parts and path.is_file()}
+        return {**state, **{key: Path(self.env[key]).read_bytes() for key in ("ORCA_LEDGER", "QUOTA_STATE")}}
+
+    def assert_resume_refused(self, code, message, **opts):
+        before, calls = self.resume_state(), len(self.records("CALLS"))
+        result = self.resume(**opts)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertEqual(self.resume_state(), before)
+        self.assertFalse(any(c["args"][1] in ("worker-stop", "worker-start", "create", "send")
+                             for c in self.records("CALLS")[calls:]))
+        return result
+
+    def test_resume_keeps_round_and_pins_native_codex_after_transport_failure(self):
+        old = self.prepare_resume(outcome="failed", failure_kind="transport_failure")
+        self.resume_inventory(("ctx_helper", "ctx_old", "exited"), ("ctx_grandchild", "ctx_helper", "exited"))
+        preview_state, calls = self.resume_state(), len(self.records("CALLS"))
+        preview = self.resume("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        self.assertEqual(self.resume_state(), preview_state)
+        self.assertFalse(any(c["args"][1] in ("create", "worker-stop", "worker-start")
+                             for c in self.records("CALLS")[calls:]))
+        ordinary = self.launch()
+        self.assertEqual(ordinary.returncode, 7, ordinary.stderr)
+        self.assertIn("repair round 1 already claimed", ordinary.stderr)
+        result = self.resume()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        initial, verdict, reservation, new = self.records("ORCA_LEDGER")
+        self.assertEqual(initial, old)
+        self.assertEqual(reservation["resume_result"], verdict["run_id"])
+        self.assertEqual((new["dispatch"], new["retry_of"], new["attempt"], new["reason"], new["resume_evidence"]),
+                         ("ctx_native", "ctx_old", old["attempt"] + 1, "same_round_transport_failure", "test:provider-output"))
+        for key in ("task", "quota_task", "lineage", "repair_round", "worktree_path", "checkpoint_id", "model_launched", "provider"):
+            self.assertEqual(new[key], old[key], key)
+        current_state = self.resume_state()
+        for path, data in preview_state.items():
+            if path.startswith(".conductor/repair-rounds/") or path.startswith("checkpoints/") or path.endswith("draft.py"):
+                self.assertEqual(current_state[path], data)
+        self.assertEqual(self.records("CALLS")[-1]["args"][2:],
+                         ["--environment", "local", "--terminal", "term_fixture", "--task", "task_orca",
+                          "--run", "run_test", "--retry-of", "ctx_old", "--json", "--full"])
+        [create] = [c["args"] for c in self.records("CALLS") if c["args"][:2] == ["terminal", "create"]]
+        argv = shlex.split(create[create.index("--command") + 1])
+        self.assertEqual(argv[argv.index("--model") + 1], SOL.split(":")[0])
+        self.assertEqual(argv[argv.index("--thinking") + 1], "high")
+        overlay = json.loads(Path(argv[argv.index("--config") + 1]).read_text())
+        self.assertIs(overlay["retry"]["modelFallback"], False)
+        self.assertIs(overlay["retry"]["usageAwareFallback"], False)
+        self.assert_resume_refused(2, "already has a replacement attempt")
+
+    def test_resume_accepts_abandoned_native_claude_with_original_scope(self):
+        old = self.prepare_resume(claude=True)
+        result = self.resume()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        new = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((new["provider"], new["model_launched"], new["reason"], new["repair_round"]),
+                         ("anthropic", SONNET, "same_round_abandoned", 1))
+        scope = json.loads(Path(self.env["GUARD_AT_START"]).read_text())["scope"]
+        self.assertEqual(scope["files_in_scope"], old["claude_handoff_scope"])
+
+    def test_resume_refuses_wrong_latest_task_worktree_or_live_writer(self):
+        self.prepare_resume()
+        self.assert_resume_refused(2, "does not match", task="task_different")
+        self.assert_resume_refused(10, "requested local worktree", worktree="name:wrong")
+        self.env["FAKE_WORKTREE_HOST"] = "remote"
+        self.assert_resume_refused(10, "requested local worktree")
+        del self.env["FAKE_WORKTREE_HOST"]
+        self.env["FAKE_LATEST"] = "ctx_newer"
+        self.assert_resume_refused(7, "no longer the latest")
+        del self.env["FAKE_LATEST"]
+        shown = self.resume_inventory()
+        shown["ctx_old"]["projection"]["liveness"]["verdict"] = "live"
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps(shown)
+        self.assert_resume_refused(7, "failed predecessor exited")
+
+    def test_resume_refuses_live_nested_helper_or_incomplete_inventory(self):
+        self.prepare_resume()
+        self.resume_inventory(("ctx_helper", "ctx_old", "exited"), ("ctx_grandchild", "ctx_helper", "unverifiable"))
+        self.assert_resume_refused(7, "helper ctx_grandchild exited")
+        pages = json.loads(self.env["FAKE_WORKER_LIST"])
+        pages["next"]["workers"].pop()
+        self.env["FAKE_WORKER_LIST"] = json.dumps(pages)
+        self.assert_resume_refused(7, "complete helper inventory")
+
+    def test_resume_refuses_no_result_a_review_verdict_and_an_unclassified_failure(self):
+        self.prepare_resume(outcome=None)
+        self.assert_resume_refused(2, "result with evidence")
+        path = Path(self.env["ORCA_LEDGER"])
+        launch = path.read_bytes()
+        for outcome, message in (("accepted", "accepted verdict"), ("send_back", "send_back verdict"),
+                                 ("failed", "result with evidence"), ("abandoned", "result with evidence")):
+            with self.subTest(outcome=outcome):
+                path.write_bytes(launch)
+                result = self.record_resume_result(outcome)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                if outcome == "abandoned":
+                    rows = self.records("ORCA_LEDGER")
+                    rows[-1].pop("result_evidence")
+                    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+                self.assert_resume_refused(2, message)
+        path.write_bytes(launch)
+        self.assertEqual(self.record_resume_result("send_back").returncode, 0)
+        self.assertEqual(self.record_resume_result("abandoned", "--replace", "2", evidence="owner:new-verdict").returncode, 0)
+        self.assert_resume_refused(2, "send_back verdict")
+
+    def test_resume_refuses_missing_blank_or_symlinked_checkpoint(self):
+        self.prepare_resume()
+        self.resume_checkpoint.unlink()
+        self.assert_resume_refused(2, "nonempty regular checkpoint")
+        self.resume_checkpoint.write_text(" \n")
+        self.assert_resume_refused(2, "nonempty regular checkpoint")
+        self.resume_checkpoint.unlink()
+        self.resume_checkpoint.symlink_to(self.checkpoint)
+        self.assert_resume_refused(2, "nonempty regular checkpoint")
+
+    def test_resume_refuses_quota_alternate_and_missing_native_reading(self):
+        old = self.prepare_resume()
+        scratch = self.root / ".conductor/claude-dispatch" / old["checkpoint_id"] / "scratch"
+        scratch.chmod(0o755)
+        self.gpt_usage(codex=.09, devin=.9)
+        self.assert_resume_refused(5, "weekly_reserve")
+        self.assertEqual(stat.S_IMODE(scratch.stat().st_mode), 0o755)
+        self.gpt_usage(accounts=(), devin=.9)
+        self.assert_resume_refused(5, "needs proven quota")
+        self.gpt_usage(codex=.9)
+        self.env["FIXTURE_QUOTA_TARGET"] = "devin/gpt-6-2-sol:high"
+        self.assert_resume_refused(5, "without a rotation or alternate")
+
+    def test_resume_refuses_changed_scope_and_policy(self):
+        self.prepare_resume()
+        profile = json.loads(self.profile.read_text())
+        self.write_json(self.profile, dict(profile, repos=[]))
+        self.assert_resume_refused(10, "not in profile")
+        self.write_json(self.profile, dict(profile, providers_allowed=["devin"]))
+        self.assert_resume_refused(2, "does not allow openai-codex")
+        self.write_json(self.profile, profile)
+        providers = json.loads(self.providers.read_text())
+        providers["providers"]["openai-codex"]["allowed_roles"].remove("implement")
+        self.write_json(self.providers, providers)
+        self.assert_resume_refused(2, "not allowed for role implement")
+
+    def test_resume_preserves_approval_risk_and_repair_gates(self):
+        old = self.prepare_resume()
+        path = Path(self.env["ORCA_LEDGER"])
+        _, verdict = self.records("ORCA_LEDGER")
+        for changes, code, message in (
+            ({"approver": "delegate"}, 5, "delegated approval"),
+            ({"route_lane": IMPLEMENT_LANE}, 5, "owner-pinned"),
+            ({"standing_run_approval": {"until": "2099-01-01"}}, 5, "standing run approval"),
+            ({"standing_repair_approval": {"round": 1}}, 5, "standing repair approval"),
+            ({"model_launched": EXACT}, 9, "exact override"),
+            ({"risk_flags": ["prod"]}, 4, "owner risk flags"),
+            ({"repair_round": 4}, 2, "normal limit"),
+            ({"model_launched": "devin/gpt-6-2-sol:high", "provider": "devin"}, 2, "verified native selector"),
+        ):
+            with self.subTest(changes=changes):
+                path.write_text(json.dumps(dict(old, **changes)) + "\n" + json.dumps(verdict) + "\n")
+                self.assert_resume_refused(code, message)
+        path.write_text(json.dumps(old) + "\n" + json.dumps(verdict) + "\n")
+        route_log = Path(self.env["ROUTE_LOG"])
+        [route] = self.records("ROUTE_LOG")
+        route.update(risk_flags=["high_risk"], escalation_reasons=["high_risk"])
+        with route_log.open("a") as log:
+            print(json.dumps(route), file=log)
+        self.assert_resume_refused(4, "owner risk flags")
+
+    def test_resume_requires_original_claim_and_leaves_it_intact(self):
+        self.prepare_resume()
+        [claim] = (self.root / ".conductor/repair-rounds").iterdir()
+        claim.write_text('{"task":"other"}')
+        self.assert_resume_refused(7, "does not bind the predecessor task")
+        claim.unlink()
+        self.assert_resume_refused(7, "original repair claim is missing")
+
+    def test_resume_concurrent_calls_cannot_start_twice(self):
+        self.prepare_resume()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.resume(), range(2)))
+        self.assertEqual(sum(r.returncode == 0 for r in results), 1, [(r.stdout, r.stderr) for r in results])
+        starts = [args for args in self.starts() if "--retry-of" in args]
+        self.assertEqual(len(starts), 1)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")],
+                         ["dispatch", "result", "resume_attempt", "handoff"])
+
+    def test_resume_with_missing_start_receipt_keeps_the_replay_fence(self):
+        self.prepare_resume()
+        self.env["FAKE_NO_START_RECEIPT"] = "1"
+        result = self.resume()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")],
+                         ["dispatch", "result", "resume_attempt"])
+        del self.env["FAKE_NO_START_RECEIPT"]
+        self.assert_resume_refused(2, "already has a replacement attempt")
 
     def test_handoff_for_429_uses_devin_even_when_native_usage_is_healthy(self):
         self.prepare_retry()
