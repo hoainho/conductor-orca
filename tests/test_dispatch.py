@@ -3278,6 +3278,139 @@ class DispatchTest(unittest.TestCase):
         result = self.launch("--decision", decision)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def audit_route(self, task, *, status):
+        self.write_json(self.task, task)
+        audit = subprocess.run([sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "model-route",
+                                "--task", str(self.task), "--profile", "personal", "--item", "12"],
+                               capture_output=True, text=True, env=self.env)
+        self.assertEqual(audit.returncode, status, audit.stdout + audit.stderr)
+        return json.loads(audit.stdout)
+
+    DESIGN = {"id": "T-design", "lineage": "L-design", "role": "plan", "tier": "S"}
+    OPUS55 = "anthropic/claude-opus-5-6:high"
+
+    def test_plan_extra_round_runs_once_on_opus_after_exact_approval(self):
+        task = dict(self.DESIGN, send_backs=4)
+        asked = self.audit_extended_round(self.DESIGN, 4)
+        self.assertEqual(json.loads(asked.stdout)["selector"], self.OPUS55)
+        self.assertIn("Duyệt thêm một vòng", asked.stderr)
+        self.assertEqual(self.starts(), [])
+        # An implement claim on the same lineage is a different round.
+        self.seed_repair_claim(4, task)
+
+        for text in ("stop", "Duyệt review"):
+            self.owner_repair_comment(text=text)
+            refused = self.record_decision("--owner-ref", "event_42", selector=self.OPUS55)
+            self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+            self.assertIn("Duyệt thêm một vòng", refused.stderr)
+        self.owner_repair_comment()
+        for selector in (ASTRA63, "anthropic/claude-fable-5-2:high", SONNET):
+            refused = self.record_decision("--owner-ref", "event_42", selector=selector)
+            self.assertNotEqual(refused.returncode, 0, selector)
+            self.assertIn("mandatory Opus", refused.stderr)
+
+        decision = self.approved(selector=self.OPUS55)
+        preview = self.launch("--decision", decision, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("--agent claude --model claude-opus-5-6", preview.stdout)
+        self.assertEqual(self.starts(), [])
+        started = self.launch("--decision", decision)
+        self.assertEqual(started.returncode, 0, started.stderr)
+        row = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((row["role"], row["quota_task"], row["lineage"], row["repair_round"], row["model_launched"],
+                          row["owner_ref"]), ("plan", "T-design", "L-design", 4, self.OPUS55, "event_42"))
+        self.assertEqual(self.launch("--decision", decision).returncode, 9)
+
+        self.audit_extended_round(self.DESIGN, 5)
+        reused = self.record_decision("--owner-ref", "event_42", selector=self.OPUS55)
+        self.assertEqual(reused.returncode, 2, reused.stdout + reused.stderr)
+        self.assertIn("already claimed", reused.stderr)
+        self.owner_repair_comment(event="event_43")
+        later = self.record_decision("--owner-ref", "event_43", selector=self.OPUS55)
+        self.assertEqual(later.returncode, 0, later.stderr)
+        started = self.launch("--decision", json.loads(later.stdout)["id"])
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual([row["repair_round"] for row in self.records("ORCA_LEDGER")], [4, 5])
+        # Lowering send_backs after an approved round does not reopen the ordinary route.
+        self.write_json(self.task, dict(self.DESIGN, send_backs=3))
+        lowered = self.launch()
+        self.assertEqual(lowered.returncode, 2, lowered.stdout + lowered.stderr)
+        self.assertIn("send_backs_decreased", lowered.stderr)
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_plan_extra_round_needs_an_approval_given_after_the_gate_asks(self):
+        task = dict(self.DESIGN, send_backs=4)
+        early = time.time_ns() // 1_000_000 - 60_000
+        self.write_json(self.task, task)
+        refused = self.launch()
+        self.assertEqual(refused.returncode, 4, refused.stdout + refused.stderr)
+        self.assertNotIn("worker-start", refused.stdout)
+        self.owner_repair_comment(at=early)
+        result = self.record_decision("--owner-ref", "event_42", selector=self.OPUS55)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("newer than the gate's question", result.stderr)
+
+    def test_plan_first_governed_round_needs_no_claim_and_old_receipts_stay_refused(self):
+        # A live lineage ran send_backs 4 before the gate governed plan work: no round 4 claim can exist.
+        self.audit_extended_round(self.DESIGN, 5)
+        self.owner_repair_comment()
+        old = self.approved(selector=self.OPUS55)
+        path = self.decision_file(old)
+        record = json.loads(path.read_bytes())
+        for key in ("task", "lineage", "repair_round", "owner_event_at", "previous_claim_mtime_ns", "role"):
+            del record[key]   # the receipt the ungoverned code wrote
+        self.write_json(path, record)
+        path.with_suffix(".sha256").write_text(sha256(path.read_bytes()).hexdigest())
+        stale = self.launch("--decision", old)
+        self.assertEqual(stale.returncode, 9, stale.stdout + stale.stderr)
+        self.assertIn("repair approval binding changed", stale.stderr)
+        self.assertFalse(path.with_suffix(".used").exists())
+
+        self.owner_repair_comment(event="event_43")
+        fresh = self.record_decision("--owner-ref", "event_43", selector=self.OPUS55)
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        started = self.launch("--decision", json.loads(fresh.stdout)["id"])
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["repair_round"], 5)
+        # Once a plan round is claimed, the next one must follow it.
+        self.audit_extended_round(self.DESIGN, 7)
+        self.owner_repair_comment(event="event_44")
+        skipped = self.record_decision("--owner-ref", "event_44", selector=self.OPUS55)
+        self.assertEqual(skipped.returncode, 2, skipped.stdout + skipped.stderr)
+        self.assertIn("claimed predecessor", skipped.stderr)
+
+    def test_record_refuses_opus_for_a_plan_within_the_limit(self):
+        self.owner_repair_comment()
+        for count in (0, 3):
+            with self.subTest(send_backs=count):
+                task = dict(self.DESIGN, id=f"T-{count}", lineage=f"L-{count}", send_backs=count)
+                audited = self.audit_route(task, status=0)["selector"]
+                refused = self.record_decision("--owner-ref", "event_42", selector=self.OPUS55)
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                self.assertIn("not a routing-table option for plan", refused.stderr)
+        # The refusals claimed nothing: the same event still backs a selector that dispatch accepts.
+        self.approved(selector=audited)
+
+    def test_record_refuses_what_dispatch_would_refuse_for_the_task(self):
+        profile = json.loads(self.profile.read_text())
+        cases = (
+            ("cannot hold the task's context_tokens",
+             {"id": "T-large", "role": "implement", "context_tokens": 300000}, "devin/claude-sonnet-5-6:high", None),
+            ("does not allow anthropic",
+             {"id": "T-provider", "role": "implement"}, SONNET, ["openai-codex", "devin"]),
+            ("nonempty 'scope'", {"id": "T-scope", "role": "implement", "scope": []}, SONNET, None),
+        )
+        self.owner_repair_comment(text="Run it.")
+        for message, task, selector, providers in cases:
+            with self.subTest(message=message):
+                self.write_json(self.profile, dict(profile, providers_allowed=providers) if providers else profile)
+                self.write_json(self.task, task)
+                self.launch()  # any outcome: this records the audited route that record requires
+                refused = self.record_decision("--owner-ref", "event_42", selector=selector)
+                self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+                self.assertIn(message, refused.stderr)
+        self.assertEqual(list((self.root / ".conductor/route-decisions").glob("owner-event-*.claim")), [])
+
     def test_extended_round_rechecks_text_of_a_preexisting_receipt(self):
         task = {"id": "T-repair", "lineage": "L-repair", "role": "implement"}
         self.start_repair_round(task, 3)

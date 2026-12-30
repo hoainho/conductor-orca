@@ -4,6 +4,7 @@ Low confidence and deviation use the table default; only grantable approvals and
 exhausted repair rounds point to the owner. Unroutable inputs are refused.
 Every non-preview decision is appended to the local route decision store.
 """
+import calendar
 import fcntl
 from hashlib import sha256
 import json
@@ -19,6 +20,8 @@ EXIT_ESCALATE = 4
 EXIT_REFUSED = 2
 EXIT_NEEDS_SPLIT = 11
 MAX_REPAIR_ROUNDS = 3
+REPAIR_ROLES = ("implement", "plan")
+PLAN_EXTRA_ROUND_MODEL = "claude-opus-5-6"   # owner rule 2026-12-29: the extra round runs on Opus only
 QUESTION = "model_route"
 OWNER_INSTRUCTIONS = ("ask the owner on this bot's own item (needs-you); once approved, use "
                       "route-decision record --approver owner --owner-ref <event ID>")
@@ -142,10 +145,16 @@ def audit_history(task, profile, item, path=None):
                 flags.add("new_permission")
             else:
                 sibling_permission = True
-        if same_lineage and row["role"] == "implement":
+        if same_lineage and row["role"] == task.get("role") == "implement":
             count = repair_round(audited)
             if count <= MAX_REPAIR_ROUNDS:
                 observed = max(observed, count)   # Beyond the limit, an audit row is not a claimed round.
+        elif same_lineage and row["role"] == task.get("role") == "plan":
+            count = audited.get("send_backs")     # older plan rows were never validated
+            # Past the limit only a claimed round counts; lowering send_backs must not reopen an ordinary route.
+            if type(count) is int and (count <= MAX_REPAIR_ROUNDS or os.path.lexists(repair_path(
+                    profile, int(item) if str(item).isdigit() else item, lineage, count, "plan"))):
+                observed = max(observed, count)
     # A review waiver is the current task's own request, not a risk of the item: only its tags carry it, never a row.
     # Rows written before this rule hold inherited copies, and the log is append-only.
     flags.discard(REVIEW_WAIVER)
@@ -180,25 +189,53 @@ def task_lineage(task):
     return None
 
 
-def repair_round(task):
-    if task.get("role") != "implement":
-        return 0
+def send_back_count(task):
     count = task.get("send_backs", 0)
     if type(count) is not int or count < 0:
         raise ValueError("send_backs must be a nonnegative integer")
     return count
 
 
-def repair_path(profile, item, lineage, round_number):
-    key = sha256(json.dumps([profile, item, lineage, round_number]).encode("utf-8")).hexdigest()
+def repair_round(task):
+    """The repair round a start claims, 0 for none. Design (plan) work claims a round only past the limit."""
+    role = task.get("role")
+    if role not in REPAIR_ROLES:
+        return 0
+    count = send_back_count(task)
+    return count if role == "implement" or count > MAX_REPAIR_ROUNDS else 0
+
+
+def table_rules(task, rules):
+    """The routing table as it reads for this task: a plan round past the limit has one choice, Opus."""
+    if task.get("role") != "plan" or not repair_round(task):
+        return rules
+    row = dict(rules["roles"]["plan"], options={PLAN_EXTRA_ROUND_MODEL: "owner-approved extra design round"})
+    return dict(rules, roles=dict(rules["roles"], plan=row), forced_model=PLAN_EXTRA_ROUND_MODEL)
+
+
+def repair_path(profile, item, lineage, round_number, role="implement"):
+    parts = [profile, item, lineage, round_number]
+    if role != "implement":
+        parts.append(role)   # implement claims keep the key they had before plan rounds existed
+    key = sha256(json.dumps(parts).encode("utf-8")).hexdigest()
     return state_directory() / "repair-rounds" / key
+
+
+def plan_asked_ns(profile, item, lineage, round_number, path=None):
+    """When the gate first asked the owner for this plan round, in ns; None if it never did."""
+    asked = [calendar.timegm(time.strptime(row["ts"], "%Y-%m-%dT%H:%M:%SZ"))
+             for row in audit_rows(profile, item, path or default_log_path())
+             if row["role"] == "plan" and REPAIR_LIMIT in row["escalation_reasons"]
+             and row["task"].get("send_backs") == round_number
+             and row["task"].get("lineage", row["task"].get("id")) == lineage]
+    return min(asked) * 1_000_000_000 if asked else None
 
 
 def repair_block(task, observed):
     count = repair_round(task)
     if count > MAX_REPAIR_ROUNDS:
         return REPAIR_LIMIT
-    if task.get("role") == "implement" and count < observed:
+    if task.get("role") in REPAIR_ROLES and send_back_count(task) < observed:
         return "send_backs_decreased"
     if count and task_lineage(task) is None:
         return "repair_round_requires_stable_lineage"
@@ -246,6 +283,7 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
     assert_jev_may_decide(QUESTION, policy)
     task = {k: task[k] for k in TASK_FIELDS if k in task}
     owner = task_owner_flags(task, rules)
+    rules = table_rules(task, rules)
     default = routing.default_route(task, rules)
     options = rules["roles"][task["role"]]["options"]
     jev_policy = (policy or {}).get("jev") or {}

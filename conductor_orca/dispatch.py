@@ -364,26 +364,9 @@ def _approved_route(args, rules):
         decision = route_decision.load(args.decision, task, binding, args.selector, rules)
         selected, role = decision["selector"], task["role"]
         _harness(selected)
-        lane = decision.get("route_lane")
-        owner_implement = lane == route_decision.OWNER_IMPLEMENT_LANE
-        if route_decision.requires_exact_lane(role, selected) and not owner_implement:
-            if role in rules["independent_roles"]:
-                raise route_decision.DecisionError("exact override cannot waive writer independence")
-            if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
-                raise route_decision.DecisionError("exact override exceeds the native pool context limit")
+        key, waived = route_decision.route_model(task, selected, decision.get("route_lane"), rules)
+        if key is None:
             return spec, {"task": task, "role": role, "selector": selected, "exact_override": True}, decision
-        key = route_decision.served_model(selected, rules)
-        family = rules["models"][key]["family"]
-        owner_review = lane == route_decision.OWNER_REVIEW_LANE
-        waived = False
-        if owner_review or role in rules["independent_roles"]:
-            writer_family = routing.family_of(task.get("writer_model"), rules)
-            waived = not owner_review and writer_family == family and model_route.review_waiver_requested(task)
-            if not writer_family or (writer_family == family and not waived):
-                raise route_decision.DecisionError(f"{role} requires another model family than the writer")
-        role_rules = rules["roles"][role]
-        if not (owner_review or owner_implement) and key not in role_rules["options"]:
-            raise route_decision.DecisionError(f"selector is not a routing-table option for {role}")
     except (DispatchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise route_decision.DecisionError(str(exc)) from exc
     return spec, {"task": task, "role": role, "selector": selected, "choice": key, "independence_waived_quota": waived}, decision
@@ -747,7 +730,8 @@ def _no_ledger_launch(path, proof, worktree_path, cutoff):
                             or row.get("quota_task", row.get("task")) == proof["task"])
             # The same repair blocks at any time and in any worktree; another dispatch in this
             # worktree blocks unless it is proven earlier than the claim.
-            if row.get("dispatch") and ((same_item and same_lineage and row.get("repair_round") == proof["round"])
+            if row.get("dispatch") and ((same_item and same_lineage and row.get("repair_round") == proof["round"]
+                                         and row.get("role") != "plan")    # plan rounds have their own claims
                                         or (worktree_path is not None and row.get("worktree_path") == worktree_path
                                             and not _before_claim(row.get("ts"), cutoff))):
                 raise DispatchError("ledger contains a dispatch for this repair or worktree", 7)
@@ -1567,7 +1551,7 @@ def _dispatch(args):
     lineage = model_route.task_lineage(task) or task_key
     round_number = model_route.repair_round(task)
     # A default lineage retains the task-ID claim format used before spec-hash claims.
-    repair_path = model_route.repair_path(args.profile, args.item, lineage, round_number) if round_number else None
+    repair_path = model_route.repair_path(args.profile, args.item, lineage, round_number, role) if round_number else None
     if repair_path is not None and os.path.lexists(repair_path):
         _repeated_repair(round_number)
 

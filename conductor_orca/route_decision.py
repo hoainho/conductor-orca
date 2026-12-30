@@ -170,6 +170,55 @@ def _require_exact_approval(text, approval):
         raise DecisionError("an exact launch comment cannot authorize an ordinary route")
 
 
+def route_model(task, selector, lane, rules):
+    """The routing-table rules for a receipt. record and dispatch share them, so no receipt is issued that cannot start.
+
+    Returns (model key, or None on the exact-override lane; whether review independence is waived)."""
+    role = task["role"]
+    owner_review, owner_implement = lane == OWNER_REVIEW_LANE, lane == OWNER_IMPLEMENT_LANE
+    if requires_exact_lane(role, selector) and not owner_implement:
+        if role in rules["independent_roles"]:
+            raise DecisionError("exact override cannot waive writer independence")
+        if int(task.get("context_tokens") or 0) > rules["pools"]["openai-codex"]["context_limit"]:
+            raise DecisionError("exact override exceeds the native pool context limit")
+        return None, False
+    key = served_model(selector, rules)
+    family = rules["models"][key]["family"]
+    waived = False
+    if owner_review or role in rules["independent_roles"]:
+        writer_family = routing.family_of(task.get("writer_model"), rules)
+        waived = not owner_review and writer_family == family and model_route.review_waiver_requested(task)
+        if not writer_family or (writer_family == family and not waived):
+            raise DecisionError(f"{role} requires another model family than the writer")
+    options = model_route.table_rules(task, rules)["roles"][role]["options"]
+    if not (owner_review or owner_implement) and key not in options:
+        raise DecisionError(f"selector is not a routing-table option for {role}")
+    return key, waived
+
+
+def _require_dispatchable(task, selector, lane, rules, profile):
+    """Refuse at record time what dispatch would refuse for this task and selector, before any event is claimed."""
+    from . import dispatch   # imported here: dispatch imports this module
+    role = task.get("role")
+    if role not in rules["roles"]:
+        raise DecisionError(f"unknown role {role!r}")
+    # Independent roles keep their family and table-option rules at dispatch only: existing receipt tests rely on it.
+    if role not in rules["independent_roles"]:
+        route_model(task, selector, lane, rules)
+    if (not requires_exact_lane(role, selector)
+            and int(task.get("context_tokens") or 0) > routing.context_limit(selector, rules)):
+        raise DecisionError("selector cannot hold the task's context_tokens")
+    provider = common.provider_of(selector)
+    policy = common.load_json(Path(common.policy_dir()) / "providers.json")
+    if message := dispatch._provider_refusal(profile, policy, role, provider):
+        raise DecisionError(message)
+    if provider == "anthropic":
+        try:
+            dispatch._scope_bytes(task)
+        except dispatch.DispatchError as exc:
+            raise DecisionError(str(exc)) from exc
+
+
 def snapshot(task_path, spec_path, profile, item, repo, worktree):
     if worktree not in ("new-child", "new-top-level") and not re.fullmatch(r"id:[^:]+::/.*", worktree):
         raise common.ScopeError("route decisions require new-child, new-top-level or a stable id:<repo-id>::<path> worktree")
@@ -669,7 +718,9 @@ def _legacy_repair_tasks(profile, item, lineage, number, claim_ns):
 def _previous_repair_claim(binding):
     profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
     try:
-        data, info = _read_private(model_route.repair_path(profile, item, lineage, number - 1), with_stat=True)
+        data, info = _read_private(
+            model_route.repair_path(profile, item, lineage, number - 1, binding.get("role", "implement")),
+            with_stat=True)
     except FileNotFoundError as exc:
         raise DecisionError("approve only the next unclaimed repair round after a claimed predecessor") from exc
     if number == model_route.MAX_REPAIR_ROUNDS + 1 and data in (b"", b"dispatch reservation v1\n"):
@@ -684,11 +735,27 @@ def _previous_repair_claim(binding):
     return info.st_mtime_ns
 
 
+def _first_plan_round(binding):
+    """No plan round of this lineage was ever claimed, so none can be required as the predecessor.
+
+    Rounds up to the limit claim nothing, and a later one may have run before the gate governed plan work."""
+    profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
+    return binding.get("role") == "plan" and not any(
+        os.path.lexists(model_route.repair_path(profile, item, lineage, earlier, "plan"))
+        for earlier in range(model_route.MAX_REPAIR_ROUNDS + 1, number))
+
+
 def _repair_predecessor(binding):
-    number = binding["repair_round"]
-    path = model_route.repair_path(binding["profile"], binding["item"], binding["lineage"], number)
-    if os.path.lexists(path):
+    """The time in ns that the owner's approval of this unclaimed round must be newer than."""
+    profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
+    role = binding.get("role", "implement")
+    if os.path.lexists(model_route.repair_path(profile, item, lineage, number, role)):
         raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
+    if _first_plan_round(binding):
+        # The gate's own question stands in for the previous claim.
+        if (asked := model_route.plan_asked_ns(profile, item, lineage, number)) is None:
+            raise DecisionError(f"the gate has not asked for plan round {number} yet; run model-route on this task first")
+        return asked
     return _previous_repair_claim(binding)
 
 
@@ -707,7 +774,7 @@ def _repair_approval(task, binding, selector, rules, text, event_at):
     task_id, lineage = task.get("id"), model_route.task_lineage(task)
     if not isinstance(task_id, str) or not task_id.strip() or lineage is None:
         raise DecisionError("repair approval requires a stable task ID and lineage")
-    route = routing.default_route(task, rules)
+    route = routing.default_route(task, model_route.table_rules(task, rules))
     if served_model(selector, rules) != route["model"]:
         raise DecisionError("repair approval cannot replace the mandatory Opus model")
     if int(task.get("context_tokens") or 0) > routing.context_limit(selector, rules):
@@ -715,9 +782,13 @@ def _repair_approval(task, binding, selector, rules, text, event_at):
     if type(event_at) is not int or event_at <= 0:
         raise DecisionError("could not verify the owner event timestamp")
     repair = dict(task=task_id, lineage=lineage, repair_round=number, owner_event_at=event_at)
+    if task["role"] == "plan":
+        repair["role"] = "plan"   # selects the plan claims; implement receipts stay as they were
     mtime = _repair_predecessor(dict(binding, **repair))
     if event_at * 1_000_000 <= mtime:
-        raise DecisionError("owner event must be newer than the previous repair round claim")
+        anchor = ("the gate's question for this plan round" if _first_plan_round(dict(binding, **repair))
+                  else "the previous repair round claim")
+        raise DecisionError(f"owner event must be newer than {anchor}")
     return dict(repair, previous_claim_mtime_ns=mtime)
 
 
@@ -783,7 +854,7 @@ def _record(args):
     task, _, binding = snapshot(args.task, args.spec_file, args.profile, args.item, args.repo, args.worktree)
     rules = quota.load_rules()
     directory = _directory()
-    private = {}
+    private, lane = {}, {}
     if delegated:
         binding.update(selector=args.selector, approver=args.approver)
         expected = _delegate_text(task, binding, args.selector, args.question_ref)
@@ -823,6 +894,7 @@ def _record(args):
         _require_exact_approval(text, approval)
         binding.update(_repair_approval(task, binding, args.selector, rules, text, event_at))
         private = dict(owner_event_text=text, owner_event_sha256=sha256(text.encode("utf-8")).hexdigest())
+    _require_dispatchable(task, args.selector, lane.get("route_lane"), rules, profile)
     if args.dry_run:
         return dict(binding, dry_run=True)
     decision_id, now = uuid.uuid4().hex, int(time.time())
