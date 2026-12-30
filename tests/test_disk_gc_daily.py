@@ -363,6 +363,30 @@ class DailySweepTests(unittest.TestCase):
         self.assertEqual(held[slots['mixed']]['items'], [owners['mixed'][0], 510])
         self.assertTrue(all('open-item' in row['reasons'] for row in held.values()))
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_dedupe_retained_slots_with_real_process_inventory(self):
+        first, second, active = self.old_slots(('dedupe-a', 'dedupe-b', 'dedupe-active'), hours=25)
+        self.set_items([dict(number=301, status='in_progress')])
+        data = os.urandom(2**20)
+        paths = [slot / 'large' for slot in (first, second, active)]
+        for path in paths:
+            path.write_bytes(data)
+        initial = [p.stat().st_ino for p in paths]
+        with subprocess.Popen(['/bin/sleep', '45'], cwd=active, env=self.env) as reader:
+            try:
+                report = self.sweep_report('--apply')
+            finally:
+                reader.terminate()
+        self.assertEqual(report['deduped_files'], 1)
+        current = [p.stat().st_ino for p in paths]
+        self.assertEqual(current[2], initial[2])
+        self.assertEqual(sum(a != b for a, b in zip(initial, current)), 1)
+        self.assertEqual([p.read_bytes() for p in paths], [data] * 3)
+        # Remove the previously busy independent copy; identical extents alone are never rehashed.
+        paths[2].unlink()
+        self.assertEqual(self.sweep_report('--apply')['deduped_files'], 0)
+        self.assertEqual([p.stat().st_ino for p in paths[:2]], current[:2])
+
     def test_done_slot_at_23_hours_is_kept(self):
         [unit] = self.old_slots(('short',), hours=23)
         self.set_items([dict(number=301, status='done')])

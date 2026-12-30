@@ -1,0 +1,343 @@
+"""APFS copy-on-write deduplication; a swap is provisional until lsof clears it."""
+from collections import defaultdict
+from contextlib import contextmanager, suppress
+import ctypes
+from dataclasses import dataclass
+import errno
+import fcntl
+from hashlib import blake2b
+import json
+import os
+from pathlib import Path
+import stat
+import struct
+import sys
+import time
+import uuid
+
+from .disk_gc import directory_at
+from .disk_gc_references import Unverified
+from .disk_gc_stage import open_parent, present, private_dir, scope_path
+
+STAGE = '.sweep-dedupe'
+MINIMUM = 1024**2
+BATCH = 16
+TESTED = sys.platform == 'darwin'
+FAILURES = (OSError, ValueError, KeyError, TypeError, Unverified)
+_LIB = ctypes.CDLL(None, use_errno=True)
+if TESTED:
+    _LIB.acl_get_fd_np.argtypes = (ctypes.c_int, ctypes.c_int)
+    _LIB.acl_get_fd_np.restype = ctypes.c_void_p
+    _LIB.acl_free.argtypes = (ctypes.c_void_p,)
+    _LIB.flistxattr.restype = _LIB.fgetxattr.restype = ctypes.c_ssize_t
+
+
+def syscall(func, *args):
+    if func(*args):
+        raise OSError(ctypes.get_errno(), func.__name__)
+
+
+def xattrs(fd):
+    acl = _LIB.acl_get_fd_np(fd, 0x100)  # ACL_TYPE_EXTENDED
+    if acl:
+        _LIB.acl_free(acl)
+        raise Unverified('ACL present')
+    if ctypes.get_errno() != errno.ENOENT:
+        raise Unverified('ACL unavailable')
+    length = _LIB.flistxattr(fd, None, 0, 0)
+    if length < 0 or length > 65536:
+        raise Unverified('xattr names unavailable')
+    names = ctypes.create_string_buffer(length)
+    if length and _LIB.flistxattr(fd, names, length, 0) != length:
+        raise Unverified('xattr names changed')
+    digest = blake2b()
+    for name in sorted(names.raw.split(b'\0')[:-1]):
+        size = _LIB.fgetxattr(fd, name, None, 0, 0, 0)
+        if not 0 <= size <= MINIMUM:
+            raise Unverified('xattr unavailable')
+        value = ctypes.create_string_buffer(size)
+        if _LIB.fgetxattr(fd, name, value, size, 0, 0) != size:
+            raise Unverified('xattr changed')
+        digest.update(name + b'\0' + struct.pack('!I', size))
+        digest.update(value)
+    return digest.hexdigest()
+
+
+def identity(s):
+    return (s.st_dev, s.st_ino)
+
+
+def signature(s):
+    # Darwin changes ctime on rename; compare it separately whenever the inode has not moved.
+    return (*identity(s), s.st_mode, s.st_size, s.st_mtime_ns, s.st_uid, s.st_gid, s.st_nlink,
+            getattr(s, 'st_flags', 0))
+
+
+def stable(a, b):
+    return signature(a) == signature(b) and a.st_ctime_ns == b.st_ctime_ns
+
+
+@contextmanager
+def opened(parent, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Unverified('not a regular dedupe file')
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def contents(fd):
+    digest = blake2b()
+    os.lseek(fd, 0, os.SEEK_SET)
+    while chunk := os.read(fd, 1024**2):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
+def physical(fd, size):
+    offsets = (0, size // 4, size // 2, 3 * size // 4, size - 1)
+    blocks = tuple(struct.unpack('=Iqq', fcntl.fcntl(fd, 65, struct.pack('=Iqq', 0, 4096, offset & ~4095)))[2]
+                   for offset in offsets)  # F_LOG2PHYS_EXT
+    return blocks if all(b > 0 for b in blocks) else None
+
+
+@dataclass(frozen=True)
+class File:
+    unit: Path
+    path: Path
+    info: os.stat_result
+
+
+@contextmanager
+def open_file(root, file):
+    with open_parent(root, file.path) as (parent, name), opened(parent, name) as fd:
+        if not stable(file.info, os.fstat(fd)):
+            raise Unverified('dedupe source changed')
+        yield parent, name, fd
+
+
+def files(root, state, units, deadline):
+    groups = defaultdict(list)
+    for unit in units:
+        for directory, dirs, names, parent in os.fwalk(unit, follow_symlinks=False):
+            if time.monotonic() >= deadline:
+                return groups
+            if os.fstat(parent).st_dev != os.fstat(root).st_dev:
+                dirs.clear()
+                continue
+            for name in names:
+                with suppress(FileNotFoundError):
+                    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                    if (stat.S_ISREG(info.st_mode) and info.st_size >= MINIMUM and info.st_nlink == 1
+                            and not getattr(info, 'st_flags', 0)):
+                        groups[info.st_size].append(File(unit, (Path(directory) / name).relative_to(state), info))
+    return groups
+
+
+def pairs(root, groups, deadline):
+    for size, candidates in groups.items():
+        if time.monotonic() >= deadline:
+            return
+        if len(candidates) < 2:
+            continue
+        physical_groups = defaultdict(list)
+        for file in candidates:
+            with suppress(OSError, Unverified):
+                with open_file(root, file) as (_, _, fd):
+                    location = physical(fd, size)
+                    if location is not None and stable(file.info, os.fstat(fd)):
+                        physical_groups[location].append(file)
+        if len(physical_groups) < 2:
+            continue  # Neither samples nor a full digest for an already-shared group.
+        sizes = defaultdict(list)
+        for siblings in sorted(physical_groups.values(), key=len, reverse=True):
+            if time.monotonic() >= deadline:
+                return
+            file = siblings[0]
+            with suppress(OSError, Unverified):
+                with open_file(root, file) as (_, _, fd):
+                    sample = tuple(os.pread(fd, 65536, offset) for offset in (0, size // 2, size - 65536))
+                    sizes[blake2b(b''.join(sample), digest_size=16).digest()].append(siblings)
+        for matches in sizes.values():
+            if len(matches) < 2:
+                continue
+            digests = {}
+            for siblings in matches:
+                # Preserve a group already sharing extents; use one representative as a source.
+                file = siblings[0]
+                with suppress(OSError, Unverified):
+                    with open_file(root, file) as (_, _, fd):
+                        digest = contents(fd), xattrs(fd)
+                        if not stable(file.info, os.fstat(fd)):
+                            continue
+                    source = digests.setdefault(digest, file)
+                    if source != file and len(siblings) == 1:
+                        yield source, file, digest
+
+
+def exchange(src_fd, src, dst_fd, dst):
+    syscall(_LIB.renameatx_np, src_fd, os.fsencode(src), dst_fd, os.fsencode(dst), 2)  # RENAME_SWAP
+    os.fsync(src_fd)
+    os.fsync(dst_fd)
+
+
+def unlink(parent, name):
+    os.unlink(name, dir_fd=parent)
+    os.fsync(parent)
+
+
+def attempt(root, parent, name, source, target, digest):
+    with open_file(root, source) as (_, _, src), open_file(root, target) as (dst_parent, leaf, dst):
+        xattrs(dst_parent)  # Do not introduce inherited ACL semantics at the target.
+        syscall(_LIB.fclonefileat, src, parent, os.fsencode(name), 1)
+        with opened(parent, name) as cloned:
+            syscall(_LIB.fcopyfile, dst, cloned, None, 2)  # COPYFILE_STAT, not data
+            os.utime(cloned, ns=(target.info.st_atime_ns, target.info.st_mtime_ns))
+            os.fsync(cloned)
+            fresh = os.fstat(cloned)
+            if (not stable(source.info, os.fstat(src)) or not stable(target.info, os.fstat(dst))
+                    or signature(fresh)[2:] != signature(target.info)[2:] or xattrs(cloned) != digest[1]
+                    or (current := present(dst_parent, leaf)) is None or not stable(current, target.info)):
+                raise Unverified('dedupe metadata changed')
+        record = dict(path=str(target.path), original=signature(target.info), clone=signature(fresh),
+                      content=digest[0], attrs=digest[1])
+        with os.fdopen(os.open(name + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent), 'w') as handle:
+            json.dump(record, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.rename(name + '.tmp', name + '.json', src_dir_fd=parent, dst_dir_fd=parent)
+        os.fsync(parent)
+        exchange(parent, name, dst_parent, leaf)
+        return record
+
+
+def matches(fd, expected, record):
+    info = os.fstat(fd)
+    return (list(signature(info)) == expected and xattrs(fd) == record['attrs']
+            and contents(fd) == record['content'] and stable(info, os.fstat(fd)))
+
+
+def record_path(record):
+    path = Path(record['path'])
+    if (path.is_absolute() or '..' in path.parts or not scope_path(Path(*path.parts[:3]), hooks=False)
+            or path.parts[0] != 'claude-dispatch' or len(path.parts) <= 3):
+        raise Unverified('invalid dedupe record')
+    return path
+
+
+def settle(root, parent, name, record, processes, keep):
+    path = record_path(record)
+    staged = present(parent, name)
+    if staged is None:
+        return False
+    old, clone = list(record['original']), list(record['clone'])
+    with open_parent(root, path) as (dst_parent, leaf), opened(parent, name) as stage_fd, opened(dst_parent, leaf) as dst_fd:
+        if list(identity(staged)) == clone[:2]:
+            if (list(identity(os.fstat(dst_fd))) != old[:2] or identity(staged) in processes.inodes
+                    or not matches(stage_fd, clone, record)):
+                raise Unverified('staged clone in use or changed')
+            unlink(parent, name)  # Crash before the swap, or after the rollback.
+            return False
+        if not matches(dst_fd, clone, record):
+            raise Unverified('dedupe target replaced or changed; both copies retained')
+        destination = os.fstat(dst_fd)
+        rollback = not keep or identity(staged) in processes.inodes or not matches(stage_fd, old, record)
+        if not stable(destination, os.stat(leaf, dir_fd=dst_parent, follow_symlinks=False)):
+            raise Unverified('dedupe target replaced or changed; both copies retained')
+        if rollback:
+            if tuple(clone[:2]) in processes.inodes:
+                raise Unverified('dedupe target in use; both copies retained')
+            exchange(parent, name, dst_parent, leaf)
+            if list(identity(os.stat(name, dir_fd=parent, follow_symlinks=False))) != clone[:2]:
+                raise Unverified('dedupe target replaced during rollback; both copies retained')
+        # Only a verified inode in the private directory is unlinked.
+        unlink(parent, name)
+        return not rollback
+
+
+@contextmanager
+def staging(root):
+    if present(root, STAGE) is None:
+        os.mkdir(STAGE, 0o700, dir_fd=root)
+        os.fsync(root)
+    with private_dir(STAGE, root) as parent:
+        yield parent
+
+
+def recover(root, state, processes, apply):
+    leftovers = []
+    if present(root, STAGE) is None:
+        return leftovers
+    with private_dir(STAGE, root) as parent:
+        for entry in os.listdir(parent):
+            if not present(parent, entry):
+                continue
+            if entry.endswith('.json'):
+                name, source = entry[:-5], None
+                try:
+                    with opened(parent, entry) as journal, os.fdopen(os.dup(journal), 'r') as stream:
+                        record = json.load(stream)
+                    source = str(Path(*record_path(record).parts[:3]))
+                    if not apply or processes is None or processes.touches(state / STAGE):
+                        raise Unverified('pending dedupe swap')
+                    settle(root, parent, name, record, processes, False)
+                    unlink(parent, entry)
+                except FAILURES as exc:
+                    leftovers.append({'path': str(state / STAGE / entry), 'state': 'dedupe',
+                                      'source': source, 'reason': str(exc)})
+            elif not present(parent, entry + '.json') and not (entry.endswith('.tmp') and present(parent, entry[:-4] + '.json')):
+                token = entry.removesuffix('.tmp')
+                if (apply and processes and not processes.touches(state / STAGE)
+                        and len(token) == 32 and all(c in '0123456789abcdef' for c in token)):
+                    unlink(parent, entry)
+                else:
+                    leftovers.append({'path': str(state / STAGE / entry), 'state': 'dedupe-temporary'})
+    return leftovers
+
+
+def dedupe(root, state, units, observe, deadline):
+    changed, replaced = set(), 0
+    if not TESTED or not units:
+        return replaced, changed
+    candidates = iter(pairs(root, files(root, state, units, deadline), deadline))
+    while time.monotonic() < deadline:
+        batch = []
+        for entry in candidates:
+            batch.append(entry)
+            if len(batch) == BATCH:
+                break
+        if not batch:
+            break
+        involved = {f.unit for source, target, _ in batch for f in (source, target)}
+        processes, allowed = observe(involved)
+        if processes is None or not allowed:
+            break
+        with staging(root) as parent:
+            staged = []
+            for source, target, digest in batch:
+                if (source.unit not in allowed or target.unit not in allowed
+                        or identity(target.info) in processes.inodes or identity(source.info) in processes.inodes):
+                    continue
+                name = uuid.uuid4().hex
+                try:
+                    record = attempt(root, parent, name, source, target, digest)
+                    staged.append((name, record, source, target))
+                except FAILURES:
+                    if not present(parent, name + '.json'):
+                        for entry in (name, name + '.tmp'):
+                            with suppress(FileNotFoundError):
+                                unlink(parent, entry)
+            if not staged:
+                continue
+            processes, allowed = observe(involved)
+            if processes is None:
+                break  # Recover from the persisted swap intent when observation returns.
+            for name, record, source, target in staged:
+                with suppress(*FAILURES):
+                    if settle(root, parent, name, record, processes, target.unit in allowed):
+                        replaced += 1
+                    changed.update((source.unit, target.unit))
+                    unlink(parent, name + '.json')
+    return replaced, changed

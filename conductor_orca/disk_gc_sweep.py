@@ -16,6 +16,7 @@ import time
 
 from . import common, ledger
 from .disk_gc import DAY, atomic_report, directory_at, disk_lock, dispatch_index, ledger_time
+from .disk_gc_dedupe import dedupe, recover as recover_dedupe
 from .disk_gc_git import (ARCHIVE_GLOB, ARCHIVE_NAME, Durable, ShallowUnpushed, alternate_sources, durable_refs, git_history,
                           publish_bundles, publish_uncommitted, regular_file, verify_uncommitted)
 from .disk_gc_observe import dispatched_time, item_activity, item_inventory, mentions, process_snapshot, worker_inventory
@@ -543,6 +544,39 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
                 row.update(removed=True, rule=final['rule'])
     return []
 
+def dedupe_retained(state, root, plans, cache, approved, config_path, approval_path, units, report, now, deadline):
+    if not plans:
+        return
+    policy = cache.policy
+    blockers = {'worker-active-or-unverified', 'process-active-or-unverified', 'report-only-company',
+                'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
+    def eligible(row, path):
+        reasons = set(row['reasons'])
+        return (path.parent.parent == state / 'claude-dispatch' and row['company'] in PERSONAL
+                and path not in approved and not row['removed'] and not reasons.intersection(blockers)
+                and any(r in ('open-item', 'keep-list', 'item-reference') or r.startswith('git-') for r in reasons))
+    kept = {Path(row['path']): (tree, row) for tree, row in plans if eligible(row, Path(row['path']))}
+    def check(batch):
+        if (retention(config_path) != policy or approvals(approval_path, units) != approved
+                or report['apply_refused']):
+            return None, set()
+        obs = cache.read()
+        if report['apply_refused']:
+            return None, set()
+        allowed = set()
+        for path in batch:
+            tree, old = kept[path]
+            row = plan(path, tree, state, policy, obs, approved, now)
+            if not blockers.intersection(row['reasons']) and (eligible(row, path) or old['git_reason']):
+                allowed.add(path)
+        return obs[3], allowed
+    count, changed = dedupe(root, state, kept, check, deadline)
+    report['deduped_files'] = count
+    for path in changed:
+        with open_parent(root, path.relative_to(state)) as (parent, leaf):
+            tree = inventory(path, parent, leaf, policy, set(), measure=True)
+            kept[path][1]['allocated_bytes'] = tree.private_size
+
 def bundle_bytes(state):
     seen = {}
     roots = [state / 'bundles']
@@ -641,8 +675,8 @@ def sweep(local, args):
                 report['apply_refused'].append('invalid approval file')
                 approved, apply = {}, False
             leftovers, restored = stage.leftovers(True, obs[3]) if apply else (pending, set())
-            report['stage_leftovers'] = leftovers
-            conflicts = {state / r['source'] for r in leftovers if r.get('source')}
+            report['stage_leftovers'] = leftovers + recover_dedupe(fd, state, obs[3], apply)
+            conflicts = {state / r['source'] for r in report['stage_leftovers'] if r.get('source')}
             mounts, plans, blind = mount_points(), [], False
             for path in sorted(units | restored):
                 try:
@@ -650,7 +684,7 @@ def sweep(local, args):
                     if path in conflicts or path in restored:
                         row['reasons'].append('stage-conflict' if path in conflicts else 'recovered-stage')
                     report['entries'].append(row)
-                    if apply and row['kind'] or tree.stores or tree.markers:
+                    if apply or tree.stores or tree.markers:
                         plans.append((tree, row))
                 except ERRORS as exc:
                     blind = True
@@ -700,7 +734,12 @@ def sweep(local, args):
                     row['reasons'].append('apply-error')
                     report['errors'].append(f"{row['path']}: {exc}")
             if apply:
-                report['stage_leftovers'], _ = stage.leftovers(False, None)
+                if not args.metadata_only:
+                    observe(report, 'dedupe', lambda: dedupe_retained(
+                        state, fd, plans, cache, approved, config_path, approval_path, units | staged | restored,
+                        report, now, min(start + 1800, time.monotonic() + 120)))
+                remaining, _ = stage.leftovers(False, None)
+                report['stage_leftovers'] = remaining + recover_dedupe(fd, state, None, False)
     except ERRORS as exc:
         report['errors'].append(str(exc))
     summarize(report, state, previous if isinstance(previous, dict) else {})
