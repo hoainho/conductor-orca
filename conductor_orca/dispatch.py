@@ -1328,7 +1328,10 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             worktree_id, path = _local_worktree(placement, existing_worktree, row, dry_run, lane=lane)
             omp_cwd = Path.cwd() if dry_run and existing_worktree is None else path
             if not delegated:
-                argv, env = _native_omp(omp_cwd, row, selected, dry_run, before_config=resume_guard)
+                if resume_guard is None:
+                    argv, env = _native_omp(omp_cwd, row, selected, dry_run)
+                else:
+                    argv, env = _native_omp(omp_cwd, row, selected, dry_run, before_config=resume_guard)
             if not dry_run and resume_guard is None:
                 guard_worktree = _pinned_idle_worktree(worktree_id, path.resolve(), lane)
         if exact:
