@@ -457,6 +457,22 @@ def _require_standing_repair_predecessor(row):
 
 
 @contextmanager
+def _plan_lineage_lock(row):
+    """Plan rounds of one lineage claim one at a time: each round has its own claim file, so that file alone cannot
+    stop two different rounds that were both checked before either was claimed."""
+    if row["role"] != "plan":
+        yield
+        return
+    path = model_route.repair_path(row["company"], row["item"], row["lineage"], 0, "plan").with_suffix(".lock")
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def _reserve_repair(path, row, decision, *, dry_run=False):
     extended = path is not None and row["repair_round"] > model_route.MAX_REPAIR_ROUNDS
     standing = extended and row.get("standing_repair_approval") is not None
@@ -470,12 +486,13 @@ def _reserve_repair(path, row, decision, *, dry_run=False):
     with _repair_lock(path.parent, fcntl.LOCK_SH) as directory:
         if standing:
             _require_standing_repair_predecessor(row)
-        elif extended:
-            route_decision.verify_repair_predecessor(decision)
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            _repeated_repair(row["repair_round"])
+        with _plan_lineage_lock(row):
+            if extended and not standing:
+                route_decision.verify_repair_predecessor(decision)
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                _repeated_repair(row["repair_round"])
         try:
             with os.fdopen(fd, "wb") as handle:
                 # Mark a reservation as preflight, then bind the task durably before launch is possible.

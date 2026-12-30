@@ -202,9 +202,11 @@ def _require_dispatchable(task, selector, lane, rules, profile):
     role = task.get("role")
     if role not in rules["roles"]:
         raise DecisionError(f"unknown role {role!r}")
-    # Independent roles keep their family and table-option rules at dispatch only: existing receipt tests rely on it.
-    if role not in rules["independent_roles"]:
-        route_model(task, selector, lane, rules)
+    try:
+        dispatch._harness(selector)
+    except dispatch.DispatchError as exc:
+        raise DecisionError(str(exc)) from exc
+    route_model(task, selector, lane, rules)
     if (not requires_exact_lane(role, selector)
             and int(task.get("context_tokens") or 0) > routing.context_limit(selector, rules)):
         raise DecisionError("selector cannot hold the task's context_tokens")
@@ -735,27 +737,22 @@ def _previous_repair_claim(binding):
     return info.st_mtime_ns
 
 
-def _first_plan_round(binding):
-    """No plan round of this lineage was ever claimed, so none can be required as the predecessor.
-
-    Rounds up to the limit claim nothing, and a later one may have run before the gate governed plan work."""
-    profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
-    return binding.get("role") == "plan" and not any(
-        os.path.lexists(model_route.repair_path(profile, item, lineage, earlier, "plan"))
-        for earlier in range(model_route.MAX_REPAIR_ROUNDS + 1, number))
-
-
 def _repair_predecessor(binding):
     """The time in ns that the owner's approval of this unclaimed round must be newer than."""
     profile, item, lineage, number = (binding[k] for k in ("profile", "item", "lineage", "repair_round"))
     role = binding.get("role", "implement")
     if os.path.lexists(model_route.repair_path(profile, item, lineage, number, role)):
         raise DecisionError(f"repair round {number} already claimed; approve only the next unclaimed repair round")
-    if _first_plan_round(binding):
-        # The gate's own question stands in for the previous claim.
-        if (asked := model_route.plan_asked_ns(profile, item, lineage, number)) is None:
-            raise DecisionError(f"the gate has not asked for plan round {number} yet; run model-route on this task first")
-        return asked
+    if role == "plan":
+        latest = model_route.latest_plan_claim(profile, item, lineage)
+        if latest is None:
+            # Rounds up to the limit claim nothing, and a later one may have run before the gate governed plan work:
+            # the gate's own question stands in for the previous claim.
+            if (asked := model_route.plan_asked_ns(profile, item, lineage, number)) is None:
+                raise DecisionError(f"the gate has not asked for plan round {number} yet; run model-route on this task first")
+            return asked
+        if number != latest + 1:
+            raise DecisionError(f"approve only the next unclaimed repair round after a claimed predecessor: {latest + 1}")
     return _previous_repair_claim(binding)
 
 
@@ -786,8 +783,9 @@ def _repair_approval(task, binding, selector, rules, text, event_at):
         repair["role"] = "plan"   # selects the plan claims; implement receipts stay as they were
     mtime = _repair_predecessor(dict(binding, **repair))
     if event_at * 1_000_000 <= mtime:
-        anchor = ("the gate's question for this plan round" if _first_plan_round(dict(binding, **repair))
-                  else "the previous repair round claim")
+        first_plan = (task["role"] == "plan"
+                      and model_route.latest_plan_claim(binding["profile"], binding["item"], lineage) is None)
+        anchor = "the gate's question for this plan round" if first_plan else "the previous repair round claim"
         raise DecisionError(f"owner event must be newer than {anchor}")
     return dict(repair, previous_claim_mtime_ns=mtime)
 

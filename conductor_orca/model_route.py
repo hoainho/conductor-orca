@@ -155,6 +155,8 @@ def audit_history(task, profile, item, path=None):
             if type(count) is int and (count <= MAX_REPAIR_ROUNDS or os.path.lexists(repair_path(
                     profile, int(item) if str(item).isdigit() else item, lineage, count, "plan"))):
                 observed = max(observed, count)
+            elif type(count) is int and REPAIR_LIMIT in reasons:
+                observed = max(observed, MAX_REPAIR_ROUNDS + 1)   # The gate asked: unanswered is not permission to step back.
     # A review waiver is the current task's own request, not a risk of the item: only its tags carry it, never a row.
     # Rows written before this rule hold inherited copies, and the log is append-only.
     flags.discard(REVIEW_WAIVER)
@@ -221,21 +223,40 @@ def repair_path(profile, item, lineage, round_number, role="implement"):
     return state_directory() / "repair-rounds" / key
 
 
+def _plan_rows(profile, item, lineage, path=None):
+    for row in audit_rows(profile, item, path or default_log_path()):
+        if row["role"] == "plan" and row["task"].get("lineage", row["task"].get("id")) == lineage:
+            yield row
+
+
 def plan_asked_ns(profile, item, lineage, round_number, path=None):
-    """When the gate first asked the owner for this plan round, in ns; None if it never did."""
-    asked = [calendar.timegm(time.strptime(row["ts"], "%Y-%m-%dT%H:%M:%SZ"))
-             for row in audit_rows(profile, item, path or default_log_path())
-             if row["role"] == "plan" and REPAIR_LIMIT in row["escalation_reasons"]
-             and row["task"].get("send_backs") == round_number
-             and row["task"].get("lineage", row["task"].get("id")) == lineage]
-    return min(asked) * 1_000_000_000 if asked else None
+    """When the gate first asked the owner for this plan round, in ns; None if it never did.
+
+    A row without the precise time only names a second: take that second's end, so an unclear order refuses."""
+    asked = [row["asked_ns"] if type(row.get("asked_ns")) is int
+             else (calendar.timegm(time.strptime(row["ts"], "%Y-%m-%dT%H:%M:%SZ")) + 1) * 1_000_000_000
+             for row in _plan_rows(profile, item, lineage, path)
+             if REPAIR_LIMIT in row["escalation_reasons"] and row["task"].get("send_backs") == round_number]
+    return min(asked, default=None)
+
+
+def latest_plan_claim(profile, item, lineage, path=None):
+    """The highest governed plan round of this lineage that holds a claim, or None.
+
+    Claim names are hashes, so the rounds to look for come from the gate's log: a claim needs a receipt, and a receipt
+    needs a logged round."""
+    rounds = (row["task"].get("send_backs") for row in _plan_rows(profile, item, lineage, path))
+    return max((number for number in rounds if type(number) is int and number > MAX_REPAIR_ROUNDS
+                and os.path.lexists(repair_path(profile, item, lineage, number, "plan"))), default=None)
 
 
 def repair_block(task, observed):
     count = repair_round(task)
+    if task.get("role") == "plan" and send_back_count(task) < observed:
+        return "send_backs_decreased"   # past the limit too: a plan never steps back to an unclaimed round
     if count > MAX_REPAIR_ROUNDS:
         return REPAIR_LIMIT
-    if task.get("role") in REPAIR_ROLES and send_back_count(task) < observed:
+    if task.get("role") == "implement" and count < observed:
         return "send_backs_decreased"
     if count and task_lineage(task) is None:
         return "repair_round_requires_stable_lineage"
@@ -355,6 +376,9 @@ def route(task, rules, policy, ask=None, log_path=None, profile=None, item=None,
               "decided_by": "rule_table" if escalation or refused or soft else "jev",
               "selector": default["selector"], "fallback_chain": default["fallback_chain"],
               "risk_flags": flags, "escalate_to": escalation, "escalation_reasons": reasons}
+    if repair == REPAIR_LIMIT:
+        # `ts` is whole seconds; ordering an owner answer against this question needs the exact time.
+        result["asked_ns"] = time.time_ns() if now is None else int(now * 1_000_000_000)
     if permission_not_inherited:
         result["history_flags_not_inherited"] = ["new_permission"]
     if repair == REPAIR_LIMIT:
