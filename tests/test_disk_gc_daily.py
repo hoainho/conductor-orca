@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -25,19 +26,24 @@ if args[:2] == ['bot', 'list']:
         sys.exit(90)
     result = {'bots': [{'id': 'nho'}]}
 elif args[:3] == ['bot', 'item', 'list']:
-    result = {'items': [item for item in items.values() if item['status'] not in ('done', 'canceled')]}
+    result = {'items': [{k: v for k, v in item.items() if k != 'pages'} for item in items.values()
+                        if '--all' in args or item['status'] not in ('done', 'canceled')]}
 elif args[:3] == ['bot', 'item', 'show']:
     number = args[args.index('--environment') + 2]
     item = items.get(number)
-    if item is None or item.get('unavailable'):
+    if item is None:
         sys.exit(91)
-    if 'reopen_on_show' in item:
+    if 'reopen_on_show' in item or 'fail_on_show' in item:
         counter = Path.home() / ('item-' + number + '-reads')
         count = int(counter.read_text()) + 1 if counter.exists() else 1
         counter.write_text(str(count))
-        if count >= item['reopen_on_show']:
+        if count >= item.get('fail_on_show', float('inf')):
+            sys.exit(91)
+        if count >= item.get('reopen_on_show', float('inf')):
             item['status'] = 'in_progress'
-    result = {'item': item, 'events': []}
+    pages = item.pop('pages', [[]])
+    page = int(args[args.index('--after') + 1]) if '--after' in args else 0
+    result = {'item': item, 'events': pages[page], 'nextCursor': str(page + 1) if page + 1 < len(pages) else None}
 elif args[:2] == ['orchestration', 'worker-list']:
     if fixture.exists():
         with (Path.home() / 'calls').open('a') as calls:
@@ -316,6 +322,7 @@ class DailySweepTests(unittest.TestCase):
                                 worktreeId=workspace))
         (self.home / 'workers.json').write_text(json.dumps(workers))
         (self.state / 'orca-ledger.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in ledger))
+        self.set_items([dict(number=row['item'], status='done') for row in ledger if row['item'] is not None])
         return slots
 
     def sweep_report(self, *args):
@@ -325,7 +332,9 @@ class DailySweepTests(unittest.TestCase):
         return report
 
     def set_items(self, items):
-        (self.home / 'items.json').write_text(json.dumps({row['number']: row for row in items}))
+        old = int((time.time() - 48 * 3600) * 1000)
+        (self.home / 'items.json').write_text(json.dumps({row['number']: dict(closedAt=old, **row)
+                                                       if 'closedAt' not in row else row for row in items}))
 
     def test_done_slots_at_25_hours_require_all_linked_items_closed(self):
         statuses = {'done': 'done', 'canceled': 'canceled', 'in-progress': 'in_progress', 'waiting': 'waiting',
@@ -333,7 +342,7 @@ class DailySweepTests(unittest.TestCase):
         owners = {name: (None if name == 'no-item' else index, 'pixelforge' if name == 'canceled' else 'personal')
                   for index, name in enumerate(statuses, 301)}
         slots = dict(zip(statuses, self.old_slots(statuses, hours=25, owners=owners)))
-        self.set_items([dict(number=owners[name][0], status=status, unavailable=name == 'unavailable')
+        self.set_items([dict(number=owners[name][0], status=status, **({'fail_on_show': 2} if name == 'unavailable' else {}))
                         for name, status in statuses.items() if status] + [dict(number=510, status='planned')])
         ledger = self.state / 'orca-ledger.jsonl'
         mixed = next(row for row in map(json.loads, ledger.read_text().splitlines()) if row['checkpoint_id'] == 'mixed')
@@ -346,7 +355,7 @@ class DailySweepTests(unittest.TestCase):
             self.assertEqual(path.exists(), name not in ('done', 'canceled'), name)
         held = {Path(row['path']): row for row in report['entries'] if not row['removed']}
         self.assertEqual(held[slots['mixed']]['items'], [owners['mixed'][0], 510])
-        self.assertTrue(all('recent' in row['reasons'] for row in held.values()))
+        self.assertTrue(all('open-item' in row['reasons'] for row in held.values()))
 
     def test_done_slot_at_23_hours_is_kept(self):
         [unit] = self.old_slots(('short',), hours=23)
@@ -355,15 +364,15 @@ class DailySweepTests(unittest.TestCase):
         self.assertTrue(unit.exists())
         self.assertIn('recent', report['entries'][0]['reasons'])
 
-    def test_done_rule_omitted_keeps_old_slot_threshold(self):
+    def test_done_rule_omitted_defaults_to_24_hours(self):
         [unit] = self.old_slots(('legacy',), hours=25)
         config = self.toolkit / 'config/retention.json'
         settings = json.loads(config.read_text())
         del settings['done_quiet_hours']
         config.write_text(json.dumps(settings))
         self.set_items([dict(number=301, status='done')])
-        self.assertEqual(self.sweep_report('--apply')['entries'][0]['rule'], 'slot-quiet')
-        self.assertTrue(unit.exists())
+        self.assertEqual(self.sweep_report('--apply')['entries'][0]['rule'], 'slot-done')
+        self.assertFalse(unit.exists())
 
     def test_done_slot_reopened_after_stage_is_restored(self):
         [unit] = self.old_slots(('reopened',), hours=25)
@@ -371,8 +380,114 @@ class DailySweepTests(unittest.TestCase):
         report = self.sweep_report('--apply')
         self.assertEqual((self.home / 'item-301-reads').read_text(), '3')
         self.assertTrue((unit / 'payload').is_file())
-        self.assertIn('recent', report['entries'][0]['reasons'])
+        self.assertIn('open-item', report['entries'][0]['reasons'])
         self.assertFalse(report['stage_leftovers'])
+
+    def test_slot_requires_24_hours_since_latest_close(self):
+        names = ('newly-closed', 'closed-long-enough', 'closed-too-recently', 'closed-again')
+        units = self.old_slots(names, hours=26, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        now = time.time() + 26 * 3600
+        at = lambda hours: int((now - hours * 3600) * 1000)
+        self.set_items([dict(number=301, status='done', closedAt=at(5 / 60)),
+                        dict(number=302, status='done', closedAt=at(25)),
+                        dict(number=303, status='done', closedAt=at(23)),
+                        dict(number=304, status='done', closedAt=at(25),
+                             pages=[[dict(kind='status', at=at(23), data={'to': 'done'})]])])
+        report = self.sweep_report('--apply')
+        self.assertEqual([unit.exists() for unit in units], [True, False, True, True])
+        self.assertTrue(all('recently-closed' in entry['reasons'] for entry in report['entries'] if not entry['removed']))
+
+    def test_followup_on_same_terminal_links_open_item_even_after_30_days(self):
+        names = ('followed', 'unidentified-followup', 'still-open', 'worker-reading')
+        slots = self.old_slots(names, hours=30 * 24, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        for index, worker in enumerate(workers[:2]):
+            worker['agentTerminalHandle'] = f'terminal-{index}'
+            workers.append(dict(worker, dispatchId=f'followup-{index}', worktreeId=f'/new-worktree/{index}'))
+        worker_file.write_text(json.dumps(workers))
+        self.set_items([dict(number=301, status='done'), dict(number=302, status='done'),
+                        dict(number=303, status='waiting'), dict(number=304, status='done'),
+                        dict(number=4001, status='in_progress', links=[dict(kind='dispatch', ref='followup-0')])])
+        keeper_env = self.env | {'CONDUCTOR_SCRATCH_DIR': str(slots[3])}
+        worktree = self.home / 'current-worktree'
+        worktree.mkdir()
+        ledger = self.state / 'orca-ledger.jsonl'
+        ledger.write_text(ledger.read_text().replace('/work/worker-reading', str(worktree)))
+        with subprocess.Popen(['/bin/sleep', '60'], cwd=worktree, env=keeper_env) as keeper:
+            try:
+                report = self.sweep_report('--apply')
+            finally:
+                keeper.terminate()
+        self.assertFalse(report['deletions'])
+        self.assertTrue(all(slot.exists() for slot in slots))
+        entries = {row['path']: row for row in report['entries']}
+        for path in slots[:3]:
+            self.assertIn('open-item', entries[str(path)]['reasons'])
+        self.assertEqual(entries[str(slots[0])]['items'], [301, 4001])
+        self.assertIn('process-active-or-unverified', entries[str(slots[3])]['reasons'])
+
+    def test_closed_item_references_in_reports_close_notes_and_later_events(self):
+        linked, noted, paged, plain = self.old_slots(('linked', 'noted', 'paged', 'plain'), hours=25)
+        self.set_items([dict(number=301, status='done',
+                             links=[dict(kind='dispatch', ref='linked', report={'body': str(linked / 'payload')})]),
+                        dict(number=4002, status='done', closeNote=str(noted / 'payload')),
+                        dict(number=4003, status='canceled', pages=[
+                            [dict(kind='commented', data={'text': 'no reference here'})],
+                            [dict(kind='commented', data={'text': str(paged / 'payload')})]])])
+        report = self.sweep_report('--apply')
+        self.assertEqual([unit.exists() for unit in (linked, noted, paged, plain)], [True, True, True, False])
+        self.assertTrue(all('item-reference' in entry['reasons'] for entry in report['entries'] if not entry['removed']))
+
+    def test_qualifying_slot_archives_only_bounded_non_secret_git_changes(self):
+        [unit] = self.old_slots(('recoverable',), hours=25)
+        repo = unit / 'repo'
+        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                        GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.invalid',
+                        GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.invalid')
+
+        def git(*args):
+            result = self.command(['git', *args])
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout.strip()
+
+        git('init', '--initial-branch=fixture-base', str(repo))
+        (repo / '.gitignore').write_text('ignored.tmp\n')
+        (repo / 'tracked.txt').write_text('base\n')
+        git('-C', str(repo), 'add', '.')
+        git('-C', str(repo), 'commit', '-m', 'base')
+        head = git('-C', str(repo), 'rev-parse', 'HEAD')
+        for name, content in (('tracked.txt', 'changed'), ('new.py', 'print(1)'), ('ignored.tmp', 'ignored'),
+                              ('.env.local', 'excluded'), ('tls.pem', 'excluded'), ('local.key', 'excluded'),
+                              ('credentials.json', 'excluded')):
+            (repo / name).write_text(content)
+        with (repo / 'oversize').open('wb') as handle:
+            handle.truncate(1024**2 + 1)
+        for index in range(21):
+            with (repo / f'z-chunk-{index:02}').open('wb') as handle:
+                handle.truncate(1024**2)
+        report = self.sweep_report('--apply')
+        [row] = report['deletions']
+        self.assertFalse(unit.exists())
+        archive = unit.parent / 'uncommitted.tar.gz'
+        self.assertEqual(row['uncommitted_archive'], str(archive))
+        self.assertEqual(Path(row['bundles'][0]).parent, archive.parent)
+        self.assertLessEqual(archive.stat().st_size, 20 * 1024**2)
+        skipped = {entry['path']: entry['reason'] for entry in row['uncommitted_skipped']}
+        with tarfile.open(archive) as saved:
+            manifest = json.load(saved.extractfile('manifest.json'))
+            self.assertEqual(manifest['repositories'], {'repo': head})
+            for name, content in (('tracked.txt', b'changed'), ('new.py', b'print(1)')):
+                restored = self.home / name
+                restored.write_bytes(saved.extractfile(f'files/repo/{name}').read())
+                self.assertEqual(restored.read_bytes(), content)
+            self.assertFalse(set('files/' + name for name in skipped).intersection(saved.getnames()))
+            self.assertNotIn('files/repo/ignored.tmp', saved.getnames())
+        self.assertEqual(skipped['repo/oversize'], 'size-limit')
+        self.assertEqual(skipped['repo/z-chunk-19'], 'size-limit')
+        self.assertEqual(skipped['repo/z-chunk-20'], 'size-limit')
+        for name in ('.env.local', 'tls.pem', 'local.key', 'credentials.json'):
+            self.assertEqual(skipped['repo/' + name], 'secret-like')
 
     def approval_file(self, *, mismatch=None):
         fingerprints = self.sweep_report()['entries']
@@ -396,7 +511,7 @@ class DailySweepTests(unittest.TestCase):
         self.assertIn('recent', report['entries'][0]['reasons'])
 
     def test_done_slots_still_honor_safeguards_and_bundle_unbacked_commits(self):
-        held = {'keep-item': 'keep-list', 'keep-path': 'keep-list', 'ref': 'open-item-reference',
+        held = {'keep-item': 'keep-list', 'keep-path': 'keep-list', 'ref': 'item-reference',
                 'worker': 'worker-active-or-unverified', 'process': 'process-active-or-unverified',
                 'unknown': 'unknown-company', 'playpark': 'report-only-company', 'smartosc': 'report-only-company',
                 'git-broken': 'git-unverified'}
