@@ -326,7 +326,7 @@ class SweepTests(unittest.TestCase):
                 dict(base, path='/open', allocated_bytes=2 * gib, reasons=['open-item']),
                 dict(base, path='/small', allocated_bytes=gib - 1, reasons=['open-item']),
                 dict(base, path='/kept', allocated_bytes=3 * gib, reasons=['keep-list'])]
-        report = dict(entries=rows, apply=True, owner_review=[], item_attention=[], deletions=[])
+        report = dict(entries=rows, apply=True, owner_review=[], item_attention=[], deletions=[], partial_purges=[])
         summarize(report, self.state, {})
         self.assertEqual([row['path'] for row in report['item_attention']], ['/open', '/linked'])
 
@@ -970,11 +970,13 @@ class SweepTests(unittest.TestCase):
             doc = self.sweep('--apply')
         self.assertEqual(self.deletions(doc), {changing: 'slot', git: 'slot'})
 
-    def test_retry_limit_keeps_possible_git_lender(self):
+    def test_repeated_tree_drift_only_holds_the_actual_git_lender(self):
         from conductor_orca import disk_gc_sweep as sweep
         self.enable_slots()
-        changing, git = (self.slot(tag).parent for tag in ('changing', 'git'))
-        self.init(str(git / 'repo'))
+        changing, lender, unrelated = (self.slot(tag).parent for tag in ('changing', 'git', 'unrelated'))
+        self.init(str(lender / 'repo'))
+        self.init(str(unrelated / 'repo'))
+        self.git(self.home, 'clone', '--shared', str(lender / 'repo'), str(changing / 'repo'))
         attempts = []
         original = sweep.inventory
         def transient(path, *args, **kwargs):
@@ -983,10 +985,54 @@ class SweepTests(unittest.TestCase):
                 raise FileNotFoundError('child moved during inventory')
             return original(path, *args, **kwargs)
         with mock.patch.object(sweep, 'inventory', side_effect=transient):
-            doc = self.sweep('--apply', status=1)
+            doc = self.sweep('--apply')
         self.assertEqual(attempts, [changing, changing])
-        self.assertIn('git-lending-unverified', self.entries(doc)[git]['reasons'])
-        self.assertTrue(git.exists())
+        self.assertIn('inventory-changed', self.entries(doc)[changing]['reasons'])
+        self.assertIn('git-lends-objects', self.entries(doc)[lender]['reasons'])
+        self.assertEqual(self.deletions(doc), {unrelated: 'slot'})
+        self.assertTrue(lender.exists())
+        self.git(changing / 'repo', 'log', '-1')
+
+    def test_held_units_skip_git_content_checks(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        kept, opened, eligible = (self.slot(tag, item=item).parent for tag, item in
+                                  (('kept', 300), ('opened', 202), ('eligible', 203)))
+        for path in (kept, opened, eligible):
+            self.init(str(path / 'repo'))
+        self.items[202]['status'] = 'in_progress'
+        with mock.patch.object(sweep, 'git_history', wraps=sweep.git_history) as checks:
+            doc = self.sweep()
+        self.assertEqual([set(c.args[1]) for c in checks.call_args_list], [{eligible / 'repo/.git'}])
+        self.assertIsNone(self.entries(doc)[kept]['unbacked_commits'])
+        self.assertIsNone(self.entries(doc)[opened]['unbacked_commits'])
+
+    def test_token_secrets_use_basename_excluding_source_files(self):
+        from conductor_orca.disk_gc_git import sensitive_path
+        for name in ('token', 'nested/TOKEN.json', 'token.txt', 'dir/.env.local'):
+            self.assertTrue(sensitive_path(Path(name)), name)
+        for name in ('tokenizer.py', 'my/token-store.ts', 'TOKENLESS.GO', 'token-cache/data.json'):
+            self.assertFalse(sensitive_path(Path(name)), name)
+
+    def test_event_refresh_reads_only_changed_or_unversioned_item_histories(self):
+        from conductor_orca.disk_gc_observe import item_inventory
+        from conductor_orca.disk_gc_references import References
+        self.items = {
+            n: dict(number=n, status='done', closedAt=1, **({'lastEventId': f'id-{n}'} if n != 104 else {}))
+            for n in range(101, 105)
+        }
+        local = disk_gc.Local(self.home)
+        with mock.patch.object(disk_gc.Local, 'run', autospec=True, side_effect=self.observation) as calls:
+            original = item_inventory(local, self.state)
+            calls.reset_mock()
+            path = self.state / 'scratch' / 'new-attachment'
+            self.items[103].update(lastEventId='new', status='in_progress',
+                                   events=[{'kind': 'message', 'data': str(path / 'asset')}])
+            fresh = item_inventory(local, self.state, original)
+        shown = [int(call.args[7]) for call in calls.call_args_list if call.args[2:5] == ('bot', 'item', 'show')]
+        self.assertCountEqual(shown, [103, 104])
+        self.assertIsNone(fresh.closed_at[103])
+        self.assertTrue(fresh.protects(References.key(path)))
 
     def test_s6_stdout_counts_only_git_changes_in_deletions(self):
         self.enable_slots()

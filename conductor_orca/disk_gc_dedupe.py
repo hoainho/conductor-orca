@@ -118,21 +118,26 @@ def open_file(root, file):
         yield parent, name, fd
 
 
-def files(root, state, units, deadline):
+def files(root, state, units, deadline, private):
     groups = defaultdict(list)
+    device = os.fstat(root).st_dev
     for unit in units:
+        entries = []
         for directory, dirs, names, parent in os.fwalk(unit, follow_symlinks=False):
             if time.monotonic() >= deadline:
                 return groups
-            if os.fstat(parent).st_dev != os.fstat(root).st_dev:
-                dirs.clear()
-                continue
+            if (os.fstat(parent).st_dev != device or any(private(name) for name in dirs)
+                    or any('playpark' in (key := name.casefold()) or 'smartosc' in key for name in names)):
+                break
             for name in names:
                 with suppress(FileNotFoundError):
                     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
                     if (stat.S_ISREG(info.st_mode) and info.st_size >= MINIMUM and info.st_nlink == 1
                             and not getattr(info, 'st_flags', 0)):
-                        groups[info.st_size].append(File(unit, (Path(directory) / name).relative_to(state), info))
+                        entries.append(File(unit, (Path(directory) / name).relative_to(state), info))
+        else:
+            for file in entries:
+                groups[file.info.st_size].append(file)
     return groups
 
 
@@ -165,6 +170,8 @@ def pairs(root, groups, deadline):
                 continue
             digests = {}
             for siblings in matches:
+                if time.monotonic() >= deadline:
+                    return
                 # Preserve a group already sharing extents; use one representative as a source.
                 file = siblings[0]
                 with suppress(OSError, Unverified):
@@ -297,18 +304,20 @@ def recover(root, state, processes, apply):
     return leftovers
 
 
-def dedupe(root, state, units, observe, deadline):
+def dedupe(root, state, units, observe, deadline, *, private=lambda _: False):
     changed, replaced = set(), 0
     if not TESTED or not units:
         return replaced, changed
-    candidates = iter(pairs(root, files(root, state, units, deadline), deadline))
+    start = time.monotonic()
+    # Leave time to swap even if collecting candidates reaches its deadline.
+    candidates = iter(pairs(root, files(root, state, units, (start + deadline) / 2, private), deadline))
     while time.monotonic() < deadline:
         batch = []
         for entry in candidates:
             batch.append(entry)
             if len(batch) == BATCH:
                 break
-        if not batch:
+        if not batch or time.monotonic() >= deadline:
             break
         involved = {f.unit for source, target, _ in batch for f in (source, target)}
         processes, allowed = observe(involved)

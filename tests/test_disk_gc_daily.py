@@ -131,8 +131,8 @@ class DailySweepTests(unittest.TestCase):
                 raise
             return subprocess.CompletedProcess(command, proc.returncode, output, errors)
 
-    def finished(self, expected_calls):
-        deadline = time.monotonic() + 5
+    def finished(self, expected_calls, timeout=5):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             calls = self.home / 'calls'
             if calls.exists() and len(calls.read_text().splitlines()) >= expected_calls:
@@ -262,14 +262,14 @@ class DailySweepTests(unittest.TestCase):
         keep.write_text('broken\n')
         fault_file.write_text('[]')
         self.assertEqual(self.run_daily().returncode, 1)
-        self.finished(1)
+        self.finished(1, timeout=45)  # Real lsof and ps can take longer than the fake runner.
 
         keep.write_text(valid_keep)
         fault_file.write_text('["workers"]')
         keep_alert = self.run_daily()
-        self.finished(2)
+        self.finished(2, timeout=45)
         worker_alert = self.run_daily()
-        self.finished(3)
+        self.finished(3, timeout=45)
         keep.write_text('broken\n')
         (self.state / 'orca-ledger.jsonl').write_text('{broken\n')
         self.fake('lsof', '#!/bin/sh\nexit 1\n')
@@ -394,13 +394,16 @@ class DailySweepTests(unittest.TestCase):
             (path / 'report.md').write_text('evidence')
             (path / 'artifact.png').write_text('referenced')
             (path / 'raw.glb').write_text('temporary')
+        (unit / 'checkpoint.png').write_text('cited in checkpoint')
+        (self.state / 'checkpoints').mkdir()
+        (self.state / 'checkpoints/referenced-closed.md').write_text(f'Result: `{unit}/checkpoint.png`\n')
         self.set_items([dict(number=401, status='done', closeNote=f'`{unit}/artifact.png:3`'),
                         dict(number=402, status='done', closeNote=f'`{kept}/artifact.png`')])
         with (self.state / 'keep.tsv').open('a') as handle:
             handle.write('item:402\tfixture\towner\t2026-12-28\n')
         doc = self.sweep_report('--apply')
         self.assertEqual([row['path'] for row in doc['partial_purges']], [str(unit)])
-        self.assertEqual({path.name for path in unit.iterdir()}, {'report.md', 'artifact.png'})
+        self.assertEqual({path.name for path in unit.iterdir()}, {'report.md', 'artifact.png', 'checkpoint.png'})
         self.assertEqual({path.name for path in kept.iterdir()}, {'report.md', 'artifact.png', 'raw.glb', 'payload'})
         self.assertFalse(doc['stage_leftovers'])
 

@@ -235,16 +235,20 @@ FILE_LIMIT = 1024**2
 ARCHIVE_LIMIT = 20 * FILE_LIMIT
 ARCHIVE_NAME = 'uncommitted.tar.gz'
 ARCHIVE_GLOB = 'uncommitted-*.tar.gz'
+TOKEN_SOURCE_SUFFIXES = frozenset(
+    '.asm .bash .c .cc .cjs .cpp .cs .css .dart .ex .exs .fish .go .h .hpp .html .java .js .jsx '
+    '.kt .kts .lua .m .mjs .mm .php .pl .ps1 .py .rb .rs .scss .sh .sql .svelte .swift .ts .tsx .vue .zsh'.split()
+)
 
 def sensitive_path(path):
     for part in path.parts:
         name = part.casefold()
         if (name in {'id_rsa', 'id_ed25519', '.npmrc', '.netrc', 'auth.json', 'kubeconfig'}
-                or name.startswith(('.env', 'credentials', 'secrets.', 'token'))
+                or name.startswith(('.env', 'credentials', 'secrets.'))
                 or name.endswith(('.pem', '.key', '.p12'))
                 or name.startswith('service-account') and name.endswith('.json')):
             return True
-    return False
+    return path.name.casefold().startswith('token') and path.suffix.casefold() not in TOKEN_SOURCE_SUFFIXES
 
 def archive_digest(path):
     with regular_file(path) as handle:

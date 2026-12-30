@@ -11,7 +11,7 @@ import time
 from urllib.parse import unquote
 
 from .disk_gc import directory_at
-from .disk_gc_git import OID, alternate_sources, git, git_history, history
+from .disk_gc_git import OID, alternate_sources, git, git_history, history, sensitive_path
 from .disk_gc_observe import collect_references
 from .disk_gc_references import References, Unverified
 from .disk_gc_space import private_bytes
@@ -27,6 +27,7 @@ SOURCE = SCRIPTS | {'.cfg', '.csv', '.html', '.ini', '.json', '.jsonl', '.log', 
 REMOTE = re.compile(r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+/[\w.-]+)\Z', re.A)
 LINE = re.compile(r':\d+(?::\d+)?\Z')
 LINK = re.compile(r'\]\(<?([^<#\n)]+)>?\)')
+REPORT = re.compile(r'(^|[._ -])(report|review|recheck|summary|verdict|checkpoint|handoff)([._ -]|$)')
 
 
 def inode(s):
@@ -42,8 +43,8 @@ def signature(s, relocated=False, directory=False):
 def snapshot(root):
     seen = {}
     def scan(fd, path, info):
-        if info.st_dev != device or getattr(info, 'st_flags', 0):
-            raise Unverified('filesystem boundary or flagged partial-purge entry')
+        if info.st_dev != device:
+            raise Unverified('filesystem boundary inside partial-purge slot')
         seen[path] = info
         if not stat.S_ISDIR(info.st_mode):
             return
@@ -96,7 +97,34 @@ def reference_targets(path, seen, traversed=None):
 
 
 def is_report(name):
-    return name.startswith(('report.', 'report-', 'review.', 'review-'))
+    return REPORT.search(name) is not None
+
+
+def read_links(state, path, info, parent, deadline):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    refs = set()
+    with os.fdopen(os.open(path.name, flags, dir_fd=parent), 'rb') as handle:
+        if signature(os.fstat(handle.fileno())) != signature(info):
+            raise Unverified('cross-slot reference source changed')
+        if b'\0' in handle.read(8192):
+            return refs
+        handle.seek(0)
+        overlap = b''
+        while line := handle.readline(256 * 1024):
+            if time.monotonic() >= deadline:
+                raise Unverified('cross-slot reference scan exceeded its time limit')
+            text = (overlap + line).decode('utf-8-sig', 'surrogateescape')
+            overlap = line[-4096:] if not line.endswith(b'\n') else b''
+            collect_references(text, state, refs)
+            if path.suffix.casefold() in ('.md', '.markdown'):
+                for match in LINK.finditer(text):
+                    value = LINE.sub('', unquote(match[1].rstrip('> ')))
+                    if value and not value.startswith(('~', '$', '/')) and '://' not in value:
+                        target = References.key(Path(os.path.normpath(path.parent / value)))
+                        refs.add((str(target), False))
+        if signature(os.fstat(handle.fileno())) != signature(info):
+            raise Unverified('cross-slot reference source changed')
+    return refs
 
 
 def cross_references(state, units, deadline):
@@ -118,37 +146,27 @@ def cross_references(state, units, deadline):
                 if (not may_read or not stat.S_ISREG(st.st_mode) or not st.st_size or name == '.git'
                         or (child.suffix.casefold() not in SOURCE and child.suffix and st.st_mode & 0o111 == 0)):
                     continue
-                flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-                with os.fdopen(os.open(name, flags, dir_fd=parent), 'rb') as handle:
-                    opened = os.fstat(handle.fileno())
-                    if signature(opened) != signature(st):
-                        raise Unverified('cross-slot reference source changed')
-                    raw = handle.read(8192)
-                    if b'\0' in raw:
-                        continue
-                    handle.seek(0)
-                    while line := handle.readline(1024 * 1024 + 1):
-                        if time.monotonic() >= deadline or len(line) > 1024 * 1024:
-                            raise Unverified('cross-slot reference scan exceeded its limit')
-                        text = line.decode('utf-8-sig', 'surrogateescape')
-                        collect_references(text, state, refs)
-                        if child.suffix.casefold() in ('.md', '.markdown'):
-                            for match in LINK.finditer(text):
-                                target = LINE.sub('', unquote(match[1].rstrip('> ')))
-                                if target and not target.startswith(('~', '$', '/')) and '://' not in target:
-                                    path = References.key(Path(os.path.normpath(current / target)))
-                                    refs.add((str(path), False))
-                    if signature(os.fstat(handle.fileno())) != signature(st):
-                        raise Unverified('cross-slot reference source changed')
+                refs = read_links(state, child, st, parent, deadline)
                 paths[unit].update(refs)
                 if is_report(name.casefold()) or any(p.casefold() in DELIVERY for p in child.relative_to(unit).parts):
                     attached[unit].update(refs)
             dirs[:] = [d for d in dirs if d != '.git']
+    checkpoints = state / 'checkpoints'
+    if os.path.lexists(checkpoints):
+        with directory_at(checkpoints) as folder:
+            for unit, may_read in units.items():
+                if not may_read or unit.parent.parent != state / 'claude-dispatch':
+                    continue
+                document = checkpoints / (unit.parent.name + '.md')
+                if (s := present(folder, document.name)) is not None and stat.S_ISREG(s.st_mode):
+                    refs = read_links(state, document, s, folder, deadline)
+                    paths[unit].update(refs)
+                    attached[unit].update(refs)
     return paths, attached
 
 
 class GitHub:
-    """Only a current, authenticated GitHub advertisement is push evidence, not local refs."""
+    """Only a live GitHub ref advertisement is push evidence, not local refs."""
     def __init__(self, local):
         self.local = local
         self.remote = copy(local)
@@ -197,7 +215,8 @@ def kept_git(local, github, unit, tree, lender, allowed):
         linked = os.path.lexists(root / 'worktrees')
         proof = proofs.get(root)
         local_checkout = root.parent if root.name == '.git' else root
-        if lender or linked or References.key(root) in borrowed or not proof or proof.reason:
+        if (lender or linked or References.key(root) in borrowed or not proof
+                or proof.reason not in (None, 'git-shallow-unpushed')):
             keep.add(local_checkout)
         else:
             try:
@@ -221,14 +240,17 @@ def kept_git(local, github, unit, tree, lender, allowed):
 
 def plan_files(unit, files, references, git_roots, git_keep):
     exact, traversed = set(), set()
-    paths = {References.key(unit / p): p for p in files}
+    paths = defaultdict(list)
+    for p in files:
+        paths[References.key(unit / p)].append(p)
     wild = []
     for raw, wildcard in references:
         if wildcard:
             wild.append(raw)
         else:
             target = Path(LINE.sub('', raw))
-            exact.update(reference_targets(unit / paths[target] if target in paths else target, set(), traversed))
+            actual = (unit / path for path in paths[target]) if target in paths else (target,)
+            exact.update(key for path in actual for key in reference_targets(path, set(), traversed))
     exact.update(key for path in git_keep for key in reference_targets(path, set()))
     roots = {References.key(root) for root in git_roots}
     links = {inode(st): p for p, st in files.items() if stat.S_ISLNK(st.st_mode)}
@@ -237,11 +259,13 @@ def plan_files(unit, files, references, git_roots, git_keep):
         name, suffix = p.name.casefold(), p.suffix.casefold()
         key = References.key(unit / p)
         script = (stat.S_ISREG(st.st_mode) and st.st_size <= 256 * 1024
-                  and (suffix in SCRIPTS or not suffix and bool(st.st_mode & 0o111))
+                  and (suffix in SCRIPTS or bool(st.st_mode & 0o111))
                   and not any(parent in roots for parent in key.parents))
         if name == '.git' and not stat.S_ISDIR(st.st_mode):
             exact.add(inode(files[p.parent]))
-        if name in DELIVERY or is_report(name) or script or any(str(key).startswith(prefix) for prefix in wild):
+        recovery = name.endswith('.bundle') or name.startswith('uncommitted') and name.endswith('.tar.gz')
+        if (name in DELIVERY or is_report(name) or script or recovery or sensitive_path(p)
+                or any(str(key).startswith(prefix) for prefix in wild)):
             exact.add(inode(st))
     def preserved(p):
         return any(inode(files[parent]) in exact for parent in prefixes(p) if parent in files)
