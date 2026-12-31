@@ -391,6 +391,16 @@ class DedupeRecoveryTests(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in (self.a, self.b)], [self.data, self.data])
         self.assertFalse(list((self.state / STAGE).iterdir()))
 
+    def test_vanished_slot_does_not_hide_other_duplicate_pairs(self):
+        stale = self.a.parent.parent.with_name('vanished') / 'scratch'
+        stale.mkdir(parents=True)
+        stale.rmdir()
+        count, changed = dedupe(self.root, self.state, (stale, self.a.parent, self.b.parent),
+                                lambda units: (self.snapshot(), units), time.monotonic() + 60)
+        self.assertEqual(count, 1)
+        self.assertEqual(changed, {self.a.parent, self.b.parent})
+        self.assertEqual([p.read_bytes() for p in (self.a, self.b)], [self.data, self.data])
+
     def test_denied_batch_does_not_skip_later_idle_pairs(self):
         for path in (self.a, self.b):
             path.with_suffix('.other').write_bytes(self.data + b'x')

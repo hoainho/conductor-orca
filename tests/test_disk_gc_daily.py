@@ -394,6 +394,67 @@ class DailySweepTests(unittest.TestCase):
                     if row['path'] in {str(first), str(second)}}
         self.assertEqual(measurements(report), measurements(second_run))
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'real macOS process and cwd inventory')
+    def test_only_an_idle_shell_outside_its_slot_stops_protecting_it(self):
+        names = ('idle-shell', 'shell-with-child', 'shell-in-slot', 'idle-omp')
+        slots = self.old_slots(names, hours=30, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        ledger = self.state / 'orca-ledger.jsonl'
+        rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        for slot, row, worker in zip(slots, rows, workers):
+            workspace = self.home / slot.parent.name
+            workspace.mkdir()
+            row['worktree_path'] = worker['worktreeId'] = str(workspace)
+        ledger.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        worker_file.write_text(json.dumps(workers))
+        with ExitStack() as processes:
+            def send(proc, text):
+                proc.stdin.write(text)
+                proc.stdin.flush()
+
+            for i, row in enumerate(rows[:3]):
+                proc = processes.enter_context(subprocess.Popen(['/bin/zsh', '-fl'],
+                    cwd=slots[i] if i == 2 else row['worktree_path'], env=self.env,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
+                processes.callback(send, proc, 'kill $child\nexit\n' if i == 1 else 'exit\n')
+                send(proc, ('/bin/sleep 180 & child=$!\n' if i == 1 else '') + 'print -r -- ready\n')
+                self.assertEqual(proc.stdout.readline().strip(), 'ready')
+            omp = processes.enter_context(subprocess.Popen(
+                ['omp', '-IBc', 'import time; print("ready", flush=True); time.sleep(180)'],
+                executable=sys.executable, cwd=rows[3]['worktree_path'], env=self.env,
+                stdout=subprocess.PIPE, text=True))
+            processes.callback(omp.terminate)
+            self.assertEqual(omp.stdout.readline().strip(), 'ready')
+            report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual([row['path'] for row in report['deletions']], [str(slots[0])])
+        self.assertEqual([path.exists() for path in slots], [False, True, True, True])
+        self.assertTrue(all('process-active-or-unverified' in row['reasons'] for row in report['entries']
+                            if not row['removed']))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_dedupe_checks_own_dispatches_and_checkpoint_not_item_or_workspace(self):
+        names = ('done-a', 'done-b', 'active', 'missing', 'active-checkpoint')
+        slots = self.old_slots(names, hours=12)
+        data = os.urandom(2**20)
+        for slot in slots:
+            (slot / 'large').write_bytes(data)
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        active = next(w for w in workers if w['dispatchId'] == 'active')
+        active.update(dispatchStatus='dispatched', workerState='ready', checkpointId='active-checkpoint')
+        worker_file.write_text(json.dumps([w for w in workers if w['dispatchId'] != 'missing']))
+        before = [(p / 'large').stat().st_ino for p in slots]
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertFalse(report['deletions'])
+        self.assertEqual(report['deduped_files'], 1)
+        self.assertEqual(report['dedupe_eligible_slots'], 2)
+        self.assertGreaterEqual(report['dedupe_eligible_bytes'], 2 * len(data))
+        current = [(p / 'large').stat().st_ino for p in slots]
+        self.assertEqual(sum(a != b for a, b in zip(before[:2], current[:2])), 1)
+        self.assertEqual(before[2:], current[2:])
+        self.assertEqual([(p / 'large').read_bytes() for p in slots], [data] * len(slots))
+
     def dedupe_pair(self, names, *, owners=None):
         slots = self.old_slots(names, hours=25, owners=owners)
         data = os.urandom(2**20)

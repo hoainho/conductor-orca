@@ -12,6 +12,7 @@ Whatever the list says, the run may write inside CONDUCTOR_SCRATCH_DIR and the c
 file (CONDUCTOR_RUN_FILE) names, both outside the worktree. That exception never creates a link or writes to a file
 with several hard links.
 """
+from fnmatch import fnmatchcase
 import glob
 import hashlib
 import json
@@ -247,6 +248,35 @@ class Paths:
         except OSError:
             return False
         return stat.S_ISDIR(info.st_mode) or info.st_nlink == 1
+
+
+def _scratch_delete_pattern(paths, raw, base):
+    parent, slash, pattern = raw.rpartition("/")
+    if (not paths.scratch or not slash or raw.startswith(("-", "="))
+            or any(char in raw for char in "$`~\\") or SHELL_EXPANDED_RE.search(parent) or "}" in parent):
+        return False
+    absolute, rel = paths.resolve(parent or "/", base)
+    if (rel is not None or not os.path.isdir(absolute)
+            or not (absolute == paths.scratch or absolute.startswith(paths.scratch + os.sep))):
+        return False
+
+    # Brace alternatives must all stay in this one component. Bound the expansion.
+    pending = [pattern]
+    for leaf in pending:
+        match = re.search(r"\{([^{}]*)\}", leaf)
+        if match:
+            choices = match[1].split(",")
+            if len(choices) < 2 or not all(choices) or len(pending) + len(choices) > 256:
+                return False
+            pending.extend(leaf[:match.start()] + choice + leaf[match.end():] for choice in choices)
+        elif not leaf or any(token in leaf for token in ("{", "}", "**")):
+            return False
+        elif leaf.startswith((".", "[")):
+            # Bare * and ? do not match a leading dot. Do not infer dot-matching for POSIX classes.
+            if (re.search(r"\[(?::[^][]+:|=[^][]+=|\.[^][]+\.)\]", leaf)
+                    or any(fnmatchcase(dot, leaf.replace("[^", "[!")) for dot in (".", ".."))):
+                return False
+    return True
 
 
 def _is_recursive(args):
@@ -1222,7 +1252,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 commit_texts += [body for opener, body in _heredoc_bodies(command) if re.search(r"\bgit\b[^\n]*\bcommit\b", opener)]
             elif sub == "rm":
                 for p in _positionals(gargs):
-                    writes.append(("delete", p, gcwd, None))
+                    writes.append(("delete", p, gcwd, os.path.isabs(p) or cwd_known and not (dirs or seg["chdir"])))
             elif sub == "mv":
                 pos = _positionals(gargs)
                 for p in pos[:-1]:
@@ -1232,7 +1262,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                     writes.append(("move_dest", pos[-1], gcwd, None))
         elif cmd in ("rm", "unlink"):
             for p in _positionals(args):
-                writes.append(("delete", p, cwd, None))
+                writes.append(("delete", p, cwd, os.path.isabs(p) or cwd_known and not seg["chdir"]))
         elif cmd == "mv":
             pos = _positionals(args, ("-t", "--target-directory"))
             into = _target_directory(args)
@@ -1310,7 +1340,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             break
     seen_tamper = set()
     dests = [paths.resolve(r2, b2) for k2, r2, b2, _ in writes if k2 == "move_dest"]
-    for kind, raw, base, _ in writes:
+    for kind, raw, base, allow_delete_pattern in writes:
         if kind == "move_dest":
             continue
         absolute, rel = paths.resolve(raw, base)
@@ -1319,8 +1349,11 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 seen_tamper.add(rel)
                 findings.append(_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute))
             continue
-        # A run path is free of the scope list only under the name the hook checked: an expanded one may be another file.
-        if paths.is_run_path(absolute, rel, kind) and not SHELL_EXPANDED_RE.search(raw):
+        # A pattern is safe only for removal, and only if every expansion has the same verified scratch parent.
+        if SHELL_EXPANDED_RE.search(raw):
+            if kind == "delete" and allow_delete_pattern and _scratch_delete_pattern(paths, raw, base):
+                continue
+        elif paths.is_run_path(absolute, rel, kind):
             continue
         vendored = rel is not None and bool(set(rel.split("/")) & VENDORED)
         if scope_error:

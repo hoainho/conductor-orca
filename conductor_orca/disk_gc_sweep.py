@@ -567,29 +567,37 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
 
 def dedupe_retained(state, root, plans, cache, approved, config_path, approval_path, units, report, now, deadline):
     policy = cache.policy
-    blockers = {'worker-active-or-unverified', 'process-active-or-unverified', 'report-only-company',
-                'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
-    def eligible(row, path):
-        reasons = set(row['reasons'])
-        return (path.parent.parent == state / 'claude-dispatch' and row['company'] in PERSONAL
-                and path not in approved and not row['removed'] and not reasons.intersection(blockers)
-                and any(r in ('open-item', 'keep-list', 'item-reference') or r.startswith('git-') for r in reasons))
-    kept = {Path(row['path']): (tree, row) for tree, row in plans if eligible(row, Path(row['path']))}
+    blockers = {'report-only-company', 'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
+    kept = {path: row for _, row in plans
+            if (path := Path(row['path'])).parent.parent == state / 'claude-dispatch'
+            and row['company'] in PERSONAL and not row['removed'] and path not in approved
+            and (row['reasons'] or not row['kind']) and blockers.isdisjoint(row['reasons'])}
+    if not kept:
+        return set()
+
     def check(batch):
         if (retention(config_path) != policy or approvals(approval_path, units) != approved
                 or report['apply_refused']):
             return None, set()
-        obs = cache.read()
+        bindings, _, workers, processes, items = cache.read()
         if report['apply_refused']:
             return None, set()
         allowed = set()
         for path in batch:
-            tree, old = kept[path]
-            row = plan(path, tree, state, policy, obs, approved, now)
-            if not blockers.intersection(row['reasons']) and (eligible(row, path) or old['git_reason']):
+            owner = bindings.owner(path.parent.name)
+            if (not owner.origins or not owner.checkpoints.isdisjoint(workers.active_checkpoints)
+                    or any(d not in workers.rows or workers.rows[d].active for d in owner.origins)
+                    or processes.touches(path)):
+                continue
+            company, unknown_followup = bindings.followup_owner(owner, workers, items)
+            if company in PERSONAL and not unknown_followup:
                 allowed.add(path)
-        return obs[3], allowed
-    order = list(kept)
+        return processes, allowed
+
+    _, allowed = check(kept)
+    order = [path for path in kept if path in allowed]
+    report['dedupe_eligible_slots'] = len(order)
+    report['dedupe_eligible_bytes'] = sum(kept[path]['allocated_bytes'] for path in order)
     if order:
         offset = int(now // DAY * 2654435761) % len(order)
         order = order[offset:] + order[:offset]  # Do not starve later slots when a scan hits its time limit.
@@ -663,7 +671,8 @@ def sweep(local, args):
                   generated_at=datetime.fromtimestamp(now, timezone.utc).isoformat(),
                   units='private allocation on APFS; allocated blocks where unavailable',
                   entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
-                  stage_leftovers=[], durable_unavailable=[], dedupe_conflicts=set())
+                  stage_leftovers=[], durable_unavailable=[], dedupe_conflicts=set(),
+                  dedupe_eligible_slots=0, dedupe_eligible_bytes=0, deduped_files=0)
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
     previous = {}
     try:
@@ -814,6 +823,8 @@ def sweep(local, args):
     print(' '.join(f'git_{field}={sum(row[field] or 0 for row in report["deletions"])}'
                    for field in ('modified_files', 'untracked_files')))
     print(f'bundle_bytes={report["summary"]["bundle_bytes"]} deferred_units={report["deferred_units"]}')
+    if args.apply:
+        print(f'dedupe_eligible_slots={report["dedupe_eligible_slots"]} dedupe_eligible_bytes={report["dedupe_eligible_bytes"]}')
     pending = len(report['stage_leftovers'])
     if pending:
         print(f'stage_leftovers={pending}')

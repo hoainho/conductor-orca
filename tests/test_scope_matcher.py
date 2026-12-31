@@ -378,6 +378,32 @@ class RunPathsTest(Box):
         self.assertIn("file_out_of_scope", self.bash("mv '%s' '%s2' && cp -R src/. '%s2'" % (old, old, old)))
         self.assertEqual(self.bash("rm -r '%s'" % old), [], "removing names changes no other file")
 
+    def test_delete_patterns_are_allowed_only_at_the_end_of_own_scratch_paths(self):
+        parent = os.path.join(self.scratch, "film")
+        os.mkdir(parent)
+        for suffix in ("plate_*.png", "plate_?.png", "plate_[ab].png", "{first,last}.png", "*"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.bash("rm -f '%s'/%s" % (parent, suffix)), [])
+        self.assertEqual(self.bash("cd '%s' && rm -f ./plate_*.png" % parent), [])
+
+    def test_delete_patterns_cannot_leave_scratch_or_target_dot_entries(self):
+        parent = os.path.join(self.scratch, "film")
+        os.mkdir(parent)
+        os.symlink(self.outside, os.path.join(parent, "escape"))
+        other = os.path.join(os.path.dirname(self.dispatch), "other", "scratch")
+        os.makedirs(other)
+        for pattern in (f"{parent}/escape/*", f"{parent}/{{a,../../x}}", "$X/*", f"{parent}/*/x",
+                        f"{parent}/.*", f"{parent}/.?", f"{parent}/.[^a]", f"{parent}/.[a[:punct:]]",
+                        f"{parent}/{{.,frames}}", f"{other}/*",
+                        f"{parent}/`echo x`*", "~/x/*"):
+            with self.subTest(pattern=pattern):
+                self.assertIn("file_out_of_scope", self.bash("rm -f " + pattern))
+        relative = os.path.relpath(parent, self.wt)
+        self.assertIn("file_out_of_scope", self.bash("cd \"$X\" && rm -f %s/*.png" % relative))
+        for command in ("touch %s/*.png", "cp note %s/*.png", "mv note %s/*.png", "ln -s note %s/*.png"):
+            with self.subTest(command=command):
+                self.assertIn("file_out_of_scope", self.bash(command % parent))
+
     def test_scratch_cannot_reach_the_scope_list_or_the_worktree(self):
         self.assertEqual(self.write(os.path.join(self.scratch, "..", "scope.json")), ["guard_tamper"])
         self.scope([])

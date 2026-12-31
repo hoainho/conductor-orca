@@ -436,10 +436,12 @@ class SweepTests(unittest.TestCase):
             return run(local, *argv, **kwargs)
         with mock.patch.object(self, 'observation', side_effect=newest_first) as call:
             doc = self.sweep('--apply')
-        pages = sum(c.args[1:4] == ('/fake/orca', 'orchestration', 'worker-list') for c in call.call_args_list)
+        continuations = [c for c in call.call_args_list if c.args[1:4] == ('/fake/orca', 'orchestration', 'worker-list')
+                         and '--cursor' in c.args]
         self.assertEqual(self.deletions(doc), {gone: 'slot'})
         self.assertIn('worker-active-or-unverified', self.entries(doc)[kept]['reasons'])
-        self.assertEqual(pages, 50)  # 47 initial, then one each for the protected and removed slots and after the move
+        self.assertEqual(doc['dedupe_eligible_slots'], 0)
+        self.assertEqual(len(continuations), 46)  # Only the initial 47-page read needs continuation pages.
 
     def test_v7_worker_full_retry_on_total_change(self):
         self.enable_slots()
@@ -1246,6 +1248,38 @@ class SweepTests(unittest.TestCase):
             self.assertTrue(snapshot.touches(directory / name))
         self.assertFalse(snapshot.touches(Path(base + '-other')))
         self.assertEqual(snapshot.inodes, {(1, 42)})
+
+    def test_shell_cwd_filter_preserves_paths_arguments_and_inodes_and_fails_closed(self):
+        from conductor_orca.disk_gc_observe import process_snapshot
+        from conductor_orca.disk_gc_references import References
+        local = disk_gc.Local(self.home)
+        workspace = self.home / 'workspace'
+        unit = self.state / 'claude-dispatch' / 'context' / 'scratch'
+        shell_file = unit / 'log'
+        args_only = unit / 'only-in-argv'
+        lsof = (b'p42\0\nfcwd\0n' + os.fsencode(workspace) + b'\0\nf5\0i17\0D0x1\0n'
+                + os.fsencode(shell_file) + b'\0\n')
+        ps_args = b'agent --workspace=' + os.fsencode(args_only)
+        for rows, still_protected in ((b'42 1 zsh /bin/zsh -l\n', False),
+                                      (b'42 1 zsh /bin/zsh -l\n21 42 sleep sleep 60\n', True),
+                                      (b'42 1 zsh /bin/zsh -c builtin\n', True),
+                                      (b'42 1 zsh /bin/zsh -l\ninvalid row', True),
+                                      (disk_gc.Unverified('ps unavailable'), True)):
+            with self.subTest(rows=rows):
+                def run(command, *argv, **kwargs):
+                    if command == 'lsof':
+                        return lsof
+                    if 'command=' in argv:
+                        return ps_args
+                    if isinstance(rows, Exception):
+                        raise rows
+                    return rows
+                with mock.patch.object(local, 'run', side_effect=run):
+                    current = process_snapshot(local, self.state)
+                self.assertEqual(current.working_in([References.key(workspace)]), still_protected)
+                self.assertTrue(current.touches(shell_file))
+                self.assertTrue(current.touches(args_only))
+                self.assertEqual(current.inodes, {(1, 17)})
 
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot
