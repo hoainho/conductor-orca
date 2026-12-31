@@ -1,6 +1,9 @@
 import json
 import os
 from pathlib import Path
+import pty
+import re
+import select
 import shutil
 import signal
 import subprocess
@@ -9,7 +12,7 @@ import tarfile
 import tempfile
 import time
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'ops/disk-gc-daily.sh'
@@ -396,7 +399,7 @@ class DailySweepTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'real macOS process and cwd inventory')
     def test_only_an_idle_shell_outside_its_slot_stops_protecting_it(self):
-        names = ('idle-shell', 'shell-with-child', 'shell-in-slot', 'idle-omp')
+        names = ('idle-shell', 'shell-with-child', 'shell-in-slot', 'idle-omp', 'stdin-script')
         slots = self.old_slots(names, hours=30, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
         ledger = self.state / 'orca-ledger.jsonl'
         rows = [json.loads(line) for line in ledger.read_text().splitlines()]
@@ -408,27 +411,61 @@ class DailySweepTests(unittest.TestCase):
             row['worktree_path'] = worker['worktreeId'] = str(workspace)
         ledger.write_text(''.join(json.dumps(row) + '\n' for row in rows))
         worker_file.write_text(json.dumps(workers))
+        (self.home / '.zshrc').write_text('''unsetopt ZLE
+if [[ $DISK_GC_TEST_CHILD == 1 ]]; then
+    /bin/sleep 180 &
+    print -r -- "probe=$!"
+else
+    print -r -- "probe=0"
+fi
+''')
         with ExitStack() as processes:
-            def send(proc, text):
-                proc.stdin.write(text)
-                proc.stdin.flush()
+            def kill(pid):
+                with suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
 
             for i, row in enumerate(rows[:3]):
-                proc = processes.enter_context(subprocess.Popen(['/bin/zsh', '-fl'],
-                    cwd=slots[i] if i == 2 else row['worktree_path'], env=self.env,
-                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
-                processes.callback(send, proc, 'kill $child\nexit\n' if i == 1 else 'exit\n')
-                send(proc, ('/bin/sleep 180 & child=$!\n' if i == 1 else '') + 'print -r -- ready\n')
-                self.assertEqual(proc.stdout.readline().strip(), 'ready')
+                pid, tty = pty.fork()
+                if pid == 0:
+                    try:
+                        os.chdir(slots[i] if i == 2 else row['worktree_path'])
+                        os.execve('/bin/zsh', ['/bin/zsh', '-l'], self.env | {
+                            'TERM': 'dumb', 'ZDOTDIR': str(self.home), 'DISK_GC_TEST_CHILD': str(int(i == 1)),
+                        })
+                    finally:
+                        os._exit(127)
+                processes.callback(os.close, tty)
+                processes.callback(os.waitpid, pid, 0)
+                processes.callback(kill, pid)
+                output, deadline, match = bytearray(), time.monotonic() + 8, None
+                while (remaining := deadline - time.monotonic()) > 0 and select.select([tty], [], [], remaining)[0]:
+                    chunk = os.read(tty, 4096)
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                    if match := re.search(rb'(?:^|\n)probe=(\d+)\r?\n', output):
+                        break
+                self.assertIsNotNone(match, f'zsh did not reach its prompt: {output!r}')
+                child = int(match[1])
+                if child:
+                    processes.callback(kill, child)
+                self.assertEqual(bool(child), i == 1)
             omp = processes.enter_context(subprocess.Popen(
                 ['omp', '-IBc', 'import time; print("ready", flush=True); time.sleep(180)'],
                 executable=sys.executable, cwd=rows[3]['worktree_path'], env=self.env,
                 stdout=subprocess.PIPE, text=True))
             processes.callback(omp.terminate)
             self.assertEqual(omp.stdout.readline().strip(), 'ready')
+            sh = processes.enter_context(subprocess.Popen(['/bin/sh', '-l'], cwd=rows[4]['worktree_path'], env=self.env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True))
+            processes.callback(sh.kill)
+            sh.stdin.write('printf "%s\\n" ready; read -r gate\n')
+            sh.stdin.flush()
+            self.assertTrue(select.select([sh.stdout], [], [], 8)[0], 'sh did not start reading its script')
+            self.assertEqual(sh.stdout.readline().strip(), 'ready')
             report = self.sweep_report('--apply', timeout=120)
         self.assertEqual([row['path'] for row in report['deletions']], [str(slots[0])])
-        self.assertEqual([path.exists() for path in slots], [False, True, True, True])
+        self.assertEqual([path.exists() for path in slots], [False, True, True, True, True])
         self.assertTrue(all('process-active-or-unverified' in row['reasons'] for row in report['entries']
                             if not row['removed']))
 

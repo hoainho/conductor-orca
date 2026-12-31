@@ -569,10 +569,11 @@ def dedupe_retained(state, root, plans, cache, approved, config_path, approval_p
     report.update(dedupe_eligible_slots=0, dedupe_eligible_bytes=0, deduped_files=0)
     policy = cache.policy
     blockers = {'report-only-company', 'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
+    temporary = {'recent', 'recently-closed', 'process-active-or-unverified', 'worker-active-or-unverified'}
     kept = {path: row for _, row in plans
             if (path := Path(row['path'])).parent.parent == state / 'claude-dispatch'
             and row['company'] in PERSONAL and not row['removed'] and path not in approved
-            and (not row['kind'] or set(row['reasons']) - {'recent', 'recently-closed'})
+            and (not row['kind'] or not temporary.issuperset(row['reasons']))
             and blockers.isdisjoint(row['reasons'])}
     if not kept:
         return set()
@@ -590,6 +591,9 @@ def dedupe_retained(state, root, plans, cache, approved, config_path, approval_p
             if (not owner.origins or not owner.checkpoints.isdisjoint(workers.active_checkpoints)
                     or any(d not in workers.rows or workers.rows[d].active for d in owner.origins)
                     or processes.touches(path)):
+                continue
+            key = References.key(path)
+            if any(p.is_relative_to(key) for p in workers.active_roots):
                 continue
             company, unknown_followup = bindings.followup_owner(owner, workers, items)
             related, _ = workers.followups(owner.origins, items.linked)

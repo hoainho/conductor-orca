@@ -190,18 +190,18 @@ SHELL_NAMES = {b"zsh", b"bash", b"sh", b"fish", b"login"}
 
 def idle_shells(local):
     try:
-        table = local.run("ps", "-ww", "-axo", "pid=,ppid=,ucomm=,args=", timeout=10, reject_stderr=True)
+        table = local.run("ps", "-ww", "-axo", "pid=,ppid=,stat=,ucomm=,args=", timeout=10, reject_stderr=True)
     except Unverified:
         return set()
     parents, shells = set(), set()
     for line in table.splitlines():
-        fields = line.split(None, 3)
+        fields = line.split(None, 4)
         if len(fields) < 2 or not all(value.isdigit() for value in fields[:2]):
             return set()  # A missing parent could make an active shell look idle.
         pid, parent = fields[:2]
         parents.add(parent)
-        if len(fields) == 4 and fields[2] in SHELL_NAMES:
-            argv = fields[3].split()
+        if len(fields) == 5 and fields[2].startswith(b"S") and b"+" in fields[2] and fields[3] in SHELL_NAMES:
+            argv = fields[4].split()
             if (argv and argv[0].rsplit(b"/", 1)[-1].lstrip(b"-") in SHELL_NAMES
                     and all(arg == b"--login" or re.fullmatch(rb"-[fil]+", arg) for arg in argv[1:])):
                 shells.add(pid)

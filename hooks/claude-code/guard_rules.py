@@ -249,30 +249,6 @@ class Paths:
         return stat.S_ISDIR(info.st_mode) or info.st_nlink == 1
 
 
-def _scratch_delete_pattern(paths, raw):
-    parent, _, pattern = raw.rpartition("/")
-    if (not paths.scratch or not os.path.isabs(raw)
-            or any(char in raw for char in "$`~\\") or SHELL_EXPANDED_RE.search(parent) or "}" in parent):
-        return False
-    absolute, rel = paths.resolve(parent or "/")
-    if (rel is not None or paths.worktree.startswith(absolute + os.sep) or not os.path.isdir(absolute)
-            or not (absolute == paths.scratch or absolute.startswith(paths.scratch + os.sep))):
-        return False
-
-    # Brace alternatives must all stay in this one component. Bound the expansion.
-    pending = [pattern]
-    for leaf in pending:
-        match = re.search(r"\{([^{}]*)\}", leaf)
-        if match:
-            choices = match[1].split(",")
-            if len(choices) < 2 or not all(choices) or len(pending) + len(choices) > 256:
-                return False
-            pending.extend(leaf[:match.start()] + choice + leaf[match.end():] for choice in choices)
-        elif not leaf or leaf.startswith(".") or any(token in leaf for token in ("{", "}", "**")):
-            return False
-    return True
-
-
 def _is_recursive(args):
     return any(CP_RECURSIVE_RE.fullmatch(a) or (len(a) > 4 and ("--recursive".startswith(a) or "--archive".startswith(a)))
                for a in args)
@@ -1183,8 +1159,6 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 cwd = os.path.realpath(os.path.join(cwd, os.path.expanduser(words[1])))
             continue
         args = words[1:]
-        # zsh can continue the same glob word where this tokenizer sees a group or redirection.
-        cut = seg["after"] == "(" or any(op == "<" and re.fullmatch(r"\d*-\d*", t) for op, t in seg["redirects"])
         if cmd in SHELLS and "-c" not in args:
             for opener, body in _heredoc_bodies(command):
                 if re.search(r"\b%s\b" % re.escape(cmd), opener):
@@ -1248,7 +1222,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 commit_texts += [body for opener, body in _heredoc_bodies(command) if re.search(r"\bgit\b[^\n]*\bcommit\b", opener)]
             elif sub == "rm":
                 for p in _positionals(gargs):
-                    writes.append(("delete", p, gcwd, cut))
+                    writes.append(("delete", p, gcwd, None))
             elif sub == "mv":
                 pos = _positionals(gargs)
                 for p in pos[:-1]:
@@ -1258,7 +1232,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                     writes.append(("move_dest", pos[-1], gcwd, None))
         elif cmd in ("rm", "unlink"):
             for p in _positionals(args):
-                writes.append(("delete", p, cwd, cut))
+                writes.append(("delete", p, cwd, None))
         elif cmd == "mv":
             pos = _positionals(args, ("-t", "--target-directory"))
             into = _target_directory(args)
@@ -1336,7 +1310,7 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
             break
     seen_tamper = set()
     dests = [paths.resolve(r2, b2) for k2, r2, b2, _ in writes if k2 == "move_dest"]
-    for kind, raw, base, cut in writes:
+    for kind, raw, base, _ in writes:
         if kind == "move_dest":
             continue
         absolute, rel = paths.resolve(raw, base)
@@ -1345,20 +1319,8 @@ def bash_findings(command, payload, env, paths, scope, scope_error):
                 seen_tamper.add(rel)
                 findings.append(_finding("guard_tamper", "scope-guard", _tamper_reason(rel or absolute), path=rel or absolute))
             continue
-        # A pattern is safe only for removal, and only if every expansion has the same verified scratch parent.
-        if SHELL_EXPANDED_RE.search(raw):
-            if kind == "delete" and paths.scratch:
-                if not cut and _scratch_delete_pattern(paths, raw):
-                    continue
-                prefix = paths.scratch + os.sep
-                if guarded and rel is None and (absolute.startswith(prefix)
-                        or os.path.abspath(os.path.join(base, raw)).startswith(prefix)):
-                    findings.append(_finding("file_out_of_scope", "scope-guard",
-                        "BLOCKED (file_out_of_scope): use an absolute path in your own scratch with wildcards only "
-                        "in the final component. If you created the parent in this command, run the deletion separately.",
-                        path=absolute))
-                    continue
-        elif paths.is_run_path(absolute, rel, kind):
+        # A run path is free of the scope list only under the name the hook checked: an expanded one may be another file.
+        if paths.is_run_path(absolute, rel, kind) and not SHELL_EXPANDED_RE.search(raw):
             continue
         vendored = rel is not None and bool(set(rel.split("/")) & VENDORED)
         if scope_error:
