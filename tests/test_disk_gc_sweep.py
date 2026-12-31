@@ -436,10 +436,12 @@ class SweepTests(unittest.TestCase):
             return run(local, *argv, **kwargs)
         with mock.patch.object(self, 'observation', side_effect=newest_first) as call:
             doc = self.sweep('--apply')
-        pages = sum(c.args[1:4] == ('/fake/orca', 'orchestration', 'worker-list') for c in call.call_args_list)
+        continuations = [c for c in call.call_args_list if c.args[1:4] == ('/fake/orca', 'orchestration', 'worker-list')
+                         and '--cursor' in c.args]
         self.assertEqual(self.deletions(doc), {gone: 'slot'})
         self.assertIn('worker-active-or-unverified', self.entries(doc)[kept]['reasons'])
-        self.assertEqual(pages, 50)  # 47 initial, then one each for the protected and removed slots and after the move
+        self.assertEqual(doc['dedupe_eligible_slots'], 0)
+        self.assertEqual(len(continuations), 46)  # Only the initial 47-page read needs continuation pages.
 
     def test_v7_worker_full_retry_on_total_change(self):
         self.enable_slots()
@@ -1143,6 +1145,121 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(sweep.changing_borrowers(unit), {left, right})
         self.assertEqual([call.args[0] for call in read.call_args_list], [first, second])
 
+    def test_dedupe_rechecks_worker_that_became_active_before_first_batch(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        if sys.platform != 'darwin':
+            self.skipTest('APFS clonefile test')
+        self.enable_slots()
+        data = os.urandom(2**20)
+        paths = [self.slot(name, filename='large', worktree=f'/work/{name}') for name in ('a', 'b')]
+        for path in paths:
+            path.write_bytes(data)
+        self.items[101]['status'] = 'in_progress'
+        before = [path.stat().st_ino for path in paths]
+        real = sweep.dedupe
+        def restart(*args, **kwargs):
+            self.workers[0] = self.worker('a', active=True)
+            return real(*args, **kwargs)
+        with mock.patch.object(sweep, 'dedupe', side_effect=restart):
+            doc = self.sweep('--apply')
+        self.assertEqual((doc['dedupe_eligible_slots'], doc['deduped_files']), (2, 0))
+        self.assertEqual([path.stat().st_ino for path in paths], before)
+
+    def test_closed_slots_waiting_with_workspace_activity_are_not_deduped(self):
+        self.enable_slots()
+        self.clock = time.time() + 12 * 3600
+        workspaces = [self.home / name for name in ('workspace-one', 'workspace-two')]
+        paths = [self.slot(name, filename='large', worktree=str(root), item=101 + i)
+                 for i, (name, root) in enumerate(zip(('one', 'two'), workspaces))]
+        data = os.urandom(2**20)
+        for i, path in enumerate(paths):
+            path.write_bytes(data)
+            self.items[101 + i]['closedAt'] = int(time.time() * 1000)
+        self.process_paths = [str(workspaces[0])]
+        self.workers.append(self.worker('other-job', active=True, worktree=str(workspaces[1])))
+        before = [path.stat().st_ino for path in paths]
+        doc = self.sweep('--apply')
+        self.assertEqual((doc['dedupe_eligible_slots'], doc['deduped_files']), (0, 0))
+        entries = self.entries(doc)
+        for path, activity in zip(paths, ('process-active-or-unverified', 'worker-active-or-unverified')):
+            self.assertCountEqual(entries[path.parent]['reasons'], ['recent', 'recently-closed', activity])
+        self.assertEqual([path.stat().st_ino for path in paths], before)
+
+    def test_open_slot_containing_an_active_checkout_is_not_deduped(self):
+        self.enable_slots()
+        paths = [self.slot(name, filename='large', worktree=f'/work/{name}') for name in ('a', 'b')]
+        checkout = paths[0].parent / 'checkout'
+        checkout.mkdir()
+        self.workers.append(self.worker('nested-worker', active=True, worktree=str(checkout)))
+        self.items[101]['status'] = 'in_progress'
+        data = os.urandom(2**20)
+        for path in paths:
+            path.write_bytes(data)
+        before = [path.stat().st_ino for path in paths]
+        doc = self.sweep('--apply')
+        self.assertEqual((doc['dedupe_eligible_slots'], doc['deduped_files']), (1, 0))
+        self.assertEqual([path.stat().st_ino for path in paths], before)
+
+    def test_dedupe_first_check_failure_reports_error_without_swapping(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        self.enable_slots()
+        paths = [self.slot(name, filename='large') for name in ('a', 'b')]
+        data = os.urandom(2**20)
+        for path in paths:
+            path.write_bytes(data)
+        self.items[101]['status'] = 'in_progress'
+        before = [path.stat().st_ino for path in paths]
+        real = sweep.dedupe_retained
+        for source in ('workers', 'retention'):
+            with self.subTest(source=source):
+                def fail_check(*args, **kwargs):
+                    if source == 'workers':
+                        self.orca_error = True
+                    else:
+                        self.config.unlink()
+                    return real(*args, **kwargs)
+                with mock.patch.object(sweep, 'dedupe_retained', side_effect=fail_check):
+                    doc = self.sweep('--apply', status=1)
+                self.orca_error = False
+                self.assertTrue(doc['errors'])
+                if source == 'workers':
+                    self.assertTrue(doc['apply_refused'])
+                else:
+                    self.assertIn(self.config.name, doc['errors'][0])
+                self.assertEqual((doc['dedupe_eligible_slots'], doc['deduped_files']), (0, 0))
+                self.assertEqual([path.stat().st_ino for path in paths], before)
+
+    def test_dedupe_measurement_ignores_a_slot_removed_after_swap(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        if sys.platform != 'darwin':
+            self.skipTest('APFS clonefile test')
+        self.enable_slots()
+        paths = [self.slot(name, filename='large') for name in ('a', 'b')]
+        data = os.urandom(2**20)
+        for path in paths:
+            path.write_bytes(data)
+        self.items[101]['status'] = 'in_progress'
+        real = sweep.dedupe
+        def vanish(*args, **kwargs):
+            result = real(*args, **kwargs)
+            paths[0].unlink()
+            paths[0].parent.rmdir()
+            return result
+        with mock.patch.object(sweep, 'dedupe', side_effect=vanish):
+            doc = self.sweep('--apply')
+        self.assertEqual(doc['deduped_files'], 1)
+        self.assertEqual(doc['errors'], [])
+        self.assertEqual(paths[1].read_bytes(), data)
+
+    def test_dedupe_counts_distinguish_dry_run_from_no_candidates(self):
+        self.enable_slots()
+        self.slot('done')
+        fields = ('dedupe_eligible_slots', 'dedupe_eligible_bytes', 'deduped_files')
+        dry = self.sweep()
+        self.assertEqual([dry[key] for key in fields], [None, None, None])
+        applied = self.sweep('--apply')
+        self.assertEqual([applied[key] for key in fields], [0, 0, 0])
+
     def test_corrupt_dedupe_journal_does_not_block_other_slots_or_remove_payload(self):
         self.enable_slots()
         other = self.slot('other').parent
@@ -1246,6 +1363,43 @@ class SweepTests(unittest.TestCase):
             self.assertTrue(snapshot.touches(directory / name))
         self.assertFalse(snapshot.touches(Path(base + '-other')))
         self.assertEqual(snapshot.inodes, {(1, 42)})
+
+    def test_shell_cwd_filter_preserves_paths_arguments_and_inodes_and_fails_closed(self):
+        from conductor_orca.disk_gc_observe import process_snapshot
+        from conductor_orca.disk_gc_references import References
+        local = disk_gc.Local(self.home)
+        workspace = self.home / 'workspace'
+        unit = self.state / 'claude-dispatch' / 'context' / 'scratch'
+        shell_file = unit / 'log'
+        args_only = unit / 'only-in-argv'
+        lsof = (b'p42\0\nfcwd\0n' + os.fsencode(workspace) + b'\0\nf5\0i17\0D0x1\0n'
+                + os.fsencode(shell_file) + b'\0\n')
+        ps_args = b'agent --workspace=' + os.fsencode(args_only)
+        agent_rows = [(f'42 1 S+ {name} {name}\n'.encode(), True) for name in ('omp', 'claude', 'codex', 'devin')]
+        for rows, still_protected in ((b'42 1 S+ zsh /bin/zsh -l\n', False), (b'42 1 S+ bash /bin/sh -l\n', False),
+                                      *agent_rows,
+                                      (b'42 1 S+ bash /bin/bash -l build.sh\n', True),
+                                      (b'42 1 Ss bash /bin/sh -l\n', True),
+                                      (b'42 1 R+ zsh /bin/zsh -l\n', True),
+                                      (b'42 1 S+ zsh /bin/zsh -l\n21 42 S sleep sleep 60\n', True),
+                                      (b'42 1 S+ zsh /bin/zsh -c builtin\n', True),
+                                      (b'42 1 S+ zsh /bin/zsh -l\ninvalid row', True),
+                                      (disk_gc.Unverified('ps unavailable'), True)):
+            with self.subTest(rows=rows):
+                def run(command, *argv, **kwargs):
+                    if command == 'lsof':
+                        return lsof
+                    if 'command=' in argv:
+                        return ps_args
+                    if isinstance(rows, Exception):
+                        raise rows
+                    return rows
+                with mock.patch.object(local, 'run', side_effect=run):
+                    current = process_snapshot(local, self.state)
+                self.assertEqual(current.working_in([References.key(workspace)]), still_protected)
+                self.assertTrue(current.touches(shell_file))
+                self.assertTrue(current.touches(args_only))
+                self.assertEqual(current.inodes, {(1, 17)})
 
     def test_n4_launchagent_locale_and_unicode_cwd(self):
         from conductor_orca.disk_gc_observe import process_snapshot

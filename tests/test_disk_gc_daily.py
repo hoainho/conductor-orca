@@ -1,6 +1,9 @@
 import json
 import os
 from pathlib import Path
+import pty
+import re
+import select
 import shutil
 import signal
 import subprocess
@@ -9,7 +12,7 @@ import tarfile
 import tempfile
 import time
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'ops/disk-gc-daily.sh'
@@ -393,6 +396,122 @@ class DailySweepTests(unittest.TestCase):
             return {row['path']: (row['fingerprint'], row['files'], row['allocated_bytes']) for row in document['entries']
                     if row['path'] in {str(first), str(second)}}
         self.assertEqual(measurements(report), measurements(second_run))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'real macOS process and cwd inventory')
+    def test_only_an_idle_shell_outside_its_slot_stops_protecting_it(self):
+        names = ('idle-shell', 'shell-with-child', 'shell-in-slot', 'idle-omp', 'stdin-script')
+        slots = self.old_slots(names, hours=30, owners={name: (301 + i, 'personal') for i, name in enumerate(names)})
+        ledger = self.state / 'orca-ledger.jsonl'
+        rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        for slot, row, worker in zip(slots, rows, workers):
+            workspace = self.home / slot.parent.name
+            workspace.mkdir()
+            row['worktree_path'] = worker['worktreeId'] = str(workspace)
+        ledger.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        worker_file.write_text(json.dumps(workers))
+        (self.home / '.zshrc').write_text('''unsetopt ZLE
+if [[ $DISK_GC_TEST_CHILD == 1 ]]; then
+    /bin/sleep 180 &
+    print -r -- "probe=$!"
+else
+    print -r -- "probe=0"
+fi
+''')
+        with ExitStack() as processes:
+            def kill(pid):
+                with suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+
+            for i, row in enumerate(rows[:3]):
+                pid, tty = pty.fork()
+                if pid == 0:
+                    try:
+                        os.chdir(slots[i] if i == 2 else row['worktree_path'])
+                        os.execve('/bin/zsh', ['/bin/zsh', '-l'], self.env | {
+                            'TERM': 'dumb', 'ZDOTDIR': str(self.home), 'DISK_GC_TEST_CHILD': str(int(i == 1)),
+                        })
+                    finally:
+                        os._exit(127)
+                processes.callback(os.close, tty)
+                processes.callback(os.waitpid, pid, 0)
+                processes.callback(kill, pid)
+                output, deadline, match = bytearray(), time.monotonic() + 8, None
+                while (remaining := deadline - time.monotonic()) > 0 and select.select([tty], [], [], remaining)[0]:
+                    chunk = os.read(tty, 4096)
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+                    if match := re.search(rb'(?:^|\n)probe=(\d+)\r?\n', output):
+                        break
+                self.assertIsNotNone(match, f'zsh did not reach its prompt: {output!r}')
+                child = int(match[1])
+                if child:
+                    processes.callback(kill, child)
+                self.assertEqual(bool(child), i == 1)
+            omp = processes.enter_context(subprocess.Popen(
+                ['omp', '-IBc', 'import time; print("ready", flush=True); time.sleep(180)'],
+                executable=sys.executable, cwd=rows[3]['worktree_path'], env=self.env,
+                stdout=subprocess.PIPE, text=True))
+            processes.callback(omp.terminate)
+            self.assertEqual(omp.stdout.readline().strip(), 'ready')
+            sh = processes.enter_context(subprocess.Popen(['/bin/sh', '-l'], cwd=rows[4]['worktree_path'], env=self.env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True))
+            processes.callback(sh.kill)
+            sh.stdin.write('printf "%s\\n" ready; read -r gate\n')
+            sh.stdin.flush()
+            self.assertTrue(select.select([sh.stdout], [], [], 8)[0], 'sh did not start reading its script')
+            self.assertEqual(sh.stdout.readline().strip(), 'ready')
+            report = self.sweep_report('--apply', timeout=120)
+        self.assertEqual([row['path'] for row in report['deletions']], [str(slots[0])])
+        self.assertEqual([path.exists() for path in slots], [False, True, True, True, True])
+        self.assertTrue(all('process-active-or-unverified' in row['reasons'] for row in report['entries']
+                            if not row['removed']))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
+    def test_dedupe_checks_own_dispatches_and_checkpoint_not_item_or_workspace(self):
+        names = ('done-a', 'done-b', 'active', 'missing', 'active-checkpoint', 'reused', 'transferred', 'waiting', 'private')
+        slots = self.old_slots(names, hours=12, owners={
+            name: (302, 'playpark') if name == 'private' else (303 if name == 'waiting' else 301, 'personal')
+            for name in names
+        })
+        without_dispatch = self.state / 'claude-dispatch/item-301-x/scratch'
+        without_dispatch.mkdir(parents=True)
+        slots.append(without_dispatch)
+        (self.home / 'handoffs.json').write_text('{}')
+        (self.home / 'source-faults.json').write_text('[]')  # Count worker-list calls without injecting a fault.
+        data = os.urandom(2**20)
+        for slot in slots:
+            (slot / 'large').write_bytes(data)
+        worker_file = self.home / 'workers.json'
+        workers = json.loads(worker_file.read_text())
+        active = next(w for w in workers if w['dispatchId'] == 'active')
+        active.update(dispatchStatus='dispatched', workerState='ready', checkpointId='active-checkpoint')
+        next(w for w in workers if w['dispatchId'] == 'reused').update(agentTerminalHandle='T')
+        workers.append(dict(dispatchId='followup', dispatchStatus='dispatched', workerState='ready',
+                            agentTerminalHandle='T', worktreeId='/work/followup'))
+        next(w for w in workers if w['dispatchId'] == 'transferred').update(
+            projection={'resource': {'state': 'transferred'}})
+        worker_file.write_text(json.dumps([w for w in workers if w['dispatchId'] != 'missing']))
+        self.set_items([dict(number=301, status='in_progress', links=[dict(kind='dispatch', ref='followup')]),
+                        dict(number=302, status='in_progress'),
+                        dict(number=303, status='done', closedAt=int(time.time() * 1000))])
+        before = [(p / 'large').stat().st_ino for p in slots]
+        report = self.sweep_report('--apply', timeout=120)
+        self.assertFalse(report['deletions'])
+        self.assertEqual(report['deduped_files'], 1)
+        self.assertEqual(report['dedupe_eligible_slots'], 2)
+        self.assertGreaterEqual(report['dedupe_eligible_bytes'], 2 * len(data))
+        self.assertLess(report['dedupe_eligible_bytes'], 3 * len(data))
+        self.assertLessEqual(len((self.home / 'calls').read_text().splitlines()), 4)
+        reasons = {Path(row['path']).parent.name: row['reasons'] for row in report['entries']}
+        self.assertCountEqual(reasons['waiting'], ['recent', 'recently-closed'])
+        self.assertIn('unknown-followup', reasons['transferred'])
+        current = [(p / 'large').stat().st_ino for p in slots]
+        self.assertEqual(sum(a != b for a, b in zip(before[:2], current[:2])), 1)
+        self.assertEqual(before[2:], current[2:])
+        self.assertEqual([(p / 'large').read_bytes() for p in slots], [data] * len(slots))
 
     def dedupe_pair(self, names, *, owners=None):
         slots = self.old_slots(names, hours=25, owners=owners)

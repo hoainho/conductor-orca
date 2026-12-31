@@ -186,6 +186,28 @@ class Paths:
                        for text in self.args))
 
 
+SHELL_NAMES = {b"zsh", b"bash", b"sh", b"fish", b"login"}
+
+def idle_shells(local):
+    try:
+        table = local.run("ps", "-ww", "-axo", "pid=,ppid=,stat=,ucomm=,args=", timeout=10, reject_stderr=True)
+    except Unverified:
+        return set()
+    parents, shells = set(), set()
+    for line in table.splitlines():
+        fields = line.split(None, 4)
+        if len(fields) < 2 or not all(value.isdigit() for value in fields[:2]):
+            return set()  # A missing parent could make an active shell look idle.
+        pid, parent = fields[:2]
+        parents.add(parent)
+        if len(fields) == 5 and fields[2].startswith(b"S") and b"+" in fields[2] and fields[3] in SHELL_NAMES:
+            argv = fields[4].split()
+            if (argv and argv[0].rsplit(b"/", 1)[-1].lstrip(b"-") in SHELL_NAMES
+                    and all(arg == b"--login" or re.fullmatch(rb"-[fil]+", arg) for arg in argv[1:])):
+                shells.add(pid)
+    return shells - parents
+
+
 def process_snapshot(local, state):
     utf8 = copy(local)
     utf8.env = local.env | {"LC_ALL": "en_US.UTF-8"}
@@ -196,11 +218,14 @@ def process_snapshot(local, state):
         raise Unverified("empty process inventory")
     key = str(References.key(state))
     prefix, paths, inodes, cwds = key + "/", set(), set(), set()
-    ino = dev = None
+    idle = idle_shells(local)
+    ino = dev = pid = None
     cwd = False
     for field in opened.split(b"\0"):
         field = field.removeprefix(b"\n")
-        if field.startswith(b"f"):
+        if field.startswith(b"p"):
+            pid, ino, dev, cwd = field[1:], None, None, False
+        elif field.startswith(b"f"):
             cwd = field == b"fcwd"
             ino = dev = None
         elif field.startswith(b"D0x"):
@@ -213,9 +238,10 @@ def process_snapshot(local, state):
             names = (value, value.replace("^J", "\n").replace("^I", "\t")) if "^" in value else (value,)
             for name in names:
                 text = normalize("NFD", name).casefold() if CASEFOLD else name
-                if text.startswith(prefix) or text == key:
+                inside = text.startswith(prefix) or text == key
+                if inside:
                     paths.add(text)
-                if cwd:
+                if cwd and (inside or pid not in idle):
                     cwds.add(text)
             if dev is not None and ino is not None:
                 inodes.add((dev, ino))
