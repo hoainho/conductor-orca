@@ -21,6 +21,15 @@ class CapacityError(PickError):
     exit_code = 3
 
 
+class EscalateError(PickError):
+    """No eligible reviewer/verifier of another model vendor: Nho decides (pick never waives independence itself)."""
+    exit_code = 4
+
+    def __init__(self, message, detail):
+        super().__init__(message)
+        self.detail = detail
+
+
 def _limit(limits, key):
     """Count cap: a non-negative JSON integer; 0 disables that one comparison; a missing key keeps the old 0 reading.
     Anything else (bool, negative, float, string) is refused instead of coerced, so a bad edit never silently opens or
@@ -135,13 +144,27 @@ def _actual_implementer_vendor(role, against, extra_rules):
     return vendor
 
 
-def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage):
+def choose(profile, role, against=None, *, providers, omp_config, status, workers, conductor_running, usage,
+           quota_mode=None, chain_order=False):
+    """Review and verify are always another model vendor than --against: pick never waives that itself, in any quota
+    state. With no eligible reviewer/verifier of another vendor it raises EscalateError (exit 4, "needs Nho's
+    decision") with every candidate, its reason and its remaining quota.
+    quota_mode: the quota router state; it only sets the writer route's effective reserve.
+    chain_order: rank like quota-gate: the omp chain order (native first, then its Devin fallback), skipping a provider
+    whose every account is under the effective weekly reserve (0 once exhaustion is proven on this reading against the
+    accounts the state knows) or over the 5h window."""
+    from . import quota
     extra_rules = providers.get("vendors") or {}
     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
+    rules = quota.load_rules()
+    fresh = quota.parse_usage(usage, rules)
+    exhausted = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_proven(fresh, quota_mode, rules)
     limits = providers.get("limits") or {}
     total, per_provider = _counts(workers, conductor_running)
     max_total = _limit(limits, "max_workers_total")
-    if max_total and total >= max_total:
+    total_full = bool(max_total and total >= max_total)
+    independent = role in ("review", "verify")
+    if total_full and not independent:
         raise CapacityError("worker capacity reached: %d/%d total" % (total, max_total))
 
     allowed_providers = set(profile.get("providers_allowed") or [])
@@ -154,6 +177,8 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
     max_per_provider = _limit(limits, "max_workers_per_provider")
     for order, selector in enumerate(_candidate_selectors(role, providers, omp_config)):
         access_provider = provider_of(selector)
+        provider_count = per_provider.get(access_provider, 0)
+        provider_full = max_per_provider and provider_count >= max_per_provider
         vendor = vendor_of(selector, extra_rules)
         reason = None
         if access_provider not in allowed_providers:
@@ -168,12 +193,17 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
             reason = "same model vendor %s as --against" % vendor
         elif access_provider in blocked:
             reason = "provider is blocked by conductor status"
-        elif max_per_provider and per_provider.get(access_provider, 0) >= max_per_provider:
-            reason = "provider capacity reached: %d/%d" % (per_provider.get(access_provider, 0), max_per_provider)
-            capacity_rejected = True
         remaining, reset = quotas.get(access_provider, (None, None))
-        if reason is None and remaining is not None and remaining <= 0:
-            reason = "provider quota is exhausted"
+        # A review candidate blocked by policy or quota would still be unavailable after freeing a slot.
+        if reason is None and (independent or not provider_full):
+            if remaining is not None and remaining <= 0:
+                reason = "provider quota is exhausted"
+            elif chain_order and quota.pool_hard(access_provider, fresh, rules, exhaustion_mode=exhausted):
+                reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
+        if reason is None and (total_full or provider_full):
+            reason = ("worker capacity reached: %d/%d total" % (total, max_total) if total_full else
+                      "provider capacity reached: %d/%d" % (provider_count, max_per_provider))
+            capacity_rejected = True
         item = {"selector": selector, "provider": access_provider, "vendor": vendor,
                 "allowed": reason is None, "reason": reason, "remaining": remaining, "reset": reset}
         considered.append(item)
@@ -183,10 +213,19 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
                              reset if reset is not None else float("inf"), order, item))
     if not eligible:
         if capacity_rejected:
+            if total_full:
+                raise CapacityError("worker capacity reached: %d/%d total" % (total, max_total))
             raise CapacityError("every policy-eligible provider is at per-provider capacity")
         details = "; ".join("%s: %s" % (x["selector"], x["reason"]) for x in considered)
+        if against_vendor:
+            raise EscalateError(
+                "no eligible %s of another model vendor than %s: needs Nho's decision (%s)" % (role, against_vendor,
+                                                                                              details),
+                {"needs": "nho_decision", "role": role, "against": against, "against_vendor": against_vendor,
+                 "exhaustion_mode": bool((quota_mode or {}).get("exhaustion_mode")),
+                 "exhaustion_proven": exhausted, "considered": considered})
         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
-    selected = sorted(eligible, key=lambda row: row[:3])[0][3]
+    selected = sorted(eligible, key=(lambda row: row[2]) if chain_order else (lambda row: row[:3]))[0][3]
     remaining = selected["remaining"]
     quota_text = "unknown" if remaining is None else "%.3f" % remaining
     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
@@ -196,13 +235,13 @@ def choose(profile, role, against=None, *, providers, omp_config, status, worker
         selected["provider"], quota_text, selected["reset"], total, max_total or "unlimited",
         per_provider.get(selected["provider"], 0), max_per_provider or "unlimited"))
     return dict(selected, role=role, against=against, reasons=reasons, considered=considered,
-                capacity={"total": total, "per_provider": per_provider})
+                capacity={"total": total, "per_provider": per_provider}, ledger_flags=[], tests_required=True)
 
 
-def _run_json(command, what):
+def _run_json(command, what, *, timeout=None):
     try:
-        result = subprocess.run(command, capture_output=True, text=True)
-    except OSError as exc:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
         raise NoChoiceError("%s failed: %s" % (what, exc))
     if result.returncode:
         raise NoChoiceError("%s failed: %s" % (what, (result.stderr or result.stdout).strip()[:300]))
@@ -234,6 +273,12 @@ def live_inputs():
     return conductor, workers, quota
 
 
+def _quota_mode():
+    """Read-only view of the quota router state (QUOTA_STATE); None when absent."""
+    from .quota import default_state_path, load_state
+    return load_state(default_state_path())
+
+
 def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(prog="pick", description="Choose a policy-, independence-, capacity- and quota-safe model selector.")
@@ -241,6 +286,8 @@ def main(argv=None):
     parser.add_argument("role")
     parser.add_argument("--against", help="provider/model selector the implementer actually ran")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--chain-order", action="store_true",
+                        help="rank by the omp chain (native first) like quota-gate, not by most remaining quota")
     args = parser.parse_args(argv)
     try:
         policy = load_policy(policy_dir())
@@ -250,10 +297,16 @@ def main(argv=None):
         conductor, workers, quota = live_inputs()
         result = choose(policy["profiles"][args.profile], args.role, args.against,
                         providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
-                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota)
+                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
+                        quota_mode=_quota_mode(), chain_order=args.chain_order)
     except (OSError, ValueError) as exc:
         exc = NoChoiceError(str(exc))
         error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
+        print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
+        return exc.exit_code
+    except EscalateError as exc:
+        error = {"schema_version": 1, "verdict": "escalate_to_nho", "error": str(exc), "detail": exc.detail,
+                 "exit": exc.exit_code}
         print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
         return exc.exit_code
     except PickError as exc:

@@ -123,8 +123,8 @@ def _inputs(args):
 def check_prerequisites(inputs):
     """Raise Missing naming every unmet prerequisite; read-only."""
     problems = []
-    if sys.version_info < (3, 8):
-        problems.append("python >= 3.8 required (tested on 3.12), found %s" % sys.version.split()[0])
+    if sys.version_info < (3, 11):
+        problems.append("python >= 3.11 required (tested on 3.12), found %s" % sys.version.split()[0])
     try:
         import yaml  # noqa: F401
         have_yaml = True
@@ -612,7 +612,7 @@ def smoke(bin_dir):
     cases = [
         ("policy-check", ["--json"], 0, lambda j: j.get("verdict") == "pass", "fixture policy validates"),
         ("pick", ["personal", "implement", "--json"], 0,
-         lambda j: j.get("selector") == "anthropic/claude-sonnet-5-5:high", "selects the best-quota allowed selector"),
+         lambda j: j.get("selector") == "anthropic/claude-sonnet-5-6:high", "selects the best-quota allowed selector"),
         ("pick", ["personal", "review", "--json"], 2, None, "fails closed without --against"),
         ("report-check", [os.path.join(fx, "worker-report.json"), os.path.join(fx, "task-spec.yaml")], 0,
          lambda j: j.get("verdict") == "pass", "fixture report passes the evidence gate"),

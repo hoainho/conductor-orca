@@ -1,0 +1,29 @@
+{
+  "description": "NotebookEdit outside scope",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "NotebookEdit",
+    "tool_input": {
+      "notebook_path": "{WT}/analysis/nb.ipynb",
+      "new_source": "x",
+      "edit_mode": "replace"
+    },
+    "tool_use_id": "toolu_fixture_notebookedit"
+  },
+  "env": {
+    "CONDUCTOR_SCOPE_MODE": "glob",
+    "CONDUCTOR_FILES_IN_SCOPE": "src/**\ntests/**\ndocs/readme.md"
+  },
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "file_out_of_scope",
+    "reason_contains": []
+  }
+}

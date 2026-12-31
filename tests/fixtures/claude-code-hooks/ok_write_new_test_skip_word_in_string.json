@@ -1,0 +1,25 @@
+{
+  "description": "'pytest.skip()' only appears inside a string literal",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "{WT}/tests/test_lint.py",
+      "content": "def test_no_skips():\n    assert 'pytest.skip()' not in source()\n"
+    },
+    "tool_use_id": "toolu_fixture_write"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

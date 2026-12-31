@@ -1,0 +1,42 @@
+# Proposed omp config fragment (2026-12, quota-router). NOT applied. Merge with proposals/omp_config_merge.py.
+# modelRoles: latest models per role (owner rules 2026-12-07). Claude roles run natively in Claude Code; omp only
+# reaches Claude through Devin (fallback) or an explicit --model selector chosen by bin/model-route.
+modelRoles:
+  default: openai-codex/gpt-6.2-sol:high
+  task: openai-codex/gpt-6.2-sol:high
+  web: openai-codex/gpt-6.2-sol:high
+  plan: openai-codex/gpt-6.3-astra:high          # scoped S/M plans; Fable plans run natively (anthropic/claude-fable-5-2)
+  slow: openai-codex/gpt-6.3-astra:high
+  advisor: openai-codex/gpt-6.3-astra:medium
+  implement: openai-codex/gpt-6.2-sol:high       # Sonnet/Opus implement lanes run natively in Claude Code
+  debug: openai-codex/gpt-6.2-sol:high
+  research: openai-codex/gpt-6.2-sol:high
+  verify: openai-codex/gpt-6.2-sol:high
+  review: openai-codex/gpt-6.3-astra:high
+  security: openai-codex/gpt-6.3-astra:high
+  mechanical: openai-codex/gpt-6.1-terra:xhigh
+  vision: openai-codex/gpt-6.1-terra:high
+  commit: openai-codex/gpt-6.1-terra:high
+  tiny: openai-codex/gpt-6.1-terra:high
+  smol: openai-codex/gpt-6.1-terra:medium
+  chore: minimax-code/MiniMax-M4:high
+# fallbackChains: native -> Devin running the SAME model. Chore: MiniMax-M4 -> devin Claude Haiku 5.5, never Codex,
+# and MiniMax is never an omp fallback target (bin/policy-check minimax_fallback: omp chains are not role-specific).
+# M4 -> M3.1 Flash (same pool, M4-specific error) is decided by the role-aware bin/quota-gate. Devin is the last pool.
+# Keys are model selectors without the thinking level (bin/pick matches the same way); values keep the level.
+# The merge removes only existing chains that conflict with these (same model or a matching glob) and keeps the rest.
+retry:
+  fallbackChains:
+    openai-codex/gpt-6.2-sol: [devin/gpt-6-2-sol:high]
+    openai-codex/gpt-6.3-astra: [devin/gpt-6-3-astra:high]
+    openai-codex/gpt-6.1-terra: [devin/gpt-6-1-terra:high]
+    openai-codex/gpt-6-luna: [devin/gpt-6-luna:high]
+    anthropic/claude-fable-5-2: [devin/claude-fable-5-2:high]
+    anthropic/claude-opus-5-6: [devin/claude-opus-5-6:high]
+    anthropic/claude-sonnet-5-6: [devin/claude-sonnet-5-6:high]
+    anthropic/claude-haiku-5-5: [devin/claude-haiku-5-5:high]
+    minimax-code/MiniMax-M4: [devin/claude-haiku-5-5:high]
+    minimax-code/MiniMax-M3.1-Flash: [devin/claude-haiku-5-5:high]
+    devin/*: []
+update:
+  auto: false

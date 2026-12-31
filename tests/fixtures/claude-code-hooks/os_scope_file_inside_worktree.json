@@ -1,0 +1,32 @@
+{
+  "description": "a scope file the worker can write is not trusted",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "{WT}/src/a.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "tool_use_id": "toolu_fixture_edit"
+  },
+  "env": {
+    "CONDUCTOR_SCOPE_FILE": "{WT}/scope.json"
+  },
+  "files": {
+    "scope.json": "{\"files_in_scope\": [\"src/**\"]}"
+  },
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "file_out_of_scope",
+    "reason_contains": [
+      "scope"
+    ]
+  }
+}

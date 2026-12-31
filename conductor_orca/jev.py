@@ -63,6 +63,9 @@ def ask(questions, state=None, profile=None, item=None, purpose=None, model=None
                 out = json.loads(r.stdout)
             except ValueError:
                 error = "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+            else:
+                if not isinstance(out, dict):
+                    error = "judge output is not a JSON object"
     except (OSError, subprocess.TimeoutExpired) as e:
         error = "judge call failed: %s" % e
     wall = round(time.time() - t0, 2)
@@ -109,7 +112,7 @@ def _emit_span(profile, item, purpose, model, out, latency, error=None, confiden
                        start_ns=end_ns - int(latency * 1_000_000_000), end_ns=end_ns,
                        status="error" if error else "ok")
     except Exception as exc:  # malformed metadata must never affect the judge result
-        otel._log_failure("jev span skipped: %s" % exc)
+        otel._log_failure("jev span skipped: %s" % type(exc).__name__)
 
 
 def main(argv=None):

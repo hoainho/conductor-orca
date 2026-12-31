@@ -1,0 +1,14 @@
+# Regression tests for the three blocking conditions of the re-review @c31c6a5 (round 4), run against c31c6a5 (before the fix)
+test_an_old_missing_account_never_turns_into_a_waiver (tests.test_quota_review4.NeverSelfWaiveTest.test_an_old_missing_account_never_turns_into_a_waiver) ... 
+  test_an_old_missing_account_never_turns_into_a_waiver (tests.test_quota_review4.NeverSelfWaiveTest.test_an_old_missing_account_never_turns_into_a_waiver) (elapsed=172801.0) ... FAIL
+test_no_eligible_cross_vendor_reviewer_escalates_to_nho_with_numbers (tests.test_quota_review4.NeverSelfWaiveTest.test_no_eligible_cross_vendor_reviewer_escalates_to_nho_with_numbers) ... ERROR
+test_pick_cli_prints_the_escalation_and_exits_4 (tests.test_quota_review4.NeverSelfWaiveTest.test_pick_cli_prints_the_escalation_and_exits_4) ... FAIL
+test_writer_route_keeps_reserve_zero_in_exhaustion_mode (tests.test_quota_review4.NeverSelfWaiveTest.test_writer_route_keeps_reserve_zero_in_exhaustion_mode) ... ok
+test_a_rotation_that_grants_budget_still_happens (tests.test_quota_review4.NoEmptyVirtualDayTest.test_a_rotation_that_grants_budget_still_happens) ... ok
+test_repeated_reading_at_the_reserve_never_rotates (tests.test_quota_review4.NoEmptyVirtualDayTest.test_repeated_reading_at_the_reserve_never_rotates) ... FAIL
+test_hard_limits_are_checked_per_row_before_aggregating (tests.test_quota_review4.SameCredentialEvidenceTest.test_hard_limits_are_checked_per_row_before_aggregating) ... 
+  test_hard_limits_are_checked_per_row_before_aggregating (tests.test_quota_review4.SameCredentialEvidenceTest.test_hard_limits_are_checked_per_row_before_aggregating) (anonymous=True) ... FAIL
+test_no_usage_from_two_different_credential_sets (tests.test_quota_review4.SameCredentialEvidenceTest.test_no_usage_from_two_different_credential_sets) ... FAIL
+test_weekly_exhaustion_alert_uses_weekly_evidence_only (tests.test_quota_review4.SameCredentialEvidenceTest.test_weekly_exhaustion_alert_uses_weekly_evidence_only) ... FAIL
+Ran 9 tests in 0.026s
+FAILED (failures=6, errors=1)

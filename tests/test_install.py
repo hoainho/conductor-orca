@@ -134,6 +134,17 @@ class LifecycleTest(Base):
         self.assertEqual((code, out["verdict"]), (3, "missing_prerequisite"))
         self.assertEqual(tree(self.proj), before)
 
+    def test_python_prerequisite_rejects_3_10_and_accepts_3_11(self):
+        before = tree(self.proj)
+        with mock.patch.object(install, "sys", mock.Mock(version_info=(3, 10, 14), version="3.10.14")):
+            code, out = self.inproc("install", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (3, "missing_prerequisite"))
+        self.assertIn("python >= 3.11 required (tested on 3.12), found 3.10.14", out["error"])
+        self.assertEqual(tree(self.proj), before)
+        with mock.patch.object(install, "sys", mock.Mock(version_info=(3, 11, 0), version="3.11.0")):
+            code, out = self.inproc("plan", "--target", self.proj)
+        self.assertEqual((code, out["verdict"]), (0, "planned"))
+
     def test_uninstall_removes_only_unmodified_entries(self):
         self.installed("--with-omp-rules")
         wrapper = os.path.join(self.proj, ".conductor-orca", "bin", "pick")
@@ -386,7 +397,7 @@ class ClaimsTest(Base):
         self.assertTrue(out["routing"]["rehearsal_passed"])
         self.assertIn("routing:installed-pick", {c["name"] for c in out["checks"]})
         r = self.gate("pick", "personal", "implement", "--json", **FAKE_DEPS)
-        self.assertEqual(json.loads(r.stdout)["selector"], "anthropic/claude-sonnet-5-5:high", r.stderr)
+        self.assertEqual(json.loads(r.stdout)["selector"], "anthropic/claude-sonnet-5-6:high", r.stderr)
 
     def test_detect_levels_follow_evidence_and_require_gates_exit(self):
         code, out = self.cli("detect", "--target", self.proj)

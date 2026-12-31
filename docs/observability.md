@@ -36,17 +36,17 @@ volume grows until deleted.
 | --- | --- | --- |
 | omp | omp's own OTLP exporter | needs `OTEL_EXPORTER_OTLP_ENDPOINT` (see below); sends nothing without it |
 | Jev | **push**: `bin/jev-ask` emits one `conductor.jev` span per call | metadata only (profile, item, purpose, answer count, confidence numbers, latency, tokens) |
-| ledger | **explicit ingestion**: run `bin/ledger-span` | reads `~/.conductor/orca-ledger.jsonl` and `~/.conductor/ledger/*/result.json`; nothing runs it automatically |
-| Claude Code workers | OTLP via env (below) | spans only; not active until the owner applies the env |
+| Ledger | `bin/observer-run` writes and emits for wrapped attempts; `bin/ledger-span` replays | `bin/observer-scan` generates importable rows for discovered unwrapped sessions. |
+| Claude Code workers | OTLP via per-process env | Use `observer-run` at the launch entry point for run totals and the ledger. |
 | Codex | `[otel]` config plus `OTEL_RESOURCE_ATTRIBUTES` (below) | one isolated turn verified into Phoenix; **not activated** for Orca workers |
 | `~/.conductor/judge.log` | not read | Jev spans are pushed at call time instead |
 | `~/.conductor/events.log` | **not ingested at all** | no path exists yet |
 
-Gaps against the conductor-ops section 06 contract, stated plainly: the
-Collector does not tail `ledger`, `judge.log` or `events.log`; storage is SQLite,
-not Postgres; Codex is not live; nothing schedules `bin/ledger-span`. These are
-rollout items for the coordinator, not hidden behaviors. Codex emits ~1,280 internal
-spans per turn; only `session_task.turn`, `handle_responses` and `codex.exec` survive.
+The Collector does not tail `ledger`, `judge.log` or `events.log`; storage is
+SQLite, not Postgres; Codex is not live. See the [owner rollout proposal](../proposals/observer-rollout.md)
+for runner wiring; no production launcher settings are applied by this repo.
+Codex emits ~1,280 internal spans per turn; only `session_task.turn`,
+`handle_responses` and `codex.exec` survive.
 
 ## Collector policy (fail closed, all profiles)
 
@@ -98,7 +98,7 @@ Exact retained fields (generated):
 
 <!-- fields:start (generated) -->
 
-**Numbers** (int or double; anything else is deleted): `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.response.time_to_first_chunk`, `omp.gen_ai.usage.total_tokens`, `omp.gen_ai.cost.estimated_usd`, `omp.gen_ai.cost.input_usd`, `omp.gen_ai.cost.output_usd`, `omp.gen_ai.agent.chats.count`, `omp.gen_ai.agent.chats.total_latency_ms`, `omp.gen_ai.agent.cost.estimated_usd.total`, `omp.gen_ai.agent.errors.count`, `omp.gen_ai.agent.step.count`, `omp.gen_ai.agent.step.number`, `omp.gen_ai.agent.tools.count`, `omp.gen_ai.agent.tools.ok.count`, `omp.gen_ai.agent.tools.error.count`, `omp.gen_ai.agent.tools.aborted.count`, `omp.gen_ai.agent.tools.blocked.count`, `omp.gen_ai.agent.tools.skipped.count`, `omp.gen_ai.agent.tools.timeout.count`, `omp.gen_ai.agent.tools.total_latency_ms`, `omp.gen_ai.agent.usage.input_tokens.total`, `omp.gen_ai.agent.usage.output_tokens.total`, `omp.gen_ai.agent.usage.total_tokens.total`, `omp.gen_ai.agent.usage.cache_read.input_tokens.total`, `omp.gen_ai.agent.usage.cache_creation.input_tokens.total`, `omp.gen_ai.agent.usage.reasoning.output_tokens.total`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `duration_ms`, `first_content_ms`, `ttft_ms`, `interaction.duration_ms`, `interaction.sequence`, `attempt`, `codex.turn.token_usage.input_tokens`, `codex.turn.token_usage.output_tokens`, `codex.turn.token_usage.total_tokens`, `codex.turn.token_usage.cached_input_tokens`, `codex.turn.token_usage.non_cached_input_tokens`, `codex.turn.token_usage.cache_write_input_tokens`, `codex.turn.token_usage.reasoning_output_tokens`, `codex.usage.total_tokens`, `codex.usage.reasoning_output_tokens`, `conductor.answer_count`, `conductor.latency_s`, `conductor.confidence_min`, `conductor.confidence_mean`, `conductor.requests`, `conductor.duration_s`, `conductor.cost_api_equiv_usd`, `conductor.exit_code`
+**Numbers** (int or double; anything else is deleted): `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_write.input_tokens`, `gen_ai.response.time_to_first_chunk`, `omp.gen_ai.usage.total_tokens`, `omp.gen_ai.cost.estimated_usd`, `omp.gen_ai.cost.input_usd`, `omp.gen_ai.cost.output_usd`, `omp.gen_ai.agent.chats.count`, `omp.gen_ai.agent.chats.total_latency_ms`, `omp.gen_ai.agent.cost.estimated_usd.total`, `omp.gen_ai.agent.errors.count`, `omp.gen_ai.agent.step.count`, `omp.gen_ai.agent.step.number`, `omp.gen_ai.agent.tools.count`, `omp.gen_ai.agent.tools.ok.count`, `omp.gen_ai.agent.tools.error.count`, `omp.gen_ai.agent.tools.aborted.count`, `omp.gen_ai.agent.tools.blocked.count`, `omp.gen_ai.agent.tools.skipped.count`, `omp.gen_ai.agent.tools.timeout.count`, `omp.gen_ai.agent.tools.total_latency_ms`, `omp.gen_ai.agent.usage.input_tokens.total`, `omp.gen_ai.agent.usage.output_tokens.total`, `omp.gen_ai.agent.usage.total_tokens.total`, `omp.gen_ai.agent.usage.cache_read.input_tokens.total`, `omp.gen_ai.agent.usage.cache_creation.input_tokens.total`, `omp.gen_ai.agent.usage.reasoning.output_tokens.total`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `duration_ms`, `first_content_ms`, `ttft_ms`, `interaction.duration_ms`, `interaction.sequence`, `attempt`, `codex.turn.token_usage.input_tokens`, `codex.turn.token_usage.output_tokens`, `codex.turn.token_usage.total_tokens`, `codex.turn.token_usage.cached_input_tokens`, `codex.turn.token_usage.non_cached_input_tokens`, `codex.turn.token_usage.cache_write_input_tokens`, `codex.turn.token_usage.reasoning_output_tokens`, `codex.usage.total_tokens`, `codex.usage.reasoning_output_tokens`, `conductor.answer_count`, `conductor.latency_s`, `conductor.confidence_min`, `conductor.confidence_mean`, `conductor.requests`, `conductor.duration_s`, `conductor.cost_api_equiv_usd`, `conductor.exit_code`, `conductor.virtual_day`, `conductor.route_switches`
 
 **Booleans** (anything else deleted): `success`
 
@@ -108,7 +108,7 @@ Exact retained fields (generated):
 
 | Attribute | Allowed value (regex) |
 | --- | --- |
-| `gen_ai.request.model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
+| `gen_ai.request.model` | `^@?[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
 | `gen_ai.response.model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
 | `model` | `^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}$` |
 | `gen_ai.provider.name` | `^[a-z][a-z0-9_.-]{0,31}$` |
@@ -128,10 +128,17 @@ Exact retained fields (generated):
 | `conductor.ledger.id` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
 | `conductor.ledger.role` | `^[a-z][a-z_-]{0,31}$` |
 | `conductor.ledger.status` | `^[a-z][a-z_-]{0,31}$` |
+| `conductor.bot` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.task` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.dispatch` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.retry_of` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.account` | `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$` |
+| `conductor.harness` | `^(omp|claude)$` |
+| `conductor.run_id` | `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` |
 
 **Span names** (known values; anything else becomes `unclassified` and the span is dropped; a leading `chat `, `invoke_agent ` or `execute_tool ` suffix is collapsed to the bare kind): `chat|invoke_agent|execute_tool|conductor[.](jev|ledger)|claude_code[.](interaction|llm_request|tool|tool[.]blocked_on_user|tool[.]execution|hook)|session_task[.]turn|handle_responses|codex[.]exec`
 
-**Resource attributes kept**: `conductor.profile`, `conductor.capture_content`, `openinference.project.name`, `service.name`, `service.version`, `telemetry.sdk.name`, `telemetry.sdk.language`, `telemetry.sdk.version`, `os.type`, `host.arch`, `process.runtime.name`, `process.runtime.version`; string values of all except the three Collector-derived `conductor.*`/`openinference.*` ones must match `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` or become `other`.
+**Resource attributes kept**: `conductor.profile`, `conductor.capture_content`, `openinference.project.name`, `service.name`, `service.version`, `telemetry.sdk.name`, `telemetry.sdk.language`, `telemetry.sdk.version`, `os.type`, `host.arch`, `process.runtime.name`, `process.runtime.version`, `conductor.run_id`, `conductor.bot`. Service/runtime values must match `^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$` or become `other`. `conductor.run_id` and `conductor.bot` use the matching span rules above and are copied onto native spans.
 
 <!-- fields:end -->
 
@@ -180,6 +187,26 @@ export OTEL_RESOURCE_ATTRIBUTES='conductor.profile=personal'
 omp -p --model @chore 'Reply exactly: observability-ok'
 ```
 
+For all new OMP processes using the default config root, put the following in
+`~/.omp/.env` (verified with OMP 19.4.7). Back up the file if it exists and
+merge only these keys; keep mode `0600`. OMP reads them privately, without
+exporting them to other tools or requiring a restart of Orca, Phoenix, or the
+Collector. The earlier per-process variables still override the dotenv values.
+
+```dotenv
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+OTEL_TRACES_EXPORTER=otlp
+OTEL_LOGS_EXPORTER=none
+OTEL_METRICS_EXPORTER=none
+```
+
+Do not assign a global `conductor.profile`: unlabelled native spans go to
+`conductor-quarantine`. Use `bin/observer-run` to supply verified profile and
+run metadata; `bin/observer-check` can attribute native spans only when the
+running Collector keeps `conductor.run_id`. Restore the saved dotenv keys (or
+remove these entries if newly added) to roll back.
+
 `ops/observability/omp-telemetry-off.yml` disables the exporter for comparisons.
 Measured overhead: indistinguishable from run-to-run model latency
 (on 1.7-3.7 s, off 1.9-2.6 s, 3 runs each).
@@ -222,32 +249,132 @@ exactly-once**:
 
 Output is one JSON object; exit 0 means no error, 2 means lock/checkpoint
 trouble.
+Malformed observer rows count as `failed` without stopping replay. Unwrapped
+session imports and non-run events do not create summary spans.
+
+## Run coverage (`bin/observer-run`, `bin/observer-check`)
+
+The wrapper journals a new run before process launch, reads only metadata from
+the run's own OMP or Claude Code transcript, and appends a provenance-stamped
+ledger row before attempting OTLP. The ledger deduplicates by `(run_id, event_type)`
+(`run` by default); `ledger-append` refuses duplicates with exit 2. Use `verdict`
+or `update` for a separate event, not a replacement run row. When observer run
+provenance is unavailable, the row has null provenance fields and the flag
+`provenance_unavailable`; emission and the child exit code are unaffected. A
+transport failure leaves the row available for `bin/ledger-span`
+replay with the same span IDs and timestamps. The summary has the last observed
+model/provider/account, route-switch count, attempt and optional handoff source
+and virtual day. Native traces can be correlated with `conductor.run_id`; the
+summary is not the parent of independent native traces. Exit 0 is a successful
+process, not an accepted review. Missing usage is unknown, not zero.
+
+`bin/observer-check` joins local evidence and Phoenix by run ID, reporting per
+bot:
+
+* `seen`: journaled attempts started in the last 24 hours, plus distinct OMP or
+  Claude Code session IDs modified in that window with no journal entry.
+* `traced`: seen runs with a verified `conductor.ledger` summary trace ID.
+* `ledgered`: seen runs with a run row (verdicts and updates don't count).
+* `native_traced`: seen runs with a non-summary span carrying `conductor.run_id`.
+* `unwrapped_sessions`: the subset of `seen` discovered from session files alone.
+
+The check is read-only. It reads only names and modification times under
+`~/.omp/agent/sessions` and `~/.claude/projects`, respecting `PI_CODING_AGENT_DIR`
+and `CLAUDE_CONFIG_DIR`. `--omp-sessions` and `--claude-projects` override those
+locations. For unwrapped sessions the working directory must match a known bot
+directory, a new worktree confirmed by a dispatch receipt in the ledger, or a
+supplied `--bot-root BOT=/absolute/cwd` (repeatable); otherwise the bot is
+`unknown`. An explicit `--bot-root` overrides dispatch attribution. An existing
+placement or reuse of a previously created path does not establish bot ownership.
+File modification time indicates activity, not when the process started or how
+many times it was resumed. Native spans without a run ID cannot be counted as matched.
+
+`bin/observer-scan` accepts the same path and bot options and prints JSON Lines
+for unwrapped sessions that lack a ledger row. It does not write files or send
+telemetry. To import, review the output and pass each JSON object to
+`bin/ledger-append` on stdin. The row records session activity only: no inferred
+duration, model or result, and no retroactive summary span. Ledger provenance
+on import records the configuration at import time, not at session start.
+
+Dispatch ledger updates provide path attribution only. They do not count as
+observer runs, write a run journal, or emit a trace. Orca `worker-start --agent`
+does not accept per-launch environment or command overrides; wrapping the actual
+worker process for telemetry requires support at the Orca launcher.
+
+### Local session effectiveness and dispatch outcomes
+
+`bin/session-report` reads the personal ledger and owned local session buckets
+for the last seven rolling days. Use `--by-task` for item/lineage summaries and
+per-dispatch metrics, and `--since`/`--as-of` to pin a launch window. `--profile`
+scopes the report; journals in or below another company's worktree and journals
+in shared worktrees are excluded. Ambiguous and reused journals are not billed
+to any candidate. The report prints coverage,
+nearest-rank p50/p95 over observed sessions, and wall time alongside active
+time (wall time minus each gap strictly longer than 15 minutes). Orca launch
+and completion timestamps bound measured activity when available. Model groups
+use the launch selector; attempt details list the observed models. OMP
+auxiliary model requests and persisted subagents are counted; unpersisted
+activity cannot be measured. Usage counts and USD estimates are based on
+recorded data, not invoices or subscription limits; missing estimates are `NA`.
+
+To require a final result before starting another implement/repair on the same
+item and lineage, add `"require_outcome_from": "<UTC rollout timestamp>"` to
+`profiles/<profile>.json` in the policy directory. A set
+`CONDUCTOR_REQUIRE_OUTCOME_FROM` overrides the profile, even when set to an
+empty string to disable the gate. With neither setting, the gate is disabled.
+Pre-cutoff launches, review dispatches, and quota handoffs are not blocked.
+A future cutoff warns and leaves the gate inactive. A missing lineage warns and
+falls back to the task ID when present; set an explicit lineage to match after
+a task ID change. Unconfirmed Orca status warns and allows the launch. The gate
+and report skip malformed or incomplete ledger rows and warn with the count.
+
+After observing the review, test artifact, or owner decision, record the
+outcome of the exact ended dispatch (uses the same `ORCA_LEDGER` as `dispatch`):
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --outcome send_back --evidence review:ctx_review
+```
+
+Use `accepted`, `send_back`, `failed`, or `abandoned`. The reference identifies
+the evidence the operator inspected; the command verifies the Orca dispatch
+state, not the evidence contents. Neither `worker_done` nor `observer-run`
+exit status is a final outcome. Legacy final ledger rows without evidence still open the gate
+for compatibility; the gate alone does not guarantee evidence exists.
+
+Identical result retries are idempotent. To correct a mistake, use `--replace LINE`
+with the current result's 1-based ledger line (reported when an ordinary write
+conflicts) and a new evidence reference:
+
+```sh
+bin/ledger-append result --profile personal --dispatch ctx_example \
+  --replace 42 --outcome accepted --evidence test:rerun
+```
+
+This appends a result that references the superseded line; the old line stays
+intact. The report and gate use the new result. A concurrent correction that
+already replaced the named line makes a second correction fail as stale.
+
+Counts use the latest launch per job (item, lineage and role) in each view.
+Only `implement` and `fix` role/model groups show a `success` fraction:
+`accepted / final`, with `final` and `missing` shown alongside it. Review
+conclusions show `accepted`, `send_back`, and `missing` counts, not successes.
+`overdue` lists dispatches confirmed ended over 24 hours ago without a result
+or a successor linked by `retry_of`. `overdue_unknown` counts dispatches launched
+over 24 hours ago that have no result or successor and whose status is unknown.
+A terminal dispatch with no usable end time is also unknown. The report warns
+once with the total number of unknown statuses and excludes those attempts from
+usage and time metrics; an otherwise matching session is marked `status_unknown`.
+Repair rounds report the highest recorded
+round per writer lineage in each group, without counting its quota handoffs.
+
+See [apply and rollback](../proposals/observer-rollout.md) for exact launch commands.
 
 ## Orca-launched workers (owner applies; nothing here was applied)
 
-Orca workers inherit the Orca app's environment. These stage trace-only,
-metadata-first settings for apps launched later in this login session; they do
-not affect the running Orca process, and Orca must be fully quit and reopened to
-pick them up (this task did not restart it):
-
-```sh
-launchctl setenv OTEL_TRACES_EXPORTER otlp
-launchctl setenv OTEL_LOGS_EXPORTER none
-launchctl setenv OTEL_METRICS_EXPORTER none
-launchctl setenv OTEL_EXPORTER_OTLP_PROTOCOL http/protobuf
-launchctl setenv OTEL_EXPORTER_OTLP_ENDPOINT http://127.0.0.1:4318
-launchctl setenv OTEL_RESOURCE_ATTRIBUTES 'conductor.profile=personal'
-launchctl setenv CONDUCTOR_PROFILE personal
-launchctl setenv CLAUDE_CODE_ENABLE_TELEMETRY 1
-launchctl setenv CLAUDE_CODE_ENHANCED_TELEMETRY_BETA 1
-launchctl setenv OTEL_LOG_USER_PROMPTS 0
-launchctl setenv OTEL_LOG_TOOL_DETAILS 0
-launchctl setenv OTEL_LOG_TOOL_CONTENT 0
-launchctl setenv OTEL_LOG_ASSISTANT_RESPONSES 0
-```
-
-Or set the same key/values in Orca's agent environment settings. Undo with
-`launchctl unsetenv <NAME>` for each name.
+Scope environment by bot and profile, at the actual worker launch boundary.
+See the rollout proposal for exact variables and rollback. Do not set a common
+`conductor.profile` in the login/session environment of a multi-profile Orca.
 
 **Claude Code** (2.1.330) emits trace spans only when **both**
 `CLAUDE_CODE_ENABLE_TELEMETRY=1` and `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` are
@@ -309,8 +436,16 @@ session/user identifiers) stay in the Phoenix volume until it is pruned.
 
 ## Known limitations / rollout items
 
-* `events.log` is not ingested; `judge.log` is not tailed; `bin/ledger-span` is
-  manual; Codex is not activated; no worker env is applied yet.
+* `events.log` is not ingested and `judge.log` is not tailed. Unwrapped OMP and
+  Claude Code sessions require an explicit import; native Codex is not inventoried.
+  Hard-killed attempts can remain seen-only. Replay is manual unless scheduled
+  by the owner.
 * Single-token string fields remain sender-chosen (see Value rules).
 * Ledger delivery is at-least-once, not exactly-once.
 * SQLite, not Postgres, backs Phoenix.
+* N4: A zero-token OMP call with zero recorded cost can make a session's estimated cost `NA`.
+* N6: Parallel reviews for the same item and lineage collapse to the latest review in a summary.
+* N8: Session matching by cwd and time can include an unrelated manually opened session even if the model differs.
+* N13: The 30-second Orca query deadline can leave run status `NA`. Metrics and
+  the confirmed overdue list are incomplete when the report warns about unknown status.
+* N14: Cost recorded only on a pending run row is not reflected in the report's `paid_usd`.

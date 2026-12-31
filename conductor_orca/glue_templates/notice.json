@@ -1,0 +1,19 @@
+{
+ "title": "Thông báo",
+ "sections": [
+  {
+   "id": "body",
+   "label": "Nội dung",
+   "hint": "nội dung thông báo"
+  },
+  {
+   "id": "links",
+   "label": "Liên kết",
+   "hint": "đường dẫn, mã tham chiếu"
+  }
+ ],
+ "leads": {
+  "L1": "Nguyên văn từ bản gốc:",
+  "L2": "Các nhóm dòng sau, giữ nguyên thứ tự:"
+ }
+}

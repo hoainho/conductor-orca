@@ -1,0 +1,42 @@
+{
+  "description": "an unstaged rename inside the test tree is not a deletion",
+  "event": "PostToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "mv tests/cart.test.ts tests/cart2.test.ts",
+      "description": "fixture"
+    },
+    "tool_use_id": "toolu_fixture_bash",
+    "tool_response": {
+      "stdout": "",
+      "stderr": "",
+      "interrupted": false,
+      "isImage": false
+    }
+  },
+  "env": {},
+  "files": {},
+  "repo": {
+    "init_branch": "feat/z",
+    "commit": {
+      "tests/cart.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\n",
+      "package.json": "{\"a\":1}\n",
+      "src/a.ts": "export const a = 1;\n"
+    },
+    "dirty": {
+      "tests/cart.test.ts": null,
+      "tests/cart2.test.ts": "it(\"totals\", () => {\n  expect(total).toBe(3);\n  expect(items).toHaveLength(2);\n});\n"
+    }
+  },
+  "expect": {
+    "decision": "allow",
+    "flag": null,
+    "reason_contains": []
+  }
+}

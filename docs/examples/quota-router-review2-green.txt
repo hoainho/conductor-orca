@@ -1,0 +1,53 @@
+# Regression tests from review round 2 (router-review-r1.md), after the fix (same tests as quota-router-review2-red.txt)
+test_a_missing_account_keeps_its_alert (tests.test_quota_review2.AlertTest.test_a_missing_account_keeps_its_alert) ... ok
+test_chore_chain_keeps_flash_for_model_errors_and_never_codex (tests.test_quota_review2.CandidateTest.test_chore_chain_keeps_flash_for_model_errors_and_never_codex) ... ok
+test_model_route_uses_the_same_context_filtered_chain (tests.test_quota_review2.CandidateTest.test_model_route_uses_the_same_context_filtered_chain) ... ok
+test_pick_chain_order_skips_pools_the_gate_would_skip (tests.test_quota_review2.CandidateTest.test_pick_chain_order_skips_pools_the_gate_would_skip) ... ok
+test_mode_uses_pool_quota_not_every_account (tests.test_quota_review2.ExhaustionTest.test_mode_uses_pool_quota_not_every_account) ... ok
+test_pick_rechecks_the_waiver_against_current_usage (tests.test_quota_review2.ExhaustionTest.test_pick_rechecks_the_waiver_against_current_usage) ... ok
+test_unknown_send_result_is_not_resent (tests.test_quota_review2.ExhaustionTest.test_unknown_send_result_is_not_resent) ... ok
+test_anonymous_single_bucket_keeps_its_id_when_other_rows_disappear (tests.test_quota_review2.IdentityTest.test_anonymous_single_bucket_keeps_its_id_when_other_rows_disappear) ... ok
+test_several_anonymous_credentials_are_marked_ambiguous (tests.test_quota_review2.IdentityTest.test_several_anonymous_credentials_are_marked_ambiguous) ... ok
+test_apply_checks_omp_before_the_swap_and_stops_on_failure (tests.test_quota_review2.ProposalTest.test_apply_checks_omp_before_the_swap_and_stops_on_failure) ... ok
+test_merged_fixture_passes_bin_policy_check_exit_0 (tests.test_quota_review2.ProposalTest.test_merged_fixture_passes_bin_policy_check_exit_0) ... ok
+test_only_conflicting_chains_are_replaced_and_role_keys_resolve (tests.test_quota_review2.ProposalTest.test_only_conflicting_chains_are_replaced_and_role_keys_resolve) ... ok
+test_a_missing_account_sample_is_not_evidence_for_rotation (tests.test_quota_review2.RotationPerRequestTest.test_a_missing_account_sample_is_not_evidence_for_rotation) ... ok
+test_fable_plan_also_needs_the_fable_bucket_spent (tests.test_quota_review2.RotationPerRequestTest.test_fable_plan_also_needs_the_fable_bucket_spent) ... ok
+test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet (tests.test_quota_review2.RotationPerRequestTest.test_idle_fable_or_minimax_never_blocks_gpt_or_sonnet) ... ok
+test_minimax_counts_only_for_chore (tests.test_quota_review2.RotationPerRequestTest.test_minimax_counts_only_for_chore) ... ok
+test_one_rotation_per_virtual_day_across_families (tests.test_quota_review2.RotationPerRequestTest.test_one_rotation_per_virtual_day_across_families) ... ok
+test_latch_ends_when_its_account_starts_a_new_period (tests.test_quota_review2.SweepTest.test_latch_ends_when_its_account_starts_a_new_period) ... ok
+test_latch_moves_to_another_account_when_its_account_cannot_serve (tests.test_quota_review2.SweepTest.test_latch_moves_to_another_account_when_its_account_cannot_serve) ... ok
+test_devin_over_its_own_daily_threshold_mid_task_waits (tests.test_quota_review2.TriggerTest.test_devin_over_its_own_daily_threshold_mid_task_waits) ... ok
+test_fable_needs_one_account_that_has_both_limits (tests.test_quota_review2.TriggerTest.test_fable_needs_one_account_that_has_both_limits) ... ok
+Ran 21 tests in 0.451s
+OK
+
+# Reviewer probes /private/tmp/conductor-pr5-r1.a35sSK/r1-probes.py after the fix
+quota: sender raised (result unknown): simulated ACK lost after acceptance
+pending gpt MiniMax/Fable 0.8 0.8 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending gpt MiniMax/Fable 0.8 0.6 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending gpt MiniMax/Fable 0.6 0.8 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending gpt MiniMax/Fable 0.6 0.6 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending claude MiniMax/Fable 0.8 0.8 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending claude MiniMax/Fable 0.8 0.6 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending claude MiniMax/Fable 0.6 0.8 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+pending claude MiniMax/Fable 0.6 0.6 +1s/+4h/+11h/+13h [('2026-12-07', 'rotate_day', 1), ('2026-12-07', 'continue', 1), ('2026-12-07', 'continue', 1), ('2026-12-08', 'continue', 0)]
+anonymous MiniMax: used before unrelated Codex absent / after: 0.1 0.2 expected .20
+mid-task Devin soft hit; native/brake: wait daily_threshold {'left': 0.6, 'reset_at': '2026-12-11T04:31:49Z', 'daily_budget': 0.1625, 'used_today': 0.2}
+sweep A blocked, B .80 at 35h: devin_sweep handoff devin_sweep True
+sweep latch after account advances to fresh week: none False
+pooled three [('openai-codex', 0.1), ('anthropic', 0.1), ('devin', 0.1)] exhaustion= True
+picker recovered live (.95,.30,.40) but old mode: devin/claude-sonnet-5-5:high [] ['model vendor anthropic is independent from openai']
+previously healthy B missing, remaining rows hit: wait 0
+chore context/native 180000 False table ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] Jev ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] exit 4 reasons ['context_over_pool_limit']
+chore context/native 272001 True table ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] Jev ['minimax-code/MiniMax-M4:high', 'minimax-code/MiniMax-M3.1-Flash:high'] exit 0 reasons []
+lost ACK: recipient records ['Xoay ngày ảo 1'] first/second pending: [] []
+concurrent alert [0, 1, 1, 1] receipt count 1
+A=low, A missing, A back w/no numeric change: [(0, ['openai-codex:A']), (1, ['openai-codex:A']), (1, ['openai-codex:A'])]
+custom role retained but checker errors: []
+custom nonconflicting model retained: True
+
+# proposals/apply-omp-config.sh rehearsal on a COPY of the live omp config, real omp, real policy (read-only), throw-away HOME
+1st run (policy dir mistyped by the rehearsal): exit 3 at policy-check, copy untouched, candidate removed
+2nd run: exit 0; config.yml -rw-------; backup -rw-------; chore M4 -> [devin/claude-haiku-5-5:high]; update.auto false; restoring the backup gives the original byte for byte (cmp); live ~/.omp/agent/config.yml sha256 unchanged

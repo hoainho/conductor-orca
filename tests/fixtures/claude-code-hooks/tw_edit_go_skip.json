@@ -1,0 +1,26 @@
+{
+  "description": "adds t.Skip",
+  "event": "PreToolUse",
+  "payload": {
+    "session_id": "sess-fixture-1",
+    "transcript_path": "/tmp/fixture/transcript.jsonl",
+    "cwd": "{WT}",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "{WT}/pkg/cart_test.go",
+      "old_string": "func TestTotal(t *testing.T) {\n",
+      "new_string": "func TestTotal(t *testing.T) {\n\tt.Skip(\"later\")\n"
+    },
+    "tool_use_id": "toolu_fixture_edit"
+  },
+  "env": {},
+  "files": {},
+  "repo": null,
+  "expect": {
+    "decision": "deny",
+    "flag": "test_weakening",
+    "reason_contains": []
+  }
+}
