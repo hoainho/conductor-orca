@@ -3575,8 +3575,20 @@ class DispatchTest(unittest.TestCase):
 
     def test_delivery_approval_refuses_a_round_dispatched_while_the_previous_one_prepares(self):
         task = self.standing_delivery(2, high_risk=True)
-        later = self.root / "round3.json"
-        later.write_text(json.dumps(dict(task, send_backs=3, scope=["src/fixture.py"])), encoding="utf-8")
+        self.race_during_setup(dict(task, send_backs=3))
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        code, stderr = json.loads(Path(self.env["RACE_OUT"]).read_text())
+        self.assertEqual(code, 2, stderr)
+        self.assertIn("previous repair round 2 of lineage 'new-video-cut' has no confirmed launch", stderr)
+        self.assertEqual(len(self.starts()), 1)
+        self.assertFalse(self.repair_claim(3, lineage=task["lineage"]).exists())
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["repair_round"], 2)
+
+    def race_during_setup(self, task):
+        """Dispatch another task on item 12 while the next launch waits for its worktree."""
+        later = self.root / "racing-task.json"
+        later.write_text(json.dumps(dict(task, scope=["src/fixture.py"])), encoding="utf-8")
         self.env.update(REAL_ORCA=self.env["ORCA"], RACE=str(self.root / "race.json"), RACE_OUT=str(self.root / "race-out"))
         Path(self.env["RACE"]).write_text(json.dumps([
             sys.executable, "-I", "-B", str(ROUTE_CLI), str(self.root), "dispatch", "--profile", "personal", "--item", "12",
@@ -3592,14 +3604,178 @@ if sys.argv[1:3] == ["worktree", "create"] and race.exists():
     Path(os.environ["RACE_OUT"]).write_text(json.dumps([result.returncode, result.stderr]))
 os.execv(sys.executable, [sys.executable, os.environ["REAL_ORCA"], *sys.argv[1:]])
 '''))
-        result = self.launch()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        code, stderr = json.loads(Path(self.env["RACE_OUT"]).read_text())
-        self.assertEqual(code, 2, stderr)
-        self.assertIn("previous repair round 2 of lineage 'new-video-cut' has no confirmed launch", stderr)
-        self.assertEqual(len(self.starts()), 1)
-        self.assertFalse(self.repair_claim(3, lineage=task["lineage"]).exists())
-        self.assertEqual(self.records("ORCA_LEDGER")[-1]["repair_round"], 2)
+
+    def orca_shows(self, *rows, status="running", worker="ready"):
+        self.env["FAKE_RECOVERY_SHOWS"] = json.dumps({row["dispatch"]: {
+            "dispatch": {"id": row["dispatch"], "taskId": row["task"], "status": status}, "worker": {"state": worker}}
+            for row in rows})
+
+    def append_ledger(self, row):
+        result = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin/ledger-append")], input=json.dumps(row),
+                                env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def launch_ordinary(self, task, number, *args):
+        """A start without the grant's help, on its own worktree and with its own dispatch ID."""
+        self.write_json(self.task, dict(task, send_backs=number))
+        name = f"ordinary-{len(self.starts())}"
+        self.env["FAKE_NEW_WORKTREE"] = f"fixture::{self.root / name}"
+        subprocess.run(["git", "init", "-q", str(self.root / name)], check=True, env=dict(os.environ, GIT_ALLOW_PROTOCOL="none"))
+        self.env["FAKE_START_IDS"] = json.dumps({"dispatchId": f"ctx_{name}", "taskId": f"task_{name}"})
+        return self.launch(*args)
+
+    def test_delivery_approval_needs_orca_to_confirm_the_end_behind_a_legacy_verdict(self):
+        task = self.standing_delivery(6, predecessor=False)
+        row = self.seed_delivery_round(5, task, outcome=None)
+        self.orca_shows(row)
+        self.append_ledger(dict(row, dispatch_event="core_repair_checkpoint", outcome="send_back"))
+        self.assertIn(f"previous writer {row['dispatch']} is still active", self.assert_standing_refused(2).stderr)
+        self.assertFalse(self.repair_claim(6, lineage=task["lineage"]).exists())
+        self.env["FAKE_RECOVERY_SHOWS"] = "{}"
+        self.assertIn("Orca status unavailable", self.assert_standing_refused(2).stderr)
+        self.orca_shows(row, status="completed", worker="succeeded")
+        started = self.launch()                                 # The old verdict format stays valid once Orca agrees.
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+
+    def test_delivery_approval_stops_when_a_sibling_is_audited_with_an_owner_only_tag_during_setup(self):
+        task = self.standing_delivery()
+        for tag in ("data_deletion", "prod"):
+            with self.subTest(tag=tag):
+                Path(self.env["ROUTE_LOG"]).unlink(missing_ok=True)
+                self.race_during_setup({"id": "sibling", "lineage": "sibling", "role": "implement", "tier": "S",
+                                        "send_backs": 0, "tags": [tag]})
+                refused = self.assert_standing_refused(4)
+                self.env["ORCA"] = self.env["REAL_ORCA"]
+                self.assertEqual(json.loads(Path(self.env["RACE_OUT"]).read_text())[0], 4)
+                self.assertIn(tag, refused.stderr.splitlines()[-1])
+                self.assertFalse(self.repair_claim(6, lineage=task["lineage"]).exists())
+                self.assert_standing_refused(4, "--dry-run")
+
+    def test_delivery_approval_waits_for_an_older_writer_that_still_runs(self):
+        task = self.standing_delivery(0, predecessor=False)
+        self.env["CONDUCTOR_REQUIRE_OUTCOME_FROM"] = "2026-12-01T00:00:00Z"
+        opened = []
+        for number in (0, 1):
+            self.orca_shows(*opened)
+            started = self.launch_ordinary(task, number)
+            self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+            opened.append(self.records("ORCA_LEDGER")[-1])
+        self.close_delivery_run(opened[1])
+        self.orca_shows(opened[0])
+        refused = self.launch_ordinary(dict(task, high_risk=True), 2)
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn(f"previous writer {opened[0]['dispatch']} is still active", refused.stderr)
+        self.assertEqual(len(self.starts()), 2)
+        self.orca_shows(opened[0], status="completed", worker="succeeded")
+        self.env["FAKE_START_IDS"] = json.dumps({"dispatchId": "ctx_round_2"})
+        started = self.launch()                                 # Ended long ago: no new verdict is asked for round 0.
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        self.assertEqual(self.records("ORCA_LEDGER")[-1]["standing_delivery_approval"]["round"], 2)
+
+    def test_delivery_approval_counts_an_older_claimed_round_whose_receipt_was_lost(self):
+        task = self.standing_delivery(0, predecessor=False)
+        self.seed_delivery_round(0, task)
+        self.env["FAKE_START_TIMEOUT"] = "1"
+        self.assertEqual(self.launch_ordinary(task, 1).returncode, 7)
+        self.env.pop("FAKE_START_TIMEOUT")
+        self.assertEqual(self.launch_ordinary(task, 2).returncode, 0)
+        self.close_delivery_run(self.records("ORCA_LEDGER")[-1])
+        refused = self.launch_ordinary(dict(task, high_risk=True), 3)
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn("claimed repair round 1 of lineage 'new-video-cut' has no confirmed launch", refused.stderr)
+        self.assertEqual(len(self.starts()), 2)
+
+    def test_delivery_approval_counts_a_first_launch_whose_receipt_was_lost(self):
+        task = self.standing_delivery(0, predecessor=False)
+        self.assertEqual(self.launch_ordinary(task, 0).returncode, 0)
+        self.close_delivery_run(self.records("ORCA_LEDGER")[-1])
+        self.env["FAKE_START_TIMEOUT"] = "1"
+        self.assertEqual(self.launch_ordinary(task, 0).returncode, 7)
+        self.env.pop("FAKE_START_TIMEOUT")
+        lost = self.records("ORCA_LEDGER")[-1]
+        self.assertEqual((lost["dispatch_event"], lost["dispatch"], lost["outcome"]), ("dispatch_attempt", None, "pending"))
+        repair = dict(task, high_risk=True)
+        refused = self.launch_ordinary(repair, 1)
+        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+        self.assertIn(f"checkpoint_id {lost['checkpoint_id']}", refused.stderr)
+        self.assertEqual(len(self.starts()), 2)
+        self.assertFalse(self.repair_claim(1, lineage=task["lineage"]).exists())
+        found = dict(lost, run_id="00000000-0000-4000-8000-000000000527", dispatch="ctx_found", task="task_found",
+                     dispatch_event="dispatch")
+        self.append_ledger(found)                               # Found in Orca: now its own end decides.
+        self.orca_shows(found)
+        self.assertIn("previous writer ctx_found is still active", self.launch().stderr)
+        self.close_delivery_run(found)
+        started = self.launch()
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+
+    def test_delivery_approval_accepts_a_lost_first_launch_recorded_as_never_started(self):
+        task = self.standing_delivery(1, high_risk=True)
+        lost = dict(self.records("ORCA_LEDGER")[0], dispatch=None, dispatch_event="dispatch_attempt", checkpoint_id="lost")
+        self.append_ledger(lost)
+        self.append_ledger(dict(lost, dispatch_event="dispatch_refused", outcome="failed", reason="launch_unconfirmed"))
+        self.assertIn("checkpoint_id lost", self.assert_standing_refused(2, "--dry-run").stderr)
+        self.append_ledger(dict(lost, dispatch_event="dispatch_refused", outcome="failed", worker_started=False))
+        preview = self.launch("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+
+    def test_delivery_approval_counts_a_handoff_whose_receipt_was_lost(self):
+        self.prepare_retry()
+        self.release_fixture()
+        self.standing_delivery(0, predecessor=False)            # The grant only has to name the item.
+        self.env["FAKE_RETRY_RACE"] = "1"
+        result = self.retry()
+        self.assertEqual(result.returncode, 7, result.stderr)
+        old, lost = self.records("ORCA_LEDGER")
+        self.assertEqual((lost["dispatch_event"], lost["dispatch"], lost["retry_of"], lost["attempt"]),
+                         ("dispatch_attempt", None, old["dispatch"], old["attempt"] + 1))
+        Path(self.env["ORCA_LEDGER"]).unlink()
+        task = self.standing_delivery(3, high_risk=True)
+        self.write_json(self.env["USAGE"], self.native_usage())
+        self.append_ledger(dict(lost, lineage=task["lineage"], repair_round=2))
+        self.assertIn(f"checkpoint_id {lost['checkpoint_id']}", self.launch("--dry-run").stderr)
+
+    def test_ordinary_first_launch_records_its_attempt_only_on_items_with_a_delivery_grant(self):
+        task = self.standing_delivery(0, predecessor=False)
+        for item, events in ((12, ["dispatch_attempt", "dispatch"]), (13, ["dispatch"])):
+            with self.subTest(item=item):
+                before = len(self.records("ORCA_LEDGER"))
+                started = self.launch_ordinary(task, 0, "--item", str(item))
+                self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+                self.assertEqual([row["dispatch_event"] for row in self.records("ORCA_LEDGER")[before:]], events)
+
+    def test_premature_delivery_request_does_not_block_the_round_before_it(self):
+        task = self.standing_delivery(1, high_risk=True)
+        for quota in ("available", "exhausted"):
+            with self.subTest(quota=quota):
+                self.write_json(self.task, dict(task, send_backs=2))
+                if quota == "exhausted":                        # A refusal before the predecessor check is no round either.
+                    self.write_json(self.env["USAGE"], usage(anthropic=(.99, .99, 6 * DAY)))
+                self.assert_standing_refused(2 if quota == "available" else 5)
+                self.write_json(self.env["USAGE"], self.native_usage())
+                self.assertFalse(self.repair_claim(2, lineage=task["lineage"]).exists())
+                audited = [row for row in self.records("ROUTE_LOG") if row["question"] == "model_route"][-1]
+                self.assertEqual(audited["task"]["send_backs"], 2)
+                self.assertIn("high_risk", audited["risk_flags"])
+                self.write_json(self.task, task)
+                preview = self.launch("--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+        started = self.launch()
+        self.assertEqual(started.returncode, 0, started.stdout + started.stderr)
+        self.write_json(self.task, dict(task, send_backs=0))
+        self.assertIn("send_backs_decreased", self.launch("--dry-run").stderr)      # Round 1 is claimed: the floor holds.
+
+    def test_premature_delivery_request_keeps_its_risk_and_the_floor_of_other_audits(self):
+        task = self.standing_delivery(2, predecessor=False, high_risk=True)
+        self.assert_standing_refused(2)
+        self.write_json(self.task, {"id": "T-delivery", "lineage": "new-video-cut", "role": "implement", "tier": "S"})
+        self.set_standing_delivery(None)
+        asked = self.launch("--dry-run")
+        self.assertEqual(asked.returncode, 4, asked.stdout + asked.stderr)          # high_risk stays with the item.
+        self.write_json(self.task, task)
+        self.assert_standing_refused(4)                         # The same round audited without the grant counts as before.
+        self.write_json(self.task, dict(task, send_backs=1))
+        self.assertIn("send_backs_decreased", self.launch("--dry-run").stderr)
 
     def test_delivery_approval_ends_at_the_first_close_after_the_comment(self):
         self.standing_delivery()

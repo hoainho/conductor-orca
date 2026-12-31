@@ -568,6 +568,23 @@ def standing_delivery_approval(approval, route, item, rules, profile):
     return None
 
 
+def delivery_covers(profile, item):
+    """Whether the profile names this item in a well-formed delivery grant, also an expired one that can be renewed."""
+    grant = _delivery_grant(profile.get(DELIVERY_APPROVAL))
+    return grant is not None and item in grant["items"]
+
+
+def verify_delivery_scope(task, role, selector, rules, profile, item):
+    """Repeat the item-wide risk check: a sibling can be audited while this start prepares."""
+    _require_approval_scope(task, role, selector, rules, profile, item, whole_item=True)
+    try:
+        _, flags, _, _ = model_route.audit_history(task, profile, item)
+    except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+        raise DecisionError("could not verify audited risk flags") from exc
+    if blocked := (model_route.OWNER_FLAGS - {"high_risk"}) & flags:
+        raise DecisionError("audited flags reserved for the owner: " + ", ".join(sorted(blocked)))
+
+
 def verify_delivery_current(profile, item, binding):
     """Recheck live item and profile after setup; the binding is not a cached permission to launch."""
     verify_delivery_item(item, binding["event"])

@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from typing import Callable, NamedTuple
 import uuid
 
 from . import common, devin, ledger, model_route, quota, recall, route_decision, routing
@@ -79,6 +80,12 @@ class DispatchError(Exception):
 
 class NotStarted(DispatchError):
     """A stop before worker-start: no worker has the brief, and a terminal that exists is ours to close."""
+
+
+class DeliveryChecks(NamedTuple):
+    """What a delivery start repeats after setup: earlier writers ended, and no owner-only tag was audited on the item."""
+    predecessor: Callable[[], None]
+    scope: Callable[[], None]
 
 
 class StartAccepted(DispatchError):
@@ -1276,7 +1283,8 @@ def _claim_standing_run(row, selected):
 
 
 def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=False, decision=None,
-           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None, delivery_predecessor=None):
+           repair_path=None, placement=(), claude_scope=None, exact_omp=None, retry=None, delivery_checks=None, track_start=False,
+           invoked=None):
     exact = exact_omp is not None
     delegated = decision is not None and decision["approver"] == "delegate"
     lane = row.get("route_lane")
@@ -1288,6 +1296,9 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                      and selected == row["model_requested"])
     standing_run = _standing_approval(row)
     delivery = row.get(route_decision.DELIVERY_APPROVAL)
+    # A start without a round claim leaves no trace if its receipt is lost. Where a delivery grant can later rely on the
+    # ledger, record the attempt first; standing runs always do.
+    track_start = track_start and standing_run is None and repair_path is None and row["role"] in ledger.WRITER_ROLES
     native_omp = native_plan or pinned_receipt or pinned_review or (
         lane == _RUN_LANE and standing_run is not None and selected == row["model_requested"])
     if not (exact or native_omp) and (lane is not None or route_decision.is_native_astra_plan(row["role"], selected)
@@ -1302,7 +1313,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
     if delegated and agent == "omp":
         native_omp, lane = True, lane or "delegate"
     guard_decision = route_decision.launch_lock(decision) if decision is not None and not dry_run else nullcontext()
-    accepted = []
+    accepted, invoked = [], [] if invoked is None else invoked
     guarded = standing_run is not None or delegated  # An accepted start goes on record inside the guards, before any output.
     start_errors = (DispatchError, OSError, subprocess.TimeoutExpired)
     if delegated:  # main() would report these as an input error, exit 2, although Orca can already have the brief.
@@ -1313,8 +1324,8 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                       native_omp=native_omp, exact=exact, guarded=guarded, delegated=delegated)
 
     with _keep_accepted(accepted, delegated), _reserve_repair(repair_path, row, decision, dry_run=dry_run) as retain, guard_decision:
-        if delivery_predecessor is not None:
-            delivery_predecessor()
+        if delivery_checks is not None:
+            delivery_checks.predecessor()
         worktree_id = existing_worktree
         guard_worktree = nullcontext()
         if claude_scope is not None:
@@ -1402,17 +1413,32 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
                                 if native_omp and not route_decision.run_approval_current(delivery):
                                     raise route_decision.DecisionError("the owner's standing delivery comment could not be confirmed again")
                                 route_decision.verify_delivery_current(row["company"], row["item"], delivery)
+                                delivery_checks.predecessor()
                             except (route_decision.DecisionError, common.ScopeError) as exc:
                                 raise NotStarted(f"no worker started; {exc}", ESCALATE) from exc
+                            except DispatchError as exc:
+                                raise NotStarted(str(exc), exc.code) from exc
                         if standing_run is not None:
                             # A terminal without the brief is not a start, so the repair round is kept only from here.
                             retain()
+                            if delivery is not None:
+                                # Last, and a locked read: a tag audited before this point stops the start.
+                                try:
+                                    delivery_checks.scope()
+                                except route_decision.DecisionError as exc:
+                                    raise NotStarted(f"no worker started; {exc}", ESCALATE) from exc
                             _require_run_open(standing_run)
+                        if track_start:
+                            try:
+                                _ledger_attempt(row, selected, "dispatch_attempt", outcome="pending")
+                            except (OSError, ValueError, KeyError, TypeError, ledger.LedgerError) as exc:
+                                raise NotStarted(f"no worker started; the attempt could not be recorded: {exc}") from exc
                     except (NotStarted, OSError) as exc:
                         if standing_run is None:
                             raise
                         retain(False)
                         raise exc if isinstance(exc, NotStarted) else NotStarted(f"no worker started; {exc}") from exc
+                    invoked.append(True)
                     result = _run(cmd, spec)
                 envelope = _orca_result(result, start=True, envelope=True)
                 receipt = envelope["result"]
@@ -1437,7 +1463,7 @@ def _start(flags, row, selected, spec=None, *, existing_worktree=None, dry_run=F
             except StartAccepted:
                 raise
             except start_errors as exc:
-                if delivery is not None and isinstance(exc, NotStarted):
+                if (delivery is not None or track_start) and isinstance(exc, NotStarted):
                     raise
                 context = f"; Claude hook context {row['hook_context_id']} unmapped" if claude_scope is not None else ""
                 raise DispatchError(f"{exc}{context}; inspect Orca before retrying", 7) from exc
@@ -1490,28 +1516,32 @@ def _record_start(row, selected, result, receipt, worktree_id, existing_worktree
         raise StartAccepted(f"Orca recorded {dispatch_id} ({state}); inspect it, do not start it again", 7)
 
 
-def _require_predecessor_result(args, task, profile, *, delivery=False):
-    # The rollout cutoff only applies to ordinary runs. A delivery grant has no click per round, so it needs proof that
-    # the round before (round 0: the first launch) started and ended; a claim or an empty ledger is not that proof.
+def _refuse_missing_outcome(profile, dispatch):
+    command = shlex.join([str(BIN / "ledger-append"), "result", "--profile", profile, "--dispatch", dispatch])
+    raise DispatchError(f"ended implement dispatch {dispatch} has no final outcome; run:\n"
+                        f"{command} --outcome '<accepted|send_back|failed|abandoned>' "
+                        "--evidence '<review|test|owner>:REF'")
+
+
+def _require_predecessor_result(args, task, profile):
+    # The owner sets the timestamp at rollout; historical launches stay out of the gate.
     if task.get("role") not in ledger.WRITER_ROLES:
         return
-    since = None
-    if not delivery:
-        source = "CONDUCTOR_REQUIRE_OUTCOME_FROM"
-        cutoff = os.environ.get(source)
-        if cutoff is None:
-            if "require_outcome_from" not in profile:
-                return
-            cutoff = profile["require_outcome_from"]
-            source = f"profiles/{args.profile}.json: require_outcome_from"
-        elif not cutoff:
+    source = "CONDUCTOR_REQUIRE_OUTCOME_FROM"
+    cutoff = os.environ.get(source)
+    if cutoff is None:
+        if "require_outcome_from" not in profile:
             return
-        since = ledger.timestamp(cutoff)
-        if since is None:
-            raise DispatchError(f"{source} must be an ISO-8601 timestamp or date")
-        if since > datetime.now(timezone.utc):
-            print(f"dispatch: warning: {source} is in the future; gate inactive", file=sys.stderr)
-            return
+        cutoff = profile["require_outcome_from"]
+        source = f"profiles/{args.profile}.json: require_outcome_from"
+    elif not cutoff:
+        return
+    since = ledger.timestamp(cutoff)
+    if since is None:
+        raise DispatchError(f"{source} must be an ISO-8601 timestamp or date")
+    if since > datetime.now(timezone.utc):
+        print(f"dispatch: warning: {source} is in the future; gate inactive", file=sys.stderr)
+        return
     lineage = model_route.task_lineage(task)
     if "lineage" not in task:
         fallback = "using task id" if lineage is not None else "cannot check predecessor outcomes"
@@ -1519,49 +1549,80 @@ def _require_predecessor_result(args, task, profile, *, delivery=False):
     if lineage is None:
         return
     latest, latest_at, done = None, since, set()
-    previous_round = model_route.repair_round(task) - 1 if delivery else None
-    previous, replaced = {}, set()
     try:
         with open(common.ledger_path(), "rb") as handle:
-            if delivery:
-                fcntl.flock(handle, fcntl.LOCK_SH)
             for _, row in ledger.dispatch_records(handle):
                 if row.get("company") != args.profile:
                     continue
                 if ledger.final_outcome(row):
                     done.add(row.get("dispatch"))
-                launched = ledger.launch_event(row)
-                if not (launched and row["role"] in ledger.WRITER_ROLES
-                        and ledger.work_key(row) == (str(args.item), lineage)):
-                    continue
-                if delivery and (row.get("repair_round") or 0) == previous_round:   # round 0 rows have no such field
-                    previous[row["dispatch"]] = row
-                    replaced.add(row.get("retry_of"))   # a handoff starts only after the old writer is proved gone
-                if (opened := ledger.timestamp(row["ts"])) and (latest_at is None or opened >= latest_at):
+                if (ledger.launch_event(row) and row["role"] in ledger.WRITER_ROLES
+                        and ledger.work_key(row) == (str(args.item), lineage)
+                        and (opened := ledger.timestamp(row["ts"])) >= latest_at):
                     latest, latest_at = row, opened
     except FileNotFoundError:
-        if not delivery:
-            return  # No launch to close on a new ledger.
-    if delivery:
-        if not previous:
-            raise DispatchError(f"no worker started; previous repair round {previous_round} of lineage {lineage!r} has no "
-                                "confirmed launch in the ledger; inspect Orca before retrying, or ask the owner for this round")
-        latest = next((row for key, row in previous.items() if key not in done | replaced), latest)
+        return  # No launch to close on a new ledger.
     if latest is None or latest["dispatch"] in done:
         return
     state = ledger.dispatch_state(latest)
     if state is None:
-        if delivery:
-            raise DispatchError(f"Orca status unavailable for previous dispatch {latest['dispatch']}; no worker started")
         print(f"dispatch: warning: Orca status unavailable for {latest['dispatch']}; not blocking", file=sys.stderr)
     elif state.run_status is not None:
-        command = shlex.join([str(BIN / "ledger-append"), "result", "--profile", args.profile,
-                              "--dispatch", latest["dispatch"]])
-        raise DispatchError(f"ended implement dispatch {latest['dispatch']} has no final outcome; run:\n"
-                            f"{command} --outcome '<accepted|send_back|failed|abandoned>' "
-                            "--evidence '<review|test|owner>:REF'")
-    elif delivery:
-        raise DispatchError(f"previous writer {latest['dispatch']} is still active; no worker started")
+        _refuse_missing_outcome(args.profile, latest["dispatch"])
+
+
+def _require_delivery_predecessor(args, task):
+    """A delivery grant has no click per round, so the ledger, the claims and Orca must prove that every earlier writer of
+    the lineage ended. A verdict that did not check Orca, a claim or an empty ledger is not that proof."""
+    lineage, previous_round = model_route.task_lineage(task), model_route.repair_round(task) - 1
+    launches, attempts, settled = {}, {}, set()
+    results, verdicts, replaced = set(), set(), set()
+    with suppress(FileNotFoundError), open(common.ledger_path(), "rb") as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        for _, row in ledger.dispatch_records(handle):
+            if row.get("company") != args.profile:
+                continue
+            event = row.get("dispatch_event")
+            if ledger.final_outcome(row):
+                (results if event == "result" else verdicts).add(row.get("dispatch"))
+            launched = ledger.launch_event(row)
+            if (not (launched or event in ("dispatch_attempt", "dispatch_refused")) or row.get("role") not in ledger.WRITER_ROLES
+                    or (str(row.get("item")), row.get("lineage") or row.get("quota_task") or row.get("task"))
+                    != (str(args.item), lineage)):
+                continue
+            start = row.get("checkpoint_id"), row.get("attempt")
+            if launched:
+                launches[row["dispatch"]] = row
+                replaced.add(row.get("retry_of"))   # a handoff starts only after the old writer is proved gone
+                settled.add(start)
+            elif event == "dispatch_refused":
+                if row.get("worker_started") is False:
+                    settled.add(start)
+            elif row.get("retry_of") or not row.get("repair_round"):
+                attempts[start] = row               # other repair rounds have a claim, released when nothing started
+    rounds = {row.get("repair_round") or 0 for row in launches.values()}    # round 0 rows have no such field
+    if previous_round not in rounds:
+        raise DispatchError(f"no worker started; previous repair round {previous_round} of lineage {lineage!r} has no "
+                            "confirmed launch in the ledger; inspect Orca before retrying, or ask the owner for this round")
+    lost = [f"the start of {row.get('ts')} (checkpoint_id {row.get('checkpoint_id')})"
+            for start, row in attempts.items() if start not in settled]
+    lost += [f"claimed repair round {number}" for number in range(1, previous_round) if number not in rounds and
+             os.path.lexists(model_route.repair_path(args.profile, args.item, lineage, number))]
+    if lost:
+        raise DispatchError(f"no worker started; {lost[0]} of lineage {lineage!r} has no confirmed launch in the ledger, so its "
+                            "writer can still be running; inspect Orca and reconcile it, or ask the owner for this round")
+    newest = max(launches.values(), key=lambda row: ledger.timestamp(row["ts"]))
+    for dispatch, row in launches.items():
+        if dispatch in results or dispatch in replaced:
+            continue
+        state = ledger.dispatch_state(row)
+        if state is None:
+            raise DispatchError(f"Orca status unavailable for previous dispatch {dispatch}; no worker started")
+        if state.run_status is None:
+            raise DispatchError(f"previous writer {dispatch} is still active; no worker started")
+        # An older round that Orca shows as ended needs no new verdict.
+        if dispatch not in verdicts and (row is newest or (row.get("repair_round") or 0) == previous_round):
+            _refuse_missing_outcome(args.profile, dispatch)
 
 
 def _dispatch(args):
@@ -1600,6 +1661,25 @@ def _dispatch(args):
     run_lane = run_approval is not None and agent == "omp"
     repair_approval = run_approval is not None and "round" in run_approval
     delivery = repair_approval and "items" in run_approval
+    covered = route_decision.delivery_covers(profile, args.item)
+    delivery_checks, invoked = None, []     # invoked: worker-start was called
+    if delivery:
+        released = []
+
+        def predecessor():
+            try:
+                _require_delivery_predecessor(args, task)
+            except DispatchError:
+                if not (args.dry_run or released):
+                    # The audit row and its risks stay; without a claim, this request is not a round that ran.
+                    model_route.release_round(route, args.profile, args.item)
+                    released.append(True)
+                raise
+
+        delivery_checks = DeliveryChecks(predecessor, lambda: route_decision.verify_delivery_scope(
+            task, role, requested, rules, args.profile, args.item))
+        with suppress(DispatchError):
+            predecessor()   # Now, because quota or setup can refuse first; _start repeats it and reports the refusal.
     if existing is not None and existing.get("hostId") != "local":
         if native_plan_requested:
             raise common.ScopeError("native plan requires a local worktree")
@@ -1660,7 +1740,7 @@ def _dispatch(args):
             row["override_by"] = decision["override_by"]
         _start(flags, row, requested, launch_spec(row),
                existing_worktree=existing_worktree, dry_run=args.dry_run, decision=decision,
-               repair_path=repair_path, placement=placement, exact_omp=exact_omp)
+               repair_path=repair_path, placement=placement, exact_omp=exact_omp, track_start=covered)
         return
     family = rules["models"][route["choice"]]["family"]
     devin_allowed = _provider_refusal(profile, policy, role, "devin") is None
@@ -1747,7 +1827,7 @@ def _dispatch(args):
     try:
         _start(flags, row, selected, launch_spec(row), existing_worktree=existing_worktree,
                dry_run=args.dry_run, decision=decision, repair_path=repair_path, placement=placement, claude_scope=claude_scope,
-               delivery_predecessor=(lambda: _require_predecessor_result(args, task, profile, delivery=True)) if delivery else None)
+               delivery_checks=delivery_checks, track_start=covered, invoked=invoked)
     except (DispatchError, OSError) as exc:
         # A standing or delegated run whose worker Orca accepted already has its rows; a refusal would contradict them.
         accepted = (run_approval is not None or delegated) and isinstance(exc, StartAccepted)
@@ -1755,7 +1835,8 @@ def _dispatch(args):
             reason = str(exc).split(":", 1)[0]
             if reason not in ("catalog_unavailable", "model_missing", "fallback_unproven"):
                 reason = "launch_unconfirmed"
-            _ledger_attempt(dict(row, reason=reason), selected, "dispatch_refused", outcome="failed")
+            settled = {"worker_started": False} if covered and not invoked else {}
+            _ledger_attempt(dict(row, reason=reason, **settled), selected, "dispatch_refused", outcome="failed")
         raise
     if args.dry_run and run_approval is not None:
         round_note = f" round {round_number}" if repair_approval else ""
@@ -2088,7 +2169,8 @@ def _handoff(args):
     # to load the checkpoint we just installed, preserving the Task and Run.
     retry = ["--task", args.task, "--run", ctx["runId"], "--retry-of", args.dispatch]
     _start(lambda agent, model: [*retry, "--worktree", "id:" + worktree_id, "--agent", agent, "--model", model], row, selected,
-           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope, retry=retry)
+           existing_worktree=worktree_id, dry_run=args.dry_run, claude_scope=claude_scope, retry=retry,
+           track_start=route_decision.delivery_covers(profile, old["item"]))
 
 
 def main(argv=None):

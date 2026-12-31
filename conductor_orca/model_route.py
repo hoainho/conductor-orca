@@ -5,6 +5,7 @@ exhausted repair rounds point to the owner. Unroutable inputs are refused.
 Every non-preview decision is appended to the local route decision store.
 """
 import calendar
+from collections import Counter
 import fcntl
 from hashlib import sha256
 import json
@@ -23,6 +24,7 @@ MAX_REPAIR_ROUNDS = 3
 REPAIR_ROLES = ("implement", "plan")
 PLAN_EXTRA_ROUND_MODEL = "claude-opus-5-6"   # owner rule 2026-12-29: the extra round runs on Opus only
 QUESTION = "model_route"
+UNLAUNCHED = "model_route_unlaunched"   # a log row that names a delivery request refused before any start
 OWNER_INSTRUCTIONS = ("ask the owner on this bot's own item (needs-you); once approved, use "
                       "route-decision record --approver owner --owner-ref <event ID>")
 REVIEW_WAIVER = "waive_review"
@@ -103,7 +105,17 @@ def _append(path, record):
         handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def audit_rows(profile, item, path):
+def _round_key(row):
+    return json.dumps([row.get("ts"), row["task"]], sort_keys=True)
+
+
+def release_round(result, profile, item, path=None):
+    """Record that this audited request started nothing. Its risks still count; its round counts only with a claim."""
+    _append(path or default_log_path(), {"schema": 1, "question": UNLAUNCHED, "profile": profile, "item": item,
+                                         "ts": result["ts"], "task": result["task"]})
+
+
+def audit_rows(profile, item, path, question=QUESTION):
     """Yield all route decisions for the item, including those on sibling lineages."""
     try:
         log = open(path, encoding="utf-8")
@@ -113,7 +125,7 @@ def audit_rows(profile, item, path):
         fcntl.flock(log, fcntl.LOCK_SH)
         for line in log:
             row = json.loads(line)
-            if (row.get("schema") == 1 and row.get("question") == QUESTION and
+            if (row.get("schema") == 1 and row.get("question") == question and
                     row.get("profile") == profile and str(row.get("item")) == str(item)):
                 yield row
 
@@ -124,7 +136,9 @@ def audit_history(task, profile, item, path=None):
     task_id = task.get("id")
     latest, flags, observed = None, set(), 0
     sibling_permission = False
-    for row in audit_rows(profile, item, path or default_log_path()):
+    path = path or default_log_path()
+    unlaunched = Counter(_round_key(row) for row in audit_rows(profile, item, path, UNLAUNCHED))
+    for row in audit_rows(profile, item, path):
         audited = row["task"]
         exact = audited == context
         same_task = exact or (task_id and audited.get("id") == task_id)
@@ -147,8 +161,10 @@ def audit_history(task, profile, item, path=None):
                 sibling_permission = True
         if same_lineage and row["role"] == task.get("role") == "implement":
             count = repair_round(audited)
-            # Beyond the limit, an audit row alone is not a claimed round.
-            if count <= MAX_REPAIR_ROUNDS or os.path.lexists(repair_path(
+            # Beyond the limit, or for a delivery request that was refused, an audit row alone is not a claimed round.
+            released = unlaunched[_round_key(row)] > 0
+            unlaunched[_round_key(row)] -= released     # one marker releases one of several equal requests
+            if count <= MAX_REPAIR_ROUNDS and not released or os.path.lexists(repair_path(
                     profile, int(item) if str(item).isdigit() else item, lineage, count)):
                 observed = max(observed, count)
         elif same_lineage and row["role"] == task.get("role") == "plan":
