@@ -434,8 +434,16 @@ class DailySweepTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'APFS clonefile test')
     def test_dedupe_checks_own_dispatches_and_checkpoint_not_item_or_workspace(self):
-        names = ('done-a', 'done-b', 'active', 'missing', 'active-checkpoint')
-        slots = self.old_slots(names, hours=12)
+        names = ('done-a', 'done-b', 'active', 'missing', 'active-checkpoint', 'reused', 'transferred', 'waiting', 'private')
+        slots = self.old_slots(names, hours=12, owners={
+            name: (302, 'playpark') if name == 'private' else (303 if name == 'waiting' else 301, 'personal')
+            for name in names
+        })
+        without_dispatch = self.state / 'claude-dispatch/item-301-x/scratch'
+        without_dispatch.mkdir(parents=True)
+        slots.append(without_dispatch)
+        (self.home / 'handoffs.json').write_text('{}')
+        (self.home / 'source-faults.json').write_text('[]')  # Count worker-list calls without injecting a fault.
         data = os.urandom(2**20)
         for slot in slots:
             (slot / 'large').write_bytes(data)
@@ -443,13 +451,26 @@ class DailySweepTests(unittest.TestCase):
         workers = json.loads(worker_file.read_text())
         active = next(w for w in workers if w['dispatchId'] == 'active')
         active.update(dispatchStatus='dispatched', workerState='ready', checkpointId='active-checkpoint')
+        next(w for w in workers if w['dispatchId'] == 'reused').update(agentTerminalHandle='T')
+        workers.append(dict(dispatchId='followup', dispatchStatus='dispatched', workerState='ready',
+                            agentTerminalHandle='T', worktreeId='/work/followup'))
+        next(w for w in workers if w['dispatchId'] == 'transferred').update(
+            projection={'resource': {'state': 'transferred'}})
         worker_file.write_text(json.dumps([w for w in workers if w['dispatchId'] != 'missing']))
+        self.set_items([dict(number=301, status='in_progress', links=[dict(kind='dispatch', ref='followup')]),
+                        dict(number=302, status='in_progress'),
+                        dict(number=303, status='done', closedAt=int(time.time() * 1000))])
         before = [(p / 'large').stat().st_ino for p in slots]
         report = self.sweep_report('--apply', timeout=120)
         self.assertFalse(report['deletions'])
         self.assertEqual(report['deduped_files'], 1)
         self.assertEqual(report['dedupe_eligible_slots'], 2)
         self.assertGreaterEqual(report['dedupe_eligible_bytes'], 2 * len(data))
+        self.assertLess(report['dedupe_eligible_bytes'], 3 * len(data))
+        self.assertLessEqual(len((self.home / 'calls').read_text().splitlines()), 4)
+        reasons = {Path(row['path']).parent.name: row['reasons'] for row in report['entries']}
+        self.assertCountEqual(reasons['waiting'], ['recent', 'recently-closed'])
+        self.assertIn('unknown-followup', reasons['transferred'])
         current = [(p / 'large').stat().st_ino for p in slots]
         self.assertEqual(sum(a != b for a, b in zip(before[:2], current[:2])), 1)
         self.assertEqual(before[2:], current[2:])

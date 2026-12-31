@@ -1,7 +1,7 @@
 """Whole-unit retention: observe, plan, recheck, then stage exactly one unit."""
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from hashlib import sha256
@@ -566,12 +566,14 @@ def apply_one(local, state, stage, original, row, policy, config_path, approved,
     return []
 
 def dedupe_retained(state, root, plans, cache, approved, config_path, approval_path, units, report, now, deadline):
+    report.update(dedupe_eligible_slots=0, dedupe_eligible_bytes=0, deduped_files=0)
     policy = cache.policy
     blockers = {'report-only-company', 'unknown-company', 'unknown-followup', 'recovered-stage', 'stage-conflict'}
     kept = {path: row for _, row in plans
             if (path := Path(row['path'])).parent.parent == state / 'claude-dispatch'
             and row['company'] in PERSONAL and not row['removed'] and path not in approved
-            and (row['reasons'] or not row['kind']) and blockers.isdisjoint(row['reasons'])}
+            and (not row['kind'] or set(row['reasons']) - {'recent', 'recently-closed'})
+            and blockers.isdisjoint(row['reasons'])}
     if not kept:
         return set()
 
@@ -590,7 +592,8 @@ def dedupe_retained(state, root, plans, cache, approved, config_path, approval_p
                     or processes.touches(path)):
                 continue
             company, unknown_followup = bindings.followup_owner(owner, workers, items)
-            if company in PERSONAL and not unknown_followup:
+            related, _ = workers.followups(owner.origins, items.linked)
+            if company in PERSONAL and not unknown_followup and not any(workers.rows[d].active for d in related):
                 allowed.add(path)
         return processes, allowed
 
@@ -672,7 +675,7 @@ def sweep(local, args):
                   units='private allocation on APFS; allocated blocks where unavailable',
                   entries=[], errors=[], apply_refused=[], deletions=[], owner_review=[], item_attention=[],
                   stage_leftovers=[], durable_unavailable=[], dedupe_conflicts=set(),
-                  dedupe_eligible_slots=0, dedupe_eligible_bytes=0, deduped_files=0)
+                  dedupe_eligible_slots=None, dedupe_eligible_bytes=None, deduped_files=None)
     local.env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1', GIT_ATTR_NOSYSTEM='1')
     previous = {}
     try:
@@ -799,16 +802,21 @@ def sweep(local, args):
             if apply:
                 changed = observe(report, 'dedupe', lambda: dedupe_retained(
                     state, fd, plans, cache, approved, config_path, approval_path, units | staged | restored,
-                    report, now, min(start + 1800, time.monotonic() + 120)), set())
+                    report, now, min(start + 1800, time.monotonic() + 300)), set())
                 remaining, _ = stage.leftovers(False, None)
                 report['stage_leftovers'] = remaining + recover_dedupe(
                     fd, state, lambda: observe(report, 'processes', lambda: process_snapshot(local, state)), True,
                     conflicts=report['dedupe_conflicts'])
                 changed.update(state / r['source'] for r in dedupe_leftovers if r.get('source'))
+
+                def remeasure(path):
+                    with suppress(FileNotFoundError, NotADirectoryError):
+                        return scan_unit(fd, path, state, policy, mounts, False)
+
                 for _, row in plans:
                     path = Path(row['path'])
                     if path in changed and not row['removed']:
-                        tree = observe(report, 'dedupe inventory', lambda: scan_unit(fd, path, state, policy, mounts, False))
+                        tree = observe(report, 'dedupe inventory', lambda: remeasure(path))
                         if tree is not None:
                             row.update(allocated_bytes=tree.private_size, files=tree.files, fingerprint=tree.fingerprint(),
                                        age_days=max(0, now - tree.newest / 1e9) / DAY)
@@ -823,7 +831,7 @@ def sweep(local, args):
     print(' '.join(f'git_{field}={sum(row[field] or 0 for row in report["deletions"])}'
                    for field in ('modified_files', 'untracked_files')))
     print(f'bundle_bytes={report["summary"]["bundle_bytes"]} deferred_units={report["deferred_units"]}')
-    if args.apply:
+    if report['dedupe_eligible_slots'] is not None:
         print(f'dedupe_eligible_slots={report["dedupe_eligible_slots"]} dedupe_eligible_bytes={report["dedupe_eligible_bytes"]}')
     pending = len(report['stage_leftovers'])
     if pending:

@@ -1145,6 +1145,57 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(sweep.changing_borrowers(unit), {left, right})
         self.assertEqual([call.args[0] for call in read.call_args_list], [first, second])
 
+    def test_dedupe_rechecks_worker_that_became_active_before_first_batch(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        if sys.platform != 'darwin':
+            self.skipTest('APFS clonefile test')
+        self.enable_slots()
+        data = os.urandom(2**20)
+        paths = [self.slot(name, filename='large', worktree=f'/work/{name}') for name in ('a', 'b')]
+        for path in paths:
+            path.write_bytes(data)
+        self.items[101]['status'] = 'in_progress'
+        before = [path.stat().st_ino for path in paths]
+        real = sweep.dedupe
+        def restart(*args, **kwargs):
+            self.workers[0] = self.worker('a', active=True)
+            return real(*args, **kwargs)
+        with mock.patch.object(sweep, 'dedupe', side_effect=restart):
+            doc = self.sweep('--apply')
+        self.assertEqual((doc['dedupe_eligible_slots'], doc['deduped_files']), (2, 0))
+        self.assertEqual([path.stat().st_ino for path in paths], before)
+
+    def test_dedupe_measurement_ignores_a_slot_removed_after_swap(self):
+        from conductor_orca import disk_gc_sweep as sweep
+        if sys.platform != 'darwin':
+            self.skipTest('APFS clonefile test')
+        self.enable_slots()
+        paths = [self.slot(name, filename='large') for name in ('a', 'b')]
+        data = os.urandom(2**20)
+        for path in paths:
+            path.write_bytes(data)
+        self.items[101]['status'] = 'in_progress'
+        real = sweep.dedupe
+        def vanish(*args, **kwargs):
+            result = real(*args, **kwargs)
+            paths[0].unlink()
+            paths[0].parent.rmdir()
+            return result
+        with mock.patch.object(sweep, 'dedupe', side_effect=vanish):
+            doc = self.sweep('--apply')
+        self.assertEqual(doc['deduped_files'], 1)
+        self.assertEqual(doc['errors'], [])
+        self.assertEqual(paths[1].read_bytes(), data)
+
+    def test_dedupe_counts_distinguish_dry_run_from_no_candidates(self):
+        self.enable_slots()
+        self.slot('done')
+        fields = ('dedupe_eligible_slots', 'dedupe_eligible_bytes', 'deduped_files')
+        dry = self.sweep()
+        self.assertEqual([dry[key] for key in fields], [None, None, None])
+        applied = self.sweep('--apply')
+        self.assertEqual([applied[key] for key in fields], [0, 0, 0])
+
     def test_corrupt_dedupe_journal_does_not_block_other_slots_or_remove_payload(self):
         self.enable_slots()
         other = self.slot('other').parent
@@ -1260,7 +1311,9 @@ class SweepTests(unittest.TestCase):
         lsof = (b'p42\0\nfcwd\0n' + os.fsencode(workspace) + b'\0\nf5\0i17\0D0x1\0n'
                 + os.fsencode(shell_file) + b'\0\n')
         ps_args = b'agent --workspace=' + os.fsencode(args_only)
-        for rows, still_protected in ((b'42 1 zsh /bin/zsh -l\n', False),
+        agent_rows = [(f'42 1 {name} {name}\n'.encode(), True) for name in ('omp', 'claude', 'codex', 'devin')]
+        for rows, still_protected in ((b'42 1 zsh /bin/zsh -l\n', False), (b'42 1 bash /bin/sh -l\n', False),
+                                      *agent_rows,
                                       (b'42 1 zsh /bin/zsh -l\n21 42 sleep sleep 60\n', True),
                                       (b'42 1 zsh /bin/zsh -c builtin\n', True),
                                       (b'42 1 zsh /bin/zsh -l\ninvalid row', True),

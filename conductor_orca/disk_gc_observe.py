@@ -202,7 +202,7 @@ def idle_shells(local):
         parents.add(parent)
         if len(fields) == 4 and fields[2] in SHELL_NAMES:
             argv = fields[3].split()
-            if (argv and argv[0].rsplit(b"/", 1)[-1].lstrip(b"-") == fields[2]
+            if (argv and argv[0].rsplit(b"/", 1)[-1].lstrip(b"-") in SHELL_NAMES
                     and all(arg == b"--login" or re.fullmatch(rb"-[fil]+", arg) for arg in argv[1:])):
                 shells.add(pid)
     return shells - parents

@@ -384,7 +384,7 @@ class RunPathsTest(Box):
         for suffix in ("plate_*.png", "plate_?.png", "plate_[ab].png", "{first,last}.png", "*"):
             with self.subTest(suffix=suffix):
                 self.assertEqual(self.bash("rm -f '%s'/%s" % (parent, suffix)), [])
-        self.assertEqual(self.bash("cd '%s' && rm -f ./plate_*.png" % parent), [])
+        self.assertIn("file_out_of_scope", self.bash("cd '%s' && rm -f ./plate_*.png" % parent))
 
     def test_delete_patterns_cannot_leave_scratch_or_target_dot_entries(self):
         parent = os.path.join(self.scratch, "film")
@@ -392,10 +392,12 @@ class RunPathsTest(Box):
         os.symlink(self.outside, os.path.join(parent, "escape"))
         other = os.path.join(os.path.dirname(self.dispatch), "other", "scratch")
         os.makedirs(other)
+        os.mkdir(self.scratch + "-keep")
         for pattern in (f"{parent}/escape/*", f"{parent}/{{a,../../x}}", "$X/*", f"{parent}/*/x",
                         f"{parent}/.*", f"{parent}/.?", f"{parent}/.[^a]", f"{parent}/.[a[:punct:]]",
-                        f"{parent}/{{.,frames}}", f"{other}/*",
-                        f"{parent}/`echo x`*", "~/x/*"):
+                        f"{parent}/{{.,frames}}", f"{parent}/{{frames,..}}", f"{parent}/.cache*",
+                        f"{other}/*", f"{self.scratch}-keep/*", f"{parent}/**",
+                        f"{parent}/$X*", f"{parent}/`pwd`*", f"{parent}/`echo x`*", "~/x/*"):
             with self.subTest(pattern=pattern):
                 self.assertIn("file_out_of_scope", self.bash("rm -f " + pattern))
         relative = os.path.relpath(parent, self.wt)
@@ -403,6 +405,44 @@ class RunPathsTest(Box):
         for command in ("touch %s/*.png", "cp note %s/*.png", "mv note %s/*.png", "ln -s note %s/*.png"):
             with self.subTest(command=command):
                 self.assertIn("file_out_of_scope", self.bash(command % parent))
+
+    def test_relative_delete_patterns_are_never_granted_scratch_access(self):
+        parent = os.path.join(self.scratch, "film")
+        self.tree(parent, "build/image.png")
+        os.mkdir(os.path.join(self.wt, "src"))
+        os.mkdir(os.path.join(self.outside, "film"))
+        os.symlink(os.path.join(parent, "build"), os.path.join(self.wt, "src/link"))
+        for command in (
+            "cd src/link && cd .. && cd .. && rm -rf ./*",
+            f"cd {parent} && env -C {self.outside} bash -c 'rm -rf ./*'",
+            f"cd {parent}; chdir {self.wt}; rm -rf ./*",
+            f"cd {parent} && true & rm -rf ./*",
+            f"cd {self.scratch}; export CDPATH={self.outside}; cd film && rm -f ./*",
+        ):
+            with self.subTest(command=command):
+                self.assertIn("file_out_of_scope", self.bash(command))
+
+    def test_delete_patterns_do_not_use_a_partially_tokenized_word(self):
+        parent = os.path.join(self.scratch, "film")
+        os.mkdir(parent)
+        for suffix in ("*(:h:h:h)", "*(|x)/../../..", "*(|x)/", "*<->/dev/../..", "*<(true)/../.."):
+            with self.subTest(suffix=suffix):
+                self.assertIn("file_out_of_scope", self.bash(f"rm -rf {parent}/{suffix}"))
+        self.assertIn("guard_tamper", self.bash("rm -f .git/config(|x)"))
+
+    def test_delete_patterns_do_not_select_a_nested_worktree(self):
+        self.wt = os.path.join(self.scratch, "wt")
+        subprocess.run(["git", "init", "-q", self.wt], check=True, env=GIT_ENV)
+        self.assertIn("file_out_of_scope", self.bash(f"rm -rf {self.scratch}/w*"))
+
+    def test_scratch_pattern_refusal_explains_how_to_retry(self):
+        command = f"mkdir -p {self.scratch}/new && rm -f {self.scratch}/new/*.png"
+        [finding] = guard_rules.evaluate_pre({"cwd": self.wt, "tool_name": "Bash",
+                                             "tool_input": {"command": command}}, self.env)
+        self.assertEqual(finding["flag"], "file_out_of_scope")
+        for phrase in ("absolute path", "final component", "separately"):
+            self.assertIn(phrase, finding["reason"])
+        self.assertNotIn("widen", finding["reason"])
 
     def test_scratch_cannot_reach_the_scope_list_or_the_worktree(self):
         self.assertEqual(self.write(os.path.join(self.scratch, "..", "scope.json")), ["guard_tamper"])
