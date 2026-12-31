@@ -1491,7 +1491,8 @@ def _record_start(row, selected, result, receipt, worktree_id, existing_worktree
 
 
 def _require_predecessor_result(args, task, profile, *, delivery=False):
-    # The rollout cutoff only applies to ordinary runs; a delivery grant cannot replace a prior verdict.
+    # The rollout cutoff only applies to ordinary runs. A delivery grant has no click per round, so it needs proof that
+    # the round before (round 0: the first launch) started and ended; a claim or an empty ledger is not that proof.
     if task.get("role") not in ledger.WRITER_ROLES:
         return
     since = None
@@ -1519,7 +1520,7 @@ def _require_predecessor_result(args, task, profile, *, delivery=False):
         return
     latest, latest_at, done = None, since, set()
     previous_round = model_route.repair_round(task) - 1 if delivery else None
-    previous_attempted = previous_launched = False
+    previous, replaced = {}, set()
     try:
         with open(common.ledger_path(), "rb") as handle:
             if delivery:
@@ -1530,18 +1531,22 @@ def _require_predecessor_result(args, task, profile, *, delivery=False):
                 if ledger.final_outcome(row):
                     done.add(row.get("dispatch"))
                 launched = ledger.launch_event(row)
-                if (delivery and row.get("repair_round") == previous_round and row.get("quota_task") == task.get("id")
-                        and row.get("item") in (args.item, str(args.item)) and row.get("lineage") == lineage):
-                    previous_attempted |= row.get("dispatch_event") == "dispatch_attempt"
-                    previous_launched |= launched
-                if (launched and row["role"] in ledger.WRITER_ROLES
-                        and ledger.work_key(row) == (str(args.item), lineage)
-                        and (opened := ledger.timestamp(row["ts"])) and (latest_at is None or opened >= latest_at)):
+                if not (launched and row["role"] in ledger.WRITER_ROLES
+                        and ledger.work_key(row) == (str(args.item), lineage)):
+                    continue
+                if delivery and (row.get("repair_round") or 0) == previous_round:   # round 0 rows have no such field
+                    previous[row["dispatch"]] = row
+                    replaced.add(row.get("retry_of"))   # a handoff starts only after the old writer is proved gone
+                if (opened := ledger.timestamp(row["ts"])) and (latest_at is None or opened >= latest_at):
                     latest, latest_at = row, opened
     except FileNotFoundError:
-        return  # No launch to close on a new ledger.
-    if previous_attempted and not previous_launched:
-        raise DispatchError(f"previous repair round {previous_round} has no confirmed launch; inspect Orca before retrying")
+        if not delivery:
+            return  # No launch to close on a new ledger.
+    if delivery:
+        if not previous:
+            raise DispatchError(f"no worker started; previous repair round {previous_round} of lineage {lineage!r} has no "
+                                "confirmed launch in the ledger; inspect Orca before retrying, or ask the owner for this round")
+        latest = next((row for key, row in previous.items() if key not in done | replaced), latest)
     if latest is None or latest["dispatch"] in done:
         return
     state = ledger.dispatch_state(latest)

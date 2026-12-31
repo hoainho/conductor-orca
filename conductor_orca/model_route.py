@@ -169,8 +169,10 @@ def audit_history(task, profile, item, path=None):
     return latest, flags, observed, sibling_permission and "new_permission" not in flags
 
 
-def audited_tags(task, profile, item, path=None):
-    """Every tag the route log holds for this task ID or lineage on the item, including tags a later request dropped."""
+def audited_tags(task, profile, item, path=None, *, whole_item=False):
+    """Every tag the route log holds for this task ID or lineage on the item, including tags a later request dropped.
+
+    whole_item also takes the tags of every other task on the item."""
     task_id, lineage, tags = task.get("id"), task_lineage(task), set()
     for row in audit_rows(profile, item, path or default_log_path()):
         audited = row["task"]
@@ -179,7 +181,7 @@ def audited_tags(task, profile, item, path=None):
         except ValueError:
             audited_lineage = None  # Malformed history cannot narrow the scope.
         same_task = task_id and audited.get("id") == task_id
-        if lineage is None or audited_lineage is None or audited_lineage == lineage or same_task:
+        if whole_item or lineage is None or audited_lineage is None or audited_lineage == lineage or same_task:
             tags.update(audited.get("tags") or ())
     return tags
 

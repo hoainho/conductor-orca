@@ -280,8 +280,8 @@ def _item_show(orca, item, after=None):
     return reply["result"]
 
 
-def _item_events(orca, item, *, strict=False):
-    """Every event of the item, oldest first. `item show` returns one page; `nextCursor` says there are more."""
+def _item_pages(orca, item, *, strict=False):
+    """Every page of the item, oldest events first. `item show` returns one page; `nextCursor` says there are more."""
     after, asked = None, set()
     while True:
         result = _item_show(orca, item, after)
@@ -291,7 +291,7 @@ def _item_events(orca, item, *, strict=False):
                        or after is not None and not events
                        or cursor is not None and (not events or cursor != events[-1]["id"])):
             raise DecisionError("unclear Orca item event page")
-        yield from events
+        yield result
         if not events or not cursor:
             return
         after = events[-1]["id"]
@@ -300,6 +300,11 @@ def _item_events(orca, item, *, strict=False):
                 raise DecisionError("unclear Orca item event cursor")
             return
         asked.add(after)
+
+
+def _item_events(orca, item, *, strict=False):
+    for page in _item_pages(orca, item, strict=strict):
+        yield from page["events"]
 
 
 def _owner_event(item, event_id):
@@ -347,7 +352,7 @@ def _writer_family(task, rules):
     return model["family"]
 
 
-def _require_approval_scope(task, role, selector, rules, profile, item):
+def _require_approval_scope(task, role, selector, rules, profile, item, *, whole_item=False):
     restricted = set(rules.get("high_risk_tags", ())) - RUN_RISK_TAGS
     if blocked := restricted.intersection(task.get("tags") or ()):
         raise DecisionError("risk tags reserved for the owner: " + ", ".join(sorted(blocked)))
@@ -356,7 +361,7 @@ def _require_approval_scope(task, role, selector, rules, profile, item):
         raise DecisionError(f"{role} requires a known writer of another model family")
     # A later request can drop a restricted tag without clearing the earlier audit.
     try:
-        history = model_route.audited_tags(task, profile, item)
+        history = model_route.audited_tags(task, profile, item, whole_item=whole_item)
     except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
         raise DecisionError("could not verify audited risk tags") from exc
     if blocked := restricted & history:
@@ -455,7 +460,8 @@ def _verified_standing_binding(binding, route, item, rules, profile):
     try:
         if requires_exact_lane(route["role"], selector):
             return None
-        _require_approval_scope(task, route["role"], selector, rules, profile, item)
+        # A delivery grant names no lineages, so a restricted tag on any task of the item turns it off for that item.
+        _require_approval_scope(task, route["role"], selector, rules, profile, item, whole_item="items" in binding)
         if not _run_event_free(binding) or not run_approval_current(binding) or run_time_left(binding) <= 0:
             return None
     except (DecisionError, OSError, ValueError, AttributeError, KeyError, TypeError):
@@ -516,17 +522,32 @@ def _delivery_grant(approval):
     return None
 
 
-def verify_delivery_item(item):
+_CLOSED_STATUSES, _OPEN_STATUSES = ("done", "canceled"), ("planned", "in_progress", "waiting", "needs_you")
+
+
+def verify_delivery_item(item, grant_event):
+    """The item is open now and was never closed after the owner's comment: the first Done or Canceled ends the grant."""
     orca = os.environ.get("ORCA") or os.environ.get("ORCA_CLI_COMMAND") or "orca"
+    status = closed = None
     try:
-        shown = _item_show(orca, item)["item"]
-        status = shown.get("status") if type(shown["number"]) is int else None
-    except (DecisionError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        status = None
-    if status in ("done", "canceled"):
+        for page in _item_pages(orca, item, strict=True):
+            status = page["item"].get("status")
+            for event in page["events"]:
+                # Orca numbers events across all items, so this also orders a comment made on another item.
+                if event["kind"] == "status" and int(event["id"].removeprefix("e")) > int(grant_event[1:]):
+                    target = event["data"]["to"]
+                    if target not in _CLOSED_STATUSES + _OPEN_STATUSES:
+                        raise DecisionError("unclear Orca item status event")
+                    if target in _CLOSED_STATUSES:
+                        closed = closed or target
+    except (DecisionError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        status = closed = None
+    if status in _CLOSED_STATUSES:
         raise DecisionError(f"covered item {item} is {status}")
-    if status not in ("planned", "in_progress", "waiting", "needs_you"):
+    if status not in _OPEN_STATUSES:
         raise DecisionError(f"could not verify that covered item {item} is open in Orca")
+    if closed:
+        raise DecisionError(f"covered item {item} was {closed} after the owner's comment; reopening it does not renew the grant")
 
 
 def standing_delivery_approval(approval, route, item, rules, profile):
@@ -539,7 +560,7 @@ def standing_delivery_approval(approval, route, item, rules, profile):
     binding = _verified_standing_binding(dict(grant, round=number), route, item, rules, profile)
     if binding is not None:
         try:
-            verify_delivery_item(item)
+            verify_delivery_item(item, binding["event"])
         except DecisionError:
             return None
         if run_time_left(binding) > 0:
@@ -549,7 +570,7 @@ def standing_delivery_approval(approval, route, item, rules, profile):
 
 def verify_delivery_current(profile, item, binding):
     """Recheck live item and profile after setup; the binding is not a cached permission to launch."""
-    verify_delivery_item(item)
+    verify_delivery_item(item, binding["event"])
     grant = _delivery_grant(common.load_active_profile(profile).get(DELIVERY_APPROVAL))
     if grant is None or dict(grant, round=binding["round"]) != binding:
         raise DecisionError("the profile's standing delivery approval was removed or changed")
