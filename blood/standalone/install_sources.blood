@@ -10,30 +10,19 @@ fn source_seal(ws:str,ids:Vec<str>) -> str {
     let payload=std.text.join(ids,"\n")
     "v1\n$ws\n${install_hash("$ws\n$payload")}\n$payload"
 }
-fn source_receipt(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,model:str,work:IndexWork) -> SourceProof needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
-    let ids=work.files.clone()
-    for row in work.rows { ids.push(install_hash("$model\n$ws\n${row.key}")) }
-    ids.sort()
-    let proof=SourceProof { next:source_seal(ws,ids) }
-    let tracked=sweep_present(mark,".blood-sources")?
+// Check the receipt and matching generation before considering
+// any retired worktree. Membership is for exact immutable event IDs only.
+fn source_prior(mark:std.os.DirFd,dir:std.os.DirFd,ws:str) -> SourceProof needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let proof=SourceProof {}
     let warning=source_warning()
-    for name in sweep_names(dir)? {
-        // Prior packages already carry scoped active vector IDs. Temporary
-        // and retired files never establish record membership.
-        if name.len()==64 && matches("^[0-9a-f]{64}\\z",name) {
-            upgrade_check(ids.contains(name),warning)?
-            if !tracked { proof.confirmed.push(name.clone()) }
-        }
-        if name.starts_with(".covered-") { upgrade_check(tracked,warning)? }
-    }
-    if !tracked { return proof }
     proof.previous=upgrade_file(mark,".blood-sources",384)?
     let parts=proof.previous.split("\n")
     upgrade_check(parts.len()>=4 && parts.len()<=520,warning)?
+    let seen=Set.new<str>()
     for i in 3..parts.len() {
         let id=parts[i].clone()
         if parts.len()==4 && id=="" { break }
-        upgrade_check(ids.contains(id) && !proof.confirmed.contains(id),warning)?
+        upgrade_check(seen.insert(id.clone()),warning)?
         proof.confirmed.push(id)
     }
     upgrade_check(proof.previous==source_seal(ws,proof.confirmed),warning)?
@@ -42,6 +31,31 @@ fn source_receipt(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,model:str,work:Index
         let name=".covered-$stamp"
         upgrade_check(sweep_present(dir,name)? && upgrade_file(dir,name,384)?==stamp,warning)?
     }
+    proof
+}
+fn source_receipt(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,model:str,work:IndexWork) -> SourceProof needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let ids=work.files.clone()
+    for row in work.rows { ids.push(install_hash("$model\n$ws\n${row.key}")) }
+    ids.sort()
+    let present=Set.new<str>()
+    for id in ids { let _=present.insert(id.clone()) }
+    let proof=SourceProof { next:source_seal(ws,ids) }
+    let tracked=sweep_present(mark,".blood-sources")?
+    let warning=source_warning()
+    for name in sweep_names(dir)? {
+        // Prior packages already carry scoped active vector IDs. Temporary
+        // and retired files never establish record membership.
+        if name.len()==64 && matches("^[0-9a-f]{64}\\z",name) {
+            upgrade_check(present.contains(name),warning)?
+            if !tracked { proof.confirmed.push(name.clone()) }
+        }
+        if name.starts_with(".covered-") { upgrade_check(tracked,warning)? }
+    }
+    if !tracked { return proof }
+    let prior=source_prior(mark,dir,ws)?
+    proof.previous=prior.previous.clone()
+    proof.confirmed=prior.confirmed.clone()
+    for id in proof.confirmed { upgrade_check(present.contains(id),warning)? }
     proof
 }
 
