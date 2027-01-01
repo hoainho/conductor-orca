@@ -1,0 +1,33 @@
+{
+  "binary": "b3730557b4990ca1d98f38041f39832652bf835808bd78425d353f4955b0d1cf",
+  "main": {
+    "blank8190_lf0": 0,
+    "blank8190_lf1": 0,
+    "blank8191_lf0": 0,
+    "blank8191_lf1": 0,
+    "blank8192_lf0": 0,
+    "blank8192_lf1": 0,
+    "rows8192_lf0": 0,
+    "over_capacity_checks": 20,
+    "rows8192_lf1": 0,
+    "rows8193_lf0": 0,
+    "rows8193_lf1": 0,
+    "rows8194_lf0": 2,
+    "rows8194_lf1": 2
+  },
+  "v9": {
+    "blank8190_lf0": 0,
+    "blank8190_lf1": 0,
+    "blank8191_lf0": 0,
+    "blank8191_lf1": 0,
+    "blank8192_lf0": 0,
+    "blank8192_lf1": 0,
+    "rows8192_lf0": 0,
+    "over_capacity_checks": 20,
+    "rows8192_lf1": 0,
+    "rows8193_lf0": 0,
+    "rows8193_lf1": 0,
+    "rows8194_lf0": 2,
+    "rows8194_lf1": 2
+  }
+}

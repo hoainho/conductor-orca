@@ -1,0 +1,16 @@
+{
+  "commit": "bede62279e88337d4e54f625101450223e9c73f9",
+  "compiler_archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+  "dependencies_sha256": {
+    "libpcre2-8.a": "37e295c6b047ed5b580783a2f9ada7158cfe88d15f583c2294c98bf85309c62d",
+    "libyaml.a": "8a4f5d5e1fb666837ef1913d12efcc8abcb858e11b34f437e641887413dabd7a",
+    "pcre2.h": "f8c5187bc3abd8e0478bf29e812355b3e3b2c6bfdaa4d7c4c044ac7ddac8636f",
+    "yaml.h": "d5393735cb0a7f3affe718f68906f382fa98697d902f19f28b36041f96715129"
+  },
+  "executable_sha256": "b3730557b4990ca1d98f38041f39832652bf835808bd78425d353f4955b0d1cf",
+  "guide_sha256": "0140d8f060f0aadc1131bf24d281a54b87306ff712c42f86446aa9dcff06de4f",
+  "profile": "conductor.main --offline --release",
+  "schema_version": 1,
+  "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+  "tree": "fc7aebd562497f1fcf38f2536bc0b15319d51f92"
+}

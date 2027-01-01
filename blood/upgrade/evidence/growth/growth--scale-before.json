@@ -1,0 +1,21 @@
+{
+  "binary": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+  "main": {
+    "initial": 512,
+    "initial_ms": 10977.986292,
+    "append": 0,
+    "rows": 513,
+    "retry": 2,
+    "recall": 2,
+    "status": 2
+  },
+  "v9": {
+    "initial": 512,
+    "initial_ms": 16651.850167,
+    "append": 0,
+    "rows": 513,
+    "retry": 2,
+    "recall": 2,
+    "status": 2
+  }
+}

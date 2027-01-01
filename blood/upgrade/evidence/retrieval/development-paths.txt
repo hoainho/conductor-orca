@@ -1,0 +1,7 @@
+blood/standalone/install_index.blood
+blood/standalone/install_rank.blood
+blood/standalone/install_refresh.blood
+blood/standalone/install_topics.blood
+blood/upgrade/conditions.py
+blood/upgrade/guide.md
+blood/upgrade/intent_cases.py

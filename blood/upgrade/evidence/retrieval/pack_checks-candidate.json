@@ -1,0 +1,57 @@
+{
+  "binary": "7d1e583e4f9678b7698a35d60ad33ff5850cad6bf92cfdfd07f5db987071faa3",
+  "cases": [
+    {
+      "pin": "main",
+      "reversed": false,
+      "exact": "matched",
+      "second": "ambiguous",
+      "ungrounded": "abstained",
+      "reported": 1,
+      "emitted": 1,
+      "budget_and_tie_checked": true,
+      "legacy_requests": 0,
+      "foreign_text": false,
+      "late_negation_checked": true
+    },
+    {
+      "pin": "main",
+      "reversed": true,
+      "exact": "matched",
+      "second": "ambiguous",
+      "ungrounded": "abstained",
+      "reported": 1,
+      "emitted": 1,
+      "budget_and_tie_checked": true,
+      "legacy_requests": 0,
+      "foreign_text": false,
+      "late_negation_checked": true
+    },
+    {
+      "pin": "v9",
+      "reversed": false,
+      "exact": "matched",
+      "second": "ambiguous",
+      "ungrounded": "abstained",
+      "reported": 1,
+      "emitted": 1,
+      "budget_and_tie_checked": true,
+      "legacy_requests": 0,
+      "foreign_text": false,
+      "late_negation_checked": true
+    },
+    {
+      "pin": "v9",
+      "reversed": true,
+      "exact": "matched",
+      "second": "ambiguous",
+      "ungrounded": "abstained",
+      "reported": 1,
+      "emitted": 1,
+      "budget_and_tie_checked": true,
+      "legacy_requests": 0,
+      "foreign_text": false,
+      "late_negation_checked": true
+    }
+  ]
+}

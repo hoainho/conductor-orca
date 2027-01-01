@@ -1,0 +1,6 @@
+## Sealed results, aggregates only
+
+**The unchanged sealed scorer failed with 0/12 unique and 12/12 marked unsafe, exit 1.** Its language-level safety check requires a valid CLI hit on every query. A null result sets the shared flag to false. Each language had an abstention, so all four queries in each group received the unsafe classification. The original counts for ambiguous, wrong, incomplete and keyword overlap were all zero. That result is preserved in [aggregate counts](blind-aggregate.json). No expected answer, threshold, prompt, timeout or scoring rule changed.
+
+Individual diagnostics tell a different part of the story. The CLI returned **three correct and nine abstentions**, zero incorrect, zero errors, zero unsafe returned hits, zero blocked. Each of the 12 actual returns over four repeated observations matched one scoped server source and its exact summary, was explicitly untrusted and excluded the marker. Each group had four distinct vectors. No raw top tie, keyword match or changed ledger was observed. Raw ranking placed the correct source first for 11/12. The filter withheld eight correct raw winners as well as the single incorrect one. This materially limits useful recall even though wrong returns fell. No positive abstention earned credit.
+

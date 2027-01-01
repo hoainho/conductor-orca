@@ -1,0 +1,53 @@
+{
+  "binary": "b3730557b4990ca1d98f38041f39832652bf835808bd78425d353f4955b0d1cf",
+  "main": {
+    "initial": 512,
+    "initial_ms": 14939.330542,
+    "513": {
+      "recall_ms": 148.754084,
+      "proof": [
+        513,
+        0,
+        513,
+        2
+      ],
+      "verify_ms": 6590.089667
+    },
+    "640": {
+      "recall_ms": 163.0125,
+      "proof": [
+        640,
+        0,
+        640,
+        2
+      ],
+      "verify_ms": 8262.311333
+    },
+    "missing_last_source": "refused"
+  },
+  "v9": {
+    "initial": 512,
+    "initial_ms": 12835.080125,
+    "513": {
+      "recall_ms": 168.836041,
+      "proof": [
+        513,
+        0,
+        513,
+        2
+      ],
+      "verify_ms": 5060.781792
+    },
+    "640": {
+      "recall_ms": 186.847208,
+      "proof": [
+        640,
+        0,
+        640,
+        2
+      ],
+      "verify_ms": 6106.369708
+    },
+    "missing_last_source": "refused"
+  }
+}

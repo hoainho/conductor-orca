@@ -31,13 +31,15 @@ def typed(c):
                 f.write(wire(dict(kind=kind,fact=fact,topic=topic,approved=True))+b"\n")
 
 
-def bank(c, count=8194, scoped=False):
+def bank(c, count=8194, scoped=False, controls=False):
     """Keep the two genuine historical rows. Generate once, validate all with the pinned schema."""
     rows=c.ledger.read_bytes().splitlines()
     check(len(rows)==2,"seed")
     seed=json.loads(rows[0])
     for i in range(2,count):
         row=dict(seed,item=90000+i,dispatch="ctx_capacity_"+str(i))
+        if controls and i in (4096,8192):
+            row["outcome"]="failed" if i==4096 else "abandoned"
         if scoped and i>=3:
             row["worktree_path"]=str(c.root/"unregistered")
         rows.append(wire(row))

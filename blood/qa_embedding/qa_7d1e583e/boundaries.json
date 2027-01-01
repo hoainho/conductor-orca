@@ -1,0 +1,349 @@
+{
+  "binary": "7d1e583e4f9678b7698a35d60ad33ff5850cad6bf92cfdfd07f5db987071faa3",
+  "healthy": {
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "second": {
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "B1"
+      ],
+      "exact": [
+        "B1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "B1"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "B1"
+      ],
+      "exact": [
+        "B1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "B1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "nested": {
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "outside": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "other_cwd": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "wrong_profile": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "index_missing": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "wrong_binding": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "proof_missing": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "restored": {
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "restarted": {
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "A1"
+      ],
+      "exact": [
+        "A1"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "A1"
+      ]
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "mapping_missing": {
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "calls": 0,
+    "unchanged": true
+  },
+  "missing": {
+    "codes": [
+      1,
+      1,
+      3
+    ],
+    "hit": null,
+    "error": "NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.",
+    "unchanged": true
+  }
+}

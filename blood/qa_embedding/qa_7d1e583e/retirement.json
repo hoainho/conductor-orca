@@ -1,0 +1,393 @@
+{
+  "binary": "7d1e583e4f9678b7698a35d60ad33ff5850cad6bf92cfdfd07f5db987071faa3",
+  "active_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "memory": {
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "deferred": 0,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "active": {
+    "recall": 0,
+    "verify": 0,
+    "status": 0,
+    "hit": [
+      "linked"
+    ],
+    "has_hit": true,
+    "reason": "matched",
+    "error": null,
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    }
+  },
+  "retired": {
+    "recall": 0,
+    "verify": 0,
+    "status": 0,
+    "hit": [
+      "linked"
+    ],
+    "has_hit": true,
+    "reason": "matched",
+    "error": null,
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    }
+  },
+  "retired_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "memory": {
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "deferred": 0,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "retired_unchanged": true,
+  "reused": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "memory": {
+      "discovered": 3,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 1,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "deferred": 0,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "same_server": true,
+  "still_linked": {
+    "recall": 0,
+    "verify": 0,
+    "status": 0,
+    "hit": [
+      "linked"
+    ],
+    "has_hit": true,
+    "reason": "matched",
+    "error": null,
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    }
+  },
+  "still_original": {
+    "recall": 0,
+    "verify": 0,
+    "status": 0,
+    "hit": [
+      "original"
+    ],
+    "has_hit": true,
+    "reason": "matched",
+    "error": null,
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "original"
+      ],
+      "exact": [
+        "original"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "original"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "original"
+      ],
+      "exact": [
+        "original"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "original"
+      ]
+    }
+  },
+  "foreign_omitted": true,
+  "changed": {
+    "recall": 2,
+    "verify": 1,
+    "status": 2,
+    "hit": [],
+    "has_hit": false,
+    "reason": null,
+    "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "install": 2,
+    "intact_after": true
+  },
+  "omitted": {
+    "recall": 2,
+    "verify": 1,
+    "status": 2,
+    "hit": [],
+    "has_hit": false,
+    "reason": null,
+    "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [],
+      "exact": [],
+      "sources": 0,
+      "canary": false,
+      "warning": false,
+      "summaries": []
+    },
+    "install": 2,
+    "intact_after": true
+  },
+  "recovered": {
+    "recall": 0,
+    "verify": 0,
+    "status": 0,
+    "hit": [
+      "linked"
+    ],
+    "has_hit": true,
+    "reason": "matched",
+    "error": null,
+    "docs": 2,
+    "mappings": 2,
+    "unchanged": true,
+    "direct": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    },
+    "installed": {
+      "rc": 0,
+      "ids": [
+        "linked"
+      ],
+      "exact": [
+        "linked"
+      ],
+      "sources": 1,
+      "canary": false,
+      "warning": true,
+      "summaries": [
+        "linked"
+      ]
+    }
+  },
+  "audit": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21125,
+    "state_bytes": 1683,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999796791232,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  }
+}

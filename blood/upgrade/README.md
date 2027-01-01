@@ -1,5 +1,9 @@
 # Conductor trên Blood và NanoBrain bắt buộc · 01/01/2027
 
+## Cập nhật kiểm tra bản f1ef88b9 · 01/01/2027
+
+**Giữ phát hành.** [Kết quả truy xuất, lịch sử và quyền truy cập](evidence/retrieval/report-vi.md) · [Cách tái lập](evidence/retrieval/reproduce.md) · [Mã băm bản dựng](evidence/retrieval/candidate-build.json). So với 3098341a, CLI và context-pack trên 18 truy vấn công khai tăng từ 12 lên 16 trường hợp đúng. Hai câu có đáp án vẫn chưa tìm được. Mỗi bản đạt 11/13 ở bước xếp hạng gốc. Kiểm tra này chỉ dùng dự án giả lập, chưa thay thế đánh giá độc lập, kiểm tra UID macOS hay điểm vận hành thực tế. Các mục bên dưới ghi lại từng giai đoạn cũ.
+
 ## Bổ sung kiểm tra khôi phục và phân tách dự án · 4a277742
 
 **Tạm giữ phát hành.** Bốn commit cục bộ sau `133c1399` là `d9456ad3`, `98bc35ef`, `b76b15eb` và `c3d0f20e`. [Bản dựng và mã băm](evidence/review/build.json) · [22 tệp sửa](evidence/review/delta.txt) · [167 tệp so với v9](evidence/review/sources.txt) · [Lệnh tái lập](evidence/review/reproduce.md). Dựng từ main sạch `844e5a04` cộng phần chênh lệch của nhánh này, ops từ `61b118af` và 4 tệp khôi phục từ `fc63d82e`, giữ riêng nhánh status của tôi. Chưa ghép thay đổi quota và đóng gói của các nhóm khác. Blood 0.0.29 check đạt, test 7/7, lint trả 0 với 235 khuyến nghị, liên kết có 52 cảnh báo nhắm macOS 15. Tất cả trên macOS 27.2.1 arm64, đầu vào tổng hợp, tiến trình Blood bị chặn Python. Không có bằng chứng phát hành trên phiên bản khác.

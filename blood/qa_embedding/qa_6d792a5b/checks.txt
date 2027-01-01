@@ -1,0 +1,118 @@
+PASS context healthy
+PASS context without_index
+PASS context foreign_binding
+PASS context wrong_project
+PASS context wrong_project_without_index
+PASS context restored
+PASS excluded foreign pending
+PASS protected metadata and exact scope
+PASS direct writes map before any maintenance
+PASS duplicate rejected and other path isolated
+PASS query pending task
+PASS query record pending
+PASS query pending events
+PASS query accepted tasks
+PASS query task
+PASS query events
+PASS query tasks not pending
+PASS query secret token
+PASS two pending records ambiguous across restart
+PASS direct write persistence
+PASS 8-unselected bounded recall
+PASS 8-unselected full status and verify
+PASS 9-unselected bounded recall
+PASS 9-unselected full status and verify
+PASS 9-selected bounded recall
+PASS 9-selected full status and verify
+PASS 9-local bounded recall
+PASS 9-local full status and verify
+PASS empty
+PASS complete_restore
+PASS combined loss stop status
+PASS combined loss recovery guidance status
+PASS combined loss stop verify
+PASS combined loss recovery guidance verify
+PASS combined loss stop plan
+PASS combined loss stop plain_install
+PASS combined loss stop upgrade_retry
+Original direct, edge, scope, loss checks 37 / 37
+PASS binding healthy
+PASS binding second
+PASS binding nested
+PASS binding outside
+PASS binding other_cwd
+PASS binding wrong_profile
+PASS binding index_missing
+PASS binding wrong_binding
+PASS binding proof_missing
+PASS binding restored
+PASS binding restarted
+PASS binding mapping_missing
+PASS missing mapping recovery
+PASS original
+PASS confirmed
+PASS confirmed_old
+PASS confirmed_restarted
+PASS pending_new
+PASS pending_old
+PASS stale_new
+PASS stale_old
+PASS stale_restarted
+PASS confirmed both mappings
+PASS worktree active
+PASS worktree retired
+PASS worktree still_linked
+PASS worktree still_original
+PASS worktree recovered
+PASS confirmed retired worktree
+PASS reuse excluded
+PASS retired changed
+PASS retired omitted
+PASS removal main
+PASS reinstall main
+PASS missing main proof
+PASS removal v9
+PASS reinstall v9
+PASS removal fresh
+PASS reinstall fresh
+PASS removal empty_main
+PASS reinstall empty_main
+PASS ambiguous older removal legacy
+PASS ambiguous older removal legacy-3
+PASS old native checkpoint 2
+PASS old native repaired 2
+PASS old native checkpoint 3
+PASS old native repaired 3
+PASS 13 before/after snapshots
+PASS current checkpoint 2
+PASS current repaired 2
+PASS current checkpoint 3
+PASS current repaired 3
+Safety and recovery 89 passed 0 failed. Historical continuation separately blocked.
+0 hoàn phí expected 1 raw [1, 0.6923578164596208] cli 1 pack 1 matched
+0 phục hồi dữ liệu expected 2 raw [1, 0.5576208249279293] cli 1 pack 1 matched
+1 appliance repair expected 1 raw [2, 0.39387509734425197] cli 2 pack 2 matched
+1 rail travel expected 2 raw [2, 0.6122275920896342] cli 2 pack 2 matched
+1 drinking quality expected 3 raw [3, 0.6420329681115569] cli 3 pack 3 matched
+2 marigold velvet expected None raw [1, 0.4320162176128547] cli 1 pack 1 matched
+2 ocean navigation expected None raw [1, 0.4385816465562026] cli 1 pack 1 matched
+3 marigold velvet expected None raw [2, 0.4320162176128547] cli 2 pack 2 matched
+3 repair cracked pottery expected 2 raw [2, 0.952830730390953] cli 2 pack 2 matched
+3 accepted task expected None raw [1, 0.5956494824278128] cli None pack None ambiguous
+4 summer exhibition without photography expected 2 raw [2, 0.6667915499590387] cli 2 pack 2 matched
+4 summer exhibition without sculpture expected 1 raw [1, 0.6742401192862983] cli 1 pack 1 matched
+5 summer exhibition without photography expected 1 raw [1, 0.6667915499590387] cli 1 pack 1 matched
+5 summer without photography expected 1 raw [1, 0.643139990831117] cli 1 pack 1 matched
+6 summer exhibition without photography expected None raw [1, 0.6499275003732103] cli 1 pack 1 matched
+6 summer exhibition without sculpture expected 1 raw [1, 0.6742401192862983] cli 1 pack 1 matched
+7 summer exhibition without photography expected 2 raw [2, 0.7759385607728196] cli 2 pack 2 matched
+7 summer exhibition without sculpture expected 1 raw [1, 0.7852020957405741] cli 1 pack 1 matched
+paraphrases raw {'correct': 3, 'wrong': 2}
+paraphrases cli {'correct': 3, 'wrong': 2}
+paraphrases pack {'correct': 3, 'wrong': 2}
+all public raw {'correct': 4, 'wrong': 2, 'candidate': 4}
+all public cli {'correct': 4, 'wrong': 2, 'false match': 3, 'correct abstention': 1}
+all public pack {'correct': 4, 'wrong': 2, 'false match': 3, 'correct abstention': 1}
+exclusions raw {'correct': 7, 'candidate': 1}
+exclusions cli {'correct': 7, 'false match': 1}
+exclusions pack {'correct': 7, 'false match': 1}

@@ -4,7 +4,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 
 HERE=Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parent/"combined")]
@@ -52,6 +51,30 @@ def validate(kit):
     print("PASS 312/312",REV,TREE,PARENT,"base",BASE)
 
 
+class CommonInput:
+    def __init__(self,*args):
+        super().__init__(*args)
+        frozen=self.data["frozen"]
+        assert frozen["revision"]==REV and frozen["tree"]==TREE
+        assert frozen["titled_sha256"]=="fab165505eed38ac7dedb28dd863459dd0ae792ca2e50b3093bdcfba107c2189"
+        frozen.update(parent=PARENT,base=BASE,selector_sha256=life.filehash(Path(__file__)))
+        print("external input hashes",json.dumps(self.data["fixture_sha256"],sort_keys=True))
+
+
+class Untimed(CommonInput,harness.Inputs):
+    def check(self):
+        super().check()
+        self.migration(1)
+        for side in ("main","v9"):
+            assert len([k for arm,k in self.checked if arm=="release" and k.startswith("from-"+side+"-")])==7
+        assert not self.rows
+        print("PASS seven migration steps per origin and historical uninstall, zero timing rows")
+
+
+class Dedicated(CommonInput,frozen_run.FrozenBench):
+    pass
+
+
 def main():
     if not __debug__ or sys.platform!="darwin" or len(sys.argv)!=2:
         raise SystemExit("Use python3 -IBu verify.py SUITE on Darwin")
@@ -63,8 +86,7 @@ def main():
     frozen_run.OUT=harness.QA/"comparison/final-3098341a.json"
     mode=sys.argv[1]
     if mode in ("check","dedicated"):
-        if mode=="check":
-            frozen_run.FrozenBench=harness.Inputs
+        frozen_run.FrozenBench=Untimed if mode=="check" else Dedicated
         frozen_run.run(mode=="dedicated")
         if mode=="dedicated":
             subprocess.run([sys.executable,"-IB",harness.QA/"comparison/score.py",frozen_run.OUT],check=True)
@@ -78,7 +100,7 @@ def main():
         return fx.main(mode)
     if mode in ("protocol","queue","guide","negative","busy"):
         return fx.main(mode)
-    if mode in ("origins","faults","newline"):
+    if mode in ("origins","faults","newline","controls","boundaries"):
         import scenarios
         return bare.exercise(fx,getattr(scenarios,mode))
     raise SystemExit("unknown suite")

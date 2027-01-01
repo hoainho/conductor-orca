@@ -1,0 +1,16 @@
+{
+  "binary": "b3730557b4990ca1d98f38041f39832652bf835808bd78425d353f4955b0d1cf",
+  "stale_emitted": false,
+  "direct_legacy_calls": 0,
+  "foreign": false,
+  "retired_status": 0,
+  "after_retirement": "ready",
+  "reused_path": "excluded",
+  "omitted_retired_row": "refused",
+  "recovered": [
+    3,
+    0,
+    3,
+    3
+  ]
+}

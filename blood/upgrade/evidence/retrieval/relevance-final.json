@@ -1,0 +1,1901 @@
+{
+  "binary": "3f7b2512854bbd46e803bfb666d76c5908f57eb3d6c1cca25f51015a0ddf5dec",
+  "cases": [
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        0
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.3988779192372056,
+      "raw": [
+        [
+          0,
+          0.3988671850514105
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        0
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.1611754165562127
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6642083849778531
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.48559661742788873
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.3988779192372056,
+      "raw": [
+        [
+          0,
+          0.3988671850514105
+        ],
+        [
+          1,
+          0.37977584072757886
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6135354724021984,
+      "raw": [
+        [
+          1,
+          0.6135354193961108
+        ],
+        [
+          0,
+          0.3739327889588987
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.1980461016023335
+        ],
+        [
+          0,
+          0.1611754165562127
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6642083849778531
+        ],
+        [
+          1,
+          0.5059313025980504
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.48559661742788873
+        ],
+        [
+          1,
+          0.27982751390016536
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        1
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6135354724021984,
+      "raw": [
+        [
+          1,
+          0.6135354193961108
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        1
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.1980461016023335
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.5059313025980504
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "en",
+      "order": [
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.27982751390016536
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.6135354724021984,
+      "raw": [
+        [
+          1,
+          0.6135354193961108
+        ],
+        [
+          0,
+          0.3739327889588987
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.3988779192372056,
+      "raw": [
+        [
+          0,
+          0.3988671850514105
+        ],
+        [
+          1,
+          0.37977584072757886
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.1980461016023335
+        ],
+        [
+          0,
+          0.1611754165562127
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6642083849778531
+        ],
+        [
+          1,
+          0.5059313025980504
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.48559661742788873
+        ],
+        [
+          1,
+          0.27982751390016536
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        0
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8197314004512988,
+      "raw": [
+        [
+          0,
+          0.8197346078911764
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        0
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.187586025020422
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.3126587242822304
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.5129595953732601
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.8197314004512988,
+      "raw": [
+        [
+          0,
+          0.8197346078911764
+        ],
+        [
+          1,
+          0.39252205027965914
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6537931768007046,
+      "raw": [
+        [
+          1,
+          0.6537951934771882
+        ],
+        [
+          0,
+          0.36031094492380733
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.187586025020422
+        ],
+        [
+          1,
+          0.17337523140995248
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.41355242299175465
+        ],
+        [
+          0,
+          0.3126587242822304
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.5129595953732601
+        ],
+        [
+          1,
+          0.22526731466554328
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        1
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6537931768007046,
+      "raw": [
+        [
+          1,
+          0.6537951934771882
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        1
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.17337523140995248
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.41355242299175465
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "vi",
+      "order": [
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.22526731466554328
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.6537931768007046,
+      "raw": [
+        [
+          1,
+          0.6537951934771882
+        ],
+        [
+          0,
+          0.36031094492380733
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8197314004512988,
+      "raw": [
+        [
+          0,
+          0.8197346078911764
+        ],
+        [
+          1,
+          0.39252205027965914
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.187586025020422
+        ],
+        [
+          1,
+          0.17337523140995248
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.41355242299175465
+        ],
+        [
+          0,
+          0.3126587242822304
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.5129595953732601
+        ],
+        [
+          1,
+          0.22526731466554328
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        0
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8513927992962179,
+      "raw": [
+        [
+          0,
+          0.8513919277709764
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        0
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.37312029026595783
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6471279638855958
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.516849013344339
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.8513927992962179,
+      "raw": [
+        [
+          0,
+          0.8513919277709764
+        ],
+        [
+          1,
+          0.48593654696021393
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.4733947706660143,
+      "raw": [
+        [
+          0,
+          0.5299362947803528
+        ],
+        [
+          1,
+          0.4734060390980829
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.37312029026595783
+        ],
+        [
+          1,
+          0.352205666496925
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6471279638855958
+        ],
+        [
+          1,
+          0.44486013377151734
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.516849013344339
+        ],
+        [
+          1,
+          0.2880275970661913
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        1
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.4733947706660143,
+      "raw": [
+        [
+          1,
+          0.4734060390980829
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        1
+      ],
+      "case": 1,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.352205666496925
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.44486013377151734
+        ]
+      ]
+    },
+    {
+      "phase": "sparse",
+      "lang": "mix",
+      "order": [
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.2880275970661913
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.4733947706660143,
+      "raw": [
+        [
+          0,
+          0.5299362947803528
+        ],
+        [
+          1,
+          0.4734060390980829
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8513927992962179,
+      "raw": [
+        [
+          0,
+          0.8513919277709764
+        ],
+        [
+          1,
+          0.48593654696021393
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.37312029026595783
+        ],
+        [
+          1,
+          0.352205666496925
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6471279638855958
+        ],
+        [
+          1,
+          0.44486013377151734
+        ]
+      ]
+    },
+    {
+      "phase": "pair",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.516849013344339
+        ],
+        [
+          1,
+          0.2880275970661913
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.3988779192372056,
+      "raw": [
+        [
+          0,
+          0.3988671850514105
+        ],
+        [
+          1,
+          0.37977584072757886
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6135354724021984,
+      "raw": [
+        [
+          1,
+          0.6135354193961108
+        ],
+        [
+          0,
+          0.3739327889588987
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.1980461016023335
+        ],
+        [
+          0,
+          0.1611754165562127
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6642083849778531
+        ],
+        [
+          1,
+          0.5059313025980504
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.48559661742788873
+        ],
+        [
+          1,
+          0.27982751390016536
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.6135354724021984,
+      "raw": [
+        [
+          1,
+          0.6135354193961108
+        ],
+        [
+          0,
+          0.3739327889588987
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.3988779192372056,
+      "raw": [
+        [
+          0,
+          0.3988671850514105
+        ],
+        [
+          1,
+          0.37977584072757886
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.1980461016023335
+        ],
+        [
+          0,
+          0.1611754165562127
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6642083849778531
+        ],
+        [
+          1,
+          0.5059313025980504
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "en",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.48559661742788873
+        ],
+        [
+          1,
+          0.27982751390016536
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.8197314004512988,
+      "raw": [
+        [
+          0,
+          0.8197346078911764
+        ],
+        [
+          1,
+          0.39252205027965914
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.6537931768007046,
+      "raw": [
+        [
+          1,
+          0.6537951934771882
+        ],
+        [
+          0,
+          0.36031094492380733
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.187586025020422
+        ],
+        [
+          1,
+          0.17337523140995248
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.41355242299175465
+        ],
+        [
+          0,
+          0.3126587242822304
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.5129595953732601
+        ],
+        [
+          1,
+          0.22526731466554328
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.6537931768007046,
+      "raw": [
+        [
+          1,
+          0.6537951934771882
+        ],
+        [
+          0,
+          0.36031094492380733
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8197314004512988,
+      "raw": [
+        [
+          0,
+          0.8197346078911764
+        ],
+        [
+          1,
+          0.39252205027965914
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.187586025020422
+        ],
+        [
+          1,
+          0.17337523140995248
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          1,
+          0.41355242299175465
+        ],
+        [
+          0,
+          0.3126587242822304
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "vi",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.5129595953732601
+        ],
+        [
+          1,
+          0.22526731466554328
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 0,
+      "want": 0,
+      "actual": 0,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.8513927992962179,
+      "raw": [
+        [
+          0,
+          0.8513919277709764
+        ],
+        [
+          1,
+          0.48593654696021393
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 1,
+      "want": 1,
+      "actual": 1,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.4733947706660143,
+      "raw": [
+        [
+          0,
+          0.5299362947803528
+        ],
+        [
+          1,
+          0.4734060390980829
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.37312029026595783
+        ],
+        [
+          1,
+          0.352205666496925
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6471279638855958
+        ],
+        [
+          1,
+          0.44486013377151734
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        0,
+        1
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.516849013344339
+        ],
+        [
+          1,
+          0.2880275970661913
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 0,
+      "want": 1,
+      "actual": 1,
+      "pack": true,
+      "status": "matched",
+      "cosine": 0.4733947706660143,
+      "raw": [
+        [
+          0,
+          0.5299362947803528
+        ],
+        [
+          1,
+          0.4734060390980829
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 1,
+      "want": 0,
+      "actual": 0,
+      "pack": null,
+      "status": "matched",
+      "cosine": 0.8513927992962179,
+      "raw": [
+        [
+          0,
+          0.8513919277709764
+        ],
+        [
+          1,
+          0.48593654696021393
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 2,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.37312029026595783
+        ],
+        [
+          1,
+          0.352205666496925
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 3,
+      "want": null,
+      "actual": null,
+      "pack": false,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.6471279638855958
+        ],
+        [
+          1,
+          0.44486013377151734
+        ]
+      ]
+    },
+    {
+      "phase": "restart",
+      "lang": "mix",
+      "order": [
+        1,
+        0
+      ],
+      "case": 4,
+      "want": null,
+      "actual": null,
+      "pack": null,
+      "status": "no_informative_match",
+      "cosine": null,
+      "raw": [
+        [
+          0,
+          0.516849013344339
+        ],
+        [
+          1,
+          0.2880275970661913
+        ]
+      ]
+    }
+  ]
+}

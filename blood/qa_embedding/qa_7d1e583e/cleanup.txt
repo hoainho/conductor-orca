@@ -1,0 +1,10 @@
+public 0 /private/tmp/cbnb.bXKItoOW removed 49454 49455
+extra 0 /private/tmp/cbnb.ZdkFZ9YM removed 55497 55498
+boundaries 0 /private/tmp/cbnb.Y67LaCoO removed 54833 54834
+pending 0 /private/tmp/cbnb.NgeWcNYV removed 57506 57507
+retirement 0 /private/tmp/cbnb.eWwdM6s1 removed 59855 59856
+collision 0 /private/tmp/cbnb.jnCY2mTw removed 60854 60855
+paraphrase 0 /private/tmp/cbnb.FBQ1jUX7 removed 65255 65256
+.sealed/blind 1 /private/tmp/cbnb.AUG24Wyt removed 50102 50103
+pack 0 /private/tmp/cbnb.BiRY4hA2 removed 56381 56382
+9 private service roots removed, 18 distinct ports

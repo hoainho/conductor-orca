@@ -1,0 +1,37 @@
+{
+  "active_rows": 5120,
+  "build": "3098341a59d2b6a2170088ad27839026aba8deac",
+  "chunk_ids": 5120,
+  "complete": false,
+  "dimensions": [
+    512,
+    768
+  ],
+  "distinct_f32_values": 39,
+  "distinct_paths": 5120,
+  "document_ids": 5120,
+  "duplicates": 0,
+  "eligible": 8241,
+  "mapping_ids": 5120,
+  "minimum_cosine": 0.9999999748645542,
+  "missing_identities": 3121,
+  "missing_local": 0,
+  "no_active_vector": 0,
+  "projections": 39,
+  "queue": {
+    "embedding_queue_depth": 0,
+    "pg_status": "healthy",
+    "queue_depth": 0,
+    "queue_pending": 0
+  },
+  "recorded_ledger_sha256": "8c12d00c11f7d73affde2462605601cd920b0992016175d5c9cb5bfa0ddbf307",
+  "server_blob_ids": 39,
+  "sorted_mappings_sha256": "661d2ee0fed4fab23aa36caf362c5dd0c8a36cdec3aa3f8d15aeef3694a03ae4",
+  "sorted_values_sha256": "8567cc5d855b847ef5dc7f09a516d332ae69d7a8427eba5f91de43e85ab517e0",
+  "unexpected_or_wrong": 0,
+  "vector_use_histogram": {
+    "1": 38,
+    "5082": 1
+  },
+  "zero_padding_verified": true
+}

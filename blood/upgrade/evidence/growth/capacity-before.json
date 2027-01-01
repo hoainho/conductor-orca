@@ -1,0 +1,91 @@
+{
+  "binary": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+  "main": {
+    "repeated8193_lf0": {
+      "exit": 0,
+      "eligible": 49,
+      "bytes": 1892582
+    },
+    "dense8192_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899643
+    },
+    "dense8193_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899875
+    },
+    "dense8194_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1900107
+    },
+    "repeated8193_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1892583
+    },
+    "dense8192_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899644
+    },
+    "dense8193_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899876
+    },
+    "dense8194_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1900108
+    }
+  },
+  "v9": {
+    "repeated8193_lf0": {
+      "exit": 0,
+      "eligible": 49,
+      "bytes": 1892582
+    },
+    "dense8192_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899643
+    },
+    "dense8193_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899875
+    },
+    "dense8194_lf0": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1900107
+    },
+    "repeated8193_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1892583
+    },
+    "dense8192_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899644
+    },
+    "dense8193_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1899876
+    },
+    "dense8194_lf1": {
+      "exit": 2,
+      "eligible": null,
+      "bytes": 1900108
+    }
+  },
+  "maximum_receipt_layout": {
+    "bytes": 535905,
+    "parts": 8249
+  }
+}

@@ -1,0 +1,18 @@
+boundaries 0 /private/tmp/cbnb.mENRrd22 removed 62807 62808
+direct 0 /private/tmp/cbnb.AXwWPuXw removed 63470 63471
+edge 0 /private/tmp/cbnb.WN98FRc3 removed 53370 53371
+extra-checkpoint 0 /private/tmp/cbnb.rkmu9waG removed 58365 58366
+extra-loss 0 /private/tmp/cbnb.GmZHmL0g removed 52968 52969
+legacy-3 0 /private/tmp/cbnb.Vu91tOtq removed 50578 50579
+legacy 0 /private/tmp/cbnb.O4H1EbgZ removed 56812 56813
+loss 0 /private/tmp/cbnb.gDhGv9dM removed 64515 64516
+native-2 0 /private/tmp/cbnb.uCsHQRs6 removed 58632 58633
+native-3 0 /private/tmp/cbnb.81oXuz6l removed 62936 62937
+pending 0 /private/tmp/cbnb.zFXn4muE removed 59620 59621
+public 0 /private/tmp/cbnb.KmSts67g removed 55209 55210
+removal-no-policy-history 1 /private/tmp/cbnb.caAtCfy8 removed 50726 50727
+removal 0 /private/tmp/cbnb.IF2R997y removed 54933 54934
+retirement 0 /private/tmp/cbnb.JxjCYNVU removed 52879 52880
+scope 0 /private/tmp/cbnb.jCwQmK9h removed 58958 58959
+16 roots absent 32 distinct service/provider ports
+Private extraction removed /private/tmp/qaint-j7P5aAu8

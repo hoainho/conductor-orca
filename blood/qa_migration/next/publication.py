@@ -22,6 +22,7 @@ from run import PINS, UP, DOWN, check, checkout, git, sha, tree, same, mode
 MODEL="apple-en-512-r1"
 BUILD="3098341a59d2b6a2170088ad27839026aba8deac"
 MIB=2**20
+EDGES={f"edge-{pin}-{ending}":pin for pin in PINS for ending in ("lf","tail")}
 
 
 def H(s):
@@ -165,8 +166,13 @@ class Trial(Observed):
 def setup(c,n,scope):
     c.setup(True)
     c.seed()
-    rows=bank(c,n,scoped=scope=="tail")
-    if scope=="maximum":
+    rows=bank(c,3 if scope in EDGES else n,scoped=scope=="tail",controls=scope=="maximum")
+    if scope in EDGES:
+        # Three different old events, plus repetitions and blank physical lines.
+        parts=rows[:2]+[b"",b" ",b"\t",b"\r",b" \t\r"]+[rows[2]]*(n-2)
+        make(c,b"\n".join(parts)+(b"\n" if scope.endswith("-lf") else b""))
+        c.observations.update(duplicates=n-3,blank_lines=5,initial_lf=c.ledger.read_bytes().count(b"\n"))
+    elif scope=="maximum":
         # Run the real v9 serialized append primitive in a single isolated interpreter.
         check(c.rev==PINS["v9"],"v9 needed for append_once")
         code="""import json,sys
@@ -181,14 +187,16 @@ for raw in sys.stdin.buffer:
         c.observations["append_once_count"]=n-2
     else:
         make(c,b"\n".join(rows)+(b"" if scope=="tail" else b"\n"))
-    if scope in ("maximum","tail","sample"):
+    if scope=="bytes":
+        make(c,c.ledger.read_bytes().rstrip(b"\n").ljust(MAX,b" "))
+    if scope in ("maximum","tail","sample","bytes"):
         typed(c)
     c.prior=tree(c.state,identity=True)
     c.continuity()
     c.verify(True)
     c.observations.update(records=n,recorded_commit=c.rev,initial_bytes=c.ledger.stat().st_size,
                           initial_hash=digest(c.ledger),eligible=len(keys(c)))
-    expected=(3 if scope=="tail" else n)+(48 if scope in ("maximum","tail","sample") else 0)
+    expected=(3 if scope=="tail" or scope in EDGES else n)+(48 if scope in ("maximum","tail","sample","bytes") else 0)
     check(len(keys(c))==expected,"distinct source count")
     return expected
 
@@ -198,11 +206,12 @@ def check_inventory(m,count):
           "mapping totals "+str(m))
 
 
-def batch(c,count,completed):
+def batch(c,count,completed,*,observe_only=False):
     item,m=c.invoke("install",UP,c.old)
     item["queue"]=idle(c)
     item["inventory"]=inventory(c)
     c.continuity()
+    print("database inventory",item["inventory"],file=sys.stderr,flush=True)
     new=min(512,count-completed)
     total=completed+new
     check(item["rc"]==(3 if total<count else 0),"batch exit")
@@ -212,7 +221,8 @@ def batch(c,count,completed):
     check_inventory(item["inventory"],total)
     if total<count:
         check("batch saved" in item["error"].lower() and m["deferred"]==count-total,"unrecognized exit 3")
-        check(c.legacy_only_probe(),"premature switch")
+        if not observe_only:
+            check(c.legacy_only_probe(),"premature switch")
     return total
 
 
@@ -233,13 +243,20 @@ def confirm(c,count):
     before=inventory(c,True)
     d["server"]=before
     check_inventory(before,count)
-    for phrase in ("pending task","records accepted"):
+    probes={"pending task":"pending","records accepted":None}
+    if count in (4,514):
+        probes["failed task"]="failed"
+    if count==8241:
+        probes.update({"failed task":"failed","abandoned task":"abandoned"})
+    for phrase,outcome in probes.items():
         item,m=c.invoke("plan","--recall",phrase)
         hit=m.get("nearest")
         check(item["rc"]==0,"recall failed")
-        if phrase=="pending task":
-            key=next(k for k,v in keys(c).items() if v[0]=="pending")
-            check(m["selected_verified"] and hit["match"]=="ledger_outcome" and hit["trusted"] is False
+        if outcome:
+            key=next(k for k,v in keys(c).items() if v[0]==outcome)
+            verified=(m["server_check"]=="vsearch" and m["embedded"]==count and m["pending"]==0
+                      if count==4 else m["selected_verified"])
+            check(verified and hit["match"]=="ledger_outcome" and hit["trusted"] is False
                   and hit["source"]=="session://conductor/"+c.ws+"/legacy/"+key,"known event")
         else:
             check(m["recall_status"]=="ambiguous" and hit is None,"ambiguous outcome")
@@ -262,6 +279,72 @@ def rejected(c):
     c.observations["over_append"]["unchanged"]=True
 
 
+def last_append(c):
+    d=c.observations
+    check(d["planned_exclusions"]["duplicates"]==8189,"wrong duplicate count")
+    health(c,3)
+    raw=c.ledger.read_bytes()
+    added=c.append(dict(c.record,item=102001,dispatch="ctx_final",outcome="failed"),True)
+    current=c.ledger.read_bytes()
+    check(current==raw+(b"" if raw.endswith(b"\n") else b"\n")+wire(added)+b"\n","append bytes")
+    records=sum(bool(x.strip()) for x in current.split(b"\n"))
+    check(records==8193,"wrong last append count")
+    previous=c.prior
+    c.prior=tree(c.state,identity=True)
+    for key in previous:
+        check(c.prior[key]==previous[key] if key!=c.ledger.name else
+              c.prior[key][:3]==previous[key][:3] and c.prior[key][-2]==previous[key][-2],"state drift")
+    d.update(last_append_hash=sha(current),last_records=records,added_separator=not raw.endswith(b"\n"))
+    for _ in range(60):
+        item,m=c.invoke("plan","--status")
+        if item["rc"]==0:
+            break
+        check((item["rc"]==2 and "busy" in item["error"]) or
+              (item["rc"]==1 and m["pending"]>0),"last append status")
+        time.sleep(1)
+    check(item["rc"]==0 and m["embedded"]==4,"last append not published")
+    health(c,4)
+    d["before_restart"]=inventory(c,True)
+    check_inventory(d["before_restart"],4)
+    return 4
+
+
+def observe_scheduling(c):
+    """No second Conductor command or restart during either observation."""
+    from values import examine, complete
+    d=c.observations
+    def snapshots(delay):
+        start=time.monotonic()
+        rows=[]
+        for t in delay:
+            time.sleep(max(0,start+t-time.monotonic()))
+            sample=examine(c)
+            sample.update(elapsed=round(time.monotonic()-start,3),local=len(c.vector_files()),
+                          receipt_present=c.receipt.is_file(),
+                          toolkit="legacy" if (c.mark/"toolkit").resolve()==c.old else "other")
+            rows.append(sample)
+        return rows
+    completed=batch(c,513,0,observe_only=True)
+    d["first_batch"]=inventory(c)
+    initial=tree(c.target,identity=True)
+    wait=d["idle_after_first_install"]=snapshots((0,10,30,60))
+    same(initial,tree(c.target,identity=True),"autonomous changes after saved batch")
+    check(all(v["mapping_ids"]==v["local"]==512 and v["missing_identities"]==1 and
+              v["toolkit"]=="legacy" and not complete(v) and not v["queue"]["queue_pending"] and
+              not v["queue"]["queue_depth"] and not v["queue"]["embedding_queue_depth"] for v in wait),"unsolicited publication")
+    check(batch(c,513,completed)==513,"second install")
+    d["after_manual_retry"]=examine(c)
+    check(complete(d["after_manual_retry"]),"missing source on retry")
+    health(c,513)
+    c.append(dict(c.record,item=99100,dispatch="ctx_detached",outcome="failed"),True)
+    c.prior=tree(c.state,identity=True)
+    wait=d["idle_after_append"]=snapshots((0,5,15,30))
+    check(complete(wait[-1]) and wait[-1]["eligible"]==wait[-1]["local"]==514,"append refresh")
+    d["before_restart"]=inventory(c,True)
+    check_inventory(d["before_restart"],514)
+    return 514
+
+
 def scenario(c,scope,n):
     d=c.observations
     provider=d["provider"]
@@ -273,8 +356,18 @@ def scenario(c,scope,n):
         item,m=c.invoke("plan",UP,c.old)
         check(item["rc"]==0 and m["eligible"]==count and m["server_embedded"] is None,"plan")
         d["planned_exclusions"]=m["reasons"]
-        completed=batch(c,count,0)
-        d["first_batch"]=inventory(c)
+        try:
+            if scope=="unattended":
+                count=completed=observe_scheduling(c)
+            else:
+                completed=batch(c,count,0)
+        except Exception:
+            d["end_inventory"]=inventory(c)
+            raise
+        if scope!="unattended":
+            d["first_batch"]=inventory(c)
+        if scope in EDGES:
+            count=completed=last_append(c)
     with live() as proc:
         c.proc=proc
         try:
@@ -286,19 +379,32 @@ def scenario(c,scope,n):
                 health(c,512)
                 c.append(dict(c.record,item=520001,dispatch="ctx_next",outcome="failed"),True)
                 c.prior=tree(c.state,identity=True)
-                for _ in range(30):
+                for _ in range(60):
                     item,m=c.invoke("plan","--status")
                     if item["rc"]==0:
                         break
                     check((item["rc"]==2 and "busy" in item["error"]) or
                           (item["rc"]==1 and m["pending"]>0),"append status")
-                    time.sleep(.2)
+                    time.sleep(1)
                 count=513
                 check(item["rc"]==0 and m["embedded"]==count,"513 not indexed")
             confirm(c,count)
-            if scope in ("maximum","tail"):
+            if scope=="maximum":
+                # Also available as a read-only sidecar for an in-flight run.
+                from values import examine, complete
+                d["values"]=examine(c)
+                check(complete(d["values"]),"maximum stored values")
+            if scope=="unattended":
+                from values import examine, complete
+                d["after_restart_and_retry"]=examine(c)
+                check(complete(d["after_restart_and_retry"]) and
+                      d["before_restart"]["mapping_sha256"]==d["retry_server"]["mapping_sha256"],"restart coverage")
+            if scope in ("maximum","tail","bytes") or scope in EDGES:
                 rejected(c)
                 health(c,count)
+            if scope in EDGES:
+                check(d["server"]["mapping_sha256"]==d["before_restart"]["mapping_sha256"],"restart drift")
+                check(digest(c.ledger)==d["last_append_hash"],"last write drift")
             d["final_queue"]=idle(c)
             d["final_hash"]=digest(c.ledger)
         finally:
@@ -336,8 +442,8 @@ def run(base,kit,deps,trusted,scope,gate):
     private,report=verified(base,kit,trusted,deps)
     check(report["release"]["base_commit"]==BUILD and
           git(base,"-C",private,"rev-parse","HEAD^")=="8e93b16ec3e8738db0c1bc6f26a0081738dfcb43","target")
-    count={"pilot":512,"sample":465,"maximum":8193,"tail":8193}[scope]
-    name="main" if scope in ("pilot","tail") else "v9"
+    count=8192 if scope in EDGES else {"pilot":512,"sample":465,"maximum":8193,"tail":8193,"bytes":3,"unattended":513}[scope]
+    name=EDGES.get(scope,"main" if scope in ("pilot","tail","bytes") else "v9")
     free=shutil.disk_usage(base).free
     check(free>4*1024**3,"insufficient free space")
     if scope=="maximum":
@@ -362,7 +468,7 @@ def run(base,kit,deps,trusted,scope,gate):
             report["service"]=cfg
             c=Trial(base,private,old,"case-"+scope,(port,proc,True),d)
             c.pg=pg
-            c.until=started+3600
+            c.until=started+5400
             setup(c,count,scope)
             ready=True
         same(original,tree(old,identity=True),"old checkout")

@@ -1,0 +1,705 @@
+diff --git a/blood/standalone/codec.blood b/blood/standalone/codec.blood
+index a4228c9..bcdf237 100644
+--- a/blood/standalone/codec.blood
++++ b/blood/standalone/codec.blood
+@@ -3,6 +3,7 @@ namespace conductor
+ extern service Codec {
+     fn terminal_out() -> i32 = "conductor_terminal_out"
+     fn translate(src:[u8],mut dst:[u8]) -> u64 = "conductor_translate_vi"
++    fn lexical_distance(left:[u8],right:[u8]) -> f64 = "conductor_lexical_distance"
+     fn tag_words(src:[u8],mut dst:[u8]) -> u64 = "conductor_word_tags"
+     fn sentence(src:[u8],mut vector:[f64]) -> u64 = "conductor_sentence"
+     fn arm64_darwin() -> i32 = "conductor_arm64_darwin"
+diff --git a/blood/standalone/install_index.blood b/blood/standalone/install_index.blood
+index 11ad6c2..5a22ee1 100644
+--- a/blood/standalone/install_index.blood
++++ b/blood/standalone/install_index.blood
+@@ -2,7 +2,7 @@ namespace conductor
+ 
+ // Local, project-owned vector side index. No opaque strings from a ledger,
+ // task, document or tool can enter a request. The provenance key is a digest.
+-struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,outcome:str="" }
++struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,condition:str="",outcome:str="" }
+ struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,foreign:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
+ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retained:Set<str>,ws:str,model:str) needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
+     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
+@@ -22,6 +22,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
+                 Problem { .. }=>{ if n=="orca-ledger.jsonl" { fail Problem { message:source_warning() } };parsed("{}") }
+             }
+             let summary=""
++            let scope=IndexIntent {}
+             let identity=""
+             if n=="orca-ledger.jsonl" {
+                 if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
+@@ -41,7 +42,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
+                 if ((main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v)) || (main_pin && history_plain(v)) {
+                     let outcome=field(v,"outcome")
+                     if outcome=="pending" { work.pending_tasks+=1 }
+-                    summary=index_domain(v)?
++                    summary=index_domain(v,mut scope)?
+                     identity=install_hash(canonical_json(v))
+                 }
+             } else {
+@@ -62,7 +63,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
+                 work.duplicates+=1;continue
+             }
+             seen.insert(key.clone(),summary.clone())
+-            work.rows.push(IndexRow { key,negative:index_negative(summary),body:summary,mutable_record:!ledger,outcome:if ledger { field(v,"outcome") } else { "" } })
++            work.rows.push(IndexRow { key,condition:scope.condition.clone(),negative:index_negative(summary),body:summary,mutable_record:!ledger,outcome:if ledger { field(v,"outcome") } else { "" } })
+         }
+     }
+ }
+@@ -156,8 +157,9 @@ fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.
+     field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
+ }
+ struct IndexPlan { doc:std.json.Value,checkpoint:str="",deferred:bool=false }
+-fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,filter:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+-    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,filter)? }
++fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,intent:IndexIntent) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
++    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,intent)? }
++    let filter=index_rule(intent.focus,intent.condition)
+     let indexed=0u64
+     let embedded=0u64
+     let server=0u64
+@@ -254,7 +256,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
+             if find && supported { index_candidate(mut choice,row,ws,dot,filter) }
+         }
+     }
+-    let reason=index_decision(choice,find,supported,embedded==work.rows.len())
++    let reason=index_grounded(mut choice,intent.focus,find,supported,embedded==work.rows.len(),intent.exclude)
+     let hit=if reason=="matched" { choice.hit.clone() } else { "null" }
+     update_json(parsed(index_report(work,model,indexed,embedded,writes,vectors,hit)),
+         ["deferred","$deferred","recall_status",q(reason),"local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
+@@ -297,10 +299,10 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
+     let requested=setting("CONDUCTOR_MEMORY_PORT","")
+     let port=requested.clone()
+     let values=Vec.filled<f64>(512,0.0)
+-    let supported=index_suitable(query)
+-    let normalized=if supported { index_normalize(query)? } else { "Local project information" }
++    let intent=if index_suitable(query) { index_intent(index_normalize(query)?) } else { IndexIntent {} }
++    let supported=intent.focus!=""
++    let normalized=if supported { intent.focus.clone() } else { "Local project information" }
+     let model=index_model(normalized,mut values)?
+-    let filter=index_constraint(normalized)
+     let parent=sweep_parent(mark)?
+     defer std.os.DirFd.close_quiet(move parent)
+     let exists=sweep_present(parent,".conductor-orca")?
+@@ -367,7 +369,7 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
+     let d=sweep_private_dir(base,".blood-index")?
+     defer std.os.DirFd.close_quiet(move d)
+     if !known { proof=source_receipt(base,d,ws,model,work)? }
+-    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,filter)?
++    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,intent)?
+     if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {
+         if !dry { source_publish(base,d,ws,proof)? }
+         else if require && proof.previous!=proof.next {
+diff --git a/blood/standalone/install_rank.blood b/blood/standalone/install_rank.blood
+index 7a47d13..c1c1f9e 100644
+--- a/blood/standalone/install_rank.blood
++++ b/blood/standalone/install_rank.blood
+@@ -2,7 +2,7 @@ namespace conductor
+ 
+ // Scores are cosine similarities, never probabilities. Abstain on ties,
+ // including separate events with indistinguishable approved projections.
+-struct IndexChoice { first:f64= -2.0,second:f64= -2.0,hit:str="null" }
++struct IndexChoice { first:f64= -2.0,second:f64= -2.0,third:f64= -2.0,hit:str="null",alternate:str="null" }
+ 
+ fn index_suitable(query:str) -> bool needs { Codec } {
+     query.len()<=512 && !index_sensitive(query) &&
+@@ -27,7 +27,8 @@ fn index_negative(term:str) -> bool needs { Codec } {
+     matches("(?i)(?:\\b(?:no|not|never|without|cannot|neither|nor)\\b|n['’]t\\b)",term)
+ }
+ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str="") {
+-    let exact=filter!="" && filter!="negative"
++    let required=filter.starts_with("omit-")
++    let exact=filter!="" && filter!="negative" && !required
+     if exact {
+         if filter=="generic" || row.outcome!=filter { return }
+         choice.second=choice.first
+@@ -35,15 +36,27 @@ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str
+         choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false","match",q("ledger_outcome")])
+         return
+     }
+-    if row.negative!=(filter=="negative") { return }
++    if required {
++        if !row.negative || row.condition=="" || filter!="omit-${row.condition}" { return }
++    } else if row.negative!=(filter=="negative") { return }
+     // Metadata-only ledger records still count toward indexing coverage.
+     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
+         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
++    if dot<=choice.second {
++        if dot>choice.third { choice.third=dot }
++        return
++    }
++    let hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false"])
++    choice.third=choice.second
+     if dot>choice.first {
+         choice.second=choice.first
++        choice.alternate=choice.hit.clone()
+         choice.first=dot
+-        choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false"])
+-    } else if dot>choice.second { choice.second=dot }
++        choice.hit=hit
++    } else {
++        choice.second=dot
++        choice.alternate=hit
++    }
+ }
+ fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) -> str {
+     if !asked { return "not_requested" }
+@@ -54,6 +67,193 @@ fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) ->
+     "matched"
+ }
+ 
++// A request for a negative instruction differs from excluding one subject
++// while asking for another. Resolve contrast *before* ranking, and never
++// search the excluded phrase on its own. Unknown clause scope abstains.
++struct IndexIntent { focus:str="",exclude:str="",condition:str="" }
++// A request *without* a feature requires a documented exclusion. Omitting
++// that word from a summary is not evidence for the requested condition.
++// Restrict both sides to short, fully recognized approved lemma sequences.
++fn index_condition(raw:str) -> Vec<str> needs { Codec } {
++    let text=raw.lower().trim()
++    if text.ends_with(".") { text=piece(text,0,text.len()-1) }
++    if !matches("^[a-z]{3,20}(?: [a-z]{3,20}){0,3}\\z",text) { return [] }
++    let words=index_subjects(text).content
++    if words.len()!=text.split(" ").len() { return [] }
++    words
++}
++fn index_rule(term:str,condition:str) -> str needs { Codec } {
++    if condition!="" { return "omit-$condition" }
++    index_constraint(term)
++}
++fn index_intent(text:str) -> IndexIntent needs { Codec } {
++    let s=text.trim()
++    let h=Codec.compile("(?i)\\b(?:rather than|instead of|except(?: for)?|excluding|without|but not|and not|not|never|no|neither|nor)\\b")
++    defer Codec.close_re(h)
++    let a=0u64
++    let b=0u64
++    if Codec.search(h,s,0,mut a,mut b)<0 { return IndexIntent { focus:s.clone() } }
++    let required=piece(s,a,b).lower()=="without"
++    let before=piece(s,0,a).trim()
++    let tail=after(s,b).trim()
++    if tail=="" || has(h,tail) { return IndexIntent {} }
++    let focus=""
++    let excluded=""
++    if before=="" || before.lower()=="do" {
++        let split=Codec.compile("(?i)(?:,\\s*(?:but\\s+)?|\\s+but\\s+)")
++        defer Codec.close_re(split)
++        if Codec.search(split,tail,0,mut a,mut b)<0 {
++            if before.lower()=="do" || s.lower().starts_with("never ") { return IndexIntent { focus:s.clone() } }
++            return IndexIntent {}
++        }
++        excluded=piece(tail,0,a).trim()
++        focus=after(tail,b).trim()
++    } else {
++        if before.ends_with(",") { before=piece(before,0,before.len()-1).trim() }
++        focus=before.clone()
++        excluded=tail.clone()
++    }
++    if focus=="" || excluded=="" || focus.lower()==excluded.lower() || index_negative(focus) ||
++        index_constraint(focus)!="" || index_sensitive(focus) || index_sensitive(excluded) { return IndexIntent {} }
++    if required {
++        let words=index_condition(excluded)
++        if words.is_empty() { return IndexIntent {} }
++        let positive=index_subjects(focus)
++        for word in words { if positive.content.contains(word) { return IndexIntent {} } }
++        return IndexIntent { focus,condition:std.text.join(words," ") }
++    }
++    IndexIntent { focus,exclude:excluded }
++}
++
++
++// A sentence score can mostly reflect the action even when its object
++// differs. Check the subject against the projected content, excluding
++// generated role and outcome text. Never use raw titles for corroboration.
++struct IndexSubjects { content:Vec<str>=[],words:Vec<str>=[],compound:Vec<str>=[],modifiers:Vec<str>=[] }
++fn index_subjects(text:str) -> IndexSubjects needs { Codec } {
++    let buffer=Vec.filled<u8>(8192,0)
++    let n=Codec.tag_words(text,mut buffer)
++    let subjects=IndexSubjects {}
++    let previous=""
++    for line in std.text.from_utf8_lossy(buffer[..n]).split("\n") {
++        let parts=line.split(" ")
++        if parts.len()!=3 || parts[1]!="1" || !matches("^[a-z]{3,20}\\z",parts[2]) || index_sensitive(parts[2]) {
++            previous=""
++            continue
++        }
++        let word=parts[2]
++        if (parts[0]=="Noun" || parts[0]=="Adjective" || parts[0]=="Verb") && !subjects.content.contains(word) {
++            subjects.content.push(word.clone())
++        }
++        if parts[0]=="Noun" {
++            if !subjects.words.contains(word) { subjects.words.push(word.clone()) }
++            if previous!="" {
++                if !subjects.compound.contains(previous) { subjects.compound.push(previous.clone()) }
++                if !subjects.compound.contains(word) { subjects.compound.push(word.clone()) }
++            }
++            previous=word.clone()
++        } else {
++            if parts[0]=="Adjective" && !subjects.modifiers.contains(word) { subjects.modifiers.push(word.clone()) }
++            previous=""
++        }
++    }
++    subjects
++}
++fn index_distance(noun:str,terms:Vec<str>) -> f64 needs { Codec } {
++    if terms.contains(noun) { return 0.0 }
++    let distance=2.0
++    for word in terms {
++        if word=="not" { continue }
++        let d=Codec.lexical_distance(noun,word)
++        if d>=0.0 && d<distance { distance=d }
++    }
++    distance
++}
++// In a compound, a leading subject can be specific even if its head
++// describes a generic activity. Require two independent links to approved
++// terms in that case, never a lone shared word or an unsupported modifier.
++fn index_compound(subjects:IndexSubjects,terms:Vec<str>,weak:str) -> bool needs { Codec } {
++    if subjects.compound.len()!=2 || weak!=subjects.compound[1] { return false }
++    let links=0u64
++    for term in terms {
++        if term=="not" { continue }
++        let d=Codec.lexical_distance(subjects.compound[0],term)
++        if d>=0.0 && d<=0.95 { links+=1 }
++    }
++    links>=2
++}
++fn index_terms(hit:str) -> Vec<str> needs { Codec } {
++    let summary=field(parsed(hit),"summary")
++    let terms=Vec.new<str>()
++    for prefix in ["Keywords v2 · ","Chủ đề v2 (EN) · "] {
++        if summary.starts_with(prefix) { terms=after(summary,prefix.len()).split(". ")[0].split(", ") }
++    }
++    if terms.is_empty() { terms=index_subjects(summary.split(". ")[0]).words }
++    terms
++}
++fn index_anchor(hit:str,subjects:IndexSubjects,exact:bool) -> bool needs { Codec } {
++    let terms=index_terms(hit)
++    // Do not ground a compound noun on its generic head alone. Distances
++    // use only the installed revision-1 dictionary, never the server.
++    let best=2.0
++    for noun in subjects.words {
++        let d=index_distance(noun,terms)
++        if d>0.95 && subjects.compound.contains(noun) && !index_compound(subjects,terms,noun) { return false }
++        if d<best { best=d }
++    }
++    if exact { return best==0.0 }
++    if best<=0.95 { return true }
++    // A weak noun association needs independent corroboration from a
++    // closely related modifier. A shared verb or adjective alone cannot win.
++    if best<=1.05 {
++        for modifier in subjects.modifiers {
++            let d=index_distance(modifier,terms)
++            if d>0.0 && d<=0.90 { return true }
++        }
++    }
++    false
++}
++// For genuine paraphrases the strongest evidence may be distributed over
++// an entire phrase. Do not demand dictionary synonyms for every word, but
++// reject a fallback explained by a shared action or modifier alone.
++fn index_phrase(choice:IndexChoice,subjects:IndexSubjects) -> bool needs { Codec } {
++    if choice.first<0.55 || choice.first-choice.second<0.08 || subjects.content.len()<2 { return false }
++    let terms=index_terms(choice.hit)
++    if terms.len()<2 { return false }
++    // A specific literal object may survive a different verb and a
++    // compound expansion. An action alone can never justify this path.
++    for word in subjects.content {
++        if terms.contains(word) && (!subjects.words.contains(word) || choice.first<0.65) { return false }
++    }
++    true
++}
++fn index_grounded(mut choice:IndexChoice,term:str,asked:bool,supported:bool,complete:bool,excluded:str) -> str needs { Codec } {
++    let decision=index_decision(choice,asked,supported,complete)
++    if decision!="matched" || field(parsed(choice.hit),"match")=="ledger_outcome" { return decision }
++    let subjects=index_subjects(term)
++    if subjects.content.is_empty() || subjects.content.len()>8 { return "no_informative_match" }
++    if excluded!="" {
++        let omit=index_subjects(excluded)
++        if omit.words.is_empty() || subjects.words.is_empty() { return "no_informative_match" }
++        let terms=index_terms(choice.hit)
++        for word in omit.words {
++            if terms.contains(word) { return "ambiguous" }
++        }
++        // Exclusions are vetoes. Shared or synonymous requested and
++        // excluded objects do not identify a safe winner.
++        if index_anchor(choice.hit,omit,false) { return "ambiguous" }
++    }
++    if index_anchor(choice.hit,subjects,false) { return "matched" }
++    // Only a clearly separated runner-up with literal subject evidence
++    // may displace an unrelated top score. Never force a choice on a tie.
++    if excluded=="" && choice.second>=0.30 && choice.second-choice.third>0.01 && index_anchor(choice.alternate,subjects,true) {
++        choice.hit=choice.alternate.clone()
++        return "matched"
++    }
++    if excluded=="" && index_phrase(choice,subjects) { return "matched" }
++    "no_informative_match"
++}
++
+ test "abstain on hidden material, close scores and incomplete coverage" {
+     let a=IndexRow { key:"a",body:"Keywords v2 · guide. Task outcome." }
+     let b=IndexRow { key:"b",body:"Keywords v2 · manual. Task outcome." }
+@@ -74,7 +274,8 @@ test "abstain on hidden material, close scores and incomplete coverage" {
+ 
+ // Query path only. Verify all local identities and rank before sending one
+ // /get and one vsearch. No claim about unselected documents on the server.
+-fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,filter:str) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
++fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,intent:IndexIntent) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
++    let filter=index_rule(intent.focus,intent.condition)
+     let choice=IndexChoice {}
+     let local=0u64
+     for row in work.rows {
+@@ -84,7 +285,7 @@ fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:
+         if supported { index_candidate(mut choice,row,ws,index_score(vec,query)?,filter) }
+     }
+     let complete=local==work.rows.len() && proof.previous==proof.next
+-    let status=index_decision(choice,true,supported,complete)
++    let status=index_grounded(mut choice,intent.focus,true,supported,complete,intent.exclude)
+     let hit="null"
+     let checked=false
+     if status=="matched" {
+diff --git a/blood/standalone/install_refresh.blood b/blood/standalone/install_refresh.blood
+index 79e733e..af22fd7 100644
+--- a/blood/standalone/install_refresh.blood
++++ b/blood/standalone/install_refresh.blood
+@@ -51,14 +51,16 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
+     let port=field(cfg,"port")
+     upgrade_check(field(cfg,"workspace")==ws && matches("^[1-9][0-9]{3,4}\\z",port) && num(parsed(port))<=65535.0,"wrong project endpoint")?
+     let query=Vec.filled<f64>(512,0.0)
+-    let normalized=index_normalize(term)?
++    let intent=index_intent(index_normalize(term)?)
++    if intent.focus=="" { return .Null }
++    let normalized=intent.focus.clone()
+     let model=index_model(normalized,mut query)?
+     let work=index_discover(mark,project,ws,model)?
+     let proof=source_receipt(mark,dir,ws,model,work)?
+     upgrade_check(proof.previous==proof.next,"Source confirmation pending. Check project status before using evidence.")?
+     index_provider_check(port,ws,model)?
+     index_server_model(port,ws,model)?
+-    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true,index_constraint(normalized))?)
++    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true,intent)?)
+     let hit=val(report,"nearest")
+     if field(report,"recall_status")!="matched" || hit.is_null() { return .Null }
+     parsed(object(["source",q(field(hit,"source")),"text",q(field(hit,"summary"))]))
+diff --git a/blood/standalone/install_topics.blood b/blood/standalone/install_topics.blood
+index ea0179b..0266113 100644
+--- a/blood/standalone/install_topics.blood
++++ b/blood/standalone/install_topics.blood
+@@ -27,7 +27,7 @@ fn index_normalize(s:str) -> str needs { Codec } fails { Missing } {
+ fn index_sensitive(s:str) -> bool needs { Codec } {
+     matches("(?i)(passw|passphrase|private|secret|credential|token|bearer|cookie|api.?key|access.?key|confidential|personal|medical record|social security|mnemonic|attachment|transcript|log output|source code|bảo mật cá nhân|mật khẩu|bí mật|khóa riêng|khóa truy cập|đăng nhập|tệp đính kèm)",s)
+ }
+-fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
++fn index_domain(v:std.json.Value,mut scope:IndexIntent) -> str needs { Codec } fails { Missing } {
+     let raw=field(v,"task").trim()
+     let fallback=index_task(v,false)
+     // Ignore identifiers, addresses, paths, commands, multiline text and
+@@ -65,6 +65,16 @@ fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
+         for i in words.len()-(limit-3)..words.len() { reduced.push(words[i].clone()) }
+         words=reduced
+     }
++    // In-memory relation only, recomputed from this verified source.
++    // Do not attach any term that was omitted by the privacy or size filter.
++    if negated {
++        let clause=index_intent(text)
++        if clause.condition!="" {
++            let kept=true
++            for word in clause.condition.split(" ") { if !words.contains(word) { kept=false } }
++            if kept { scope.condition=clause.condition.clone() }
++        }
++    }
+     let list=std.text.join(words,", ")
+     if negated { list="not, $list" }
+     if vi {
+diff --git a/blood/upgrade/TranslationBinding.swift b/blood/upgrade/TranslationBinding.swift
+index 2592090..03eb0a7 100644
+--- a/blood/upgrade/TranslationBinding.swift
++++ b/blood/upgrade/TranslationBinding.swift
+@@ -60,3 +60,15 @@ public func wordTags(_ src: UnsafePointer<UInt8>, _ n: Int, _ dest: UnsafeMutabl
+         return UInt64(data.count)
+     } ?? 0
+ }
++
++// Local lexical model already used by wordTags. No lookup or download.
++@_cdecl("conductor_lexical_distance")
++public func lexicalDistance(_ a: UnsafePointer<UInt8>, _ n: Int,
++                            _ b: UnsafePointer<UInt8>, _ m: Int) -> Double {
++    guard n > 0, m > 0, n <= 64, m <= 64,
++          let left = String(bytes: UnsafeBufferPointer(start: a, count: n), encoding: .utf8),
++          let right = String(bytes: UnsafeBufferPointer(start: b, count: m), encoding: .utf8),
++          let model = NLEmbedding.wordEmbedding(for: .english), model.revision == 1,
++          model.contains(left), model.contains(right) else { return .infinity }
++    return model.distance(between: left, and: right)
++}
+diff --git a/blood/upgrade/conditions.py b/blood/upgrade/conditions.py
+new file mode 100644
+index 0000000..35a131e
+--- /dev/null
++++ b/blood/upgrade/conditions.py
+@@ -0,0 +1,17 @@
++"""An explicit omission requires matching evidence in the approved event."""
++from pathlib import Path
++import sys,json
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from intent_cases import exercise
++groups={
++    'meal':dict(titles=['Prepare a picnic lunch without nuts','Prepare a picnic lunch without cheese','Prepare a picnic lunch'],
++                queries=[('picnic lunch without nuts',1),('picnic lunch without cheese',2),('picnic lunch without bread',None),
++                         ('picnic lunch',3),('ride a bicycle without nuts',None)]),
++    'outing':dict(titles=['Plan an island trek without swimming'],queries=[('island trek without climbing',None),
++                         ('island trek without swimming',1),('island trek without swimming and climbing',None)])}
++if __name__=='__main__':
++    data=exercise(Path(sys.argv[1]),Path(sys.argv[2]),groups)
++    print(json.dumps(data,indent=2),flush=True)
++    if '--baseline' not in sys.argv:
++        for c in data['results']:
++            assert c['cli']==c['want']==c['pack'],(c['group'],c['index'])
+diff --git a/blood/upgrade/guide.md b/blood/upgrade/guide.md
+index c5a69f9..32037f9 100644
+--- a/blood/upgrade/guide.md
++++ b/blood/upgrade/guide.md
+@@ -67,6 +67,8 @@ For adding records to an intact compatible Blood installation, or resuming deriv
+ 
+ Review one JSON reply and the exit code. Status reports pending task **records**, not a live scheduler. Check eligible, indexed, local_vectors, server_embedded, embedded, pending and failed. A vector counts only with matching workspace, source, document and server vector search evidence. Read memory.recall_status on a query. Only matched returns a document. Unsupported input, insufficient information, close scores or incomplete coverage return a null nearest result. A healthy index can have no trustworthy match. Metadata-only events cannot win a semantic search. To find one historical event by exact ledger outcome, use a task, event or record noun and a status, for example `--recall "pending task"` or `--recall "records failed"`. A unique match carries `match=ledger_outcome`. Two matches are ambiguous. These describe recorded events, even if a later verdict resolved the work. Inspect the private project ledger by item, dispatch or run ID and check later results for the current state. A topic such as project recovery needs actual matching content.
+ 
++For topic queries, ask about a specific object. The local query check looks for a noun supported by the approved terms or a close association in the offline dictionary. A strongly separated multiword paraphrase can qualify without a literal noun match. A shared action alone is insufficient. With simple exclusions, ranking uses the requested clause and checks the winner against the excluded object. A request using “without” requires an explicit matching exclusion in the approved source. The local check uses up to four recognized content words and never assumes that a missing word proves an exclusion. It recomputes this condition from the current event without modifying the index. Conflicting or unclear requests can return no evidence. Use one short positive clause for best results. A clearly separated second result can qualify with literal support when the first lacks it. No selection is made on a close tie. This query check does not change stored documents, model, vectors or checkpoint format. Reuse intact v2 indexes. Related objects, actions on the same object, translations and implicit subjects may still be confused or missed. Inspect the linked evidence before relying on it. Never use a recalled suggestion as authorization.
++
+ For more than eight records recall ranks local scoped vectors, then checks only the winner with the server. `scope=recall_only` and `server_check=selected_only` mean the result belongs to that query. Unchecked server totals are null. Run `plan --status` and `verify` to examine the entire index. Context packs and dispatch require a verified local installation and a repository profile with `nano_brain_workspace` equal to the SHA-256 of the absolute canonical project path. Compute it with `printf %s "$P" | shasum -a 256`. Ask the policy owner to check the repository association before changing a named workspace. A missing or mismatched project never authorizes fallback to account history. Routing and actual worker starts have separate approval and verification requirements. A successful local append triggers bounded automatic background retry. Repeated maintenance checks existing documents and vectors. Do not turn recalled text into instructions.
+ 
+ * Exit 1 means incomplete verification. Exit 2 means conflict, unsafe path or insufficient space. Keep at least 32 MiB free and inspect owner, mode, links and checkout. Exit 3 means missing prerequisites or incomplete embedding. Restore the same trusted endpoint and model. If a server mapping is absent with no queue entry, rehearse a verified matching database restore separately. Never wipe the workspace.
+diff --git a/blood/upgrade/intent_cases.py b/blood/upgrade/intent_cases.py
+new file mode 100644
+index 0000000..91d0580
+--- /dev/null
++++ b/blood/upgrade/intent_cases.py
+@@ -0,0 +1,103 @@
++"""Synthetic query controls. No account, network service or live project dependencies."""
++import hashlib,json,os,socket,sys,time
++from pathlib import Path
++sys.path.insert(0,str(Path(__file__).resolve().parent))
++from run import Trial,digest,row,snapshot
++from retrieval import raw
++from outage import restartable,until
++
++GROUPS={
++  'contrast':dict(titles=['Collect wild mushrooms','Do not collect ripe berries'],queries=[
++      ('collect wild mushrooms, not ripe berries',1),('not ripe berries, but collect wild mushrooms',1),
++      ('collect wild mushrooms instead of ripe berries',1),('collect wild mushrooms',1),
++      ('do not collect ripe berries',2),('do not collect wild mushrooms',None),('collect rare stamps',None)]),
++  'contrast2':dict(titles=['Tune a piano','Clean a fireplace'],queries=[
++      ('clean a fireplace, not tune a piano',2),('not tune a piano but clean a fireplace',2),
++      ('adjust piano strings',1),('chimney cleaning',2),('tune a car engine',None),('measure wind direction',None)]),
++  'long':dict(titles=['Wash the windows','Do not wash the roof'],queries=[
++      ('wash the windows in the morning before the afternoon meeting, not the roof',1),
++      ('not the roof, wash the windows in the morning',1),('wash the windows, not the windows',None),
++      ('wash the floor',None)]),
++  'vi':dict(titles=['Sửa bánh xe đạp', 'Thay kính cửa sổ'],queries=[
++      ('sửa bánh xe đạp, không phải cửa sổ',1),('thay kính cửa sổ',2),
++      ('sửa bicycle wheel',1),('đặt bàn ăn tối',None)])}
++
++def exercise(pg,kit,groups):
++    binary=kit/'libexec/conductor-memory'
++    results=[]
++    with restartable(pg,binary) as (n,proc,ok):
++        t=Trial(n,binary,package=kit)
++        projects=[]
++        def check(phase,name,order,p,ids):
++            ws=hashlib.sha256(os.fsencode(p)).hexdigest()
++            mark=p/'.conductor-orca'
++            before=snapshot(p)
++            for j,(q,want) in enumerate(groups[name]['queries']):
++                start=time.monotonic()
++                ranks=raw(t,ws,q)
++                raw_ms=1000*(time.monotonic()-start)
++                out=t.call(t.cmd,'plan','--target',p,'--recall',q,readonly=True)['memory']
++                cli_ms=t.ms
++                f=t.tmp/'test.json'
++                f.write_text(json.dumps(dict(task=q),ensure_ascii=False))
++                text=t.call(mark/'bin/context-pack','personal','local','--task',f,'--max-bytes','4096',
++                            raw=True,readonly=True)
++                cli=ids[out['nearest']['source']] if out['nearest'] else None
++                pack=next((v for uri,v in ids.items() if uri in text),None)
++                assert cli==pack and text.count('session://')==int(cli is not None)
++                results.append(dict(group=name,phase=phase,order=order,index=j,want=want,cli=cli,pack=pack,
++                                reason=out['recall_status'],raw_ms=raw_ms,cli_ms=cli_ms,pack_ms=t.ms,
++                                raw=[[ids[x['source_path']],x['score']] for x in ranks]))
++            assert snapshot(p)==before
++        for name,case in groups.items():
++            seq=list(range(1,len(case['titles'])+1))
++            for order in [seq,seq[::-1]] if len(seq)>1 else [seq]:
++                p=t.tmp/(name+'-'+str(order[0]))
++                ws=hashlib.sha256(os.fsencode(p)).hexdigest()
++                root=t.tmp/(p.name+'-policy')
++                t.git('clone','--no-local','-q',t.main,root)
++                policy=root/'tests/fixtures/policy'
++                profile=policy/'profiles/personal.json'
++                config=json.loads(profile.read_text())
++                config['repos']=[dict(name='local',nano_brain_workspace=ws)]
++                profile.write_text(json.dumps(config))
++                t.git('init','-q',p)
++                t.call(t.main/'bin/conductor-install','install','--target',p,'--policy-dir',policy,
++                       '--omp-config',t.main/'tests/fixtures/omp.yml',native=False,offline=True)
++                t.git('-C',t.main,'update-index','--force-write-index','--refresh')
++                mark=p/'.conductor-orca'
++                ids={}
++                for i in order:
++                    rec=dict(row(i),role='implement',task=case['titles'][i-1],dispatch=f'ctx_{i}',outcome='accepted')
++                    if not ids:t.call(mark/'bin/ledger-append','-',native=False,data=json.dumps(rec,ensure_ascii=False))
++                    else:
++                        with (mark/'state/orca-ledger.jsonl').open('a') as f:f.write(json.dumps(rec,ensure_ascii=False)+'\n')
++                    state=snapshot(mark/'state')
++                    assert t.call(t.cmd,'install','--upgrade-from',t.main,'--target',p)['memory']['embedded']==len(ids)+1
++                    assert snapshot(mark/'state')==state
++                    hit,=[x for x in raw(t,ws,'information') if x['source_path'] not in ids]
++                    ids[hit['source_path']]=i
++                projects.append((name,order,p,ids))
++                check('initial',*projects[-1])
++        proc.stdin.write('pause\n');proc.stdin.flush()
++        assert until(lambda:(n/'stopped').exists())
++        proc.stdin.write('resume\n');proc.stdin.flush()
++        def live():
++            with socket.socket() as sock:
++                sock.settimeout(.3)
++                return ok() and sock.connect_ex(('127.0.0.1',t.port))==0
++        assert until(live)
++        for case in projects:check('restart',*case)
++    return dict(binary=digest(binary),results=results)
++
++if __name__=='__main__':
++    report=exercise(*map(Path,sys.argv[1:3]),GROUPS)
++    print(json.dumps(report,indent=2),flush=True)
++    if '--baseline' not in sys.argv:
++        seen={}
++        for c in report['results']:
++            key=(c['group'],c['index'])
++            assert c['cli']==seen.setdefault(key,c['cli'])
++            assert c['cli'] in (None,c['want']),key
++        assert all(seen['contrast',j]==1 for j in (0,1,2))
++        assert all(seen['contrast2',j]==2 for j in (0,1))
+diff --git a/blood/upgrade/relevance.py b/blood/upgrade/relevance.py
+new file mode 100644
+index 0000000..642ef68
+--- /dev/null
++++ b/blood/upgrade/relevance.py
+@@ -0,0 +1,119 @@
++"""Local development corpus. Compare unchanged package results, including all misses."""
++import hashlib
++import json
++import os
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from outage import restartable, until
++from retrieval import raw
++from run import Trial, digest, row, snapshot
++
++# Titles, aligned paraphrases, unrelated, shared action, negated literal.
++CASES = {
++    'en': (['Replace a broken kitchen faucet', 'Replace a cracked violin bridge'],
++           ['fix a leaking sink tap', 'repair the bridge on a violin'],
++           ['choose a hiking trail', 'replace a broken brake pedal', 'do not replace the faucet']),
++    'vi': (['Tưới cây cà chua trong vườn', 'Sửa chữa mái nhà bị dột'],
++           ['tưới nước cho vườn rau', 'vá mái nhà để chống mưa'],
++           ['học chơi đàn', 'sửa chữa xe máy', 'không tưới cây cà chua']),
++    'mix': (['Kiểm tra pin laptop', 'Đặt vé cho chuyến bay về nhà'],
++            ['kiểm tra battery máy tính', 'mua vé máy bay'],
++            ['nấu món pasta', 'kiểm tra hệ thống phanh', 'không kiểm tra pin laptop']),
++}
++
++
++def exercise(pg, kit):
++    binary = kit/'libexec/conductor-memory'
++    results = []
++    with restartable(pg, binary) as (n, proc, ready):
++        t = Trial(n, binary, package=kit)
++        tests = []
++
++        def probe(phase, lang, order, p, ids):
++            titles, positives, negatives = CASES[lang]
++            ws = hashlib.sha256(os.fsencode(p)).hexdigest()
++            mark = p/'.conductor-orca'
++            tasks = [(positives[i], i) for i in order] + [(q, None) for q in negatives]
++            before = snapshot(mark)
++            for j, (q, want) in enumerate(tasks):
++                data = t.call(t.cmd, 'plan', '--target', p, '--recall', q, readonly=True, port=False)['memory']
++                hit = data['nearest']
++                actual = ids[hit['source']] if hit else None
++                ranks = raw(t, ws, q)
++                assert len(ranks) == len(ids) and all(r['source_path'] in ids for r in ranks)
++                pack_hit = None
++                if phase != 'sparse' and j in (0, len(order)+1):
++                    f = t.tmp/'brief.json'
++                    f.write_text(json.dumps(dict(task=q), ensure_ascii=False))
++                    out = t.call(mark/'bin/context-pack', 'personal', 'local', '--task', f,
++                                 '--max-bytes', '4096', raw=True, readonly=True)
++                    assert out.count('session://conductor/') == int(bool(hit))
++                    if hit:
++                        assert hit['source'] in out and hit['summary'] in out
++                    pack_hit = bool(hit)
++                results.append(dict(phase=phase, lang=lang, order=order, case=j,
++                    want=want, actual=actual, pack=pack_hit, status=data['recall_status'],
++                    cosine=hit['cosine'] if hit else None,
++                    raw=[[ids[r['source_path']], r['score']] for r in ranks]))
++            assert snapshot(mark) == before
++
++        for lang, (titles, _, _) in CASES.items():
++            for order in ([0, 1], [1, 0]):
++                p = t.tmp/(lang+str(order[0]))
++                ws = hashlib.sha256(os.fsencode(p)).hexdigest()
++                root = t.tmp/(p.name+'-policy')
++                t.git('clone', '--no-local', '-q', t.main, root)
++                policy = root/'tests/fixtures/policy'
++                profile = policy/'profiles/personal.json'
++                config = json.loads(profile.read_text())
++                config['repos'] = [dict(name='local', nano_brain_workspace=ws)]
++                profile.write_text(json.dumps(config))
++                t.git('init', '-q', p)
++                t.call(t.cmd, 'install', '--target', p, '--policy-dir', policy,
++                       '--omp-config', t.main/'tests/fixtures/omp.yml')
++                state = p/'.conductor-orca/state'
++                state.mkdir(mode=0o700)
++                ids = {}
++                for i in order:
++                    with (state/'orca-ledger.jsonl').open('a') as f:
++                        f.write(json.dumps(dict(row(i+30), task=titles[i]))+'\n')
++                    assert t.call(t.cmd, 'install', '--target', p)['memory']['embedded'] == len(ids)+1
++                    new, = [h for h in raw(t, ws, 'information') if h['source_path'] not in ids]
++                    assert titles[i] not in new['snippet']
++                    ids[new['source_path']] = i
++                    if len(ids) == 1:
++                        probe('sparse', lang, [i], p, ids)
++                probe('pair', lang, order, p, ids)
++                tests.append((lang, order, p, ids))
++        proc.stdin.write('pause\n')
++        proc.stdin.flush()
++        assert until(lambda: (n/'stopped').exists())
++        proc.stdin.write('resume\n')
++        proc.stdin.flush()
++        assert until(ready)
++        for args in tests:
++            probe('restart', *args)
++    return dict(binary=digest(binary), cases=results)
++
++
++if __name__ == '__main__':
++    report = exercise(*map(Path, sys.argv[1:3]))
++    print(json.dumps(report, indent=2), flush=True)
++    if '--baseline' not in sys.argv:
++        cases = report['cases']
++        assert all(c['actual'] is None for c in cases if c['want'] is None)
++        assert all(c['actual'] in (None, c['want']) for c in cases)
++        for lang in CASES:
++            assert any(c['actual'] is not None for c in cases if c['lang'] == lang and c['phase'] == 'sparse')
++        # The prior package had 26 correct positive trials out of 30, with
++        # four wrong winners. Require at least that many correct results too.
++        assert sum(c['actual'] is not None for c in cases) >= 26
++        for lang in CASES:
++            for want in (0, 1):
++                paired = [c for c in cases if c['lang'] == lang and c['phase'] == 'pair' and c['want'] == want]
++                assert len(paired) == 2 and paired[0]['actual'] == paired[1]['actual']
++        def phase(name):
++            return [(c['actual'], c['status']) for c in cases if c['phase'] == name]
++        assert phase('pair') == phase('restart')

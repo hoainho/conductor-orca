@@ -1,0 +1,17 @@
+{
+  "test_only_probe": "8fd95a277d387f322a116dccf73c91a856fdc54d916e84915bb473200c5416da",
+  "package": "7d1e583e4f9678b7698a35d60ad33ff5850cad6bf92cfdfd07f5db987071faa3",
+  "real_dispatch": false,
+  "pending_and_stale_blocked": true,
+  "positive": 3,
+  "unrelated_abstain": true,
+  "unavailable": [
+    "remote",
+    "new_child",
+    "repo",
+    "workspace",
+    "offline",
+    "missing_index"
+  ],
+  "unchanged": true
+}
