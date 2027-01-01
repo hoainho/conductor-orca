@@ -1,0 +1,94 @@
+namespace conductor
+
+// A UID lookup is mandatory. Environment and project overrides cannot redirect
+// the history used to authorize owner-only operations.
+fn protected_root() -> str needs { Codec } fails { Problem } {
+    let path=Vec.filled<u8>(4096,0)
+    let n=Codec.account_home(mut path)
+    if n==0 || path[0]!=47 { fail Problem { message:"cannot determine account home" } }
+    let account=try { std.text.from_utf8_slice(path[..n])? } catch { std.Malformed { .. }=>fail Problem { message:"invalid account home" } }
+    "$account/.conductor"
+}
+fn route_task(input:std.json.Value) -> std.json.Value {
+    let fields=Vec.new<str>()
+    for key in ["id","lineage","role","tier","tags","summary","context_tokens","send_backs","writer_model","high_risk",
+                "budget_exceeded","pools_low","native_pool_available","level"] {
+        if input.get_view(key).is_some() { add_pair(mut fields,key,val(input,key).encode()) }
+    }
+    parsed(object(fields))
+}
+fn route_lineage(task:std.json.Value) -> str fails { Problem } {
+    let explicit=task.get_view("lineage").is_some()
+    let name=field(task,if explicit { "lineage" } else { "id" })
+    if name.trim()!="" { return name }
+    if explicit { fail Problem { message:"lineage must be a nonblank string" } }
+    ""
+}
+fn repair_count(task:std.json.Value) -> i64 fails { Problem } {
+    if field(task,"role")!="implement" || task.get_view("send_backs").is_none() { return 0 }
+    let n=val(task,"send_backs")
+    if type_name(n)!="int" || (n.as_i64() ?? -1)<0 { fail Problem { message:"send_backs must be a nonnegative integer" } }
+    n.as_i64() ?? 0
+}
+struct RouteHistory { unreadable_tags:bool=false,flags:Vec<str>,observed:i64=0,sibling:bool=false,latest:std.json.Value=.Null,tags:Vec<str>=[],all_flags:Vec<str>=[] }
+fn audit_routes(path:str,task:std.json.Value,profile:std.json.Value,item:std.json.Value) -> RouteHistory needs { std.sys.Fs } fails { std.sys.IoError,Problem } {
+    let history=RouteHistory { flags:[] }
+    let lineage=route_lineage(task)?
+    let tags=strings(val(task,"tags"))
+    for tag in ["waive_review","new_permission"] { if tags.contains(tag) { history.flags.push(tag.clone()) } }
+    let fd=try { std.sys.Fs.open(path,.Read)? } catch {
+        std.sys.IoError { kind:.NotFound,.. }=>return history,
+        _=>?
+    }
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Shared)?
+    let bytes=std.bytes.Bytes.new()
+    while std.sys.Fs.read_some(fd,mut bytes)?>0 {}
+    let raw=try { bytes.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(bytes,at) } }
+    let lines=raw.split("\n")
+    for i in 0..lines.len() {
+        if i+1==lines.len() && lines[i]=="" { break }
+        let row=parse_json(lines[i])?
+        if !row.is_object() { fail Problem { message:"invalid decision history" } }
+        if num(val(row,"schema"))!=1.0 || field(row,"question")!="model_route" || val(row,"profile")!=profile || literal(val(row,"item"))!=literal(item) { continue }
+        let audited=val(row,"task")
+        let risks=val(row,"risk_flags")
+        if !audited.is_object() || !risks.is_array() { fail Problem { message:"incomplete decision history" } }
+        let previous:Option<str>=try route_lineage(audited)
+        let prior=previous ?? ""
+        let same_task=canonical_json(audited)==canonical_json(task) || (!val(task,"id").is_null() && val(task,"id")==val(audited,"id"))
+        let same_lineage=lineage!="" && lineage==prior
+        let flags=strings(risks)
+        let reasons=strings(val(row,"escalation_reasons"))
+        if canonical_json(audited)==canonical_json(task) { history.latest=row.clone() }
+        if same_task || same_lineage || lineage=="" || prior=="" {
+            let raw=val(audited,"tags")
+            if route_truth(raw) && (!raw.is_array() || strings(raw).len()!=raw.len()) { history.unreadable_tags=true }
+            if raw.is_array() { for j in 0..raw.len() { if !elem(raw,j).is_str() { history.unreadable_tags=true } } }
+            for tag in strings(val(audited,"tags")) { history.tags.push(tag.clone()) }
+        }
+        if same_task { for f in flags { if f!="waive_review" { history.all_flags.push(f.clone()) } } }
+        for flag in ["prod","high_risk"] {
+            if flags.contains(flag) || reasons.contains(flag) { history.flags.push(flag.clone()) }
+        }
+        if flags.contains("new_permission") || reasons.contains("new_permission") {
+            if same_task || same_lineage || lineage=="" || prior=="" { history.flags.push("new_permission") }
+            else { history.sibling=true }
+        }
+        if same_lineage && field(row,"role")=="implement" {
+            let count=repair_count(audited)?
+            if count<=3 && count>history.observed { history.observed=count }
+        }
+    }
+    if history.flags.contains("new_permission") { history.sibling=false }
+    history
+}
+fn route_append(path:str,result:std.json.Value,profile:std.json.Value,item:std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let record=parsed(update_json(result,["profile",profile.encode(),"item",item.encode()]))
+    let line=json_line(parsed(canonical_json(record)))
+    std.sys.Fs.make_dir_all(parent_dir(absolute(path)))?
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.Append,438)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Exclusive)?
+    std.sys.Fs.write_all(fd,"$line\n")?
+}

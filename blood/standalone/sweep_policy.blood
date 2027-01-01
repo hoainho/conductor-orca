@@ -1,0 +1,97 @@
+namespace conductor
+@derive(std.Eq)
+struct Retention { approved:bool,durable:Vec<str>,patterns:std.json.Value,expiry:i64,days:i64 }
+struct Keep { paths:Vec<str>=[],items:Vec<i64>=[] }
+@derive(std.Eq)
+struct Drop { fingerprint:str,git:bool }
+fn sweep_stamp(v:std.json.Value) -> i64 needs { Codec } {
+    let ts=if v.is_str() { text(v) } else { "" }
+    if !matches("(?:Z|[+-][0-9]{2}:?[0-9]{2})\\z",ts) { return -1 }
+    session_us(ts)
+}
+fn sweep_strings(v:std.json.Value,k:str) -> Vec<str> fails { Problem } {
+    if v.get_view(k).is_none() { return [] }
+    let value=val(v,k)
+    let rows=strings(value)
+    if !value.is_array() || rows.len()!=value.len() { fail Problem { message:"invalid retention list" } }
+    for row in rows { if row.trim()=="" { fail Problem { message:"invalid retention list" } } }
+    rows
+}
+fn retention(path:str) -> Retention needs { Codec,std.os.Libc } fails { Problem } {
+    let raw=parse_json(sweep_read(path)?)?
+    let patterns=if raw.get_view("report_only_patterns").is_none() { parsed("{}") } else { val(raw,"report_only_patterns") }
+    if !raw.is_object() || !patterns.is_object() { fail Problem { message:"invalid retention.json" } }
+    let days=if raw.get_view("slot_quiet_days").is_none() { 7i64 } else { val(raw,"slot_quiet_days").as_i64() ?? 0 }
+    let stamp=sweep_stamp(val(raw,"slots_expire_from"))
+    let error="invalid retention cutoff, quiet days or privacy patterns"
+    if (raw.get_view("slots_expire_from").is_some() && val(raw,"slots_expire_from")!=parsed(q("")) && stamp<0) || days<7 { fail Problem { message:error.clone() } }
+    for name in keys(patterns) { if name!="playpark" && name!="smartosc" { fail Problem { message:error.clone() } } }
+    let durable=sweep_strings(raw,"durable_repos")?
+    for company in ["playpark","smartosc"] {
+        for pat in sweep_strings(patterns,company)? {
+            let handle=Codec.compile("(?i)$pat")
+            if handle==0 { fail Problem { message:"invalid privacy pattern" } }
+            Codec.close_re(handle)
+        }
+    }
+    Retention { approved:field(raw,"approved_by").trim()!="" && field(raw,"approved_ref").trim()!="",durable,patterns,expiry:stamp,days }
+}
+fn sweep_private(policy:Retention,value:str) -> str needs { Codec } fails { Problem } {
+    let folded=disk_key(value)?
+    for company in ["playpark","smartosc"] {
+        if folded.contains(company) { return company.clone() }
+        for pattern in strings(val(policy.patterns,company)) {
+            let handle=Codec.compile("(?i)$pattern")
+            if handle==0 { fail Problem { message:"invalid privacy pattern" } }
+            defer Codec.close_re(handle)
+            let a=0u64
+            let b=0u64
+            let result=Codec.search(handle,value,0,mut a,mut b)
+            if result>=0 { return company.clone() }
+            if result!= -1 { fail Problem { message:"privacy match failed" } }
+        }
+    }
+    ""
+}
+fn sweep_absolute(value:str) fails { Problem } {
+    if !value.starts_with("/") || value.split("/").contains("..") || std.path.normalize(value)!=value || value.contains("\x00") { fail Problem { message:"expected a canonical absolute path" } }
+}
+fn sweep_keep(path:str) -> Keep needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem } {
+    let result=Keep {}
+    for line in sweep_read(path)?.split("\n") {
+        if line.trim()=="" || line.trim().starts_with("#") { continue }
+        let parts=disk_rstrip(line,"\r").split("\t")
+        if parts.len()!=4 || parts[1].trim()=="" || parts[2].trim()=="" || !matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}\\z",parts[3]) || !date_ok(parts[3]) {
+            fail Problem { message:"invalid keep.tsv row" }
+        }
+        let key=parts[0].clone()
+        if matches("^item:[1-9][0-9]{0,15}\\z",key) {
+            let item=parsed(after(key,5)).as_i64() ?? 0
+            if !result.items.contains(item) { result.items.push(item) }
+        } else {
+            sweep_absolute(key)?
+            let target=try { std.sys.Fs.resolve(key)? } catch { std.sys.IoError { kind,.. }=>fail Problem { message:run_io_message(kind,key) } }
+            result.paths.push(disk_key(key)?)
+            result.paths.push(disk_key(target)?)
+        }
+    }
+    if result.items.is_empty() && result.paths.is_empty() { fail Problem { message:"empty keep.tsv" } }
+    result.items.sort()
+    result.paths=unique_sorted(result.paths)
+    result
+}
+fn sweep_approvals(path:str,units:Vec<str>) -> Map<str,Drop> needs { Codec,std.os.Libc } fails { Problem } {
+    let out=Map.new<str,Drop>()
+    if path=="" { return out }
+    let raw=disk_line(sweep_read(path)?)
+    if raw=="" { fail Problem { message:"empty approval file" } }
+    for line in raw.split("\n") {
+        let fields=disk_rstrip(line,"\r").split("\t")
+        let unit=fields[0].clone()
+        sweep_absolute(unit)?
+        if !units.contains(unit) || out.contains(unit) || (fields.len()!=2 && !(fields.len()==3 && fields[2]=="drop-git")) ||
+            !matches("^[a-f0-9]{64}\\z",fields[1]) { fail Problem { message:"approval file contains an invalid, duplicate or non-unit row" } }
+        out.insert(unit,Drop { fingerprint:fields[1].clone(),git:fields.len()==3 })
+    }
+    out
+}

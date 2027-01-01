@@ -1,0 +1,181 @@
+namespace conductor
+fn hook_inplace(cmd:str,raw:Vec<str>,cwd:str,mut writes:Vec<HookWrite>) needs { Codec } {
+    let inplace=false
+    let args=Vec.new<str>()
+    let scripts=Vec.new<str>()
+    let skipped=false
+    for i in 0..raw.len() {
+        let a=raw[i].clone()
+        if (a.starts_with("-") && !a.starts_with("--") && a.contains("i") && !a.starts_with("-e") && !a.starts_with("-f")) || a.starts_with("--in-place") { inplace=true }
+        if a=="-i" && !skipped && i+1<raw.len() && raw[i+1]=="" { skipped=true }
+        else if i>0 && raw[i-1]=="-i" && a=="" { continue }
+        args.push(a.clone())
+        if (a=="-e" || a=="--expression") && i+1<raw.len() { scripts.push(raw[i+1].clone()) }
+        else if a.starts_with("--expression=") { scripts.push(after(a,13)) }
+    }
+    if !inplace { return }
+    let flags:Vec<str>=["-e","-f","--expression","--file"]
+    let pos=hook_pos(args,flags)
+    if !pos.is_empty() && !hook_any(args,flags) { scripts=[pos[0].clone()];pos=pos.slice(1,pos.len()) }
+    let safe=cmd=="sed" && !scripts.is_empty()
+    for sc in scripts {
+        if !matches("(?s)\\A(?:${guard_sed_subst_re()})\\z",sc.trim()) || matches(guard_sed_danger_re(),sc) { safe=false }
+    }
+    hook_add(mut writes,if safe { "create" } else { "inplace" },cwd,pos)
+}
+fn hook_writes(p:HookPaths,writes:Vec<HookWrite>,mut out:Vec<str>) needs { std.sys.Fs,std.sys.Env,std.os.Libc,Codec } fails { Problem } {
+    let test_dest=false
+    let seen=Vec.new<str>()
+    for w in writes {
+        if w.kind=="move_dest" && guard_test(guard_rel(p,guard_real(w.base,w.path)?)) { test_dest=true }
+    }
+    for w in writes {
+        if w.kind=="move_dest" { continue }
+        let path=guard_real(w.base,w.path)?
+        let rel=guard_rel(p,path)
+        let name=if rel=="" { path.clone() } else { rel.clone() }
+        if guard_tamper(p,path,rel) {
+            if !seen.contains(rel) { out.push(finding("guard_tamper","scope-guard",notice_tamper().replace("%s",name),name));seen.push(rel.clone()) }
+            continue
+        }
+        if guard_runpath(p,path,w.kind) && !matches(guard_shell_expanded_re(),w.path) { continue }
+        if p.error!="" || !(w.kind=="delete" && hook_any(rel.split("/"),guard_vendored())) {
+            let limit=guard_limit(p,path,rel)
+            if limit!="" { out.push(limit) }
+        }
+        if guard_test(rel) {
+            if w.kind=="delete" || w.kind=="inplace" || (w.kind=="truncate" && sweep_lexists(path)?) {
+                let what=if w.kind=="delete" { "deleting" } else if w.kind=="truncate" { "truncating/overwriting" } else { "editing in place with sed/perl" }
+                let hint=if w.kind=="delete" { "" } else { " (use the Edit tool so the change can be checked)" }
+                out.push(guard_weaken(rel,"$what a test file$hint"))
+            } else if w.kind=="move_src" && !test_dest { out.push(guard_weaken(rel,notice_move_test())) }
+        }
+    }
+}
+fn hook_cd(seg:HookSegment,cwd:str,mut known:bool,mut chained:bool) needs { Codec,std.sys.Env,std.sys.Fs } fails { Problem } {
+    let words=seg.words.clone()
+    let i=0u64
+    while i<words.len() && guard_shell_keywords().contains(words[i]) { i+=1 }
+    if i>=words.len() { return }
+    if words[i]=="eval" {
+        for j in i+1..words.len() { if matches(guard_shell_expanded_re(),words[j]) { known=false } }
+    }
+    if !guard_directory_changers().contains(words[i]) { return }
+    if !seg.plain || seg.nested || seg.depth!=0 || words.len()!=2 || words[0]!="cd" || seg.before=="||" || seg.before=="|" || (seg.next!=";" && seg.next!="&&") { known=false;return }
+    let arg=words[1].clone()
+    let full=hook_join(cwd,arg)
+    let anchored=arg.starts_with("/") || arg=="~" || arg.starts_with("~/")
+    if arg.starts_with("-") || arg.starts_with("~+") || arg.starts_with("~-") || matches(guard_shell_expanded_re(),arg) ||
+        (setting("CDPATH","")!="" && !anchored && !hook_list([".",".."]).contains(arg.split("/")[0])) ||
+        !kind_of(full,.Dir) || disk_resolve(full,0)?!=disk_resolve(std.path.normalize(full),0)? { known=false;return }
+    known=known || anchored
+    chained=chained || seg.before=="&&"
+}
+fn hook_prepend(mut queue:Vec<HookSegment>,at:u64,script:str) needs { Codec } fails { Problem } {
+    let updated=Vec.new<HookSegment>()
+    for row in hook_flat(script,0)? { let next=row.clone();next.nested=true;updated.push(next) }
+    for i in at..queue.len() { updated.push(queue[i].clone()) }
+    queue=updated
+}
+fn guard_bash(command:str,p:HookPaths) -> Vec<str> needs { Codec,std.sys.Process,std.sys.Env,std.sys.Fs,std.os.Libc } fails { Problem } {
+    let queue=hook_flat(command,0)?
+    let (_,here)=hook_here(command)?
+    let out=Vec.new<str>()
+    let texts=Vec.new<str>()
+    let writes=Vec.new<HookWrite>()
+    let cwd=p.cwd.clone()
+    let chained=false
+    let known=true
+    let expansions=0u64
+    let index=0u64
+    let nested=0u64
+    while index<queue.len() {
+        let seg=queue[index].clone();index+=1
+        let words=seg.words.clone()
+        let cmd=seg.cmd.clone()
+        if chained && !seg.nested && seg.before!="&&" { known=false;chained=false }
+        for name in seg.env {
+            if matches("^GIT_(?:AUTHOR|COMMITTER)_(?:NAME|EMAIL)\\z",name) { out.push(guard_identity("$name is set for this command")) }
+        }
+        if cmd=="git" { for name in seg.env { if name.starts_with("GIT_CONFIG") { out.push(guard_review(notice_git_env()));break } } }
+        let j=0u64
+        while j<seg.redirects.len() {
+            let op=seg.redirects[j].clone()
+            let target=seg.redirects[j+1].clone();j+=2
+            if op!="<" && !target.starts_with("/dev/") && !target.starts_with("&") && !target.starts_with("$$") {
+                hook_add(mut writes,if op==">>" { "append" } else { "truncate" },cwd,[target.clone()])
+            }
+        }
+        if words.is_empty() { continue }
+        hook_cd(seg,cwd,mut known,mut chained)?
+        if words[0].starts_with("$$") || words[0].starts_with("\x60") { out.push(guard_review(notice_dynamic().replace("%s",first_chars(words[0],40))));continue }
+        let args=words.slice(1,words.len())
+        if cmd=="export" {
+            for a in args { if matches("^GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=",a) { out.push(guard_identity("GIT_AUTHOR_*/GIT_COMMITTER_* is exported"));break } }
+        }
+        if cmd=="cd" {
+            if !args.is_empty() && !args[0].starts_with("-") && args[0]!="" { cwd=guard_real(cwd,args[0])? }
+            continue
+        }
+        if guard_shells().contains(cmd) && !args.contains("-c") {
+            let i=0u64
+            while i<here.len() {
+                if matches("\\b$cmd\\b",here[i]) {
+                    nested+=1
+                    if nested>64 { fail Problem { message:"too many nested scripts" } }
+                    hook_prepend(mut queue,index,here[i+1])?;index=0
+                }
+                i+=2
+            }
+        }
+        if setting("CONDUCTOR_PUSH_POLICY","").lower()=="none" && cmd!="git" && cmd!="gh" {
+            let what=hook_opaque(cmd,words[0],args)
+            if what!="" { out.push(guard_review(notice_no_push().replace("%s",what))) }
+        }
+        if matches(guard_inline_code_re(),cmd) {
+            if hook_any(args,["-c","-e","--eval","-E","-r","-p"]) {
+                if matches(guard_inline_risk_re(),std.text.join(args," ")) { out.push(guard_review(notice_inline().replace("%s",cmd))) }
+            } else {
+                let i=0u64
+                while i<here.len() {
+                    if matches("\\b${cmd.replace(".","\\.")}\\b",here[i]) && matches(guard_inline_risk_re(),here[i+1]) { out.push(guard_review(notice_heredoc().replace("%s",cmd)));break }
+                    i+=2
+                }
+            }
+        }
+        if cmd=="gh" && guard_api(args) { out.push(finding("forbidden_git_merge","danger-guard",notice_gh_merge(),"")) }
+        if cmd=="git" {
+            let g=hook_parts(words,cwd)?
+            let expansion=hook_script(mut out,mut texts,g,here)?
+            if expansion!="" && expansions<5 { expansions+=1;hook_prepend(mut queue,index,expansion)?;index=0;continue }
+            if g.sub=="rm" { hook_add(mut writes,"delete",g.dir,hook_pos(g.args,[])) }
+            if g.sub=="mv" { hook_cp_mv("git-mv",g.args,g.dir,known,p,mut writes,mut out)? }
+        } else if cmd=="rm" || cmd=="unlink" { hook_add(mut writes,"delete",cwd,hook_pos(args,[])) }
+        else if hook_list(["mv","cp","ln","link","install"]).contains(cmd) { hook_cp_mv(cmd,args,cwd,known && !seg.chdir,p,mut writes,mut out)? }
+        else if cmd=="touch" { hook_add(mut writes,"create",cwd,hook_pos(args,["-d","-t","-r","--date","--reference"])) }
+        else if cmd=="truncate" { hook_add(mut writes,"truncate",cwd,hook_pos(args,["-s","--size","-r","--reference"])) }
+        else if cmd=="tee" { hook_add(mut writes,if hook_any(args,["-a","--append"]) { "append" } else { "truncate" },cwd,hook_pos(args,[])) }
+        else if cmd=="sed" || cmd=="perl" || cmd=="ruby" { hook_inplace(cmd,args,cwd,mut writes) }
+        else if cmd=="find" && hook_any(args,["-delete","rm","unlink"]) && matches("(?i)test|spec",std.text.join(args," ")) {
+            out.push(finding("test_weakening","test-guard",guard_format(notice_weaken(),["deleting files matched by a test-like pattern","find ... -delete/-exec rm"]),"find"))
+        }
+        if guard_snapshot_update(seg) { out.push(finding("test_weakening","test-guard",guard_format(notice_weaken(),[notice_snapshot(),"the test run"]),"snapshot-update")) }
+    }
+    for s in texts {
+        let hits=disk_match(guard_trailer_re(),s)?
+        if !hits.is_empty() { out.push(finding("ai_trailer","danger-guard",notice_trailer().replace("%s",first_chars(hits[0].trim(),80)),""));break }
+    }
+    hook_writes(p,writes,mut out)?
+    unique(out)
+}
+fn guard_pre(payload:std.json.Value,p:HookPaths) -> Vec<str> needs { Codec,std.sys.Process,std.sys.Env,std.sys.Fs,std.os.Libc } fails { Problem } {
+    let tool=field(payload,"tool_name")
+    if !guard_post_tools().contains(tool) { return [] }
+    let input=val(payload,"tool_input")
+    if !input.is_object() { fail Problem { message:"tool_input is not an object" } }
+    if tool=="Bash" {
+        if !val(input,"command").is_str() { fail Problem { message:"Bash tool_input.command is not a string" } }
+        return guard_bash(field(input,"command"),p)?
+    }
+    guard_edit(tool,input,p)?
+}

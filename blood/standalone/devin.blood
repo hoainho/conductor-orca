@@ -1,0 +1,87 @@
+namespace conductor
+
+// Read only the inventory metadata v9 uses for warnings. Never read payload columns.
+fn quota_database() -> str needs { std.sys.Env,Codec } {
+    let name=setting("OMP_PROFILE","")
+    if name!="" {
+        if !matches("^[A-Za-z0-9_-]+\\z",name) { return "" }
+        return "${home_dir()}/.omp/profiles/$name/agent/agent.db"
+    }
+    "${setting("PI_CODING_AGENT_DIR","${home_dir()}/.omp/agent")}/agent.db"
+}
+fn metadata_query(file:str,sql:str) -> std.json.Value needs { std.sys.Process,std.sys.Fs } {
+    if file=="" || !kind_of(file,.File) { return std.json.Value.Null }
+    let cmd=std.sys.command("/usr/bin/sqlite3")
+    let args:Vec<str>=["-init","/dev/null","-batch","-readonly","-json",absolute(file),sql.clone()]
+    for arg in args { std.sys.arg(mut cmd,arg) }
+    std.sys.timeout(mut cmd,2000000000)
+    let r=try { std.sys.run_bytes(cmd,16777216)? } catch { std.sys.IoError { .. } => return std.json.Value.Null }
+    if r.status!=std.sys.Exit.Code(0) || r.truncated { return std.json.Value.Null }
+    parsed(std.text.from_utf8_lossy(r.stdout))
+}
+struct Sample { remaining:f64,stamp:f64 }
+fn recorded_weeks(file:str,now:f64) -> Map<str,Sample> needs { std.sys.Process,std.sys.Fs,Codec } {
+    let weeks=Map.new<str,Sample>()
+    let seen=Set.new<str>()
+    let columns=metadata_query(file,"PRAGMA table_info(usage_history)")
+    let labels=Vec.new<str>()
+    for i in 0..columns.len() { labels.push(field(elem(columns,i),"name")) }
+    if labels.is_empty() { return weeks }
+    let account=if labels.contains("account_id") { "account_id" } else { "NULL" }
+    let status=if labels.contains("status") { "status" } else { "NULL" }
+    let lo=((now-5400.0)*1000.0).to_i64()
+    let hi=(now*1000.0).to_i64()
+    let query="SELECT account_key,$account AS seat,used_fraction,resets_at,recorded_at,$status AS status FROM usage_history WHERE provider='devin' AND limit_id='devin:quota:weekly' AND recorded_at BETWEEN $lo AND $hi ORDER BY recorded_at DESC,id DESC"
+    let rows=metadata_query(file,query)
+    for i in 0..rows.len() {
+        let row=elem(rows,i)
+        let key=field(row,"account_key")
+        if field(row,"seat").trim()!="" || !matches("^credential:[1-9][0-9]{0,15}\\z",key) { continue }
+        let id=after(key,11)
+        if num(parsed(id))>=9007199254740992.0 || !seen.insert(id.clone()) { continue }
+        let used=val(row,"used_fraction")
+        let reset=num(val(row,"resets_at"))/1000.0
+        let stamp=num(val(row,"recorded_at"))/1000.0
+        let state=field(row,"status")
+        if reset<=now || stamp<now-5400.0 || stamp>now { continue }
+        let empty=state=="exhausted" || state=="overage" || num(used)>=1.0
+        if !empty && (!used.is_number() || num(used)<0.0) { continue }
+        weeks.insert(id,Sample { remaining:if empty { 0.0 } else { 1.0-num(used) },stamp })
+    }
+    weeks
+}
+fn stale_credentials(now:f64,rules:std.json.Value) -> Vec<i64> needs { std.sys.Process,std.sys.Env,std.sys.Fs,Codec } {
+    let file=quota_database()
+    let inventory=metadata_query(file,"SELECT c.id AS id,c.disabled_cause IS NOT NULL AS disabled,MAX(b.blocked_until_ms) AS until_ms FROM auth_credentials c LEFT JOIN auth_credential_blocks b ON b.credential_id=c.id AND b.provider_key IN (c.provider,c.provider || ':' || c.credential_type) WHERE c.provider='devin' AND c.credential_type IN ('oauth','api_key') GROUP BY c.id")
+    let result=Vec.new<i64>()
+    if inventory.len()==0 { return result }
+    let state=try { read_json(setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json"))? } catch { Problem { .. } => std.json.Value.Null }
+    let weeks=recorded_weeks(file,now)
+    if num(val(state,"schema"))==2.0 {
+        let rows=val(state,"devin_weekly")
+        for i in 0..rows.len() {
+            let row=elem(rows,i)
+            if !row.is_array() || row.len()!=4 || type_name(elem(row,0))!="int" { continue }
+            let id=elem(row,0).encode()
+            let stamp=num(elem(row,3))/1000.0
+            let remaining=num(elem(row,1))
+            if !elem(row,1).is_number() || remaining<0.0 || remaining>1.0 || stamp<now-900.0 || stamp>now || num(elem(row,2))/1000.0<=now { continue }
+            if weeks.lookup(id) is .Some(previous) && previous.stamp>stamp { continue }
+            weeks.insert(id,Sample { remaining,stamp })
+        }
+    }
+    let usable=false
+    let depleted=Vec.new<i64>()
+    for i in 0..inventory.len() {
+        let row=elem(inventory,i)
+        let id=val(row,"id").as_i64() ?? 0
+        if id<1 || id>=9007199254740992 || num(val(row,"disabled"))!=0.0 || num(val(row,"until_ms"))/1000.0>now { continue }
+        if weeks.lookup("$id") is .Some(w) {
+            if w.remaining==0.0 { depleted.push(id) }
+            else if w.remaining>num(val(val(rules,"pacing"),"reserve")) { usable=true }
+        } else { result.push(id) }
+    }
+    if usable { for id in depleted { result.push(id) } }
+    result.sort()
+    result
+}

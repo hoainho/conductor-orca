@@ -1,0 +1,127 @@
+namespace conductor
+
+// Internal hook storage. Paths supplied by projects always use the confined
+// branch. The Python test library's explicit-path shortcut is not exposed.
+fn flag_dir(dir:std.os.DirFd,parts:Vec<str>,index:u64,home:str) -> std.os.DirFd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let name=parts[index].clone()
+    try { dir.mkdir_at_bytes(name,448)? }
+    catch { std.os.Errno { code }=>{ if code!=std.os.EEXIST { fail std.os.Errno { code } } } }
+    let fd=try { dir.open_at_bytes(name,std.os.o_directory()|std.os.o_nofollow(),0)? }
+        catch { std.os.Errno { code }=>{
+            if code==std.os.ELOOP || code==std.os.ENOTDIR || code==std.os.EMLINK { fail Problem { message:"$home/$name is a symlink or not a directory" } }
+            fail std.os.Errno { code }
+        } }
+    let st=try { fd.fstat()? } catch { std.os.Errno { code }=>{ std.os.close_quiet(move fd);fail std.os.Errno { code } } }
+    let uid=std.os.current_euid()
+    if uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) || (std.sys.stat_mode(st)&18)!=0 {
+        std.os.close_quiet(move fd)
+        fail Problem { message:"$name must be owned by the current user and not writable by group/others" }
+    }
+    let child=std.os.DirFd.from_raw(std.os.into_raw(move fd))
+    if index+1==parts.len() { return child }
+    defer std.os.DirFd.close_quiet(move child)
+    flag_dir(child,parts,index+1,home)?
+}
+fn flag_parent(target:str) -> std.os.DirFd needs { std.sys.Env,std.sys.Fs,std.os.Libc } fails { std.os.Errno,Problem } {
+    let home=absolute(home_dir())
+    let parent=parent_dir(target)
+    if !inside(parent,"$home/.conductor") {
+        fail Problem { message:"flag path $parent is outside the allowed root $home/.conductor" }
+    }
+    let parts=after(parent,home.len()+1).split("/")
+    if parts.contains("..") || parts.contains("") || parts.len()>512 { fail Problem { message:"invalid flag path" } }
+    let root=std.os.DirFd.open_dir(home)?
+    defer std.os.DirFd.close_quiet(move root)
+    flag_dir(root,parts,0,home)?
+}
+fn flag_open(dir:std.os.DirFd,name:str,flags:i32) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    if name.contains("/") || name=="." || name==".." || name.contains("\x00") { fail Problem { message:"invalid file name" } }
+    let count=0u64
+    loop {
+        count+=1
+        let fd=try { dir.open_at_bytes(name,flags|std.os.o_nofollow(),384)? } catch {
+            std.os.Errno { code }=>{
+                if code==std.os.ENOENT && count<8 && (flags&std.os.O_CREAT)!=0 { continue }
+                if code==std.os.ELOOP || code==std.os.ENOTDIR || code==std.os.EMLINK { fail Problem { message:"$name is a symlink or not a directory" } }
+                fail std.os.Errno { code }
+            }
+        }
+        let uid=std.os.current_euid()
+        let st=try { fd.fstat()? } catch { std.os.Errno { code }=>{ std.os.close_quiet(move fd);fail std.os.Errno { code } } }
+        if (std.sys.stat_mode(st)&61440)!=32768 || uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) || std.sys.stat_nlink(st)!=1 {
+            std.os.close_quiet(move fd)
+            fail Problem { message:"$name is not a single-link regular file owned by the current user" }
+        }
+        if (std.sys.stat_mode(st)&63)!=0 {
+            try { std.os.fchmod(fd.borrow().raw_fd(),384)? } catch { std.os.Errno { code }=>{ std.os.close_quiet(move fd);fail std.os.Errno { code } } }
+        }
+        return fd
+    }
+}
+fn redact_rule(s:str,pattern:str,kind:u64) -> str needs { Codec } {
+    let h=Codec.compile(pattern)
+    assert h!=0
+    defer Codec.close_re(h)
+    let a=0u64
+    let b=0u64
+    let off=0u64
+    let out=""
+    while Codec.search(h,s,off,mut a,mut b)>=0 {
+        out.push(piece(s,off,a))
+        let word=piece(s,a,b)
+        if kind==0 { out.push("${piece(word,0,if word.lower().starts_with("bearer") { 6 } else { 5 })} ") }
+        if kind==2 {
+            let i=0u64
+            while i<word.len() && word.byte(i)!=58 && word.byte(i)!=61 { i+=1 }
+            if i<word.len() { i+=1 }
+            while i<word.len() && (word.byte(i)==32 || word.byte(i)==9 || word.byte(i)==10 || word.byte(i)==13) { i+=1 }
+            out.push(piece(word,0,i))
+        }
+        out.push("[REDACTED]")
+        off=b
+    }
+    out.push(after(s,off))
+    out
+}
+fn flag_redact(s:str) -> str needs { Codec } {
+    let a=redact_rule(s,"(?i)\\b(?:bearer|basic)\\s+[A-Za-z0-9._~+/=-]{8,}",0)
+    let b=redact_rule(a,"\\b(?:gh[oprsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\\b",1)
+    redact_rule(b,"(?i)\\b(?:token|api[_-]?key|secret|password|passwd)\\s*[=:]\\s*[^\\s'\"]{6,}",2)
+}
+fn flag_file() -> str needs { std.sys.Env,std.sys.Fs } {
+    absolute(setting("CONDUCTOR_HOOK_FLAGS","${home_dir()}/.conductor/hook-flags.jsonl"))
+}
+fn flag_row(input:std.json.Value) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Clock } {
+    let fields:Vec<str> = ["schema_version","1","ts",q(fmt_ts(std.time.wall_ns()/1000000000))]
+    let row=parsed(update_json(parsed(object(fields)),flatten_pairs(input)))
+    let names:Vec<str> = ["task","dispatch","company","item","dispatch_task","dispatch_bot","dispatch_item","dispatch_role"]
+    let vars:Vec<str> = ["TASK_ID","DISPATCH_ID","COMPANY","ITEM","DISPATCH_TASK","DISPATCH_BOT","DISPATCH_ITEM","DISPATCH_ROLE"]
+    for i in 0..names.len() {
+        let v=setting("CONDUCTOR_${vars[i]}","")
+        if v!="" && row.get_view(names[i]).is_none() { row=parsed(update_json(row,[names[i].clone(),q(v)])) }
+    }
+    for k in keys(row) {
+        if !val(row,k).is_str() { continue }
+        let cleaned=flag_redact(field(row,k))
+        if k=="command" && codes(cleaned).len()>300 { cleaned="${first_chars(cleaned,300)}..." }
+        row=parsed(update_json(row,[k.clone(),q(cleaned)]))
+    }
+    row
+}
+fn flatten_pairs(v:std.json.Value) -> Vec<str> {
+    let pairs=Vec.new<str>()
+    for k in keys(v) { pairs.push(k.clone()); pairs.push(val(v,k).encode()) }
+    pairs
+}
+fn append_flag(input:std.json.Value) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.os.Libc,std.sys.Clock } fails { std.os.Errno,Problem } {
+    let file=flag_file()
+    let dir=flag_parent(file)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let fd=flag_open(dir,after(file,parent_dir(file).len()+1),std.os.O_WRONLY|std.os.O_APPEND|std.os.O_CREAT)?
+    defer std.os.close_quiet(move fd)
+    let row=flag_row(input)
+    std.os.flock(fd,.Exclusive)?
+    std.os.write_all(fd,"${canonical_json(row)}\n")?
+    std.os.sync(fd)?
+    row
+}

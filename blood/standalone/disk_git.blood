@@ -1,0 +1,100 @@
+namespace conductor
+struct CheckoutProof { category:str,branch:str="",sha:str="",common:str="",identity:str="" }
+fn disk_artifact(path:str) -> bool {
+    if path==".conductor" || path==".DS_Store" { return true }
+    for prefix in [".claude/",".omc/",".omp/",".conductor/","node_modules/",".serena/"] {
+        if path.starts_with(prefix) { return true }
+    }
+    false
+}
+fn disk_status(raw:str) -> Vec<str> fails { Problem } {
+    if raw=="" { return [] }
+    if !raw.ends_with("\x00") { fail Problem { message:"incomplete Git status" } }
+    let entries=raw.split("\x00")
+    let out=Vec.new<str>()
+    let i=0u64
+    while i+1<entries.len() {
+        let line=entries[i].clone()
+        if line.len()<4 || line.byte(2)!=32 || line.byte(0)>127 || line.byte(1)>127 { fail Problem { message:"invalid Git status" } }
+        let status=piece(line,0,2)
+        if status.contains("U") || status=="DD" || status=="AA" { fail Problem { message:"unmerged Git changes" } }
+        out.push(after(line,3))
+        i+=1
+        if status.contains("R") || status.contains("C") {
+            if i>=entries.len() || entries[i]=="" { fail Problem { message:"incomplete Git rename or copy" } }
+            out.push(entries[i].clone());i+=1
+        }
+    }
+    out
+}
+fn disk_line(s:str) -> str { if s.ends_with("\n") { piece(s,0,s.len()-1) } else { s.clone() } }
+fn disk_git_state(s:Storage,path:str,row:std.json.Value) -> CheckoutProof needs { std.sys.Process,std.sys.Fs,Codec } fails { Problem,std.sys.IoError } {
+    if disk_resolve(path,0)?!=path || std.sys.Fs.lstat(path)?.kind!=.Dir { fail Problem { message:"worktree path changed or is a symlink" } }
+    let info=std.sys.Fs.lstat(path)?
+    if std.sys.Fs.lstat("$path/.git")?.kind!=.File || disk_resolve(disk_line(disk_git(s,path,["rev-parse","--show-toplevel"])?),0)?!=path {
+        fail Problem { message:"not a linked Git worktree" }
+    }
+    let common=disk_resolve(disk_line(disk_git(s,path,["rev-parse","--path-format=absolute","--git-common-dir"])?),0)?
+    let branch=disk_line(disk_git(s,path,["symbolic-ref","HEAD"])?)
+    let sha=disk_git(s,path,["rev-parse","--verify","HEAD^{commit}"])?.trim()
+    let registered=disk_git(s,path,["worktree","list","--porcelain","-z"])?
+    let confirmed=false
+    for entry in registered.split("\x00\x00") {
+        if !entry.starts_with("worktree $path\x00") { continue }
+        let lines=entry.split("\x00")
+        confirmed=lines.contains("branch $branch") && lines.contains("HEAD $sha")
+        for line in lines { if line=="locked" || line.starts_with("locked ") { confirmed=false } }
+        break
+    }
+    if !confirmed || !branch.starts_with("refs/heads/") || contained(common,path) { fail Problem { message:"Git worktree registration or branch unverified" } }
+    if branch=="refs/heads/main" || branch=="refs/heads/master" { return CheckoutProof { category:"pinned-or-main" } }
+    let flags=disk_git(s,path,["ls-files","-v","-z"])?
+    if matches("(?:^|\\x00)[a-zS] ",flags) { fail Problem { message:"Git has assume-unchanged or skip-worktree files" } }
+    let status=disk_git(s,path,["status","--porcelain=v1","-z","--untracked-files=all","--ignored=matching","--ignore-submodules=none"])?
+    let category="tool-artifacts-only"
+    if status!="" {
+        for changed in disk_status(status)? {
+            if !disk_artifact(changed) { return CheckoutProof { category:"real-changes" } }
+        }
+    } else {
+        let left=disk_git(s,path,["rev-list","--count","HEAD","--not","--remotes"])?.trim()
+        if !matches("^[0-9]+\\z",left) { fail Problem { message:"Git remote-tracking reachability unknown" } }
+        category=if matches("^0+\\z",left) { "clean-pushed" } else { "clean-unpushed" }
+    }
+    let identity=array([val(row,"worktreeId").encode(),val(row,"worktreeInstanceId").encode(),"${info.dev}","${info.inode}",q(branch),q(sha),q(common)])
+    CheckoutProof { category,branch,sha,common,identity }
+}
+fn disk_idle(rows:std.json.Value) -> bool {
+    if !rows.is_array() { return false }
+    for i in 0..rows.len() {
+        let agent=elem(rows,i)
+        let leader=val(agent,"mainAgent")
+        if field(agent,"state")!="done" || (!leader.is_null() && field(leader,"state")!="done") ||
+            (agent.get_view("children").is_some() && !disk_idle(val(agent,"children"))) { return false }
+    }
+    true
+}
+fn disk_reason(row:std.json.Value,inventory:Vec<TreeRow>,path:str,cutoff:i64,errors:bool) -> (str,str) {
+    let repo=field(row,"repoId")
+    let id=field(row,"worktreeId")
+    let count=0u64
+    let nested=false
+    for other in inventory {
+        if field(other.raw,"worktreeId")==id { count+=1 }
+        if other.path.starts_with("$path/") { nested=true }
+    }
+    if field(row,"workspaceKind")!="git" || repo=="" || id!="$repo::${field(row,"path")}" || count!=1 { return ("not-in-Orca","no-unique-local-git-workspace") }
+    let no=std.json.Value.Bool(false)
+    if val(row,"isPinned")!=no || val(row,"isMainWorktree")!=no || yes(val(row,"defaultBranch")) { return ("pinned-or-main","pinned-or-main") }
+    if field(row,"status")!="inactive" || val(row,"isActive")!=no || !disk_idle(val(row,"agents")) || field(row,"terminalVerdict")!="none" ||
+        val(row,"liveTerminalCount").as_i64()!=.Some(0) || val(row,"unverifiableTerminalCount").as_i64()!=.Some(0) {
+        return ("active","open-agent-terminal-or-unknown")
+    }
+    if (val(row,"lastActivityAt").as_i64() ?? 0)<=0 { return ("recent","recent-or-unverified-activity") }
+    for k in ["lastActivityAt","lastOutputAt","createdAt"] {
+        if (val(row,k).as_i64() ?? 0)>cutoff { return ("recent","recent-or-unverified-activity") }
+    }
+    if errors { return ("protected","protection-sources-unverified") }
+    if nested { return ("protected","contains-another-Orca-workspace") }
+    ("","")
+}

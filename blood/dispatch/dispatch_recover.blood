@@ -1,0 +1,131 @@
+namespace conductor
+fn claim_target(proof:std.json.Value,preflight:bool) -> (str,str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let error=DispatchError { code:7,message:"original dispatch log does not prove the recovery worktree and that setup stopped before worker-start" }
+    let path=field(proof,"dispatch_log")
+    let wt=field(proof,"worktree")
+    if !path.starts_with("/") || !kind_of(path,.File) { fail error }
+    let raw=try { read(path)? } catch { Problem { .. }=>fail error }
+    let repo=""
+    let selector=""
+    for line in raw.lines() {
+        let segments=try { hook_split(line)? } catch { Problem { .. }=>continue }
+        for seg in segments {
+            let args=seg.words.clone()
+            if args.len()<3 { continue }
+            if args[1]=="orchestration" && args[2]=="worker-start" { fail error }
+            if args[1]=="worktree" && args[2]=="create" {
+                if !preflight || selector!="" || (args.len()!=10 && args.len()!=11) || args[3]!="--environment" || args[4]!="local" || args[5]!="--name" ||
+                    args[7]!="--repo" || !matches("^id:[^\\s:]+\\z",args[8]) || args[args.len()-1]!="--json" || (args.len()==11 && args[9]!="--no-parent") ||
+                    !matches("^conductor-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\z",args[6]) { fail error }
+                repo=args[8].clone();selector="name:${args[6]}"
+            }
+            if args[1]=="agent" && args[2]=="list" {
+                if selector!="" || wt=="" || args.len()!=8 || args[3]!="--environment" || args[4]!="local" || args[5]!="--worktree" || args[6]!=wt || args[7]!="--json" { fail error }
+                repo=wt.split("::")[0].clone();selector=wt.clone()
+            }
+        }
+    }
+    if selector=="" { fail error }
+    (repo,selector)
+}
+fn claim_ledger(d:Dispatch,b:std.json.Value,path:str,cutoff:i64) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let fd=std.os.open(d.ledger,std.os.O_RDONLY,0)?
+    defer std.os.close_quiet(move fd)
+    std.os.flock(fd,.Shared)?
+    let buf=Vec.filled<u8>(16384,0)
+    let all=std.bytes.Bytes.new()
+    loop {
+        let n=std.os.read(fd,mut buf)?
+        if n==0 { break }
+        all.push_bytes(buf[..n])
+    }
+    let raw=try { all.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(all,at) } }
+    for line in raw.lines() {
+        let r=parse_json(line)?
+        if !r.is_object() { fail DispatchError { code:7,message:"ledger contains a non-object row" } }
+        let same=field(r,"company")==d.profile && dispatch_user_text(val(r,"item"))==d.item
+        let key=if r.get_view("quota_task").is_some() { "quota_task" } else { "task" }
+        let lineage=field(r,"lineage")==field(b,"lineage") || field(r,key)==field(b,"task")
+        if route_truth(val(r,"dispatch")) && ((same && lineage && val(r,"repair_round").encode()==val(b,"round").encode()) ||
+            (path!="" && field(r,"worktree_path")==path && !claim_before(val(r,"ts"),cutoff,false))) {
+            fail DispatchError { code:7,message:"ledger contains a dispatch for this repair or worktree" }
+        }
+    }
+}
+fn dispatch_recover(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let n=parsed(opt(d.c,"--round")).as_i64() ?? 0
+    let task=opt(d.c,"--task")
+    let lineage=opt(d.c,"--lineage")
+    if n<1 || task.trim()=="" || lineage.trim()=="" { fail DispatchError { message:"recovery requires a valid repair round, lineage and task" } }
+    d.company=active_profile(d.profile)?
+    let b=parsed(update_json(d.row_binding(),["lineage",q(lineage),"task",q(task),"round","$n"]))
+    let data=read(opt(d.c,"--evidence"))?
+    let proof=parsed(data)
+    let wt=field(proof,"worktree")
+    let preflight=n>3
+    let invalid=DispatchError { message:"invalid no-start evidence: bind the exact tuple, claim mtime, local worktree and proof" }
+    for key in keys(b) { if canonical_json(val(proof,key))!=canonical_json(val(b,key)) { fail invalid } }
+    if val(proof,"worker_start_invoked").encode()!="false" || type_name(val(proof,"claim_mtime_ns"))!="int" || field(proof,"proof").trim()=="" ||
+        proof.get_view("worktree").is_none() || (!(preflight && val(proof,"worktree").is_null()) && !matches("^id:[^:]+::/.*\\z",wt)) { fail invalid }
+    let folder="${d.root}/repair-rounds"
+    let name=decision_repair_name(b,lineage,n)
+    let path="$folder/$name"
+    let fd=try { std.os.open(folder,std.os.O_RDONLY|std.os.o_directory()|std.os.o_nofollow(),0)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,folder) }
+    }
+    defer std.os.close_quiet(move fd)
+    try { std.os.flock(fd,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail DispatchError { code:7,message:"repair-round state is locked by another operation" } }
+    let dir=std.os.DirFd.open_dir_nofollow(folder)?
+    defer std.os.DirFd.close_quiet(move dir)
+    if n>=3 && sweep_present(dir,decision_repair_name(b,lineage,n+1))? { fail DispatchError { code:7,message:"cannot recover the predecessor of a claimed owner-approved repair round" } }
+    let original=try { dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,path) }
+    }
+    let marker=if preflight { "dispatch preflight v2\n" } else { "" }
+    let stamp=sweep_nanos(std.sys.stat_mtime(original))
+    let user=std.os.current_euid()
+    if std.sys.stat_mode(original)!=33152 || std.sys.stat_size(original)!=marker.len().to_i64() || user.is_none() || std.sys.stat_uid(original)!=(user ?? 0) ||
+        stamp!=(val(proof,"claim_mtime_ns").as_i64() ?? -1) || private_record(dir,name)?.text!=marker {
+        let kind=if preflight { "an unstarted preflight" } else { "the empty legacy" }
+        fail DispatchError { code:7,message:"claim is not $kind claim bound to the evidence" }
+    }
+    d.row=assigned(b,"quota_task",q(task))
+    dispatch_check_previous(d,n)?
+    let (repo,selector)=claim_target(proof,preflight)?
+    let repos=val(d.company,"repos")
+    let allowed=false
+    for i in 0..repos.len() { if field(elem(repos,i),"orca_repo")==repo { allowed=true } }
+    if !allowed { fail DecisionScope { message:"repo $repo is not in profile ${d.profile}" } }
+    let cutoff=(stamp-2000000000)/1000
+    let reply=dispatch_run(dispatch_local("worktree","show",["--worktree",selector.clone()]),"",false,[])?
+    let obj=parsed(reply.out)
+    let err=val(obj,"error")
+    let target=""
+    if !(selector.starts_with("name:") && reply.code!=0 && wt=="" && val(obj,"ok").encode()=="false" && field(err,"code")=="selector_not_found" && field(val(err,"data"),"selector")==selector) {
+        let tree=val(val(dispatch_envelope(reply,false,mut d.warning)?,"result"),"worktree")
+        if wt=="" || field(tree,"hostId")!="local" || "id:${field(tree,"id")}"!=wt || "id:${field(tree,"repoId")}"!=repo { fail DispatchError { code:7,message:"Orca did not confirm the evidence worktree is local and in scope" } }
+        target=after(wt,locate(wt,"::")+2)
+    }
+    claim_ledger(d,b,target,cutoff)?
+    let inventory=claim_inventory(mut d,wt,cutoff)?
+    let output=parsed(update_json(b,["action",q("would_release"),"worktree",val(proof,"worktree").encode(),"claim",q(path),"claim_mtime_ns","$stamp",
+        "evidence_sha256",q(receipt_digest(data)),"orca_inventory",inventory.encode()]))
+    if !d.dry {
+        let id=run_uuid("",false)
+        let backup="$name.recovered-$id"
+        let now=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+        if sweep_stamp_key(now)!=sweep_stamp_key(original) { fail DispatchError { code:7,message:"claim changed during recovery" } }
+        dir.link_at_bytes(name,dir,backup,0)?
+        dir.sync()?
+        let row=parsed(object(["run_id",q(id),"event_type",q("update"),"dispatch_event",q("claim_recovery"),"ts",q(observed_at(std.time.wall_ns())),
+            "company",q(d.profile),"bot",val(d.company,"bot").encode(),"item",d.item.clone(),"task",q(task),"quota_task",q(task),"lineage",q(lineage),
+            "repair_round","$n","dispatch","null","role",q("implement"),"model_requested",q("unknown"),"model_actual",q("unknown"),"provider",q("unknown"),"attempt","1",
+            "outcome",q("pending"),"claim_backup",q("$folder/$backup"),"claim_mtime_ns","$stamp","evidence_sha256",val(output,"evidence_sha256").encode()]))
+        if wt!="" { set_field(mut row,"worktree_path",q(target));set_field(mut row,"worktree_id",q(wt)) }
+        let _=append_checked(d.ledger,row,true)?
+        dir.unlink_at(name,0)?
+        dir.sync()?
+        output=parsed(update_json(output,["action",q("released"),"backup",q("$folder/$backup"),"audit_event",q(id)]))
+    }
+    dispatch_echo("${ascii_state(output)}\n")?
+}

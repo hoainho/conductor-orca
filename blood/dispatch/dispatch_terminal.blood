@@ -1,0 +1,102 @@
+namespace conductor
+fn dispatch_ps(args:Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd=std.sys.command("/bin/ps")
+    cmd.args=args.clone()
+    let r=std.sys.run_bytes(cmd,16777216)?
+    if r.status==std.sys.Exit.Code(0) && !r.truncated { std.text.from_utf8_lossy(r.stdout) } else { "" }
+}
+fn dispatch_running(pid:str,argv:Vec<str>) -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    let snapshot=dispatch_ps(["-ax","-o","pid=,ppid="])?
+    let children=Map.new<str,Vec<str>>()
+    for line in snapshot.lines() {
+        let fields=std.text.split_whitespace(line)
+        if fields.len()!=2 { return false }
+        let ids=children.lookup(fields[1]) ?? []
+        ids.push(fields[0].clone())
+        children.insert(fields[1].clone(),ids)
+    }
+    let stack:Vec<str>=[pid.clone()]
+    let seen=Set.new<str>()
+    let expected=std.text.join(argv," ")
+    while !stack.is_empty() {
+        let next=stack.pop() ?? ""
+        if seen.contains(next) { continue }
+        seen.insert(next.clone())
+        if children.lookup(next) is .Some(ids) { for child in ids { stack.push(child.clone()) } }
+        if dispatch_ps(["-ww","-p",next,"-o","command="])?.trim()==expected { return true }
+    }
+    false
+}
+fn dispatch_same_terminal(now:std.json.Value,first:std.json.Value) -> bool {
+    for key in ["handle","worktreeId","incarnationId","executionHostId"] { if val(now,key).encode()!=val(first,key).encode() { return false } }
+    let id=field(first,"worktreeId")
+    id.contains("::") && field(now,"worktreePath")==after(id,locate(id,"::")+2) && yes(val(now,"connected")) && val(now,"orphaned").encode()=="false"
+}
+fn dispatch_adoption(d:Dispatch,w:WorkerLaunch,handle:str) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let flags:Vec<str>=["--terminal",handle.clone()]
+    if d.retry.is_empty() { for a in ["--item",d.item.clone(),"--spec-file","-"] { flags.push(a.clone()) } }
+    else { for a in d.retry { flags.push(a.clone()) } }
+    let cmd=dispatch_local("orchestration","worker-start",flags)
+    if w.native && d.existing.is_null() { cmd.push("--keep-open") }
+    dispatch_print(cmd)?
+    cmd
+}
+fn dispatch_terminal(mut d:Dispatch,w:WorkerLaunch,grant:std.json.Value) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let run=!grant.is_null()
+    let lane=w.lane.clone()
+    let body:Vec<str>=["exec","/usr/bin/env","-i"]
+    for var in w.env { body.push(var.clone()) }
+    for arg in w.argv { body.push(arg.clone()) }
+    let create=dispatch_local("terminal","create",["--worktree","id:${w.id}","--title","conductor-$lane-${field(d.row,"checkpoint_id")}","--command",dispatch_line(body)])
+    dispatch_print(create)?
+    if d.dry {
+        let cmd=dispatch_adoption(d,w,"<created-terminal-handle>")?
+        if w.native && !w.delegate { dispatch_consume(d)? }
+        return cmd
+    }
+    dispatch_margin(grant,false)?
+    let t=val(dispatch_show(create,mut d.warning)?,"terminal")
+    let handle=field(t,"handle")
+    let pid=val(t,"processId")
+    if !matches("^term_[a-zA-Z0-9-]+\\z",handle) || field(t,"worktreeId")!=w.id || field(t,"executionHostId")!="local" ||
+        !route_truth(val(t,"incarnationId")) || type_name(pid)!="int" || (pid.as_i64() ?? 0)<=1 {
+        fail DispatchError { code:7,message:"Orca did not confirm an owned $lane terminal; inspect the create receipt" }
+    }
+    let show=dispatch_local("terminal","show",["--terminal",handle.clone()])
+    let refusal=false
+    let output_failed=false
+    let msg=try {
+        let wait=val(dispatch_show(dispatch_local("terminal","wait",["--terminal",handle.clone(),"--for","tui-idle","--timeout-ms","30000"]),mut d.warning)?,"wait")
+        let live=val(dispatch_show(show,mut d.warning)?,"terminal")
+        if field(wait,"handle")!=handle || !yes(val(wait,"satisfied")) || field(wait,"status")!="running" || !dispatch_same_terminal(live,t) || field(live,"agentIdentity")!="omp" {
+            fail DispatchError { message:"Orca did not confirm the pinned OMP process in the $lane terminal" }
+        }
+        if !dispatch_running(pid.encode(),w.argv)? {
+            if lane=="exact" { fail DecisionError { message:"exact override BLOCKED: the terminal process did not match the pinned OMP argv" } }
+            fail DispatchError { message:"the terminal process did not match the pinned $lane OMP argv" }
+        }
+        let cmd=try { dispatch_adoption(d,w,handle)? } catch {
+            DispatchError { message,.. }=>{ output_failed=true;fail DispatchError { message } },_=>?
+        }
+        if w.delegate { dispatch_verify_question(d)?;dispatch_consume(d)?;dispatch_retain(mut d)? }
+        else if w.native { dispatch_consume(d)? }
+        if run { dispatch_retain(mut d)?;dispatch_margin(grant,false)? }
+        return cmd
+    } catch {
+        DecisionError { message }=>{ refusal=true;message },
+        DispatchError { message,.. } | Problem { message }=>message,
+        std.os.Errno { code }=>"[Errno $code] ${guard_os(code)}",
+        std.sys.IoError { kind,path }=>run_io_message(kind,path),_=>?
+    }
+    if run { d.retained=false }
+    let cleanup=try {
+        if dispatch_same_terminal(val(dispatch_show(show,mut d.warning)?,"terminal"),t) {
+            let _=dispatch_show(dispatch_local("terminal","close",["--terminal",handle,"--tab"]),mut d.warning)?
+        }
+        ""
+    } catch { DispatchError { message,.. }=>message,std.sys.IoError { kind,path }=>run_io_message(kind,path) }
+    if cleanup!="" { fail DispatchError { code:7,message:"$msg; $lane terminal cleanup unconfirmed: $cleanup; inspect Orca before retrying" } }
+    if refusal { fail DecisionError { message:msg } }
+    // The v9 launcher exits 120 when its pre-adoption stdout cannot flush.
+    fail DispatchError { code:if output_failed { 120u8 } else { 7u8 },message:"$msg; inspect Orca before retrying" }
+}

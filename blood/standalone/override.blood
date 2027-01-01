@@ -1,0 +1,196 @@
+namespace conductor
+
+fn entries(path: str) -> std.json.Value needs { std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let fd = try { std.sys.Fs.open(path,.ReadNonBlockNoFollow)? }
+        catch {
+            std.sys.IoError { kind:.NotFound,.. } => return parsed("[]"),
+            std.sys.IoError { .. } => fail Problem { message:"cannot open $path: Too many levels of symbolic links" }
+        }
+    defer std.sys.Fs.close_quiet(move fd)
+    let stat = fd.fstat()?
+    let uid = std.os.current_euid()
+    if std.sys.stat_mode(stat) != 33152 || uid.is_none() || std.sys.stat_uid(stat) != (uid ?? 0) {
+        fail Problem { message:"$path must be a regular 0600 file owned by the current user" }
+    }
+    let bad = "$path is not {\"schema_version\": 1, \"entries\": [...]}"
+    if std.sys.stat_size(stat) > 65536 { fail Problem { message:bad } }
+    let buffer = std.bytes.Bytes.new()
+    while std.sys.Fs.read_some(fd,mut buffer)? > 0 {
+        if buffer.len() > 65536 { fail Problem { message:bad } }
+    }
+    let raw = try { std.text.from_utf8_slice(buffer)? } catch { std.Malformed { .. } => fail Problem { message:"cannot read $path: invalid UTF-8" } }
+    let v = try { parse_json(raw)? } catch { Problem { message } => fail Problem { message:"cannot read $path: $message" } }
+    if num(val(v,"schema_version")) != 1.0 || !val(v,"entries").is_array() { fail Problem { message:bad } }
+    val(v,"entries")
+}
+fn owner_check(item: u64, event: str) -> str needs { std.sys.Process,std.sys.Env } {
+    let missing = "owner event is missing or is not an owner comment on this item"
+    let failed = "could not verify owner approval with Orca"
+    let cursor = ""
+    let asked = Set.new<str>()
+    loop {
+        let cmd = std.sys.command(setting("ORCA",setting("ORCA_CLI_COMMAND","orca")))
+        for arg in ["bot","item","show","$item","--environment","local"] { std.sys.arg(mut cmd,arg) }
+        if cursor != "" { std.sys.arg(mut cmd,"--after"); std.sys.arg(mut cmd,cursor) }
+        std.sys.arg(mut cmd,"--json")
+        std.sys.timeout(mut cmd,15000000000)
+        let reply = try { std.sys.run_bytes(cmd,std.u64.MAX)? }
+                    catch { std.sys.IoError { .. } => return failed.clone() }
+        if reply.status != std.sys.Exit.Code(0) { return failed.clone() }
+        let envelope = parsed(std.text.from_utf8_lossy(reply.stdout))
+        let result = val(envelope,"result")
+        let number = val(val(result,"item"),"number")
+        if envelope.get_view("ok").is_none() || (yes(val(envelope,"ok")) && number.is_null()) { return failed.clone() }
+        if !yes(val(envelope,"ok")) || (number.as_u64() ?? 0) != item { return "Orca did not confirm the item for owner approval" }
+        let events = val(result,"events")
+        if !events.is_array() { return failed.clone() }
+        for i in 0..events.len() {
+            let row = elem(events,i)
+            if row.get_view("id").is_none() { return failed.clone() }
+            if field(row,"id") != event { continue }
+            let actor = val(row,"actor")
+            if actor.get_view("kind").is_none() { return failed.clone() }
+            if field(actor,"kind") != "owner" { return missing.clone() }
+            if row.get_view("kind").is_none() { return failed.clone() }
+            if field(row,"kind") != "commented" { return missing.clone() }
+            let data = val(row,"data")
+            if data.get_view("text").is_none() { return failed.clone() }
+            return if field(data,"text").trim() == "" { missing.clone() } else { "" }
+        }
+        if events.len() == 0 || field(result,"nextCursor") == "" { return missing.clone() }
+        cursor = field(elem(events,events.len()-1),"id")
+        if cursor == "" || !asked.insert(cursor.clone()) { return missing.clone() }
+    }
+}
+fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
+    if !v.is_object() { return "entry is not an object" }
+    let expected: Vec<str> = ["pool","roles","floor","expires_at","owner_item","owner_event","while_exhausted"]
+    for k in expected {
+        if v.len() != expected.len() || v.get_view(k).is_none() { return "expected exactly the keys ${std.text.join(expected,", ")}" }
+    }
+    if field(v,"pool") != field(rules,"fallback_pool") { return "pool must be ${field(rules,"fallback_pool")}" }
+    if field(v,"while_exhausted") != "openai-codex" { return "while_exhausted must be openai-codex" }
+    let roles = strings(val(v,"roles"))
+    let invalid = "roles must be a non-empty list out of review, verify, security"
+    if roles.is_empty() { return invalid.clone() }
+    for role in roles { if role != "review" && role != "verify" && role != "security" { return invalid.clone() } }
+    let reserve = num(val(val(rules,"pacing"),"reserve"))
+    let floor = val(v,"floor")
+    if !floor.is_number() || num(floor) < 0.0 || num(floor) >= reserve {
+        return "floor must be a number from 0 up to (not including) the reserve ${floating(.Some(reserve))}"
+    }
+    let expiry = try { std.time.parse_rfc3339(field(v,"expires_at").replace(" ","T"))? }
+        catch { std.Malformed { .. } => return "expires_at must be an ISO 8601 time with a zone, e.g. 2026-12-10T07:00:00Z" }
+    let item = val(v,"owner_item").as_u64() ?? 0
+    if item == 0 { return "owner_item must be a positive item number" }
+    let id = field(v,"owner_event")
+    if !matches("^[A-Za-z0-9_-]+\\z",id) { return "owner_event must be an item event ID" }
+    if expiry.ns.to_f64()/1000000000.0 <= now { return "expires_at is already past" }
+    ""
+}
+fn override_problem(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
+    let error=override_validation(v,rules,now)
+    if error!="" { return error }
+    owner_check(val(v,"owner_item").as_u64() ?? 0,field(v,"owner_event"))
+}
+fn indent_one(raw: str) -> str {
+    try { std.json.format_pretty_with(raw,std.json.PrettyOptions { indent:1,escape_non_ascii:false })? }
+    catch { std.json.Bad { .. } => raw.clone() }
+}
+fn edit_override(path: str, c: Cli, rules: std.json.Value, add: bool, now: f64) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.os.Libc } fails { std.sys.IoError, std.os.Errno, Problem } {
+    let item = opt(c,"--item")
+    let event = opt(c,"--event")
+    let pool = opt(c,"--pool")
+    let entry = ""
+    if add {
+        let floor = try { std.num.parse_f64(opt(c,"--floor"))? } catch { std.Malformed { .. } => -1.0 }
+        entry = object(["pool",q(pool),"roles",std.json.encode(selectors(opt(c,"--roles"))),"floor",floating(.Some(floor)),
+            "expires_at",q(opt(c,"--expires")),"owner_item",item.clone(),"owner_event",q(event),"while_exhausted",q(opt(c,"--while-exhausted"))])
+        let why = override_problem(parsed(entry),rules,now)
+        if why != "" { fail Problem { message:why } }
+    }
+    let dir = parent_dir(path)
+    std.sys.Fs.make_dir_all(dir)?
+    let lock = std.sys.Fs.open("$path.lock",.Append)?
+    defer std.sys.Fs.close_quiet(move lock)
+    std.sys.Fs.lock(lock,.Exclusive)?
+    let old = entries(path)?
+    let keep = Vec.new<str>()
+    for i in 0..old.len() {
+        let row = elem(old,i)
+        if val(row,"owner_item").encode() != item || field(row,"owner_event") != event ||
+                (c.opts.contains("--pool") && field(row,"pool") != pool) { keep.push(row.encode()) }
+    }
+    let removed = old.len()-keep.len()
+    if add { keep.push(entry.clone()) }
+    if add || removed > 0 {
+        let content = parsed(object(["schema_version","1","entries",array(keep)]))
+        replace_private(dir,path,indent_one(compact(content)))?
+    }
+    let raw = if add { object(["added",entry,"path",q(path)]) } else { object(["removed","$removed","path",q(path)]) }
+    Reply { code:if add || removed > 0 { 0 } else { 1 },out:"${indent_one(raw)}\n" }
+}
+fn override_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.os.Libc } {
+    let prog = "reserve-override"
+    let initial = Vec.new<str>()
+    let tail = Vec.new<str>()
+    let mode = ""
+    let value = false
+    for arg in args {
+        if mode != "" { tail.push(arg.clone()) }
+        else if value || arg.starts_with("-") {
+            initial.push(arg.clone())
+            value = arg == "--file" || arg == "--fi" || arg == "--fil" || arg == "--f"
+        } else { mode = arg.clone(); initial.push(arg.clone()) }
+    }
+    let top = parse_cli(prog,initial,["command"],[],["--file"],[])
+    if top.stop is .Some(r) { return r.clone() }
+    let name = "$prog $mode"
+    let c = if mode == "add" {
+        let keys: Vec<str> = ["--pool","--roles","--floor","--expires","--while-exhausted","--item","--event"]
+        parse_cli(name,tail,[],[],keys,keys)
+    } else if mode == "remove" {
+        parse_cli(name,tail,[],[],["--pool","--item","--event"],["--item","--event"])
+    } else if mode == "list" { parse_cli(name,tail,[],[],[],[]) }
+    else { return diagnostic(prog,manual(prog).split("\n\n")[0],"argument command: invalid choice: ${repr(mode)} (choose from 'add', 'list', 'remove')") }
+    if c.stop is .Some(r) { return r.clone() }
+    if c.opts.contains("--item") {
+        let raw = opt(c,"--item")
+        let n = try { std.num.parse_i64(raw)? }
+          catch { std.Malformed { .. } => return diagnostic(name,manual(name).split("\n\n")[0],"argument --item: invalid int value: ${repr(raw)}"), std.Overflow { .. } => return diagnostic(name,manual(name).split("\n\n")[0],"argument --item: invalid int value: ${repr(raw)}") }
+        c.opts.insert("--item","$n")
+    }
+    if c.opts.contains("--floor") {
+        let raw = opt(c,"--floor")
+        try { let _ = std.num.parse_f64(raw)? }
+        catch { std.Malformed { .. } => return diagnostic(name,manual(name).split("\n\n")[0],"argument --floor: invalid float value: ${repr(raw)}") }
+    }
+    let file = opt(top,"--file")
+    if file == "" {
+        let state = setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json")
+        file = setting("RESERVE_OVERRIDES","${parent_dir(absolute(state))}/reserve-overrides.json")
+    }
+    let path = absolute(file)
+    try {
+        let rules = read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+        let invalid = rule_error(rules)
+        if invalid != "" { fail Problem { message:invalid } }
+        let now = std.time.wall_ns().to_f64()/1000000000.0
+        if setting("QUOTA_NOW","") != "" { now = num(parsed(setting("QUOTA_NOW",""))) }
+        if mode != "list" { return edit_override(path,c,rules,mode == "add",now)? }
+        let rows = entries(path)?
+        let items = Vec.new<str>()
+        for i in 0..rows.len() {
+            let row = elem(rows,i)
+            let why = override_problem(row,rules,now)
+            let status = if why == "" { "active" } else if why == "expires_at is already past" { "expired" } else { "ignored: $why" }
+            items.push(object(["entry",row.encode(),"status",q(status)]))
+        }
+        let result = object(["path",q(path),"entries",array(items)])
+        Reply { code:0,out:"${indent_one(result)}\n" }
+    } catch {
+        Problem { message } => Reply { code:2,err:"$prog: $message\n" },
+        std.os.Errno { .. } => Reply { code:2,err:"$prog: cannot inspect $path\n" },
+        std.sys.IoError { .. } => Reply { code:2,err:"$prog: cannot access $path\n" }
+    }
+}

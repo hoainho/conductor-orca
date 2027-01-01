@@ -1,0 +1,76 @@
+namespace conductor
+
+fn gate_minutes(t:f64) -> str { "${piece(fmt_ts(t.to_i64()),0,16)}Z" }
+fn gate_names(g:Gate) -> Vec<str> {
+    let names=Vec.new<str>()
+    for p in g.r.pools { names.push(p.name.clone()) }
+    unique_sorted(names)
+}
+struct PoolStats { budget:f64=0.0, known:f64=0.0,spent:f64=0.0,full:bool=true,size:f64=0.0 }
+fn gate_totals(g:Gate,p:GatePool) -> PoolStats {
+    let s=PoolStats {}
+    for a in p.rows {
+        let row=val(g.acct,ga_key(a))
+        if val(row,"budget").as_f64() is .Some(b) { s.budget+=b; s.known+=1.0 }
+        if val(row,"consumed").as_f64() is .Some(x) { s.spent+=x } else { s.full=false }
+        s.size+=1.0
+    }
+    s
+}
+fn gate_view(g:Gate) -> str {
+    let fields=Vec.new<str>()
+    for n in gate_names(g) {
+        let p=gate_pool(g.r,n)
+        let v=gate_totals(g,p)
+        let unknown=field(val(g.sets,n),"unknown_day")==g.day
+        add_pair(mut fields,n,object(["left",decimals(p.left),"reset_at",gate_iso(p.reset),
+            "daily_budget",if v.known==v.size { decimals(v.budget/v.size) } else { "null" },
+            "used_today",if !unknown && v.full { decimals(v.spent/v.size) } else { "null" }]))
+    }
+    object(fields)
+}
+fn gate_notice(mut g:Gate,kind:str) {
+    let period=Vec.new<str>()
+    let soon:f64=0.0
+    for n in strings(val(g.cfg,"exhaustion_pools")) {
+        let p=gate_pool(g.r,n)
+        let r=p.reset ?? 0.0
+        if r>0.0 && (soon==0.0 || r<soon) { soon=r }
+        period.push(if r==0.0 { "?" } else { "${(r/3600.0).to_i64()}" })
+    }
+    let key=if kind=="rotate" { "rotate:${g.day}:${g.virtual}" } else { "$kind:${std.text.join(period,"-")}" }
+    if g.notices.get_view(key).is_some() { return }
+    let subject=""
+    let body=""
+    if kind=="rotate" {
+        subject="Xoay ngày ảo ${g.virtual}"
+        body="Ngày ảo thứ ${g.virtual} (ngày lịch ${g.day}). Mọi pool, kể cả Devin, đã chạm ngưỡng ngày: mở ngày ảo mới, tính lại ngưỡng ngày theo số ngày tới reset của từng pool, chạy lại luật phân tuyến.\nChế độ cạn quota: ${if g.low { "có" } else { "không" }}."
+    } else if kind=="exhaustion" {
+        subject="Chế độ cạn quota"
+        let reserve=pct(num(val(g.cfg,"reserve")))
+        body="Anthropic, Codex và Devin đều dưới $reserve quota tuần: bật chế độ cạn quota. Dự phòng về 0 cho route của writer; review khác hãng KHÔNG tự miễn: không có reviewer khác hãng thì pick dừng (exit 4) chờ Nho quyết; test vẫn bắt buộc. Chế độ tắt ngay khi một pool quay lại từ $reserve trở lên."
+    } else {
+        subject="Hết quota tuần"
+        body="Hết hẳn quota tuần (Anthropic, Codex, Devin) trước reset (ngày ảo ${g.virtual}). Có lại quota sớm nhất: ${if soon>0.0 { gate_minutes(soon) } else { "?" }}."
+    }
+    for name in gate_names(g) {
+        let p=gate_pool(g.r,name)
+        let s=gate_totals(g,p)
+        let budget=if s.known>0.0 { pct(s.budget/s.known) } else { "?" }
+        let used=if s.full { pct(s.spent/s.size) } else { "không xác định" }
+        let reset="?"
+        let when="không cạn trước reset"
+        if p.reset is .Some(t) {
+            reset=gate_minutes(t)
+            let elapsed=g.now-(t-604800.0)
+            if elapsed>0.0 && 1.0-p.left>1e-9 {
+                let eta=g.now+p.left/((1.0-p.left)/elapsed)
+                if eta<t { when=gate_minutes(eta) }
+            }
+        }
+        body.push("\n- $name: còn ${pct(p.left)}, ngưỡng ngày $budget, đã dùng hôm nay $used, Reset $reset, Dự báo cạn $when")
+    }
+    body.push("\nMã thông báo (idempotency): $key")
+    set_field(mut g.notices,key,object(["subject",q(subject),"body",q(body),"status",q("pending"),"ts",gf(g.now)]))
+    g.events.push(subject)
+}

@@ -1,0 +1,177 @@
+namespace conductor
+
+fn clean_overlay(scratch:str) -> bool needs { std.sys.Fs,std.os.Libc } {
+    try {
+        for entry in std.sys.Fs.list(scratch)? { std.sys.Fs.remove("$scratch/${entry.name}")? }
+        std.os.rmdir(scratch)?
+        true
+    } catch { std.sys.IoError { .. }=>false,std.os.Errno { .. }=>false }
+}
+fn model_turn(prompt:str,params:std.json.Value) -> str needs { std.sys.Process,std.sys.Env,std.sys.Fs,std.os.Libc,Codec } fails { Problem } {
+    let seconds=try { std.num.parse_f64(setting("REPORT_GLUE_TIMEOUT","120"))? } catch { std.Malformed { .. }=>fail Problem { message:"model_failed" } }
+    let scratch_dir=std.sys.temp_dir()
+    let (pid,nonce)=std.sys.Fs.temp_seed("report-glue")
+    let scratch=std.path.join(scratch_dir,"report-glue-$pid-$nonce")
+    let overlay="$scratch/overlay.yml"
+    try {
+        std.sys.Fs.create_dir_mode(scratch,448)?
+        defer { let _=clean_overlay(scratch) }
+        exclusive(overlay,field(params,"OMP_OVERLAY"),438)?
+        let cmd=std.sys.command(setting("OMP","omp"))
+        cmd.cwd=scratch.clone()
+        for arg in ["-p",prompt.clone(),"--model",field(params,"MODEL"),"--mode","json","--config",overlay.clone()] { std.sys.arg(mut cmd,arg) }
+        for arg in strings(val(params,"OMP_FLAGS")) { std.sys.arg(mut cmd,arg) }
+        std.sys.timeout(mut cmd,std.f64.clamp(seconds*1e9,1.0,9e18).to_u64())
+        let response=std.sys.run_bytes(cmd,std.u64.MAX)?
+        let debug=setting("REPORT_GLUE_DEBUG_DIR","")
+        if debug!="" {
+            std.sys.Fs.make_dir_all(debug)?
+            std.sys.Fs.write("$debug/omp.stdout",response.stdout.clone())?
+            std.sys.Fs.write("$debug/omp.stderr",response.stderr.clone())?
+        }
+        let output=std.text.from_utf8_lossy(response.stdout)
+        if response.status!=std.sys.Exit.Code(0) {
+            let blob="${std.text.from_utf8_lossy(response.stderr)}\n$output"
+            fail Problem { message:if matches(field(params,"QUOTA"),blob) { "model_quota" } else { "model_failed" } }
+        }
+        read_turn(output,params)?
+    } catch {
+        std.sys.IoError { kind:.TimedOut,.. }=>fail Problem { message:"model_timeout" },
+        std.sys.IoError { .. }=>fail Problem { message:"model_failed" },
+        _=>?
+    }
+}
+fn archive_original(raw:str) -> str needs { std.sys.Env,std.sys.Fs } fails { Problem } {
+    let dir=setting("REPORT_GLUE_DIR","${home_dir()}/.conductor/glue")
+    let file=std.path.join(dir,"${std.enc.hex_32(std.crypto.sha256(raw))}.txt")
+    try {
+        if !kind_of(dir,.Dir) {
+            std.sys.Fs.make_dir_all(parent_dir(absolute(dir)))?
+            std.sys.Fs.create_dir_mode(dir,448)?
+        }
+        if kind_of(file,.File) {
+            let stored=try { read(file)?==raw } catch { Problem { .. }=>false }
+            if stored { return file }
+        }
+        replace_private(dir,file,raw)?
+        file
+    } catch {
+        std.sys.IoError { kind,.. }=>fail Problem { message:match kind {
+            .Exists=>"File exists", .NotDir=>"Not a directory",.Denied=>"Permission denied",.NotPermitted=>"Operation not permitted",
+            .IsDir=>"Is a directory",.NotFound=>"No such file or directory",_=>"OSError"
+        } }
+    }
+}
+struct GlueSource { raw:str,via:str,label:str,skipped:str="" }
+fn glue_input(arg:str,dry:bool) -> GlueSource needs { std.sys.Fs,std.sys.Env,std.sys.Stdio } fails { Problem } {
+    let via=""
+    let label=""
+    let raw=""
+    if arg=="-" {
+        via="stdin"
+        let bytes=try { std.sys.Stdio.read_all_bytes(1048577)? }
+            catch { std.sys.IoError { .. }=>fail Problem { message:"input is larger than 1048576 bytes" } }
+        if bytes.len()>1048576 { fail Problem { message:"input is larger than 1048576 bytes" } }
+        raw=try { bytes.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:"input is not UTF-8 text: stdin" } }
+    } else if kind_of(arg,.File) {
+        try {
+            if std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(arg))?.len>1048576 { fail Problem { message:"input file is larger than 1048576 bytes: $arg" } }
+            label=std.sys.Fs.resolve(arg)?
+        } catch { std.sys.IoError { .. }=>fail Problem { message:"input file not found: $arg" },_=>? }
+        raw=try { read(arg)? } catch { Problem { message }=>{
+            if message.starts_with("'utf-8'") { fail Problem { message:"input is not UTF-8 text: $label" } }
+            fail Problem { message }
+        } }
+    } else if arg.trim().starts_with("{") || arg.trim().starts_with("[") {
+        if codes(arg).len()<=20000 && depth_ok(arg,32) && parsed(arg).is_null() {
+            fail Problem { message:"--in is neither a file nor valid JSON: ${first_chars(arg,40)}" }
+        }
+        raw=arg.clone()
+        via="inline JSON"
+    } else { fail Problem { message:"input file not found: $arg" } }
+    if raw.len()>1048576 { fail Problem { message:"input is larger than 1048576 bytes" } }
+    let skipped=""
+    if via!="" {
+        label=via.clone()
+        if !dry {
+            label=try { archive_original(raw)? } catch { Problem { message }=>{
+                skipped="không lưu được bản gốc ($message), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên."
+                let result="$via (không lưu được bản gốc: $message)"
+                via=""
+                result
+            } }
+        }
+    }
+    GlueSource { raw,via,label,skipped }
+}
+fn glue_cli(args:Vec<str>) -> Reply needs { std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Stdio,std.os.Libc,Codec } {
+    let c=parse_cli("report-glue",args,[],["--dry-run","--json"],["--in","--kind"],["--in","--kind"])
+    if c.stop is .Some(stop) { return stop.clone() }
+    let params=glue_constants()
+    let kind=opt(c,"--kind")
+    let template=val(val(params,"templates"),kind)
+    if !template.is_object() {
+        return diagnostic("report-glue",manual("report-glue").split("\n\n")[0],"argument --kind: invalid choice: ${repr(kind)} (choose from 'worker_to_bot', 'bot_to_bot', 'notice', 'doc')")
+    }
+    let dry=c.opts.contains("--dry-run")
+    let input=try { glue_input(opt(c,"--in"),dry)? } catch { Problem { message }=>return Reply { code:2,err:"report-glue: $message\n" } }
+    let raw=input.raw.clone()
+    let via=if input.via=="" { "" } else { "từ ${input.via}, " }
+    let pointer="Bản gốc: ${input.label} (${via}sha256 ${token12(raw)}, ${raw.len()} bytes)"
+    let groups=Vec.new<Paragraph>()
+    let reason=""
+    if raw.trim()=="" { reason="input_empty" }
+    else if codes(raw).len()>20000 { reason="input_too_long" }
+    else if (raw.trim().starts_with("{") || raw.trim().starts_with("[")) && !depth_ok(raw,32) { reason="input_too_deep" }
+    else {
+        groups=paragraphs(raw,params)
+        if groups.is_empty() { reason="input_empty" }
+        if groups.len()>150 { reason="too_many_groups"; groups.clear() }
+    }
+    let source=Vec.new<str>()
+    for g in groups { source.push(std.text.join(g.lines,"\n")) }
+    let original=std.text.join(source,"\n")
+    let facts=glue_facts(original,params)
+    let issues=Vec.new<std.json.Value>()
+    let output=""
+    let prompt=""
+    let note=""
+    let status="dry_run"
+    if reason=="" { prompt=layout_prompt(groups,template,field(params,"prompt")) }
+    if !dry {
+        status="formatted"
+        if reason=="" && input.skipped!="" { reason="original_unsaved"; note=input.skipped.clone() }
+        if reason=="" {
+            let reply=try { strip_thoughts(model_turn(prompt,params)?) } catch { Problem { message }=>{ reason=message; "" } }
+            if reason=="" && reply=="" { reason="empty_reply" }
+            if reason=="" {
+                let body=try { layout_body(reply,template,groups)? } catch { Problem { message }=>{
+                    reason="plan_invalid"
+                    note=field(params,"PLAN_NOTE").replace("%s",message)
+                    issues.push(parsed(object(["code",q("plan"),"type",q(message),"value","null"])))
+                    ""
+                } }
+                if reason=="" {
+                    issues=compare_layout(original,facts,body,params)
+                    if !issues.is_empty() { reason="fact_check"; note=fact_note(issues) }
+                    else { output="$body\n\n---\n$pointer\n" }
+                }
+            }
+        }
+        if reason!="" {
+            status="fallback"
+            if note=="" { note=field(val(params,"NOTES"),reason) }
+            let end=if raw=="" || raw.ends_with("\n") { "" } else { "\n" }
+            output="${raw}$end---\nLưu ý: $note\n$pointer\n"
+        }
+    }
+    if dry || c.opts.contains("--json") {
+        let fields:Vec<str>=["kind",q(kind),"model",q(field(params,"MODEL")),"facts",fact_list(facts),"groups",paragraph_json(groups),
+            "mismatches",std.json.encode(issues),"reason",if reason=="" { "null" } else { q(reason) },"pointer",q(pointer)]
+        if dry || status=="formatted" { add_pair(mut fields,"status",q(status)); add_pair(mut fields,"text",q(output)) }
+        else { add_pair(mut fields,"text",q(output)); add_pair(mut fields,"status",q(status)) }
+        if dry && reason=="" { add_pair(mut fields,"prompt",q(prompt)) }
+        output=json_text(object(fields))
+    }
+    Reply { code:0,out:output }
+}

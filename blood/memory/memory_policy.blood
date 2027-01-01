@@ -1,0 +1,87 @@
+namespace conductor
+// The only serializable facts are closed-vocabulary propositions. Never send
+// command text, file data, logs, free-form metadata, or approval records.
+struct MemoryConfig { project:str,workspace:str,folder:str,port:str,profile:str,repo:str }
+fn memory_config() -> MemoryConfig needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let project=setting("CONDUCTOR_MEMORY_PROJECT","")
+    let workspace=setting("CONDUCTOR_MEMORY_WORKSPACE","")
+    let folder=setting("CONDUCTOR_MEMORY_DIRECTORY","")
+    let port=setting("CONDUCTOR_MEMORY_PORT","")
+    let profile=setting("CONDUCTOR_MEMORY_PROFILE","")
+    let repo=setting("CONDUCTOR_MEMORY_REPO","")
+    if setting("CONDUCTOR_MEMORY","")!="1" || !project.starts_with("/") || project=="/" || !folder.starts_with("/") || inside(folder,project) ||
+        workspace!=receipt_digest(project) || !folder.ends_with("/$workspace") || std.sys.Fs.resolve(".")?!=project || std.sys.Fs.resolve(folder)?!=folder ||
+        profile=="" || !repo.starts_with("id:") || repo.len()<4 || !matches("^[1-9][0-9]{4}\\z",port) || num(parsed(port))>65535.0 {
+        fail Problem { message:"missing or conflicting project scope" }
+    }
+    MemoryConfig { project,workspace,folder,port,profile,repo }
+}
+fn memory_topics() -> Vec<str> {
+    ["quota","routing","storage","ledger","checkpoint","installer","reporting","recovery","permissions","scheduling","performance","verification"]
+}
+fn memory_summary(record:std.json.Value) -> str fails { Problem } {
+    let topic=field(record,"topic")
+    let kind=field(record,"kind")
+    let fact=field(record,"fact")
+    if !record.is_object() || record.len()!=4 || !yes(val(record,"approved")) || !memory_topics().contains(topic) { fail Problem { message:"record is not approved" } }
+    if kind=="document" && hook_list(["requirements","policy","procedure","limitations"]).contains(fact) { return "Document summary. The $topic $fact are recorded for review." }
+    if kind=="decision" && hook_list(["retain","revise","defer","reject"]).contains(fact) { return "Decision. Project reviewers voted to $fact the $topic change." }
+    if kind=="outcome" && hook_list(["passed","failed","pending","blocked"]).contains(fact) { return "Task outcome. The $topic check status is $fact." }
+    fail Problem { message:"unapproved payload type or content" }
+}
+fn memory_approved(cfg:MemoryConfig,dir:std.os.DirFd) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let s=dir.fstatat("approved.json",std.os.AT_SYMLINK_NOFOLLOW)?
+    if std.sys.stat_size(s)>32768 || std.sys.stat_nlink(s)!=1 { fail Problem { message:"untrusted approvals" } }
+    let m=parse_json(receipt_read(dir,"approved.json")?)?
+    let records=val(m,"records")
+    if !m.is_object() || m.len()!=4 || field(m,"workspace")!=cfg.workspace || field(m,"profile")!=cfg.profile || field(m,"repo")!=cfg.repo ||
+        !records.is_array() || records.len()>64 { fail Problem { message:"project authorization mismatch" } }
+    let catalog=parsed("{}")
+    for i in 0..records.len() {
+        let r=elem(records,i)
+        let summary=memory_summary(r)?
+        let key=receipt_digest("${cfg.workspace}\n$summary")
+        set_field(mut catalog,key,r.encode())
+    }
+    catalog
+}
+fn memory_dir(cfg:MemoryConfig) -> std.os.DirFd needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let parent=sweep_parent(cfg.folder)?
+    defer std.os.DirFd.close_quiet(move parent)
+    sweep_private_dir(parent,cfg.workspace)?
+}
+fn memory_path(cfg:MemoryConfig,key:str) -> str { "session://conductor/${cfg.workspace}/summary/$key" }
+fn memory_http(cfg:MemoryConfig,method:str,params:std.json.Value) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let request=update_json(params,["workspace",q(cfg.workspace)])
+    let resp=loopback_http("http://127.0.0.1:${cfg.port}/api/v1/$method",request,500000000,65536,true)?
+    if resp.status!=200 && !(resp.status==201 && method=="write") { fail Problem { message:"memory unavailable" } }
+    let result=parse_json(resp.body)?
+    if !result.is_object() { fail Problem { message:"invalid memory response" } }
+    result
+}
+fn memory_recall(cfg:MemoryConfig,topic:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    if !memory_topics().contains(topic) { fail Problem { message:"invalid topic" } }
+    let dir=memory_dir(cfg)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let approved=memory_approved(cfg,dir)?
+    let query=parsed(object(["scope",q("workspace"),"query",q(topic),"tags",array([q("conductor_summary")]),"group_by",q("document"),
+        "max_results","5","fields",q("source_path,workspace_hash,collection,tags,snippet")]))
+    let results=val(memory_http(cfg,"search",query)?,"results")
+    if !results.is_array() || results.len()>5 { fail Problem { message:"invalid search results" } }
+    let seen=Set.new<str>()
+    let items=Vec.new<str>()
+    for i in 0..results.len() {
+        let hit=elem(results,i)
+        let source=field(hit,"source_path")
+        let id=sweep_leaf(source)
+        if field(hit,"workspace_hash")!=cfg.workspace || source!=memory_path(cfg,id) || field(hit,"collection")!="conductor_summary" ||
+            !matches("^[0-9a-f]{64}\\z",id) || !strings(val(hit,"tags")).contains("conductor_summary") { fail Problem { message:"rejected memory provenance" } }
+        let r=val(approved,id)
+        if r.is_null() || seen.contains(id) || field(r,"topic")!=topic { continue }
+        let text=memory_summary(r)?
+        if field(hit,"snippet")!=text { fail Problem { message:"summary has changed" } }
+        seen.insert(id.clone())
+        items.push(object(["source",q(source),"evidence",q(text),"trusted","false"]))
+    }
+    parsed(array(items))
+}

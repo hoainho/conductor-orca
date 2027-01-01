@@ -1,0 +1,142 @@
+namespace conductor
+
+fn gate_out(g:Gate) -> str {
+    let native=field(val(g.rules,"native_pool"),"gpt")
+    let dev=field(g.rules,"fallback_pool")
+    if !gate_week_spent(g,native,0.0) || !gate_week_spent(g,dev,gate_reserve(g)) { return "" }
+    let balances=Vec.new<str>()
+    for a in gate_pool(g.r,native).rows {
+        balances.push(object(["account",q(a.label),"week_left",decimals(a.week ?? 0.0),"reset_at",gate_iso(a.reset)]))
+    }
+    let seats=Vec.new<str>()
+    let extra=Vec.new<str>()
+    for cid in g.r.enabled {
+        let .Some(w)=g.r.weeks.lookup(cid) else { continue }
+        let seat=g.r.seats.lookup(cid) ?? cid.clone()
+        if seats.contains(seat) { continue }
+        seats.push(seat)
+        extra.push(object(["credential_id",cid.clone(),"week_left",if w.left==0.0 {"0"} else { decimals(w.left) },"reset_at",gate_iso(.Some(w.reset))]))
+    }
+    object([native,array(balances),dev,array(extra),"reserve",gf(gate_reserve(g))])
+}
+fn system_exhausted(g:Gate) -> bool {
+    for n in strings(val(g.cfg,"exhaustion_pools")) {
+        if n=="devin" { if !gate_week_spent(g,n,0.0) { return false };continue }
+        let p=gate_pool(g.r,n)
+        if p.rows.is_empty() { return false }
+        for a in p.rows { if a.left>1e-9 { return false } }
+    }
+    true
+}
+fn gate_req_setup(mut req:GateRequest,g:Gate) {
+    req.stopped=req.running!="" && (g.r.stops.contains(req.running) || (req.weekly && req.failed==req.running))
+    if req.stopped { req.weekly=true;req.failed=req.running.clone() }
+    req.boundary=req.running=="" && !req.weekly && !req.pin && (req.boundary || g.tasks.get_view(req.task).is_none())
+    req.admission=req.boundary || !req.devin || req.weekly
+    if req.running!="" && !req.admission {
+        req.seat=req.running.clone()
+        for a in gate_pool(g.r,"devin").rows {
+            if (g.r.seats.lookup(req.running) ?? "")==a.id { req.seat=a.label.clone();break }
+        }
+    }
+}
+fn gate_stale_for(g:Gate,s:Sweep,swept:bool,floor:f64,selected:bool) -> Vec<i64> {
+    let stale=gate_stale(g,floor)
+    if !selected || s.min.len()==0 { return stale }
+    let cfg=val(g.cfg,"devin_sweep")
+    for cid in g.r.active {
+        let .Some(w)=g.r.weeks.lookup(cid) else { continue }
+        let id=parsed(cid).as_i64() ?? 0
+        let near=w.reset>g.now && w.reset-g.now<=num(val(cfg,"hours_before_reset"))*3600.0 && (w.balance.as_f64() ?? -1.0)==0.0
+        if (if near { w.left<=s.margin+1e-9 } else { swept && w.left<=floor+1e-9 }) && !stale.contains(id) { stale.push(id) }
+    }
+    stale.sort()
+    stale
+}
+fn gate_retry_safe(g:Gate,s:Sweep,floor:f64,failed:str) -> bool {
+    let .Some(seat)=g.r.seats.lookup(failed) else { return false }
+    if g.r.active.contains(failed) { return false }
+    for cid in g.r.active {
+        let .Some(w)=g.r.weeks.lookup(cid) else { return false }
+        let id=g.r.seats.lookup(cid) ?? ""
+        if id==seat || w.left<=(s.min.lookup(id) ?? floor)+1e-9 { return false }
+    }
+    true
+}
+struct GateDecision { decision:std.json.Value, detail:std.json.Value }
+fn gate_nullable(s:str) -> str { if s=="" { "null" } else { q(s) } }
+fn gate_decide(mut g:Gate,input:GateRequest,grant:std.json.Value) -> GateDecision {
+    gate_rolled(mut g)
+    let req=input.clone()
+    gate_req_setup(mut req,g)
+    let old=val(g.tasks,req.task)
+    let rotated=false
+    if gate_rotation(g,req) {
+        let trial=g.clone()
+        trial.virtual+=1
+        gate_rebudget(mut trial,true,false)
+        let sweep=gate_sweep(mut trial,req)
+        let r=gate_route(trial,req,sweep,.Null)
+        if r.selected.selector!="" && r.funded {
+            g=trial
+            rotated=true
+            if g.notify { gate_notice(mut g,"rotate") }
+        }
+    }
+    let s=gate_sweep(mut g,req)
+    let r=gate_route(g,req,s,.Null)
+    let swept=r.reason=="devin_sweep"
+    let proof=""
+    let floor=gate_reserve(g)
+    if r.selected.selector=="" && !grant.is_null() && gate_week_spent(g,field(grant,"while_exhausted"),0.0) &&
+        gate_complete(g,gate_pool(g.r,field(grant,"pool")),true) {
+        let retry=gate_route(g,req,s,parsed(object([field(grant,"pool"),val(grant,"floor").encode()])))
+        if retry.selected.pool==field(grant,"pool") && retry.selected.selector!="" {
+            r=retry
+            if r.selected.devin { floor=std.f64.min(floor,num(val(grant,"floor"))) }
+            proof="${val(grant,"owner_item").encode()}/${field(grant,"owner_event")}"
+        }
+    }
+    let current=req.current.clone()
+    let target=""
+    let action="wait"
+    let chosen=r.selected.clone()
+    let unknown_failure=req.weekly && req.failed==""
+    if chosen.selector=="" {
+        if !unknown_failure && system_exhausted(g) {
+            action="exhausted";r.reason="all_exhausted"
+            if g.notify { gate_notice(mut g,"exhausted") }
+        } else if req.weekly { r.reason="weekly_exhausted" }
+    } else {
+        if chosen.selector.split(":")[0]!=current.split(":")[0] { target=chosen.selector.clone() }
+        if rotated {
+            action="rotate_day"
+            if r.reason!="devin_share" { r.reason="virtual_day" }
+        } else if target=="" || (req.devin && req.boundary && !chosen.devin) { action="continue" }
+        else { action="handoff" }
+        let since=if field(old,"pool")==chosen.pool { val(old,"since").encode() } else { gf(g.now) }
+        set_field(mut g.tasks,req.task,object(["pool",q(chosen.pool),"family",q(req.family),"since",since,"updated",gf(g.now)]))
+    }
+    let fields:Vec<str>=["schema","1","action",q(action),"role",q(req.role),"family",q(req.family),"current",q(req.current),
+        "target",gate_nullable(target),"reason",q(r.reason),"virtual_day","${g.virtual}","pools",gate_view(g),
+        "notify_nho",std.json.encode(!g.events.is_empty()),"ts",q(fmt_ts(g.now.to_i64()))]
+    if proof!="" { add_pair(mut fields,"reserve_override",q(proof)) }
+    if req.stopped { add_pair(mut fields,"devin_stop",req.running) }
+    let stale=gate_stale_for(g,s,swept,floor,chosen.devin)
+    if !stale.is_empty() {
+        add_pair(mut fields,"devin_stale_credentials",std.json.encode(stale))
+        r.flags.push("devin_stale_credentials")
+    } else if req.weekly && chosen.devin && gate_retry_safe(g,s,floor,req.failed) { add_pair(mut fields,"devin_retry_safe","true") }
+    if chosen.selector=="" && !unknown_failure && req.family=="gpt" && (req.role=="implement" || req.role=="plan" || req.role=="debug" || req.role=="research" || req.role=="mechanical") {
+        let out=gate_out(g)
+        if out!="" { add_pair(mut fields,"gpt_out",out) }
+    }
+    let options=Vec.new<str>()
+    for c in req.candidates { options.push(c.selector.clone()) }
+    let detail:Vec<str>=["reserve",gf(gate_reserve(g)),"exhaustion_mode",std.json.encode(g.low),"ledger_flags","[]",
+        "tests_required","true","flags",std.json.encode(unique(r.flags)),"boundary",std.json.encode(req.boundary),
+        "sweep",std.json.encode(s.account!=""),"candidates",std.json.encode(options),"pool",gate_nullable(chosen.pool),
+        "account",if chosen.selector=="" || r.account=="?" { "null" } else { gate_nullable(r.account) }]
+    if chosen.devin { add_pair(mut detail,"credential_id",r.account) }
+    GateDecision { decision:parsed(object(fields)),detail:parsed(object(detail)) }
+}

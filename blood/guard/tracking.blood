@@ -1,0 +1,144 @@
+namespace conductor
+fn hook_note(payload:std.json.Value,kind:str,reason:str,paths:Vec<str>,label:str,mut errors:str) -> bool needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Clock,std.os.Libc } {
+    let record=parsed(object(["flag",q(kind),"rule",q("post-check"),"decision",q("note"),"hook_event",val(payload,"hook_event_name").encode(),
+        "session_id",val(payload,"session_id").encode(),"cwd",val(payload,"cwd").encode(),"reason",q(reason)]))
+    if !paths.is_empty() { set_field(mut record,"paths",std.json.encode(hook_take(paths,50)));set_field(mut record,"path",q(paths[0])) }
+    let why=try { let _=append_flag(record)?;"" } catch { Problem { message }=>message,std.os.Errno { code }=>guard_os(code) }
+    if why=="" { return true }
+    errors.push("conductor guard: could not $label ($why)\n")
+    false
+}
+fn hook_drift(payload:std.json.Value,previous:std.json.Value,snap:std.json.Value,window:str,mut errors:str) -> bool needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Clock,std.os.Libc } {
+    if previous.is_null() || snap.is_null() { return false }
+    let (paths,_)=hook_delta(previous,snap)
+    if paths.is_empty() { return false }
+    let _=hook_note(payload,"unattributed_change","${paths.len()} file(s) changed $window; not charged to any call",paths,"write the unattributed change to the ledger",mut errors)
+    true
+}
+fn hook_observe(mut state:std.json.Value,payload:std.json.Value,obs:HookObservation,mut errors:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Clock,std.os.Libc } {
+    if obs.snap.is_null() { return }
+    let snap=obs.snap.clone()
+    if yes(val(snap,"metadata_only")) && !yes(val(state,"metadata_only_noted")) {
+        if hook_note(payload,"snapshot_metadata_only","The snapshot read limit was reached. Some ordinary files are compared by metadata (size, timestamps and inode) instead of content; tests, configs and snapshots are still hashed in full.",[],"record metadata-only snapshot comparison",mut errors) {
+            set_field(mut state,"metadata_only_noted","true")
+        }
+    }
+    if !obs.dropped.is_empty() {
+        for name in ["files","texts"] {
+            let filtered=Vec.new<str>()
+            let data=val(snap,name)
+            for key in keys(data) { if !obs.dropped.contains(key) { filtered.push(key.clone());filtered.push(val(data,key).encode()) } }
+            set_field(mut snap,name,object(filtered))
+        }
+    }
+    set_field(mut state,"observed",snap.encode())
+}
+fn hook_track_locked(p:HookPaths,payload:std.json.Value,pre:bool,cleanup:bool,mut errors:str) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process,std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
+    let session=setting_or_default(field(payload,"session_id"),"-")
+    let token=first_chars(receipt_digest(session),16)
+    let file="${flag_file()}.calls-$token.json"
+    let name=sweep_leaf(file)
+    let dir=flag_parent(file)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let lock=flag_open(dir,"$name.lock",std.os.O_WRONLY|std.os.O_CREAT)?
+    defer std.os.close_quiet(move lock)
+    std.os.flock(lock,.Exclusive)?
+    let state=state_read(dir,name)?
+    if !route_truth(state) { state=parsed("{\"calls\":{},\"observed\":null,\"overlap\":false}") }
+    let calls=val(state,"calls")
+    let previous=val(state,"observed")
+    let overlap=yes(val(state,"overlap"))
+    let id=field(payload,"tool_use_id")
+    let event=field(payload,"hook_event_name")
+    let agent=val(payload,"agent_id")
+    for key in keys(calls) {
+        let call=val(calls,key)
+        let before=val(call,"before")
+        if call.get_view("started").is_some() && !before.is_null() && (overlap || before==previous) { set_field(mut calls,key,without_key(call,"before").encode()) }
+    }
+    if pre {
+        let now=std.sys.Clock.now().to_f64()/1000000000.0
+        let expired=false
+        for key in keys(calls) {
+            let call=val(calls,key)
+            let age=now-num(val(call,"started"))
+            if call.is_null() || call.get_view("started").is_none() || age<0.0 || age>=900.0 { calls=without_key(calls,key);expired=true }
+        }
+        let missing=previous.is_null()
+        if expired || calls.len()==0 {
+            let obs=hook_snapshot(p,previous)
+            missing=obs.snap.is_null()
+            let _=hook_drift(payload,previous,obs.snap,if expired { "before open tool calls expired" } else { "between tool calls" },mut errors)
+            hook_observe(mut state,payload,obs,mut errors)
+        }
+        let insert=id=="" || calls.get_view(id).is_none()
+        if calls.len()==0 { overlap=false } else if insert { overlap=true }
+        if insert {
+            let call=parsed(object(["started",gf(now),"agent_id",agent.encode()]))
+            if missing { set_field(mut call,"before","null") }
+            set_field(mut calls,id,call.encode())
+        }
+        state_replace(dir,name,parsed(update_json(state,["calls",calls.encode(),"overlap","$overlap"])))?
+        return []
+    }
+    let last=val(state,"last_finding")
+    if !cleanup && route_truth(last) && id==field(last,"id") {
+        let found=val(last,"findings")
+        let items=Vec.new<str>()
+        for i in 0..found.len() { items.push(elem(found,i).encode()) }
+        return items
+    }
+    let matched=calls.get_view(id).is_some()
+    let orphan=false
+    let window=""
+    let before=std.json.Value.Null
+    if cleanup {
+        let count=calls.len()
+        if event=="PostToolBatch" {
+            let list=val(payload,"tool_calls")
+            for i in 0..list.len() {
+                let token=val(elem(list,i),"tool_use_id")
+                if token.is_str() { calls=without_key(calls,text(token)) }
+            }
+            window="before the tool batch finished without a matching Post event"
+        } else {
+            for key in keys(calls) { if val(val(calls,key),"agent_id")==agent { calls=without_key(calls,key) } }
+            window="before $event closed the tool call window without a matching Post event"
+        }
+        if calls.len()==count { return [] }
+    } else if overlap {
+        calls=without_key(calls,id);window="while tool calls overlapped"
+    } else if matched {
+        let call=val(calls,id)
+        calls=without_key(calls,id)
+        before=if call.get_view("started").is_some() || call.get_view("uses_observed").is_some() {
+            if call.get_view("before").is_some() { val(call,"before") } else { previous.clone() }
+        } else { call.clone() }
+        if before.is_null() && id!="" { window="without a usable Pre snapshot" }
+    } else if id=="" && calls.len()==0 { before=previous.clone() }
+    else { orphan=true;window="without a matching Pre snapshot" }
+    let obs=hook_snapshot(p,previous)
+    let findings=Vec.new<str>()
+    if window!="" {
+        let drift=hook_drift(payload,if previous.is_null() { parsed("{}") } else { previous.clone() },obs.snap,window,mut errors)
+        if orphan && calls.len()>0 && drift {
+            let key=keys(calls)[0].clone()
+            let call=val(calls,key)
+            set_field(mut calls,key,if call.get_view("started").is_some() { without_key(call,"before").encode() } else { "{\"uses_observed\":true}" })
+        }
+        if obs.snap.is_null() && !cleanup { findings.push(hook_unavailable("no worktree snapshot")) }
+    } else { findings=guard_post(p,payload,before,obs,mut errors)? }
+    if !cleanup && matched && id!="" { set_field(mut state,"last_finding",object(["id",q(id),"findings",array(findings)])) }
+    hook_observe(mut state,payload,obs,mut errors)
+    if calls.len()==0 { overlap=false }
+    state_replace(dir,name,parsed(update_json(state,["calls",calls.encode(),"overlap","$overlap"])))?
+    findings
+}
+fn setting_or_default(s:str,default_value:str) -> str { if s=="" { default_value.clone() } else { s.clone() } }
+fn hook_track(p:HookPaths,payload:std.json.Value,pre:bool,mut errors:str) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Process,std.os.Libc,std.sys.Random } {
+    let cleanup=hook_list(["PostToolBatch","UserPromptSubmit","Stop"]).contains(field(payload,"hook_event_name"))
+    if !cleanup && !guard_post_tools().contains(field(payload,"tool_name")) { return [] }
+    let why=try { return hook_track_locked(p,payload,pre,cleanup,mut errors)? } catch { Problem { message }=>message,std.os.Errno { code }=>guard_os(code) }
+    errors.push("conductor guard: could not track tool call snapshots ($why)\n")
+    if pre || cleanup { [] } else { [hook_unavailable("tool call state is unavailable")] }
+}

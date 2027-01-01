@@ -1,0 +1,92 @@
+namespace conductor
+fn dispatch_latest(mut d:Dispatch,id:str,task:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let now=dispatch_show(dispatch_local("orchestration","dispatch-show",["--task",task.clone()]),mut d.warning)?
+    if field(val(now,"dispatch"),"id")!=id { fail DispatchError { code:7,message:"old dispatch is no longer the latest attempt; no replacement started" } }
+}
+fn dispatch_fence(completed:std.json.Value,revoked:std.json.Value) -> bool needs { Codec } {
+    let fence=sweep_stamp(revoked)
+    if fence<0 { return false }
+    if matches("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\z",text(completed)) {
+        return session_us("${text(completed).replace(" ","T")}Z")>=fence-fence%1000000
+    }
+    sweep_stamp(completed)>fence
+}
+fn dispatch_exited(v:std.json.Value,id:str,task:str,wt:str) -> bool needs { Codec } {
+    let c=val(v,"dispatch")
+    let w=val(v,"worker")
+    let p=val(v,"projection")
+    let r=val(v,"terminalResource")
+    let t=val(v,"terminal")
+    let stage=val(p,"stage")
+    let resource=val(p,"resource")
+    let handle=field(w,"agentTerminalHandle")
+    let rid=field(r,"id")
+    if field(c,"id")!=id || field(c,"taskId")!=task || field(val(c,"hostScope"),"kind")!="local" || field(c,"status")!="failed" ||
+        field(w,"dispatchId")!=id || field(w,"worktreeId")!=wt || field(w,"state")!="stopped" || field(w,"stage")!="process_stopped" ||
+        field(val(v,"observation"),"status")!="exited" || !yes(val(val(v,"observation"),"exactWorker")) || handle=="" ||
+        v.get_view("terminal").is_none() || (!t.is_null() && (field(t,"handle")!=handle || val(t,"connected").encode()!="false")) { return false }
+    let rest=val(w,"residualResources")
+    if !rest.is_array() { return false }
+    for i in 0..rest.len() {
+        let row=elem(rest,i)
+        if field(row,"kind")!="terminal" || field(row,"role")!="agent" || field(row,"id")!=handle { return false }
+    }
+    field(r,"ownerDispatchId")==id && field(r,"originDispatchId")==id && field(r,"worktreeId")==wt && field(r,"terminalHandle")==handle &&
+        field(r,"ownershipState")=="released" && field(r,"releaseState")=="released" && val(r,"retainedReason").is_null() && val(r,"releaseError").is_null() &&
+        dispatch_fence(val(r,"releaseCompletedAt"),val(c,"capabilityRevokedAt")) && field(p,"dispatchId")==id && field(p,"taskId")==task &&
+        field(val(p,"workspace"),"id")==wt && field(stage,"dispatch")=="failed" && field(stage,"worker")=="stopped" && field(stage,"detail")=="process_stopped" &&
+        rid!="" && field(resource,"id")==rid && field(resource,"ownerDispatchId")==id && field(resource,"state")=="released" &&
+        field(resource,"releaseState")=="released" && field(resource,"terminalState")=="released"
+}
+fn dispatch_clean(mut d:Dispatch,exe:str,env:std.json.Value,helpers:std.json.Value) -> bool needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let r=val(env,"result")
+    let settled=val(r,"alreadySettled")
+    let action=field(r,"processAction")
+    if (settled.encode()!="true" && settled.encode()!="false") || (action!="none" && (yes(settled) || action!="closed_agent_terminal")) { return false }
+    for k in ["warning","helperWarning","helperStopError","lastError"] { if !val(r,k).is_null() { return false } }
+    for i in 0..helpers.len() {
+        let h=elem(helpers,i)
+        if !hook_list(["stopped","already_finished"]).contains(field(h,"outcome")) || !val(h,"lastError").is_null() || !val(h,"keptOpenBy").is_null() { return false }
+    }
+    let id=field(val(env,"_meta"),"runtimeId")
+    if id=="" { return false }
+    let status=dispatch_show([exe.clone(),"status","--environment","local","--json"],mut d.warning)?
+    let runtime=val(status,"runtime")
+    field(val(status,"target"),"kind")=="local" && yes(val(runtime,"reachable")) && field(runtime,"runtimeId")==id &&
+        strings(val(runtime,"capabilities")).contains("orchestration.worker-stop-helpers.v1")
+}
+fn dispatch_stop(mut d:Dispatch,id:str,task:str,checkpoint:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let dest=dispatch_checkpoint(d)?
+    if d.selected!="" && !d.dry { dispatch_prepare_scratch(d,true)? }
+    let cmd=dispatch_local("orchestration","worker-stop",["--dispatch",id.clone()])
+    dispatch_print(cmd)?
+    if d.dry {
+        d.warning.push("dispatch: dry run only; replacement requires a confirmed worker and helper stop\n")
+        return dispatch_need(d.existing,"head")?
+    }
+    let env=dispatch_envelope(dispatch_run(cmd,"",false,[])?,false,mut d.warning)?
+    let receipt=val(env,"result")
+    let helpers=if receipt.get_view("helpers").is_none() { parsed("[]") } else { val(receipt,"helpers") }
+    let why="Orca did not confirm a clean worker stop; no replacement started"
+    if field(receipt,"dispatchId")!=id || field(receipt,"state")!="stopped" || route_truth(val(receipt,"helperWarning")) || route_truth(val(receipt,"helperStopError")) || !helpers.is_array() {
+        fail DispatchError { code:7,message:why }
+    }
+    for i in 0..helpers.len() { if field(elem(helpers,i),"state")!="stopped" { fail DispatchError { code:7,message:why } } }
+    let stopped=dispatch_show(dispatch_local("orchestration","worker-show",["--dispatch",id.clone()]),mut d.warning)?
+    let live=val(val(stopped,"projection"),"liveness")
+    let wt=field(d.existing,"id")
+    if field(live,"source")=="resource_release" && field(live,"verdict")=="exited" {
+        if !dispatch_exited(stopped,id,task,wt) { fail DispatchError { code:7,message:"Orca did not prove the old writer's terminal release; no replacement started" } }
+        if !dispatch_clean(mut d,cmd[0],env,helpers)? { fail DispatchError { code:7,message:why } }
+    } else if field(live,"source")!="execution_host" || field(live,"verdict")!="exited" || !route_truth(val(val(stopped,"dispatch"),"capabilityRevokedAt")) {
+        fail DispatchError { code:7,message:"execution host did not prove the old writer exited; no replacement started" }
+    }
+    dispatch_latest(mut d,id,task)?
+    let current=dispatch_show(dispatch_local("worktree","show",["--worktree","id:$wt"]),mut d.warning)?
+    let sha=dispatch_need(val(current,"worktree"),"head")?
+    let brief=if kind_of(checkpoint,.File) { read(checkpoint)?.replace("\r\n","\n").replace("\r","\n") } else { "" }
+    if brief.trim()=="" { fail DispatchError { code:7,message:"worker stopped without a valid checkpoint; no replacement started" } }
+    disk_mkdir(parent_dir(dest))?
+    hook_replace(parent_dir(dest),dest,brief,384)?
+    sha
+}

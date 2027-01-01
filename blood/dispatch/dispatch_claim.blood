@@ -1,0 +1,110 @@
+namespace conductor
+fn dispatch_check_previous(d:Dispatch,n:i64) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if n<=3 { return }
+    let standing=!val(d.row,"standing_repair_approval").is_null()
+    let label="approve only the next unclaimed repair round after a claimed predecessor"
+    let lineage=field(d.row,"lineage")
+    let key=field(d.row,"quota_task")
+    let name=decision_repair_name(d.row_binding(),lineage,n-1)
+    try {
+        let dir=try { std.os.DirFd.open_dir_nofollow("${d.root}/repair-rounds")? } catch {
+            std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:label },_=>?
+        }
+        defer std.os.DirFd.close_quiet(move dir)
+        let prev=try { private_record(dir,name)? } catch { std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:label },_=>? }
+        if prev.text=="dispatch preflight v2\n" { fail DecisionError { message:"the previous repair round is still in preflight" } }
+        let ok=if n==4 && (prev.text=="" || prev.text=="dispatch reservation v1\n") { legacy_predecessor(d.row_binding(),key,lineage,n-1,prev.mtime)? }
+            else { canonical_json(parsed(prev.text))==object(["task",q(key)]) }
+        if !ok { fail DecisionError { message:"the previous repair round must be verified on the same task and lineage" } }
+        if !standing && !d.c.opts.contains("--evidence") && (val(d.decision,"previous_claim_mtime_ns").as_i64() ?? 0)!=prev.mtime {
+            fail DecisionError { message:"previous repair claim changed; record a fresh owner decision" }
+        }
+    } catch { DecisionError { message } if standing=>fail DispatchError { code:4,message:"no worker started; $message" },_=>? }
+}
+fn Dispatch.row_binding(d:Dispatch) -> std.json.Value { parsed(object(["profile",q(d.profile),"item",d.item.clone()])) }
+fn dispatch_retain(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if d.repair=="" || d.dry || d.retained { return }
+    let fd=std.os.open("${d.root}/repair-rounds/${d.repair}",std.os.O_WRONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move fd)
+    let st=fd.fstat()?
+    if d.inode!="${std.sys.stat_dev(st)}:${std.sys.stat_ino(st)}" || std.sys.stat_nlink(st)!=1 { fail DispatchError { code:7,message:"repair claim changed during preparation" } }
+    let payload="${ascii_state(parsed(object(["task",val(d.row,"quota_task").encode()])))}\n"
+    std.os.write_all(fd,payload)?
+    std.os.ftruncate(mut fd,payload.len())?
+    std.os.sync(fd)?
+    d.retained=true
+}
+// A confirmed dispatch stays confirmed even if the lock fails on close.
+fn dispatch_start(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let earlier=try { dispatch_reserved(mut d)?;"" } catch {
+        DispatchError { message,accepted:true,.. }=>message,_=>?
+    }
+    if d.cleanup_error!="" {
+        if d.accepted_id=="" { fail DispatchError { message:d.cleanup_error.clone() } }
+        let first=if earlier=="" { "" } else { "$earlier; " }
+        fail DispatchError { accepted:true,code:7,message:"${first}Orca accepted ${d.accepted_id}; cleanup failed: ${d.cleanup_error}; do not start it again" }
+    }
+    if earlier!="" { fail DispatchError { accepted:true,code:7,message:earlier } }
+}
+fn dispatch_reserved(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if !d.dry { dispatch_margin(dispatch_grant(d.row),true)? }
+    let n=val(d.row,"repair_round").as_i64() ?? 0
+    if d.repair=="" || d.dry {
+        if !val(d.row,"standing_repair_approval").is_null() { dispatch_check_previous(d,n)? }
+        dispatch_lock(mut d)?
+        return
+    }
+    let folder="${d.root}/repair-rounds"
+    disk_mkdir(folder)?
+    let directory=std.os.open(folder,std.os.O_RDONLY|std.os.o_directory()|std.os.o_nofollow(),0)?
+    defer {
+        d.cleanup_error=try { std.os.close(move directory)?;"" } catch {
+            std.os.Errno { code }=>disk_errno(code,"")
+        }
+    }
+    try { std.os.flock(directory,.SharedNonBlocking)? } catch {
+        std.os.Errno { .. }=>fail DispatchError { code:7,message:"repair-round state is locked by another operation" }
+    }
+    dispatch_check_previous(d,n)?
+    let dir=std.os.DirFd.open_dir_nofollow(folder)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let fd=try { dir.open_at_bytes(d.repair,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL,384)? } catch {
+        std.os.Errno { code } if code==std.os.EEXIST=>fail dispatch_repeated(n),_=>?
+    }
+    defer std.os.close_quiet(move fd)
+    let st=fd.fstat()?
+    d.inode="${std.sys.stat_dev(st)}:${std.sys.stat_ino(st)}"
+    defer {
+        if !d.retained {
+            let same=try { let now=dir.fstatat(d.repair,std.os.AT_SYMLINK_NOFOLLOW)?;d.inode=="${std.sys.stat_dev(now)}:${std.sys.stat_ino(now)}" } catch { std.os.Errno { .. }=>false }
+            if same { let _=try dir.unlink_at(d.repair,0) }
+        }
+    }
+    std.os.write_all(fd,"dispatch preflight v2\n")?
+    std.os.sync(fd)?
+    dir.sync()?
+    dispatch_lock(mut d)?
+}
+fn dispatch_lock(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if !d.decision.is_null() && !d.dry {
+        let dir=std.os.DirFd.open_dir_nofollow("${d.root}/route-decisions")?
+        defer std.os.DirFd.close_quiet(move dir)
+        let lock=try { receipt_launch_lock(dir,d.decision)? } catch { Problem { message }=>fail DecisionError { message },_=>? }
+        defer std.os.close_quiet(move lock)
+        dispatch_place(mut d)?
+    } else { dispatch_place(mut d)? }
+}
+fn dispatch_consume(d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if d.decision.is_null() { return }
+    let dir=std.os.DirFd.open_dir_nofollow("${d.root}/route-decisions")?
+    defer std.os.DirFd.close_quiet(move dir)
+    try { receipt_consume(dir,d.decision,d.dry)? } catch {
+        Problem { message }=>fail DecisionError { message },
+        std.os.Errno { code }=>fail DecisionError { message:"could not reserve route decision: ${disk_errno(code,"")}" }
+    }
+}
+fn dispatch_verify_question(d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let r=d.decision.clone()
+    let t=delegate_question(val(r,"item").as_i64() ?? 0,field(r,"question_ref"),field(val(r,"delegated_approval"),"bot_id"))?
+    if t!=(val(r,"question_at").as_i64() ?? 0) { fail DecisionError { message:"delegated question timestamp changed; record a new decision" } }
+}

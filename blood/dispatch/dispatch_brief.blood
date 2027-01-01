@@ -1,0 +1,35 @@
+namespace conductor
+fn dispatch_unowned(spec:str) -> bool needs { Codec,std.sys.Env,std.sys.Fs } fails { Problem } {
+    let root="${home_dir()}/.conductor"
+    for v in disk_match(disk_pattern(),spec)? {
+        let quoted="'\"\x60".contains(piece(v,0,1))
+        let token=(if quoted { piece(v,1,v.len()-1) } else { disk_rstrip(v,".!?*…“”‘’—–。！？") }).replace("\\ "," ")
+        let path=token.clone()
+        for p in ["~","$$HOME","$${HOME}"] { if token.starts_with("$p/") { path="${home_dir()}${after(token,p.len())}" } }
+        path=std.path.normalize(path)
+        if !inside(path,"$root/checkpoints") && !inside(path,"$root/scratch") { continue }
+        let input=false
+        let cur=path.clone()
+        while cur!=root && cur!="/" {
+            if sweep_leaf(cur)=="input" && (try { std.sys.Fs.stat(cur)?.kind==.Dir } catch { std.sys.IoError { .. }=>false }) { input=true;break }
+            cur=parent_dir(cur)
+        }
+        if input { continue }
+        if !token.ends_with("/") {
+            if parent_dir(path)=="$root/checkpoints" && matches("^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\\.md\\z",sweep_leaf(path)) { continue }
+            if try { std.sys.Fs.lstat(path)?.kind==.File } catch { std.sys.IoError { .. }=>false } { continue }
+        }
+        return true
+    }
+    false
+}
+fn dispatch_brief(mut d:Dispatch,review:bool) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if dispatch_unowned(d.spec)? {
+        d.warning.push("dispatch: unowned_storage: use the dispatch scratch directory for new files\n")
+        set_field(mut d.row,"unowned_storage","true")
+    }
+    let path=dispatch_checkpoint(d)?
+    let scratch=dispatch_scratch(d)?
+    let evidence=if d.dry || review || strings(val(d.rules,"independent_roles")).contains(field(d.row,"role")) { "" } else { dispatch_recall(d) }
+    d.spec="${std.text.trim_end(d.spec)}\n\n## Checkpoint and quota handoff\nBefore editing, read `$path` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `$path` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `$scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n$evidence"
+}

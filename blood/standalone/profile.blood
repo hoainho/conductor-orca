@@ -1,0 +1,109 @@
+namespace conductor
+
+fn quoted(s: str) -> str needs { Codec } {
+    if matches("^[a-zA-Z0-9_@%+=:,./-]+\\z",s) { return s.clone() }
+    "'${s.replace("'","'\"'\"'")}'"
+}
+fn update_json(v: std.json.Value, fields: Vec<str>) -> str {
+    let pairs = Vec.new<str>()
+    for key in keys(v) {
+        pairs.push(key.clone())
+        let item = val(v,key).encode()
+        for i in 0..fields.len() {
+            if i%2 == 0 && key == fields[i] { item = fields[i+1].clone() }
+        }
+        pairs.push(item)
+    }
+    for i in 0..fields.len() {
+        if i%2 == 0 && v.get_view(fields[i]).is_none() {
+            pairs.push(fields[i].clone())
+            pairs.push(fields[i+1].clone())
+        }
+    }
+    object(pairs)
+}
+fn default_value(v: std.json.Value, key: str, fallback: str) -> str {
+    if v.get_view(key).is_some() { val(v,key).encode() } else { fallback.clone() }
+}
+fn json_text(raw: str) -> str {
+    try { "${std.json.format_pretty(raw)?}\n" } catch { std.json.Bad { .. } => "$raw\n" }
+}
+fn remove_created(file: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.remove(file)?
+}
+fn exclusive(file: str, content: str, mode: u32) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(file),.CreateNew,mode)?
+    try {
+        std.sys.Fs.write_all(fd,content)?
+        std.sys.Fs.sync(fd,.Stable)?
+    } catch {
+        std.sys.IoError { kind, path } => {
+            try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. } => { remove_created(file)?; fail std.sys.IoError { kind, path } } }
+            remove_created(file)?
+            fail std.sys.IoError { kind, path }
+        }
+    }
+    try { std.sys.Fs.close(move fd)? }
+    catch { std.sys.IoError { kind, path } => { remove_created(file)?; fail std.sys.IoError { kind, path } } }
+}
+fn replace_private(dir: str, file: str, content: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (pid,nonce) = std.sys.Fs.temp_seed(file)
+    let tmp = "$dir/.new-profile-$pid-$nonce"
+    exclusive(tmp,content,384)?
+    try { std.sys.Fs.rename(tmp,file)? } catch {
+        std.sys.IoError { kind, path } => {
+            remove_created(tmp)?
+            fail std.sys.IoError { kind, path }
+        }
+    }
+}
+fn propose(name: str, bot: str, folder: str, apply: bool) -> Reply needs { std.sys.Env, std.sys.Fs, Codec } fails { Problem, std.sys.IoError } {
+    if !matches("^[a-z0-9][a-z0-9_-]*\\z",name) { fail Problem { message: "profile name must match [a-z0-9][a-z0-9_-]*" } }
+    if bot.trim() == "" { fail Problem { message: "bot name must not be empty" } }
+    let dir = policy_dir()
+    let root = absolute(if folder == "~" || folder.starts_with("~/") { "${home_dir()}${after(folder,1)}" } else { folder.clone() })
+    let file = "$dir/profiles/$name.json"
+    let target = "$dir/aliases.json"
+    if std.sys.Fs.exists(file)? { fail Problem { message: "profile already exists: $file" } }
+    let data = try { read_json(target)? } catch {
+        Problem { message } => fail Problem { message: "cannot read aliases.json: $message" }
+    }
+    let identities = val(data,"profiles")
+    if identities.get_view(name).is_some() { fail Problem { message: "aliases.json already contains profile $name" } }
+    let alias = object(["bot",q(bot),"git_emails","null","ssh_aliases","null","remote_prefixes","null","gh_account","null","status",q("needs_owner")])
+    let aliases = update_json(data,["schema_version",default_value(data,"schema_version","1"),
+        "profiles",update_json(identities,[name.clone(),alias.clone()]),"unassigned_ssh_aliases",default_value(data,"unassigned_ssh_aliases","[]")])
+    let profile = object(["schema_version","1","company",q(name),"bot",q(bot),"repos","[]",
+        "providers_allowed","null","roles_needed","[]","status",q("needs_owner"),"workspace_root",q(root),
+        "nano_brain_tags",array([q("company:$name")]),"nano_brain_workspace",q(name),"high_risk_extra","[]",
+        "_missing",q("owner must set providers, identity, repositories, tests, tickets and chat before activation")])
+    let errors = validate(parsed(profile),profile_schema())
+    for msg in validate(parsed(aliases),aliases_schema()) { errors.push(msg.clone()) }
+    if !errors.is_empty() { fail Problem { message: "proposed policy is invalid: ${std.text.join(errors,"; ")}" } }
+    let commands = array([q("cd ${quoted(root)} && nano-brain init"),
+        q("orca bot create --offer --name ${quoted(bot)} --purpose 'Own the $name profile and start by reading its policy.' --worktree ${quoted("path:$root")}")])
+    let mode = if apply { "apply" } else { "dry-run" }
+    let plan = object(["schema_version","1","mode",q(mode),"profile_path",q(file),"profile",profile.clone(),
+        "aliases_path",q(target),"alias_entry",alias,"root",q(root),"commands",commands,
+        "notes",array([q("No bot was created."),q("Git and SSH configuration were not changed.")])])
+    if apply {
+        std.sys.Fs.make_dir_all("$dir/profiles")?
+        if std.sys.Fs.exists(root)? && !kind_of(root,.Dir) {
+            fail Problem { message: "workspace root exists and is not a directory: $root" }
+        }
+        std.sys.Fs.make_dir_all(root)?
+        exclusive(file,json_text(profile),420)?
+        try { replace_private(dir,target,json_text(aliases))? }
+        catch { std.sys.IoError { kind,path } => { remove_created(file)?; fail std.sys.IoError { kind,path } } }
+    }
+    Reply { code: 0, out: json_text(plan) }
+}
+fn profile_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Env } {
+    let c = parse_cli("new-profile",args,["name"],["--apply"],["--bot","--root"],["--bot","--root"])
+    if c.stop is .Some(r) { return r.clone() }
+    try { propose(c.pos[0],opt(c,"--bot"),opt(c,"--root"),c.opts.contains("--apply"))? }
+    catch {
+        Problem { message } => Reply { code: 2, err: "new-profile: $message\n" },
+        std.sys.IoError { path, .. } => Reply { code: 2, err: "new-profile: [Errno 13] Permission denied: ${repr(path)}\n" }
+    }
+}

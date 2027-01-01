@@ -1,0 +1,125 @@
+namespace conductor
+
+struct ObservedWorker { roots:Vec<str>,active:bool,checkpoint:str }
+struct ObservedWorkers { rows:Map<str,ObservedWorker>,active_roots:Vec<str>=[],active_ids:Vec<str>=[],unbound:bool=false,valid:bool=false }
+struct ProcessView { paths:Vec<str>=[],commands:Vec<str>=[],inodes:Vec<str>=[],valid:bool=false }
+struct InventoryDrift { message:str }
+
+fn sweep_workers(s:Storage) -> ObservedWorkers needs { std.sys.Process,Codec } fails { Problem } {
+    for attempt in 0u64..3u64 {
+        try { return worker_pages(s)? } catch {
+            InventoryDrift { message }=>{ if attempt==2 { fail Problem { message } } },_=>?
+        }
+    }
+    fail Problem { message:"Orca worker inventory incomplete" }
+}
+fn worker_pages(s:Storage) -> ObservedWorkers needs { std.sys.Process,Codec } fails { Problem,InventoryDrift } {
+    let view=ObservedWorkers { rows:Map.new<str,ObservedWorker>(),valid:true }
+    let cursors=Vec.new<str>()
+    let total= -1i64
+    let cursor=""
+    loop {
+        let args:Vec<str>=["--limit","100","--full"]
+        if cursor!="" { args.push("--cursor");args.push(cursor.clone()) }
+        let result=disk_orca(s,"orchestration","worker-list",args)?
+        let page=val(result,"page")
+        let count=val(page,"total").as_i64() ?? -1
+        let rows=val(result,"workers")
+        if field(val(result,"scope"),"source")!="all" || !rows.is_array() || rows.len()>100 || count<0 {
+            fail Problem { message:"Orca worker inventory scope or total is unverified" }
+        }
+        if total>=0 && total!=count { fail InventoryDrift { message:"Orca worker total changed during pagination" } }
+        total=count
+        for i in 0..rows.len() {
+            let row=elem(rows,i)
+            let id=field(row,"dispatchId")
+            let status=field(row,"dispatchStatus")
+            let state=field(row,"workerState")
+            if id=="" || status=="" || state=="" { fail Problem { message:"Orca worker entry invalid" } }
+            if view.rows.contains(id) { fail InventoryDrift { message:"Orca worker entry duplicated" } }
+            let roots=Vec.new<str>()
+            for raw in [field(row,"worktreeId"),field(val(row,"resource"),"worktreeId"),field(val(val(row,"projection"),"workspace"),"id")] {
+                let path=if raw.contains("::") { after(raw,locate(raw,"::")+2) } else { raw.clone() }
+                if path.starts_with("/") { roots.push(disk_key(path)?) }
+            }
+            let checkpoint=field(row,"checkpointId")
+            if checkpoint=="" { checkpoint=field(row,"checkpoint_id") }
+            if checkpoint=="" { checkpoint=field(val(row,"dispatch"),"checkpointId") }
+            checkpoint=checkpoint.lower()
+            let settled:Vec<str>=["succeeded","failed","stopped","abandoned","unsupervised"]
+            let active= !settled.contains(state) || !terminal_dispatch().contains(status)
+            if active {
+                if roots.is_empty() && checkpoint=="" { view.unbound=true }
+                for root in roots { view.active_roots.push(root.clone()) }
+                if checkpoint!="" { view.active_ids.push(checkpoint.clone()) }
+            }
+            view.rows.insert(id,ObservedWorker { roots,active,checkpoint })
+        }
+        cursor=field(page,"nextCursor")
+        let more=val(page,"hasMore")
+        if route_truth(val(page,"nextCursor")) {
+            if cursor=="" || cursors.contains(cursor) || rows.len()==0 || view.rows.len().to_i64()>=total || more==std.json.Value.Bool(false) {
+                fail InventoryDrift { message:"invalid Orca worker page cursor" }
+            }
+            cursors.push(cursor.clone())
+        } else {
+            if view.rows.len().to_i64()!=total || yes(more) { fail InventoryDrift { message:"Orca worker inventory incomplete" } }
+            return view
+        }
+    }
+}
+fn sweep_processes(s:Storage,state:str) -> ProcessView needs { std.sys.Process,Codec } fails { Problem } {
+    let local=s.clone()
+    local.env.clear()
+    for value in s.env { if !value.starts_with("LC_ALL=") { local.env.push(value.clone()) } }
+    local.env.push("LC_ALL=en_US.UTF-8")
+    let opened=disk_run(local,"lsof",["-nP","-p","^${Codec.pid()}","-F0fniD"],"",30)?
+    let ps=disk_run(s,"ps",["-ww","-axo","command="],"",10)?
+    if !opened.starts_with("p") || ps.trim()=="" { fail Problem { message:"empty process inventory" } }
+    let key=disk_key(state)?
+    let view=ProcessView { valid:true }
+    let dev=""
+    let ino=""
+    for v in opened.split("\x00") {
+        let part=if v.starts_with("\n") { after(v,1) } else { v.clone() }
+        if part.starts_with("f") { dev="";ino="" }
+        else if part.starts_with("D0x") {
+            let number=0u64
+            for i in 3u64..part.len() {
+                let digit=disk_hex(part.byte(i))
+                if digit>=16 || number>std.u64.MAX/16 { fail Problem { message:"invalid device" } }
+                number=number*16+digit.to_u64()
+            }
+            dev="$number"
+        } else if matches("^i[0-9]+\\z",part) { ino=after(part,1) }
+        else if part.starts_with("n/") {
+            let path=after(part,1)
+            if path.ends_with(" (deleted)") { path=piece(path,0,path.len()-10) }
+            for raw in [path.clone(),path.replace("^J","\n").replace("^I","\t")] {
+                let name=disk_key(raw)?
+                if inside(name,key) { view.paths.push(name) }
+            }
+            if dev!="" && ino!="" { view.inodes.push("$dev:$ino") }
+        }
+    }
+    for cmd in ps.split("\n") {
+        let line=disk_key(cmd.replace("\\ "," "))?
+        let start=0u64
+        while start<line.len() {
+            let at=start+locate(after(line,start),key)
+            if at==line.len() { break }
+            start=at+key.len()
+            if start==line.len() || line.byte(start)==47 { view.commands.push(after(line,at)) }
+        }
+    }
+    view
+}
+fn sweep_touches(view:ProcessView,key:str) -> bool {
+    if !view.valid { return true }
+    for raw in view.paths { if inside(raw,key) { return true } }
+    for cmd in view.commands {
+        if cmd==key { return true }
+        if cmd.starts_with(key) && cmd.byte(key.len())<128 && "/ \t\"'\x60,;:)}]".contains(piece(cmd,key.len(),key.len()+1)) { return true }
+    }
+    false
+}

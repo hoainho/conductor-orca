@@ -1,0 +1,117 @@
+namespace conductor
+
+struct Entry { rel:str,kind:str,body:str="",action:str="create" }
+fn desired(site:Installation,rules:bool) -> Vec<Entry> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out:Vec<Entry> = [Entry { rel:".conductor-orca",kind:"dir" },Entry { rel:".conductor-orca/bin",kind:"dir" }]
+    for tool in installed_tools() {
+        out.push(Entry { rel:".conductor-orca/bin/$tool",kind:"file",body:install_wrapper(tool) })
+    }
+    out.push(Entry { rel:".conductor-orca/toolkit",kind:"symlink",body:site.root.clone() })
+    if rules {
+        out.push(Entry { rel:".omp",kind:"dir" })
+        out.push(Entry { rel:".omp/rules",kind:"dir" })
+        let names=Vec.new<str>()
+        let dir="${site.root}/rules/ttsr"
+        for e in std.sys.Fs.list(dir)? { if e.name.ends_with(".md") { names.push(e.name.clone()) } }
+        names.sort()
+        for name in names { out.push(Entry { rel:".omp/rules/$name",kind:"symlink",body:"$dir/$name" }) }
+    }
+    out.push(Entry { rel:".conductor-orca/config.json",kind:"file",body:config_body(site.inputs) })
+    out
+}
+fn entry_description(e:Entry,created:bool) -> std.json.Value {
+    let fields:Vec<str> = ["path",q(e.rel),"kind",q(e.kind),"created",std.json.encode(created)]
+    if e.kind=="file" { fields.push("sha256"); fields.push(q(install_hash(e.body))) }
+    if e.kind=="symlink" { fields.push("target"); fields.push(q(e.body)) }
+    parsed(object(fields))
+}
+fn materialize(site:Installation,e:Entry) needs { std.sys.Fs,std.os.Libc } fails { std.sys.IoError,Problem } {
+    let path=install_path(site.target,e.rel)?
+    let dir=parent_dir(path)
+    if e.kind=="dir" { std.sys.Fs.make_dir_all(path)?; return }
+    if e.kind=="file" { hook_replace(dir,path,e.body,493)?; return }
+    let (pid,nonce)=std.sys.Fs.temp_seed(path)
+    let tmp="$dir/.tmp-$pid-$nonce"
+    std.sys.Fs.symlink(e.body,tmp)?
+    try { std.sys.Fs.rename(tmp,path)? }
+    catch { std.sys.IoError { kind,path }=>{ remove_created(tmp)?; fail std.sys.IoError { kind,path } } }
+}
+fn apply_install(site:Installation,c:Cli,dry:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError } {
+    let meta=checkout_data(site.root)?
+    let old=read_manifest(site,false)?
+    let rules=c.opts.contains("--with-omp-rules") || yes(val(val(old,"options"),"with_omp_rules")) || yes(val(val(val(old,"next"),"options"),"with_omp_rules"))
+    let owned=all_entries(old)
+    let conflicts=Vec.new<str>()
+    let planned=Vec.new<str>()
+    let entries=Vec.new<std.json.Value>()
+    let todo=Vec.new<Entry>()
+    let wanted=Set.new<str>()
+    for entry in desired(site,rules)? {
+        let e=entry.clone()
+        let rel=e.rel.clone()
+        let _=wanted.insert(rel.clone())
+        let have=disk_entry(install_path(site.target,rel)?)?
+        let recorded=false
+        let move_link=false
+        let created=have.is_null()
+        for rec in owned {
+            if field(rec,"path")!=rel { continue }
+            recorded=true
+            if yes(val(rec,"created")) { created=true }
+            if rel==".conductor-orca/toolkit" && field(have,"kind")=="symlink" && same_entry(have,rec) { move_link=true }
+        }
+        let desc=entry_description(e,created)
+        if !permitted_entry(site.root,desc,false) { fail Problem { message:"invalid toolkit entry $rel" } }
+        if !have.is_null() {
+            if e.kind=="dir" {
+                if field(have,"kind")!="dir" { conflicts.push("$rel exists and is not a directory") }
+            } else if !recorded { conflicts.push("$rel exists and was not written by conductor-install") }
+            else if !move_link && !toolkit_owned(site,rel,have,old) {
+                conflicts.push("$rel is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it")
+            }
+            e.action=if same_entry(have,desc) { "ok" } else { "update" }
+        }
+        planned.push(object(["path",q(rel),"kind",q(e.kind),"action",q(e.action)]))
+        entries.push(desc)
+        if e.action!="ok" { todo.push(e) }
+    }
+    if !conflicts.is_empty() { fail Problem { message:std.text.join(conflicts,"; ") } }
+    for e in owned { if !wanted.contains(field(e,"path")) { entries.push(e.clone()) } }
+    let state=parsed(object(["toolkit",meta.encode(),"inputs",site.inputs.encode(),"options",object(["with_omp_rules",std.json.encode(rules)]),"entries",merged_entries(entries)]))
+    let done=parsed(update_json(state,["schema_version","1","status",q("complete"),"target",q(site.target)]))
+    let changed=!todo.is_empty() || canonical_json(old)!=canonical_json(done)
+    let manifest=".conductor-orca/manifest.json"
+    let report:Vec<str> = ["schema_version","1","command",q(if dry { "plan" } else { "install" }),"target",q(site.target),
+        "actions",array(planned),"manifest",q("${site.target}/$manifest"),"manifest_write",if changed { q(manifest) } else { "null" },"verdict"]
+    if dry || !changed { report.push(q(if changed { "planned" } else { "unchanged" })); return install_reply(0,report) }
+    let pending=parsed(update_json(done,["status",q("pending"),"entries",merged_entries(owned),"next",state.encode(),
+        "inputs",if old.is_null() { site.inputs.encode() } else { val(old,"inputs").encode() }]))
+    let mark="${site.target}/.conductor-orca"
+    let existed=kind_of(mark,.Dir)
+    let wrote=false
+    let problem=try {
+        write_manifest(site,pending)?
+        wrote=true
+        for dirs in [true,false] {
+            for e in todo { if (e.kind=="dir")==dirs { materialize(site,e)? } }
+        }
+        write_manifest(site,done)?
+        ""
+    } catch {
+        Problem { message }=>"Refused: $message",
+        std.sys.IoError { kind,path }=>{
+            let label=match kind { .Denied=>"PermissionError",.NotFound=>"FileNotFoundError",.Exists=>"FileExistsError",_=>"OSError" }
+            "$label: ${run_io_message(kind,path)}"
+        }
+    }
+    if problem!="" {
+        if !wrote && !existed { let _=try std.os.rmdir(mark) }
+        report.push(q("interrupted"))
+        report.push("error"); report.push(q(problem)); report.push("recovery")
+        report.push(q(if wrote { "Keep writers stopped. Run conductor-install uninstall --target with this same project and checkout. If exit 4, preserve state and resolve only the reported conflicts. After exit 0 repeat the original install and verify." }
+            else { "nothing was installed; fix the cause and rerun install" }))
+        return install_reply(5,report)
+    }
+    report.push(q("installed"))
+    install_reply(0,report)
+}

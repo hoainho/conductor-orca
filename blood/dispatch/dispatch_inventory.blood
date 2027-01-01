@@ -1,0 +1,106 @@
+namespace conductor
+struct ClaimInventory {
+    cutoff:i64,wt:str,list:u64=0,show:u64=0,details:u64=0,rows:u64=0,skipped:Vec<str>=[],checked:Vec<str>=[],records:Map<str,std.json.Value>
+}
+fn claim_before(time:std.json.Value,cutoff:i64,sqlite:bool) -> bool needs { Codec } {
+    let t=if sqlite && matches("^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\z",text(time)) { session_us("${text(time).replace(" ","T")}Z") } else { sweep_stamp(time) }
+    t>=0 && t<cutoff
+}
+fn claim_bound(v:std.json.Value) -> bool {
+    if v.is_array() {
+        for i in 0..v.len() { if claim_bound(elem(v,i)) { return true } }
+    }
+    if v.is_object() {
+        for key in keys(v) {
+            let value=val(v,key)
+            if key=="resource" && value.len()==2 && field(value,"state")=="absent" && field(value,"reason")=="not_materialized" { continue }
+            if !value.is_null() && (key.lower().ends_with("worktreeid") || hook_list(["resource","terminalResource","workspace"]).contains(key)) { return true }
+            if claim_bound(value) { return true }
+        }
+    }
+    false
+}
+fn claim_record(mut d:Dispatch,mut inv:ClaimInventory,id:str,task:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if id=="" || task=="" { return .Null }
+    if !inv.records.contains(task) {
+        inv.show+=1
+        let r=try { val(dispatch_show(dispatch_local("orchestration","dispatch-show",["--task",task.clone()]),mut d.warning)?,"dispatch") }
+            catch { DispatchError { .. }=>std.json.Value.Null,_=>? }
+        inv.records.insert(task.clone(),r)
+    }
+    let rec=inv.records.lookup(task) ?? .Null
+    if field(rec,"id")==id && field(rec,"task_id")==task { rec } else { .Null }
+}
+fn claim_inspect(mut d:Dispatch,mut inv:ClaimInventory,w:std.json.Value) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let id=field(w,"dispatchId")
+    let task=field(w,"taskId")
+    let locations=Vec.new<str>()
+    for s in [field(w,"worktreeId"),field(val(w,"resource"),"worktreeId"),field(val(val(w,"projection"),"workspace"),"id")] { if s!="" { locations.push(s.clone()) } }
+    let cutoff=inv.cutoff
+    let in_use="Orca lists a dispatch in the recovery worktree"
+    if locations.is_empty() {
+        let rec=claim_record(mut d,mut inv,id,task)?
+        let ended:Vec<str>=["completed","failed","circuit_broken"]
+        let settled:Vec<str>=["succeeded","failed","stopped","abandoned","unsupervised"]
+        if ended.contains(field(w,"dispatchStatus")) && settled.contains(field(w,"workerState")) && ended.contains(field(rec,"status")) &&
+            claim_before(val(rec,"created_at"),cutoff,true) && claim_before(val(rec,"completed_at"),cutoff,false) &&
+            (val(rec,"dispatched_at").is_null() || claim_before(val(rec,"dispatched_at"),cutoff,true)) { inv.skipped.push(id);return }
+        let error=DispatchError { code:7,message:"Orca returned a dispatch without a verifiable worktree (${literal(val(w,"dispatchId"))})" }
+        if id=="" || task=="" { fail error }
+        inv.checked.push(id.clone());inv.details+=1
+        let shown=try { dispatch_show(dispatch_local("orchestration","worker-show",["--dispatch",id.clone()]),mut d.warning)? }
+            catch { DispatchError { .. }=>fail error,_=>? }
+        let ctx=val(shown,"dispatch")
+        let worker=val(shown,"worker")
+        let state=field(worker,"state")
+        if field(ctx,"id")!=id || field(ctx,"taskId")!=task || field(worker,"dispatchId")!=id || (state!="ready" && !settled.contains(state)) { fail error }
+        for s in [field(worker,"worktreeId"),field(val(val(shown,"projection"),"workspace"),"id"),field(val(shown,"terminalResource"),"worktreeId")] {
+            if s!="" { locations.push(s.clone()) }
+        }
+        let created=claim_before(val(ctx,"createdAt"),cutoff,true)
+        let dispatched=claim_before(val(ctx,"dispatchedAt"),cutoff,true)
+        if locations.contains(inv.wt) && !(created && dispatched) { fail DispatchError { code:7,message:in_use } }
+        if locations.is_empty() {
+            if (ended.contains(field(ctx,"status")) || field(ctx,"status")=="cancelled") && settled.contains(state) && created && (dispatched || val(ctx,"dispatchedAt").is_null()) &&
+                claim_before(val(ctx,"completedAt"),cutoff,false) && !claim_bound(shown) { inv.skipped.push(id);return }
+            fail error
+        }
+    }
+    if locations.contains(inv.wt) {
+        let rec=claim_record(mut d,mut inv,id,task)?
+        if hook_list(["starting","outcome_unknown"]).contains(field(w,"workerState")) || !claim_before(val(rec,"created_at"),cutoff,true) || !claim_before(val(rec,"dispatched_at"),cutoff,true) {
+            fail DispatchError { code:7,message:in_use }
+        }
+    }
+}
+fn claim_inventory(mut d:Dispatch,wt:str,cutoff:i64) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if wt!="" {
+        let a=dispatch_show(dispatch_local("agent","list",["--worktree",wt.clone()]),mut d.warning)?
+        if val(a,"truncated").encode()!="false" || val(a,"agents").encode()!="[]" {
+            fail DispatchError { code:7,message:"agent inventory is incomplete or reports an agent in the recovery worktree" }
+        }
+    }
+    let inv=ClaimInventory { wt:if wt=="" { "" } else { after(wt,3) },cutoff,records:Map.new<str,std.json.Value>() }
+    let cursor=""
+    let seen=Set.new<str>()
+    loop {
+        let args:Vec<str>=["--limit","100"]
+        if cursor!="" { args.push("--cursor");args.push(cursor.clone()) }
+        inv.list+=1
+        let result=dispatch_show(dispatch_local("orchestration","worker-list",args),mut d.warning)?
+        if field(val(result,"scope"),"source")!="all" { fail DispatchError { code:7,message:"Orca worker-list scope is not all Runs; use an unbound local shell" } }
+        let workers=val(result,"workers")
+        let error=DispatchError { code:7,message:"Orca dispatch inventory is incomplete" }
+        if !workers.is_array() || route_truth(val(result,"partialHostErrors")) { fail error }
+        inv.rows+=workers.len()
+        for i in 0..workers.len() { if !elem(workers,i).is_object() { fail error } }
+        for i in 0..workers.len() { claim_inspect(mut d,mut inv,elem(workers,i))? }
+        let page=val(result,"page")
+        if val(page,"hasMore").encode()=="false" { break }
+        cursor=field(page,"nextCursor")
+        if !yes(val(page,"hasMore")) || cursor=="" || seen.contains(cursor) { fail DispatchError { code:7,message:"Orca dispatch inventory pagination is incomplete" } }
+        let _=seen.insert(cursor.clone())
+    }
+    parsed(object(["rows","${inv.rows}","skipped",std.json.encode(inv.skipped),"checked",std.json.encode(inv.checked),
+        "calls",object(["worker-list","${inv.list}","dispatch-show","${inv.show}","worker-show","${inv.details}"])]))
+}

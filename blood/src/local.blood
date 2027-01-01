@@ -1,0 +1,143 @@
+namespace conductor
+
+// Git status --porcelain -z. A copy/rename source has no status prefix.
+// Paths are arbitrary bytes. Return packed NUL-ended paths, or the first
+// refusal in v9 order. Failure statuses 1..4, success 5+bytes written.
+@export("conductor_status")
+pub fn status(raw: [u8], mut out: [u8]) -> u64 {
+    if out.len() < raw.len() { return 0 }
+    if raw.len() > 0 && raw[raw.len()-1] != 0 { return 1 }
+    let start: u64 = 0
+    let pos: u64 = 0
+    let source = false
+    for i in 0..raw.len() {
+        if raw[i] != 0 { continue }
+        if source {
+            if i == start { return 4 }
+            source = false
+        } else {
+            if i-start < 4 || raw[start+2] != 32 { return 2 }
+            let x = raw[start]
+            let y = raw[start+1]
+            if x == 85 || y == 85 || (x == y && (x == 65 || x == 68)) { return 3 }
+            source = x == 82 || y == 82 || x == 67 || y == 67
+            start += 3
+        }
+        for j in start..=i {
+            out[pos] = raw[j]
+            pos += 1
+        }
+        start = i+1
+    }
+    if source { 4 } else { 5+pos }
+}
+
+// Plan only: the Python filesystem adapter validates each path and reads
+// its kind and ownership. Never authorize a write to an unowned entry.
+@export("conductor_install")
+pub fn install(missing: u8, directory: u8, is_dir: u8, recorded: u8,
+               ours: u8, recorded_link: u8, same: u8) -> i32 {
+    if missing == 1 { return 1 }
+    if directory == 1 { return if is_dir == 1 { 2 } else { 4 } }
+    if recorded == 0 { return 5 }
+    if ours == 0 && recorded_link == 0 { return 6 }
+    if same == 1 { 2 } else { 3 }
+}
+
+@export("conductor_mode")
+pub fn mode(fixture: u8, overridden: u8, trusted: u8) -> i32 {
+    if fixture == 1 { return 1 }
+    if overridden == 0 { return 3 }
+    if trusted == 1 { 2 } else { 1 }
+}
+
+@export("conductor_profile")
+pub fn profile(name: [u8]) -> i32 {
+    if name.len() == 0 { return 2 }
+    for i in 0..name.len() {
+        let c = name[i]
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) { continue }
+        if i == 0 || (c != 95 && c != 45) { return 2 }
+    }
+    1
+}
+
+test "local guards" {
+    let out = Vec.filled<u8>(7,0)
+    assert status([82,32,32,255,0,97,0],mut out) == 9
+    assert out[0] == 255 && out[2] == 97
+    assert status([82,32,32,255,0],mut out) == 4
+    assert install(0,0,0,0,1,1,1) == 5
+    assert install(0,0,0,1,0,0,1) == 6
+    assert mode(1,1,1) == 1
+    assert profile([97,95]) == 1
+    assert profile([95,97]) == 2
+}
+
+// Preserve precedence of context split, explicit refusal, owner escalation,
+// nonzero process status and missing route. A failed review without family
+// separation always uses the cross-family diagnostic.
+@export("conductor_dispatch")
+pub fn dispatch(present: u8, success: u8, review_failed: u8, cross: u8, split: u8,
+                refused: u8, may_escalate: u8, owner: u8) -> i32 {
+    if present == 1 {
+        if review_failed == 1 && cross == 1 { return 2 }
+        if split == 1 { return 3 }
+        if refused == 1 { return 4 }
+        if may_escalate == 1 && owner == 1 { return 5 }
+    }
+    if success == 0 { return 6 }
+    if present == 0 { return 7 }
+    1
+}
+
+// SCP and ssh:// host boundaries. Like the original regex, the optional
+// username is retried as part of the host when the suffix does not match.
+// Use Unicode code points so whitespace follows Python's interpretation.
+priv fn host_end(s: [u32], start: u64, uri: bool) -> u64 {
+    let i = start
+    while i < s.len() && s[i] != 47 && s[i] != 58 && (uri || !blank(s[i..i+1])) {
+        i += 1
+    }
+    if i == start || (!uri && (i == s.len() || s[i] != 58)) { return start }
+    i
+}
+
+@export("conductor_host")
+pub fn host(s: [u32], mut bounds: [u64]) -> i32 {
+    if bounds.len() != 2 { return -1 }
+    let uri = s.len() >= 6 && s[0] == 115 && s[1] == 115 && s[2] == 104 &&
+              s[3] == 58 && s[4] == 47 && s[5] == 47
+    if !uri {
+        let j: u64 = 2
+        while j < s.len() {
+            if s[j-2] == 58 && s[j-1] == 47 && s[j] == 47 { return 2 }
+            j += 1
+        }
+    }
+    let base: u64 = if uri { 6 } else { 0 }
+    let i = base
+    while i < s.len() && s[i] != 64 && s[i] != 47 && (uri || !blank(s[i..i+1])) {
+        i += 1
+    }
+    let start = base
+    if i > base && i < s.len() && s[i] == 64 { start = i+1 }
+    let end = host_end(s,start,uri)
+    if end == start && start != base {
+        start = base
+        end = host_end(s,start,uri)
+    }
+    if end == start { return 2 }
+    bounds[0] = start
+    bounds[1] = end
+    1
+}
+
+test "routing and host precedence" {
+    assert dispatch(1,0,1,1,0,1,0,1) == 2
+    assert dispatch(1,0,0,0,1,1,0,1) == 3
+    let b: Vec<u64> = [0,0]
+    assert host([97,64,98,58],mut b) == 1
+    assert b[0] == 2 && b[1] == 3
+    assert host([97,58,47,47],mut b) == 2
+}

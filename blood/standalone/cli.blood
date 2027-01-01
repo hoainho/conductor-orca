@@ -1,0 +1,174 @@
+namespace conductor
+
+struct Cli { roots: Vec<str> = [], pos: Vec<str>, opts: Map<str,str>, stop: Option<Reply> }
+fn opt(c: Cli, name: str) -> str {
+    if c.opts.lookup(name) is .Some(v) { return v.clone() }
+    ""
+}
+fn bad_arg(s: str) -> bool needs { Codec } {
+    s.starts_with("-") && s != "-" && !matches("^-([0-9]+|[0-9]*[.][0-9]+)$$",s)
+}
+fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, values: Vec<str>, required: Vec<str>) -> Cli needs { std.sys.Env, Codec } {
+    let help = manual(name)
+    let usage = help.split("\n\n")[0].clone()
+    let all: Vec<str> = ["--help"]
+    for key in flags { all.push(key.clone()) }
+    for key in values { all.push(key.clone()) }
+    let c = Cli { pos: [], opts: Map.new<str,str>(), stop: .None }
+    let extra = Vec.new<str>()
+    let options = true
+    let i = 0u64
+    while i < args.len() {
+        let a = args[i].clone()
+        i += 1
+        if options && a == "--" { options = false; continue }
+        if options && bad_arg(a) {
+            let token = a.split("=")[0].clone()
+            let found = Vec.new<str>()
+            if token == "-h" { found.push("--help") }
+            else if all.contains(token) { found.push(token.clone()) }
+            else if token.starts_with("--") {
+                for key in all { if key.starts_with(token) { found.push(key.clone()) } }
+            }
+            if found.is_empty() { extra.push(a); continue }
+            if found.len() > 1 {
+                c.stop = .Some(diagnostic(name,usage,"ambiguous option: $a could match ${std.text.join(found,", ")}"))
+                return c
+            }
+            let key = found[0].clone()
+            let explicit = a.contains("=")
+            let arg = ""
+            if explicit { arg = after(a,token.len()+1) }
+            if values.contains(key) {
+                if !explicit {
+                    if i >= args.len() || bad_arg(args[i]) {
+                        c.stop = .Some(diagnostic(name,usage,"argument $key: expected one argument"))
+                        return c
+                    }
+                    arg = args[i].clone()
+                    i += 1
+                }
+            } else if explicit {
+                c.stop = .Some(diagnostic(name,usage,"argument $key: ignored explicit argument ${repr(arg)}"))
+                return c
+            } else if key == "--help" {
+                c.stop = .Some(Reply { code: 0, out: help.clone() })
+                return c
+            }
+            if name=="route-decision record" || name.starts_with("dispatch") {
+                if key=="--item" || key=="--round" || key=="--running-credential" || key=="--credential-id" {
+                    let n=try { std.num.parse_i64(arg.trim())? } catch {
+                        std.Malformed { .. } | std.Overflow { .. }=>{
+                            c.stop=.Some(diagnostic(name,usage,"argument $key: invalid int value: ${repr(arg)}"))
+                            return c
+                        }
+                    }
+                    arg="$n"
+                }
+                if key=="--approver" && arg!="owner" && arg!="delegate" && arg!="nho" {
+                    c.stop=.Some(diagnostic(name,usage,"argument $key: invalid choice: ${repr(arg)} (choose from 'nho', 'owner', 'delegate')"))
+                    return c
+                }
+            }
+            if name=="dispatch handoff" || name=="dispatch claim-recover" {
+                let group:Vec<str>=if name=="dispatch handoff" { ["--rate-limited","--weekly-exhausted","--running-credential"] } else { ["--dry-run","--apply"] }
+                if group.contains(key) {
+                    for prior in group { if prior!=key && c.opts.contains(prior) {
+                        c.stop=.Some(diagnostic(name,usage,"argument $key: not allowed with argument $prior"))
+                        return c
+                    } }
+                }
+            }
+            if name=="quota-gate" {
+                if key=="--credential-id" || key=="--running-credential" || key=="--context-tokens" {
+                    let n=try { std.num.parse_i64(arg.trim())? } catch {
+                        std.Malformed { .. } | std.Overflow { .. }=>{
+                            c.stop=.Some(diagnostic(name,usage,"argument $key: invalid int value: ${repr(arg)}"))
+                            return c
+                        }
+                    }
+                    arg="$n"
+                }
+                let previous=if key=="--rate-limited" { "--weekly-exhausted" } else if key=="--weekly-exhausted" { "--rate-limited" } else { "" }
+                if previous!="" && c.opts.contains(previous) {
+                    c.stop=.Some(diagnostic(name,usage,"argument $key: not allowed with argument $previous"))
+                    return c
+                }
+            }
+            if name=="observer-run" {
+                let tokens:Vec<str> = ["--bot","--task","--item","--role","--dispatch","--account","--retry-of"]
+                if tokens.contains(key) && !owner_token(arg) {
+                    c.stop=.Some(diagnostic(name,usage,"argument $key: expected one metadata token (max 64 characters)"))
+                    return c
+                }
+                if key=="--virtual-day" || key=="--attempt" {
+                    let n=try { std.num.parse_i64(arg.trim())? } catch {
+                        std.Malformed { .. } | std.Overflow { .. }=>{
+                            c.stop=.Some(diagnostic(name,usage,"argument $key: invalid _positive value: ${repr(arg)}"))
+                            return c
+                        }
+                    }
+                    if n<1 {
+                        c.stop=.Some(diagnostic(name,usage,"argument $key: expected a positive integer"))
+                        return c
+                    }
+                    arg="$n"
+                }
+            }
+            if key=="--require" && name=="conductor-install detect" { c.roots.push(arg.clone()) }
+            if key=="--claude-projects" && name=="session-report" { c.roots.push(arg.clone()) }
+            if key == "--bot-root" {
+                if !matches("^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}=/",arg) {
+                    c.stop = .Some(diagnostic(name,usage,"argument --bot-root: expected BOT=/absolute/working/directory"))
+                    return c
+                }
+                c.roots.push(arg.clone())
+            }
+            c.opts.insert(key,arg)
+        } else if c.pos.len() < fields.len() || name == "alias-guard" { c.pos.push(a) }
+        else { extra.push(a) }
+    }
+    let missing = Vec.new<str>()
+    for j in c.pos.len()..fields.len() { missing.push(fields[j].clone()) }
+    if name == "ledger-append" && c.pos.is_empty() { missing.clear(); c.pos.push("-") }
+    if name == "alias-guard" && c.pos.is_empty() { missing.push("push_args") }
+    for key in required { if !c.opts.contains(key) { missing.push(key.clone()) } }
+    if !missing.is_empty() {
+        c.stop = .Some(diagnostic(name,usage,"the following arguments are required: ${std.text.join(missing,", ")}"))
+    } else if !extra.is_empty() {
+        c.stop = .Some(diagnostic(name,usage,"unrecognized arguments: ${std.text.join(extra," ")}"))
+    }
+    c
+}
+fn setting(key: str, fallback: str) -> str needs { std.sys.Env } {
+    let v = std.sys.Env.var(key) ?? ""
+    if v == "" { fallback.clone() } else { v }
+}
+fn home_dir() -> str needs { std.sys.Env } { setting("HOME","~") }
+fn default_policy() -> str needs { std.sys.Env } { "${home_dir()}/.orca/bots/nho/policy" }
+fn policy_dir() -> str needs { std.sys.Env } { setting("POLICY_DIR",default_policy()) }
+fn absolute(path: str) -> str needs { std.sys.Fs } {
+    let cwd = try { std.sys.Fs.resolve(".")? } catch { std.sys.IoError { .. } => "." }
+    if std.path.is_abs(path) { std.path.normalize(path) } else { std.path.normalize("$cwd/$path") }
+}
+fn kind_of(path: str, k: std.sys.FileKind) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))?.kind == k } catch { std.sys.IoError { .. } => false }
+}
+fn compact(v: std.json.Value) -> str {
+    let items = Vec.new<str>()
+    if v.is_array() {
+        for i in 0..v.len() { items.push(compact(elem(v,i))) }
+        return "[${std.text.join(items,", ")}]"
+    }
+    if v.is_object() {
+        let names = keys(v)
+        names.sort()
+        for k in names { items.push("${pretty(q(k),2)}: ${compact(val(v,k))}") }
+        return "{${std.text.join(items,", ")}}"
+    }
+    pretty(v.encode(),2)
+}
+fn problem(message: str) -> Reply {
+    let raw = object(["schema_version","1","verdict",q("error"),"error",q(message)])
+    Reply { code: 3, out: "${pretty(raw,2)}\n" }
+}

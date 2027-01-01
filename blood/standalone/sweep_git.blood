@@ -1,0 +1,170 @@
+namespace conductor
+
+struct GitAccess { state:str,visible:Vec<str>,policy:Retention,durable:bool=false }
+struct DurableStore { commits:Map<str,bool>,stores:Map<str,Vec<str>>,unavailable:Vec<str>=[] }
+struct BackupProof { root:str,refs:std.json.Value,missing:Vec<str>,bundle:bool,modified:i64,untracked:i64,reason:str,prereqs:Vec<str>,shallow:bool }
+fn empty_durable() -> DurableStore { DurableStore { commits:Map.new<str,bool>(),stores:Map.new<str,Vec<str>>() } }
+fn sweep_git(s:Storage,root:str,args:Vec<str>,input:str,quiet:bool) -> str needs { std.sys.Process } fails { Problem } {
+    let cmd=std.sys.command("git")
+    cmd.cwd=s.home.clone()
+    cmd.env=.Some(s.env.clone())
+    for arg in ["-c","core.fsmonitor=false","--git-dir=$root"] { std.sys.arg(mut cmd,arg) }
+    for arg in args { std.sys.arg(mut cmd,arg) }
+    std.sys.timeout(mut cmd,60000000000)
+    let code=""
+    let body=""
+    let diagnostic=false
+    try {
+        if input=="" {
+            let result=std.sys.run_bytes(cmd,std.u64.MAX)?
+            code=match result.status { .Code(n)=>"$n",.Signal(n)=>"-$n",_=>"None" }
+            diagnostic=result.stderr.len()!=0
+            if result.truncated { fail Problem { message:"git: incomplete output" } }
+            body=std.text.from_utf8_slice(result.stdout)?
+        } else {
+            let child=std.sys.spawn_io(cmd,std.sys.SpawnOptions.piped())?
+            let raw=std.bytes.Bytes.new()
+            try {
+                child.write_all(input)?
+                child.close_stdin()
+                while child.read_stdout_some(mut raw)?>0 {}
+            } catch { std.sys.IoError { kind,path }=>{ child.abort();fail std.sys.IoError { kind,path } } }
+            let result=child.close()?
+            code=match result.status { .Code(n)=>"$n",.Signal(n)=>"-$n",_=>"None" }
+            diagnostic=result.stderr!=""
+            body=raw.to_str()?
+        }
+    } catch {
+        std.sys.IoError { kind,.. }=>fail Problem { message:"git: ${disk_io(kind)}" },
+        std.Malformed { .. }=>fail Problem { message:"git: invalid output" },_=>?
+    }
+    if code!="0" { fail Problem { message:"git: exit $code" } }
+    if quiet && diagnostic { fail Problem { message:"git: diagnostic on stderr" } }
+    body
+}
+fn sweep_refs(raw:str) -> std.json.Value needs { Codec } fails { Problem } {
+    let fields=Vec.new<str>()
+    for line in raw.split("\n") {
+        if line=="" { continue }
+        let pair=line.split(" ")
+        if pair.len()!=2 || !matches("^(?:[a-f0-9]{40}|[a-f0-9]{64})\\z",pair[0]) || !pair[1].starts_with("refs/") { fail Problem { message:"invalid Git ref" } }
+        add_pair(mut fields,pair[1],q(pair[0]))
+    }
+    parsed(object(fields))
+}
+fn sweep_refmap(s:Storage,root:str) -> std.json.Value needs { Codec,std.sys.Process } fails { Problem } {
+    sweep_refs(sweep_git(s,root,["for-each-ref","--format=%(objectname) %(refname)"],"",true)?)?
+}
+fn sweep_history(s:Storage,root:str,tips:Vec<str>,objects:bool) -> Vec<str> needs { std.sys.Process } fails { Problem } {
+    if tips.is_empty() { return [] }
+    let args:Vec<str>=["rev-list"]
+    if objects {
+        for arg in ["--objects","--no-object-names","--missing=error","--format="] { args.push(arg.clone()) }
+    }
+    args.push("--stdin")
+    let raw=sweep_git(s,root,args,"${std.text.join(unique_sorted(tips),"\n")}\n",true)?
+    if raw=="" { return [] }
+    disk_line(raw).split("\n")
+}
+fn sweep_lexists(path:str) -> bool needs { std.sys.Fs } fails { Problem } {
+    try { let _=std.sys.Fs.lstat(path)?;true } catch {
+        std.sys.IoError { kind:.NotFound,.. } | std.sys.IoError { kind:.NotDir,.. }=>false,
+        std.sys.IoError { kind,.. }=>fail Problem { message:run_io_message(kind,path) }
+    }
+}
+fn sweep_unit(state:str,path:str) -> str {
+    if !path.starts_with("$state/") { return path.clone() }
+    let parts=after(path,state.len()+1).split("/")
+    let out=state.clone()
+    let limit=if parts[0]=="claude-dispatch" { 3u64 } else { 2u64 }
+    for i in 0..std.num.min<u64>(parts.len(),limit) { out.push("/${parts[i]}") }
+    out
+}
+fn sweep_alternates(root:str,resolve:bool) -> Vec<str> needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem } {
+    let todo:Vec<str>=["$root/objects"]
+    let seen:Vec<str>=[disk_key(todo[0])?]
+    let out=Vec.new<str>()
+    let i=0u64
+    while i<todo.len() {
+        let start=todo[i].clone()
+        i+=1
+        let path="$start/info/alternates"
+        if !sweep_lexists(path)? { continue }
+        let data=sweep_read(path)?
+        if data.len()>1048576 || data.contains("\x00") { fail Problem { message:"invalid Git alternate pointer" } }
+        for line in data.split("\n") {
+            if line=="" || line.starts_with("#") { continue }
+            let target=std.path.normalize(if line.starts_with("/") { line.clone() } else { "$start/$line" })
+            if resolve { target=disk_resolve(target,0)? }
+            let key=disk_key(target)?
+            if seen.contains(key) { continue }
+            if sweep_leaf(key)!="objects" { fail Problem { message:"invalid Git alternate directory" } }
+            seen.push(key);out.push(target.clone());todo.push(target)
+        }
+    }
+    out
+}
+fn sweep_physical(root:str) needs { Codec,std.os.Libc } fails { Problem } {
+    try {
+        let todo:Vec<str>=[root.clone()]
+        let i=0u64
+        while i<todo.len() {
+            let path=todo[i].clone()
+            i+=1
+            let dir=std.os.DirFd.open_dir_nofollow(path)?
+            defer std.os.DirFd.close_quiet(move dir)
+            for name in sweep_names(dir)? {
+                let kind=sweep_kind(dir,name)?
+                if kind==16384 { todo.push("$path/$name") }
+                else if kind!=32768 || name.ends_with(".promisor") || name=="http-alternates" { fail Problem { message:"nonphysical or partial Git store" } }
+            }
+        }
+    } catch { std.os.Errno { code }=>fail Problem { message:disk_errno(code,root) },_=>? }
+}
+fn sweep_metadata(root:str,access:GitAccess,admin:bool) needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem } {
+    for name in ["modules","MERGE_HEAD","CHERRY_PICK_HEAD","REVERT_HEAD","REBASE_HEAD","rebase-merge","rebase-apply","sequencer","BISECT_START","info/grafts"] {
+        if sweep_lexists("$root/$name")? { fail Problem { message:"git-${name.split("/")[0].lower()}" } }
+    }
+    for name in ["config","config.worktree","HEAD","packed-refs","index","FETCH_HEAD","shallow"] {
+        let path="$root/$name"
+        if name!="HEAD" && !sweep_lexists(path)? { continue }
+        if !plain(path,.File) || name.starts_with("config") && matches("(?im)^\\s*\\[\\s*(?:include|filter)|^\\s*(?:partialclone|promisor)\\s*=",sweep_read(path)?) {
+            fail Problem { message:"unsafe Git metadata" }
+        }
+    }
+    if !admin && sweep_lexists("$root/commondir")? { fail Problem { message:"unexpected Git commondir" } }
+    for name in ["objects","refs","logs","worktrees"] {
+        let path="$root/$name"
+        if sweep_lexists(path)? || (!admin && (name=="objects" || name=="refs")) { sweep_physical(path)? }
+    }
+    for path in sweep_alternates(root,false)? {
+        let allowed= !access.durable && (!inside(path,access.state) || access.visible.contains(sweep_unit(access.state,path)))
+        for part in path.split("/") { if sweep_private(access.policy,part)?!="" { allowed=false } }
+        if !allowed || !plain(path,.Dir) || disk_resolve(path,0)?!=path { fail Problem { message:"Git alternate is private, unknown or not physical" } }
+        sweep_physical(path)?
+    }
+}
+fn sweep_durable(s:Storage,access:GitAccess) -> DurableStore needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process } {
+    let out=empty_durable()
+    let strict=access.clone()
+    strict.durable=true
+    for path in access.policy.durable {
+        try {
+            let safe=path.starts_with("/") && !inside(path,access.state) && !inside(access.state,path)
+            for part in path.split("/") { if sweep_private(access.policy,part)?!="" { safe=false } }
+            if !safe || disk_resolve(path,0)?!=path { fail Problem { message:"unsafe durable Git path" } }
+            let root=if sweep_lexists("$path/.git")? { "$path/.git" } else { path.clone() }
+            sweep_metadata(root,strict,false)?
+            if sweep_lexists("$root/index")? && matches("(?:^|\\x00)160000 ",sweep_git(s,root,["ls-files","--stage","-z"],"",true)?) { fail Problem { message:"durable Git has submodules" } }
+            let format=sweep_git(s,root,["rev-parse","--show-object-format"],"",true)?.trim()
+            let refs=sweep_refmap(s,root)?
+            let tips=Vec.new<str>()
+            for k in keys(refs) { tips.push(field(refs,k)) }
+            for commit in sweep_history(s,root,tips,false)? { out.commits.insert(commit.clone(),true) }
+            let stores=out.stores.lookup(format) ?? Vec.new<str>()
+            stores.push("$root/objects")
+            out.stores.insert(format,stores)
+        } catch { Problem { .. }=>out.unavailable.push(path.clone()) }
+    }
+    out
+}
