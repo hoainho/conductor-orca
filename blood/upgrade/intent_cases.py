@@ -69,7 +69,11 @@ def exercise(pg,kit,groups):
                 ids={}
                 for i in order:
                     rec=dict(row(i),role='implement',task=case['titles'][i-1],dispatch=f'ctx_{i}',outcome='accepted')
-                    if not ids:t.call(mark/'bin/ledger-append','-',native=False,data=json.dumps(rec,ensure_ascii=False))
+                    if case.get('documents'):
+                        (mark/'state').mkdir(mode=0o700,exist_ok=True)
+                        with (mark/'state/documents.jsonl').open('a') as f:
+                            f.write(json.dumps(case['titles'][i-1])+'\n')
+                    elif not ids:t.call(mark/'bin/ledger-append','-',native=False,data=json.dumps(rec,ensure_ascii=False))
                     else:
                         with (mark/'state/orca-ledger.jsonl').open('a') as f:f.write(json.dumps(rec,ensure_ascii=False)+'\n')
                     state=snapshot(mark/'state')
