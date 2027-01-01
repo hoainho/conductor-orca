@@ -138,7 +138,9 @@ fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) 
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.lock(fd,.Exclusive)?
     let buffer = std.bytes.Bytes.new()
-    while std.sys.Fs.read_some(fd,mut buffer)? != 0 {}
+    while std.sys.Fs.read_some(fd,mut buffer)? != 0 {
+        if project!="" && buffer.len()>16777216 { fail Problem { message:history_cap() } }
+    }
     let run = field(v,"run_id")
     if run != "" {
         let h = scan_ledger(buffer,v,false,ordinary)
@@ -146,7 +148,12 @@ fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) 
         if h.duplicate { fail Problem { message:"duplicate, kept existing ${event_kind(v)} event for run $run" } }
     }
     let newline = if buffer.len() != 0 && buffer.byte(buffer.len()-1) != 10 { "\n" } else { "" }
-    std.sys.Fs.write_all(fd,"$newline${canonical_json(v)}\n")?
+    let entry="$newline${canonical_json(v)}\n"
+    if project!="" {
+        if buffer.len()+entry.len()>16777216 { fail Problem { message:history_cap() } }
+        let _=history_rows(buffer,true)?
+    }
+    std.sys.Fs.write_all(fd,entry)?
     std.sys.Fs.sync(fd,.Stable)?
     if project!="" { let _=index_kick(project) }
     v.clone()

@@ -6,6 +6,9 @@ struct SourceProof { previous:str="",confirmed:Vec<str>=[],next:str="" }
 fn source_warning() -> str {
     "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall."
 }
+// Three envelope fields, five file markers, immutable ledger events and
+// at most one current entry per topic in each of four typed sources.
+fn source_parts_limit() -> u64 { 3+5+history_limit()+4*memory_topics().len() }
 fn source_seal(ws:str,ids:Vec<str>) -> str {
     let payload=std.text.join(ids,"\n")
     "v1\n$ws\n${install_hash("$ws\n$payload")}\n$payload"
@@ -17,7 +20,7 @@ fn source_prior(mark:std.os.DirFd,dir:std.os.DirFd,ws:str) -> SourceProof needs 
     let warning=source_warning()
     proof.previous=upgrade_file(mark,".blood-sources",384)?
     let parts=proof.previous.split("\n")
-    upgrade_check(parts.len()>=4 && parts.len()<=520,warning)?
+    upgrade_check(parts.len()>=4 && parts.len()<=source_parts_limit(),warning)?
     let seen=Set.new<str>()
     for i in 3..parts.len() {
         let id=parts[i].clone()
@@ -40,6 +43,7 @@ fn source_receipt(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,model:str,work:Index
     let present=Set.new<str>()
     for id in ids { let _=present.insert(id.clone()) }
     let proof=SourceProof { next:source_seal(ws,ids) }
+    upgrade_check(ids.len()+3<=source_parts_limit() && proof.next.len()<=1048576,history_cap())?
     let tracked=sweep_present(mark,".blood-sources")?
     let warning=source_warning()
     for name in sweep_names(dir)? {

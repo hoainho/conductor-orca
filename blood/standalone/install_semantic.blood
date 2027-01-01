@@ -60,6 +60,10 @@ fn index_confirm(port:str,ws:str,path:str,body:str,id:str,dry:bool) -> bool need
     false
 }
 fn index_pending(memory:str) -> Reply {
+    if num(val(parsed(memory),"deferred"))>0.0 {
+        return install_reply(3,["schema_version","1","command",q("install"),"verdict",q("missing_prerequisite"),"memory",memory.clone(),
+            "error",q("Bounded indexing batch saved. The ledger is intact and coverage is incomplete. Keep writers paused, check the local embedding queue and repeat the same install command to resume. Do not truncate history.")])
+    }
     install_reply(3,["schema_version","1","command",q("install"),"verdict",q("missing_prerequisite"),"memory",memory.clone(),
         "error",q("NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.")])
 }
