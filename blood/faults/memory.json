@@ -1,0 +1,281 @@
+{
+  "binary": "8b9cc3f3090b8f38d71c96f266661a78c9eb9e93c8243a0587aa4b5a81fb1f5e",
+  "server": "v2026.12.1504",
+  "postgres": "16.16",
+  "pgvector": "0.8.1",
+  "workspaces": [
+    "ff4e79ddee7dc4d1076ff691225c31ed88af9728bd39a4dcb8eca7b82117a122",
+    "1a8e8da1584bd80318d9f99536b64309df35a255175bcf055772d48495eb9c25"
+  ],
+  "timing": {
+    "enqueue": {
+      "n": 33,
+      "p50": 14.166625,
+      "p95": 16.923625,
+      "ms": [
+        121.736209,
+        16.923625,
+        16.316375,
+        14.732708,
+        13.599709,
+        14.045958,
+        15.081083,
+        14.971875,
+        15.0585,
+        12.597333,
+        14.261667,
+        13.853333,
+        15.182916,
+        13.462417,
+        13.321459,
+        13.923209,
+        15.05675,
+        13.78675,
+        15.1465,
+        14.02675,
+        13.864709,
+        14.222208,
+        13.749125,
+        14.166625,
+        14.96725,
+        14.031667,
+        14.8015,
+        13.84275,
+        13.945,
+        14.018875,
+        14.78775,
+        14.070875,
+        14.850875
+      ]
+    },
+    "through_recall": {
+      "n": 33,
+      "p50": 29.166792,
+      "p95": 34.462083,
+      "ms": [
+        141.520084,
+        34.462083,
+        32.556125,
+        30.123917,
+        28.500292,
+        29.035375,
+        30.124041,
+        29.89075,
+        30.275042,
+        27.545666,
+        29.313417,
+        28.977833,
+        30.429625,
+        26.12725,
+        28.335209,
+        28.816209,
+        30.13125,
+        28.759084,
+        30.15725,
+        28.992417,
+        28.844334,
+        29.204666,
+        28.722625,
+        29.165708,
+        29.931542,
+        29.074042,
+        30.058666,
+        28.867167,
+        28.966417,
+        29.166792,
+        29.838958,
+        29.058667,
+        29.820917
+      ]
+    },
+    "timeout_mock_ms": 520.3748749918304
+  },
+  "queries": [
+    {
+      "query": "quota",
+      "expected": [
+        "7148a78123e99b64c2d7971b9bce939f9464329ad09c2243def1e3af4d023f4a",
+        "a6087d878d4d05fe7d17ca4c51ecd7bdfa164651bade4bd7a93ae1065f8fd008",
+        "bfb6e96c970772bc8d74c958c12b9d8ef7b90c3d91a12dfd957c71d8775f5460"
+      ],
+      "returned": [
+        "7148a78123e99b64c2d7971b9bce939f9464329ad09c2243def1e3af4d023f4a",
+        "a6087d878d4d05fe7d17ca4c51ecd7bdfa164651bade4bd7a93ae1065f8fd008",
+        "bfb6e96c970772bc8d74c958c12b9d8ef7b90c3d91a12dfd957c71d8775f5460"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "routing",
+      "expected": [
+        "2d547f271db280a31e7b4269a598f26c23bf765ff9ec21281e5b612d0010f244",
+        "3c5b1b938a24d6f1cb9c7d776bfca6b17eaa91a166e0a8125a1441e432cfc16e",
+        "b7cf07595b669c2016146170a4572492d6542b8cb4701d2406dfe4feda498e0f"
+      ],
+      "returned": [
+        "2d547f271db280a31e7b4269a598f26c23bf765ff9ec21281e5b612d0010f244",
+        "3c5b1b938a24d6f1cb9c7d776bfca6b17eaa91a166e0a8125a1441e432cfc16e",
+        "b7cf07595b669c2016146170a4572492d6542b8cb4701d2406dfe4feda498e0f"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "storage",
+      "expected": [
+        "ba696e69015ab1a4195144ed7eb3d36381298e1dca88c6074a2da8324ffdcaaf",
+        "cb3c43c7c56ae6752ec1cd65152dc9ba5b8f3675bd595df8cd0c51244547925c",
+        "d1a089f9e4389afdd211ae102523d41df53da7a3e2967b4da0e5dcc6deed34e8"
+      ],
+      "returned": [
+        "ba696e69015ab1a4195144ed7eb3d36381298e1dca88c6074a2da8324ffdcaaf",
+        "cb3c43c7c56ae6752ec1cd65152dc9ba5b8f3675bd595df8cd0c51244547925c",
+        "d1a089f9e4389afdd211ae102523d41df53da7a3e2967b4da0e5dcc6deed34e8"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "ledger",
+      "expected": [
+        "4b21f115e580cb570d493e3bc783559bfb4c24040b913c26e6a9c4378242bb2c",
+        "98ac358526277e6b1234254e30dece7aa47d96a76a96a84be461d80f9b09686e",
+        "cfdb7a267362806e12f54e273f43a2f26aac7f093e6d076e11a42c4cca2ffd46"
+      ],
+      "returned": [
+        "4b21f115e580cb570d493e3bc783559bfb4c24040b913c26e6a9c4378242bb2c",
+        "98ac358526277e6b1234254e30dece7aa47d96a76a96a84be461d80f9b09686e",
+        "cfdb7a267362806e12f54e273f43a2f26aac7f093e6d076e11a42c4cca2ffd46"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "checkpoint",
+      "expected": [
+        "b1d5121d12760a46058ba7b09ae23e436bccb7636220d7ddc5e42ea2d66b64cc",
+        "f33f68c5a05d5df448c6070af7a2de165afdb029f6961197fccf447d218f7a1b",
+        "fa7953027f7dd50d052a986ef66102d40a41167deb5f3dd150e8f1b33784979d"
+      ],
+      "returned": [
+        "b1d5121d12760a46058ba7b09ae23e436bccb7636220d7ddc5e42ea2d66b64cc",
+        "f33f68c5a05d5df448c6070af7a2de165afdb029f6961197fccf447d218f7a1b",
+        "fa7953027f7dd50d052a986ef66102d40a41167deb5f3dd150e8f1b33784979d"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "installer",
+      "expected": [
+        "39719ed09be679f89e1999b23f350ad5381c5dbb8f64f8a210a79f8b99eceb6b",
+        "9dd362f330a48d6f76bb911ebc1093df01860880b26e789fd4b5c12ea9cfbe37",
+        "d8bf64df6c41a260df13dd68b1c95793ddd1452456b4ae811034266639af520b"
+      ],
+      "returned": [
+        "39719ed09be679f89e1999b23f350ad5381c5dbb8f64f8a210a79f8b99eceb6b",
+        "9dd362f330a48d6f76bb911ebc1093df01860880b26e789fd4b5c12ea9cfbe37",
+        "d8bf64df6c41a260df13dd68b1c95793ddd1452456b4ae811034266639af520b"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "reporting",
+      "expected": [
+        "1c6f3e37b1a63a670d41cffc68bfb7d07f2a039e270749fa56aad3d3b64e5784",
+        "53ca273c21d1ca353078d349b27557755ae6cce61565307fd51b3a719f460e4e",
+        "a14efdf79647b124ebb4d7d288e3ea4610f8460e5762072b0832555a95cccef2"
+      ],
+      "returned": [
+        "1c6f3e37b1a63a670d41cffc68bfb7d07f2a039e270749fa56aad3d3b64e5784",
+        "53ca273c21d1ca353078d349b27557755ae6cce61565307fd51b3a719f460e4e",
+        "a14efdf79647b124ebb4d7d288e3ea4610f8460e5762072b0832555a95cccef2"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "recovery",
+      "expected": [
+        "1758f121ae4a76fd3aac3203ecf3804da61b434639292c6be8e81ded78d8ffaf",
+        "aae842fa735f1da2fe70e4cae273d427fba13011919dfbbc788664e7b46170df",
+        "ba2e91dcdf268a6959c5610aae89ccb044bc8298b60ff3ad80ed42b95708912f"
+      ],
+      "returned": [
+        "1758f121ae4a76fd3aac3203ecf3804da61b434639292c6be8e81ded78d8ffaf",
+        "aae842fa735f1da2fe70e4cae273d427fba13011919dfbbc788664e7b46170df",
+        "ba2e91dcdf268a6959c5610aae89ccb044bc8298b60ff3ad80ed42b95708912f"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "permissions",
+      "expected": [
+        "0d642c271f85ec411705f38ff6eadcf420afbb009f68d920458f29cb2d307d17",
+        "c6ad64851c1926d3af486ad0400790538322df91aa39bd0217771eafa5540534",
+        "f36e87bd0f13b836799c0fa5229444216832c651a85d8797ce4990c0caf24207"
+      ],
+      "returned": [
+        "0d642c271f85ec411705f38ff6eadcf420afbb009f68d920458f29cb2d307d17",
+        "c6ad64851c1926d3af486ad0400790538322df91aa39bd0217771eafa5540534",
+        "f36e87bd0f13b836799c0fa5229444216832c651a85d8797ce4990c0caf24207"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "scheduling",
+      "expected": [
+        "b6bf50935a32402c8bb0d8536cfcbfff66971afa05e7dbd890b9fa7bfe29e8c2",
+        "ec6eae144c814bc8ae87e3104ebc54e0c1931f40520c290ad2b385c98340f97c",
+        "f3d37366f5e4ba430b96e7554f2ec9c15ec177ec7537a5cca75d56bba6fb4bc3"
+      ],
+      "returned": [
+        "b6bf50935a32402c8bb0d8536cfcbfff66971afa05e7dbd890b9fa7bfe29e8c2",
+        "ec6eae144c814bc8ae87e3104ebc54e0c1931f40520c290ad2b385c98340f97c",
+        "f3d37366f5e4ba430b96e7554f2ec9c15ec177ec7537a5cca75d56bba6fb4bc3"
+      ],
+      "f1": 1.0
+    },
+    {
+      "query": "performance",
+      "expected": [
+        "17d43cae9a810caa20dff9fa81919f6600190afdfe7737e3c522ddd5903a8753",
+        "97430000d5fde909fa9c5fcb48435271527fa0aa362efc6fdca9cf1c4646dfa6",
+        "9ebebe60a3622935081c05f01f6435bbf773ac918aebc9d78d6b26df928a8694"
+      ],
+      "returned": [
+        "17d43cae9a810caa20dff9fa81919f6600190afdfe7737e3c522ddd5903a8753",
+        "97430000d5fde909fa9c5fcb48435271527fa0aa362efc6fdca9cf1c4646dfa6",
+        "9ebebe60a3622935081c05f01f6435bbf773ac918aebc9d78d6b26df928a8694"
+      ],
+      "f1": 1.0
+    }
+  ],
+  "mean_f1": 1.0,
+  "isolation": [
+    "off",
+    "other-workspace-read",
+    "other-workspace-write",
+    "other-approval",
+    "wrong-cwd",
+    "wrong-repo",
+    "wrong-directory",
+    "missing-project",
+    "all",
+    "other-topic",
+    "credentials",
+    "source",
+    "transcript",
+    "raw_logs",
+    "tool_output",
+    "attachments",
+    "unknown",
+    "approved",
+    "fact",
+    "kind",
+    "other-response-mock"
+  ],
+  "recovery": [
+    "timeout-mock",
+    "outage",
+    "restart",
+    "interrupted-ack",
+    "repeat-write",
+    "duplicate-enqueue"
+  ]
+}

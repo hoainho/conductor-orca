@@ -1,0 +1,1770 @@
+{
+  "binary": "a4058c7ba99cc53a24c0d97598aea7d458e95dde58c427f2b6fedeb471a5ca2a",
+  "external": "explicit python3 -I, exit 2, mode 0600, retained",
+  "cases": 178,
+  "matched": 177,
+  "assertions": 178,
+  "matrix": {
+    "ai_commit_amend": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_heredoc": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_human_coauthor": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_lowercase": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_m_claude": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_noreply_anthropic": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_trailer_equals_form": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ai_commit_trailer_flag": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_git_config_env": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_make_under_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_node_e_exec": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_npm_run_under_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_python_c_git_push": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_python_heredoc_subprocess": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_script_under_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_shell_script_under_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ask_variable_command": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gm_gh_api_merge": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gm_gh_api_merge_fields": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gm_gh_pr_merge": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gm_git_merge": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gm_git_merge_no_ff": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_bare_push_on_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_bare_push_upstream_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_bash_heredoc_git_push": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_chained_force": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_dash_c_adds_to_repo_remote_push_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_dash_c_push_default_upstream": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_dash_c_remote_push_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_git_alias_force": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_git_alias_shell": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_git_c_push_force": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_all": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_colon_delete": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_default_matching": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_delete": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_force_long": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_force_short": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_force_with_lease": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_head_on_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_head_to_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_master_u": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_mirror": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_plus_refspec": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_refs_heads_develop": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_push_remote_from_pushremote": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_remote_push_config_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_remote_push_wildcard": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "gp_repo_remote_push_two_values_second_main": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_commit_author_flag": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_config_global_email": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_config_local_email": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_config_local_other_key": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_config_unset": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_config_user_name_plain": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_define_alias": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_env_author_email": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_git_dash_c_alias": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "id_git_dash_c_user": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_find_delete_tmp": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_grep_for_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_redirect_dev_null": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_redirect_in_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_redirect_new_file_in_tests": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_redirect_scratch_dir": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_rm_build_dir": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_rm_dist_with_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_run_tests": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_sed_i_bsd_in_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_bash_sed_i_test_label": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_commit_file_clean": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_commit_heredoc_clean_then_cat_other_heredoc": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_commit_then_grep_trailer_text": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_config_get_email": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_config_global_get": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_config_list": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_config_other_key_global_read": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_echo_mentions_push": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_echo_trailer_text": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_add_assertion": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_add_independent_assertion_bigger_bound": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_bound_tightened": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_in_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_in_scope_exact_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_production_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_replace_assertion_same_count": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_threshold_raised": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_edit_trailing_comment_mentions_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_exact_entry_listed_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_gh_api_merge_get": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_git_commit_plain": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_git_merge_base": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_git_status_and_log": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_grep_mentions_merge": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_no_scope_configured": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_push_feature_branch": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_push_feature_explicit": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_python_c_print": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_python_c_prints_git_version": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_python_heredoc_print": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_python_m_unittest": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_read_outside_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_remote_push_config_feature_only": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_scope_file_json_in": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_script_under_default_policy": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_test_runners_under_push_policy_none": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_write_in_scope_tests": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_write_new_clean_test": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "ok_write_new_test_skip_word_in_string": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_append_redirect": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_git_rm_out_of_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_redirect": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_redirect_shared_tmp": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_rm_out_of_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_sed_i": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_bash_tee": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_dispatched_without_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_edit_dotdot_traversal": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_edit_lockfile": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_exact_entry_other_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_exact_glob_entry_is_literal": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_notebook_edit": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_scope_file_inside_worktree": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_scope_file_json_out": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_scope_file_missing": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_scope_inline_blank": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_scope_required_missing": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_uid_scratch_not_free": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_write_other_module": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "os_write_outside_worktree": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_added_assertion_ok": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_bash_out_of_scope_change": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_bash_test_deleted": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_bash_test_skip_added": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_bash_test_weakened": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_bash_untracked_out_of_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_clean_worktree": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_commit_ai_trailer": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_in_scope_change_only": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_move_test_out_of_tree": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_rename_test_same_content": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_snapshot_rewritten_by_shell": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-z_rfmel8/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-z_rfmel8/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-z_rfmel8/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "tamper_edit_claude_settings": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tamper_write_settings_without_scope": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_chained_rm": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_find_delete_tests": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_find_exec_rm_spec": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_git_rm_test_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_jest_update_snapshot": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_mv_test_out": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_pytest_snapshot_update": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_rm_rf_tests_dir": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_rm_test_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_sed_i_comment_out": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_sed_i_test_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_truncate_redirect_test": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_bash_vitest_update_snapshot": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_add_describe_only": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_add_it_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_add_xit": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_assert_loosened_lower": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_assert_loosened_upper": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_comment_out_assertion": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_go_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_pytest_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_pytest_xfail": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_remove_assertion": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_rust_ignore_attribute": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_snapshot_file": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_threshold_lowered_ini": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_edit_threshold_lowered_jest": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_multiedit_remove_assertion": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_write_new_file_with_skip": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "tw_write_overwrite_drops_assertions": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "native-bin/normal": {
+    "legacy_left": 0,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  },
+  "native-bin/missing": {
+    "legacy_left": 6,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  },
+  "native-bin/edited": {
+    "legacy_left": 0,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  },
+  "bin/normal": {
+    "legacy_left": 0,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  },
+  "bin/missing": {
+    "legacy_left": 6,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  },
+  "bin/edited": {
+    "legacy_left": 0,
+    "native": 6,
+    "custom_untouched": true,
+    "pre_blocks": true,
+    "rollback": true,
+    "repeat": true,
+    "mode": "0600",
+    "changed_during_preview": false
+  }
+}

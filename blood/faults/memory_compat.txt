@@ -1,0 +1,83 @@
+{"passed": 42, "groups": 7, "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/rebuild-yr17o9i6/source/.scratch/candidate-6qa050c1/toolkit/bin", "python": "3.12.0", "os": "Darwin", "kernel": "27.2.0", "machine": "arm64", "cpus": 15}
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libicucore.A.dylib (compatibility version 1.0.0, current version 78.1.0)', '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 45 checks, HTTP calls in scored pack 14
+blood 45 checks, HTTP calls in scored pack 14
+All seven installed routes and both context-pack paths matched
+{
+  "direct": {
+    "help": {
+      "report-check": "ee5dbccf1d0c3bc4b93e086a3c6090bfabf6d1d095a46f99eee932653bdfa2d9",
+      "policy-check": "8a0a068874cd8c8175b9a4e82c0695fb063198325425898a72e1ba5011932b8c",
+      "new-profile": "d49b3c65c3f0d75813325b2970a9de2451aaf90ef8cd2118fb9a9c9e5a8e38aa",
+      "alias-guard": "c911b996d0a3496a43a9ba70305cfcc077bf920bfbca757932b270c295e5b45f",
+      "install-pre-push": "3fa651528dd76dd8fd0d41507face9d9ab8a8bf3944dfc17f9e08052918311a3",
+      "quota-alert": "6e5c3737d0a158ce5723fed8dc7d95be659e55aaf88e49529fb5fbe57bf94c53",
+      "pick": "e9e3ed53532357710ac107ba9363499c1500170b38e7a72eaa81b688eee77848",
+      "ledger-append": "d7d8b08941d56e10650a95ceee12c1c1dfe7b7fe65ca218e0756392986d56286",
+      "reserve-override": "fa547dccb88a524f879a0302deca6788601c59f991e24ef3fa6509b35dd29d95",
+      "jev-ask": "3f70cbdceda8a7d30ac85387b654eb5596aa51d653778be547823e41c519f8a6",
+      "ledger-span": "fce8bd3146bf21f631d3236199a81774bd167935c965ce819e0dadf7337aac53",
+      "observer-scan": "a25d9a75a4b11d71a8cb1adf88a04284cc1cd00f62b9588c15cc78d684ce9987",
+      "session-report": "270e031c96959092a15e5f4bb5bed5e17114f712190e051b83708a08db3aa736",
+      "observer-check": "4ab81c6dde9142666158d5cf42408d1dab08e959378478f22df038513fc8cdc0",
+      "install-claude-hooks": "94ace37cd87e98b3d448364b136d3b703aa9d592da5c8f493556cc3cac84edf8",
+      "report-glue": "b766831dd6bd91e26edeba87e226d7eec07a2e70ae5c5627deb2288468170743",
+      "model-route": "b4217f1acd416fa0be9d4ed4601de27da1e31c3f6ef011b5d51070384f78e13f",
+      "observer-run": "62d3db4fab917033eb5708844b6ce56bc5a5163bd9db48577313b5a55529216d",
+      "conductor-install": "886c887fcb2a129188e8811506c2588e9a006011662ee307ed6dfcfde6b00004",
+      "quota-gate": "c984e57015df655568f9b2764611ac3b538e5da2d6399a86d2c3020996441a67",
+      "route-decision": "b288c4473ffe91829e7da6c8e8c17d834644d6f2fa2c7aba0904f102db538ac3",
+      "disk-gc": "700a3a4572ad24501de0be3380eca0871e4a71fb76af5031996f6f77d0cc6629",
+      "dispatch": "88a30bc92044eafe4da9974b78fea74467f6e354b2a72534f3e0b8923da23dad",
+      "context-pack": "b8fb8fd4797779aa9ab1f4af374dd29bd15616873f408911a7e198a6f47654f4"
+    },
+    "pick": {
+      "code": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: [Errno 2] No such file or directory: 'python3'\",\n  \"exit\": 2\n}\n"
+    },
+    "jev-ask": {
+      "code": 1,
+      "out": "",
+      "err": "jev-ask: judge call failed: [Errno 2] No such file or directory: 'python3'\n"
+    }
+  },
+  "public": {
+    "help": {
+      "report-check": "ee5dbccf1d0c3bc4b93e086a3c6090bfabf6d1d095a46f99eee932653bdfa2d9",
+      "policy-check": "8a0a068874cd8c8175b9a4e82c0695fb063198325425898a72e1ba5011932b8c",
+      "new-profile": "d49b3c65c3f0d75813325b2970a9de2451aaf90ef8cd2118fb9a9c9e5a8e38aa",
+      "alias-guard": "c911b996d0a3496a43a9ba70305cfcc077bf920bfbca757932b270c295e5b45f",
+      "install-pre-push": "3fa651528dd76dd8fd0d41507face9d9ab8a8bf3944dfc17f9e08052918311a3",
+      "quota-alert": "6e5c3737d0a158ce5723fed8dc7d95be659e55aaf88e49529fb5fbe57bf94c53",
+      "pick": "e9e3ed53532357710ac107ba9363499c1500170b38e7a72eaa81b688eee77848",
+      "ledger-append": "d7d8b08941d56e10650a95ceee12c1c1dfe7b7fe65ca218e0756392986d56286",
+      "reserve-override": "fa547dccb88a524f879a0302deca6788601c59f991e24ef3fa6509b35dd29d95",
+      "jev-ask": "3f70cbdceda8a7d30ac85387b654eb5596aa51d653778be547823e41c519f8a6",
+      "ledger-span": "fce8bd3146bf21f631d3236199a81774bd167935c965ce819e0dadf7337aac53",
+      "observer-scan": "a25d9a75a4b11d71a8cb1adf88a04284cc1cd00f62b9588c15cc78d684ce9987",
+      "session-report": "270e031c96959092a15e5f4bb5bed5e17114f712190e051b83708a08db3aa736",
+      "observer-check": "4ab81c6dde9142666158d5cf42408d1dab08e959378478f22df038513fc8cdc0",
+      "install-claude-hooks": "94ace37cd87e98b3d448364b136d3b703aa9d592da5c8f493556cc3cac84edf8",
+      "report-glue": "b766831dd6bd91e26edeba87e226d7eec07a2e70ae5c5627deb2288468170743",
+      "model-route": "b4217f1acd416fa0be9d4ed4601de27da1e31c3f6ef011b5d51070384f78e13f",
+      "observer-run": "62d3db4fab917033eb5708844b6ce56bc5a5163bd9db48577313b5a55529216d",
+      "conductor-install": "886c887fcb2a129188e8811506c2588e9a006011662ee307ed6dfcfde6b00004",
+      "quota-gate": "c984e57015df655568f9b2764611ac3b538e5da2d6399a86d2c3020996441a67",
+      "route-decision": "b288c4473ffe91829e7da6c8e8c17d834644d6f2fa2c7aba0904f102db538ac3",
+      "disk-gc": "700a3a4572ad24501de0be3380eca0871e4a71fb76af5031996f6f77d0cc6629",
+      "dispatch": "88a30bc92044eafe4da9974b78fea74467f6e354b2a72534f3e0b8923da23dad",
+      "context-pack": "b8fb8fd4797779aa9ab1f4af374dd29bd15616873f408911a7e198a6f47654f4"
+    },
+    "pick": {
+      "code": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: [Errno 2] No such file or directory: 'python3'\",\n  \"exit\": 2\n}\n"
+    },
+    "jev-ask": {
+      "code": 1,
+      "out": "",
+      "err": "jev-ask: judge call failed: [Errno 2] No such file or directory: 'python3'\n"
+    }
+  }
+}

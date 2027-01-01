@@ -1,0 +1,444 @@
+{
+  "home-valid": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "home-owner": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "home-review": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "home-invalid-tags": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ]
+  },
+  "home-bad-type": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ]
+  },
+  "home-lineage": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ]
+  },
+  "home-decision-valid": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "home-decision-dry": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "home-decision-bad": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ]
+  },
+  "home-decision-scope": {
+    "v9-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ],
+    "release-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ],
+    "release-native-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ]
+  },
+  "home-decision-malformed": {
+    "v9-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ]
+  },
+  "home-decision-delegate": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ]
+  },
+  "home-decision-help": {
+    "v9-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ],
+    "release-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ],
+    "release-native-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ]
+  },
+  "alternate-valid": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "alternate-owner": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "alternate-review": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "alternate-invalid-tags": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: tags must be an array of strings\n"
+    ]
+  },
+  "alternate-bad-type": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: task must be a JSON object\n"
+    ]
+  },
+  "alternate-lineage": {
+    "v9-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "model-route: lineage must be a nonblank string\n"
+    ]
+  },
+  "alternate-decision-valid": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "alternate-decision-dry": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"
+    ]
+  },
+  "alternate-decision-bad": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: expected a positive item\n"
+    ]
+  },
+  "alternate-decision-scope": {
+    "v9-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ],
+    "release-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ],
+    "release-native-bin": [
+      10,
+      "",
+      "route-decision: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n"
+    ]
+  },
+  "alternate-decision-malformed": {
+    "v9-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'x'\n"
+    ]
+  },
+  "alternate-decision-delegate": {
+    "v9-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ],
+    "release-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ],
+    "release-native-bin": [
+      2,
+      "",
+      "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":null,\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2\",\"task\":\"T\",\"task_sha256\":\"a636f162edb26ae67e589d680b25357c3d825e1452008edb0c54c9d9c4797d84\",\"worktree\":\"new-child\"}\n"
+    ]
+  },
+  "alternate-decision-help": {
+    "v9-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ],
+    "release-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ],
+    "release-native-bin": [
+      0,
+      "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+      ""
+    ]
+  }
+}

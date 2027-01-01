@@ -1,0 +1,116 @@
+{
+  "before": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "55104382a1972dd2b286483f24d0c86bcbc02321cbf450476d29acc26e3c5f49",
+      "dispatch_approval.blood": "7825cfa56f297b3cd025aa5064f7550beac45f7c5ce70d19317a32160f148ff8",
+      "dispatch_claim.blood": "02f4892c606f5d7f1190701e1fd5747fd60ab16f193fd0367d5378a8dfc7d827",
+      "dispatch_core.blood": "4f57c9e1d1fb5849b62880661328a69881e1f1115f70373296b7fe5932db5969",
+      "dispatch_launch.blood": "58b3197ea56c881156fcd40e7a4ae1a89001d7bb2b56e02e57a731c1e45a7165",
+      "dispatch_record.blood": "b6fd2ee57c025d08560d45d469165ad6c90cccf5a70b18299f35e99e3648dc5a",
+      "dispatch_recover.blood": "d9f857f69b5231c3c62a1c693aedb0c0100001218ed1adb96e17dcbe2a099c97",
+      "dispatch_storage.blood": "a02f8ab9a68ffd87f1d2d4b1f38f8bf11ca7e20bb604738fd9c787b686c6736f",
+      "dispatch_terminal.blood": "e0f9a3c00a209e2dd23981928cc346fe0745eac5f0f811ff1a95415a01cb748b"
+    },
+    "dispatch_release": "545e602c7477b3dae34525834a925316698b545c1cba4b873096e46011e25c80",
+    "observations": [
+      "trace-red.json"
+    ]
+  },
+  "first": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "55104382a1972dd2b286483f24d0c86bcbc02321cbf450476d29acc26e3c5f49",
+      "dispatch_approval.blood": "7825cfa56f297b3cd025aa5064f7550beac45f7c5ce70d19317a32160f148ff8",
+      "dispatch_claim.blood": "de0f9b0534b8b991c0e4444ede81136fd06df7e27b20579ed127130098204848",
+      "dispatch_core.blood": "43ccef24b6ce2bcbeae62c456bfb0d02e376abc334811a85e10715ece8a1c637",
+      "dispatch_launch.blood": "007a5de5228b25343e0fd370ae29b6e22afc51b49aff69e45aa20da10e3eb774",
+      "dispatch_record.blood": "135520eabca80356b9b52c6e6aa91e6a6aae9850add07a045e955c878757a3c8",
+      "dispatch_recover.blood": "d9f857f69b5231c3c62a1c693aedb0c0100001218ed1adb96e17dcbe2a099c97",
+      "dispatch_storage.blood": "fd9eb1d22d664b7428f5f5adda945523f8989fe9490d3daceee8dbc01a0228f1",
+      "dispatch_terminal.blood": "bb0ab0b828fc559d986694f6c491adf987726cc5c6aed4aba4a669c76ca99802"
+    },
+    "dispatch_release": "e6889bab13b641e8dd3825d6d5be2322b340b362b2df7135c81b6115420c7854",
+    "observations": [
+      "trace-after.json"
+    ]
+  },
+  "measured": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "f1c76a8650499a21def7a888286af9f47e56e56f0aca3e573f0a069a75e5078e",
+      "dispatch_approval.blood": "7825cfa56f297b3cd025aa5064f7550beac45f7c5ce70d19317a32160f148ff8",
+      "dispatch_claim.blood": "de0f9b0534b8b991c0e4444ede81136fd06df7e27b20579ed127130098204848",
+      "dispatch_core.blood": "43ccef24b6ce2bcbeae62c456bfb0d02e376abc334811a85e10715ece8a1c637",
+      "dispatch_launch.blood": "007a5de5228b25343e0fd370ae29b6e22afc51b49aff69e45aa20da10e3eb774",
+      "dispatch_record.blood": "135520eabca80356b9b52c6e6aa91e6a6aae9850add07a045e955c878757a3c8",
+      "dispatch_recover.blood": "d8b730fbd8260266aadbc36ab354d587c9d8812d6b3204fd99528ab8d186b3af",
+      "dispatch_storage.blood": "fd9eb1d22d664b7428f5f5adda945523f8989fe9490d3daceee8dbc01a0228f1",
+      "dispatch_terminal.blood": "93d0fc15e94ab108d150d0cace28f8dbd8872a83397c7388ce934e433abc0cda"
+    },
+    "dispatch_release": "8b9cc3f3090b8f38d71c96f266661a78c9eb9e93c8243a0587aa4b5a81fb1f5e",
+    "observations": [
+      "uid-fixed.json",
+      "verified.json",
+      "receipts-before.json",
+      "current/",
+      "paired.md"
+    ]
+  },
+  "ordered-paths": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "55104382a1972dd2b286483f24d0c86bcbc02321cbf450476d29acc26e3c5f49",
+      "dispatch_approval.blood": "7825cfa56f297b3cd025aa5064f7550beac45f7c5ce70d19317a32160f148ff8",
+      "dispatch_claim.blood": "de0f9b0534b8b991c0e4444ede81136fd06df7e27b20579ed127130098204848",
+      "dispatch_core.blood": "43ccef24b6ce2bcbeae62c456bfb0d02e376abc334811a85e10715ece8a1c637",
+      "dispatch_launch.blood": "007a5de5228b25343e0fd370ae29b6e22afc51b49aff69e45aa20da10e3eb774",
+      "dispatch_record.blood": "135520eabca80356b9b52c6e6aa91e6a6aae9850add07a045e955c878757a3c8",
+      "dispatch_recover.blood": "d9f857f69b5231c3c62a1c693aedb0c0100001218ed1adb96e17dcbe2a099c97",
+      "dispatch_storage.blood": "fd9eb1d22d664b7428f5f5adda945523f8989fe9490d3daceee8dbc01a0228f1",
+      "dispatch_terminal.blood": "93d0fc15e94ab108d150d0cace28f8dbd8872a83397c7388ce934e433abc0cda"
+    },
+    "dispatch_release": "7dc301adcf2cebae4747b3c0ecf5a97b67fd982d406bae08f2d6bb64e345c9d5",
+    "observations": [
+      "release.json",
+      "guard-upgrade-before.json",
+      "trace-ordered.json"
+    ]
+  },
+  "paths": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "f1c76a8650499a21def7a888286af9f47e56e56f0aca3e573f0a069a75e5078e",
+      "dispatch_approval.blood": "a8266437b76fcd1e659f8fcd5ba3492d3f747f1b3fdbcdaf087280b3a814fefe",
+      "dispatch_claim.blood": "de0f9b0534b8b991c0e4444ede81136fd06df7e27b20579ed127130098204848",
+      "dispatch_core.blood": "43ccef24b6ce2bcbeae62c456bfb0d02e376abc334811a85e10715ece8a1c637",
+      "dispatch_launch.blood": "007a5de5228b25343e0fd370ae29b6e22afc51b49aff69e45aa20da10e3eb774",
+      "dispatch_record.blood": "135520eabca80356b9b52c6e6aa91e6a6aae9850add07a045e955c878757a3c8",
+      "dispatch_recover.blood": "d8b730fbd8260266aadbc36ab354d587c9d8812d6b3204fd99528ab8d186b3af",
+      "dispatch_storage.blood": "fd9eb1d22d664b7428f5f5adda945523f8989fe9490d3daceee8dbc01a0228f1",
+      "dispatch_terminal.blood": "93d0fc15e94ab108d150d0cace28f8dbd8872a83397c7388ce934e433abc0cda"
+    },
+    "dispatch_release": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "observations": [
+      "uid-receipts.json",
+      "approved.json",
+      "receipts.json",
+      "trace-final.json",
+      "latest/"
+    ]
+  },
+  "pre-recover": {
+    "changed_blood_files": {
+      "claude_hooks.blood": "f1c76a8650499a21def7a888286af9f47e56e56f0aca3e573f0a069a75e5078e",
+      "dispatch_approval.blood": "7825cfa56f297b3cd025aa5064f7550beac45f7c5ce70d19317a32160f148ff8",
+      "dispatch_claim.blood": "de0f9b0534b8b991c0e4444ede81136fd06df7e27b20579ed127130098204848",
+      "dispatch_core.blood": "43ccef24b6ce2bcbeae62c456bfb0d02e376abc334811a85e10715ece8a1c637",
+      "dispatch_launch.blood": "007a5de5228b25343e0fd370ae29b6e22afc51b49aff69e45aa20da10e3eb774",
+      "dispatch_record.blood": "135520eabca80356b9b52c6e6aa91e6a6aae9850add07a045e955c878757a3c8",
+      "dispatch_recover.blood": "d9f857f69b5231c3c62a1c693aedb0c0100001218ed1adb96e17dcbe2a099c97",
+      "dispatch_storage.blood": "fd9eb1d22d664b7428f5f5adda945523f8989fe9490d3daceee8dbc01a0228f1",
+      "dispatch_terminal.blood": "93d0fc15e94ab108d150d0cace28f8dbd8872a83397c7388ce934e433abc0cda"
+    },
+    "dispatch_release": "a4058c7ba99cc53a24c0d97598aea7d458e95dde58c427f2b6fedeb471a5ca2a",
+    "observations": [
+      "uid-release.json",
+      "matched.json",
+      "guard-upgrade.json"
+    ]
+  }
+}

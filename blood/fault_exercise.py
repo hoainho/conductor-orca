@@ -1,12 +1,11 @@
 """Test-only, compile against the equivalent services in a sandboxed disposable copy.
 No fault switch or helper in the release binary. Never modify the frozen tests.
 """
-import json,sys,os,re,subprocess,tempfile
+import json,sys,re
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 import regression,dispatch_doubles
-from service_results import parsed
 
 def inject(src,base,repo):
     assert src.parent==base and base.parent==Path('/private/tmp') and repo==base/'repo'
@@ -134,7 +133,7 @@ def run():
     ids=json.loads((HERE/'parity/equivalent.json').read_text())['differences']
     regex='^('+'|'.join(map(re.escape,ids))+')$'
     if '--all' in sys.argv:regex=r'^tests\.test_(dispatch|quota_cli)\.'
-    elif '--trace' not in sys.argv:regression.RUN=regression.RUN.replace("result = unittest",TRACE+"\nresult = unittest")
+    else:regression.RUN=regression.RUN.replace("result = unittest",TRACE+"\nresult = unittest")
     old=dispatch_doubles.service_doubles
     def instrument(src,base,repo):
         old(src,base,repo)

@@ -1,0 +1,10 @@
+{
+  "passed": 42,
+  "groups": 7,
+  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/rebuild-yr17o9i6/source/.scratch/candidate-6qa050c1/toolkit/native-bin",
+  "python": "3.12.0",
+  "os": "Darwin",
+  "kernel": "27.2.0",
+  "machine": "arm64",
+  "cpus": 15
+}

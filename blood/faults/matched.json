@@ -1,0 +1,103 @@
+{
+  "v9": {
+    "selected": 408,
+    "modules": 2,
+    "totals": {
+      "ok": 408
+    },
+    "id_status_sha256": "0b30662954ce6a961dacf5f1476b13106deed3f7ea25bae3362d68963d2f20ac",
+    "nonpassing": {},
+    "by_module": {
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_quota_cli": {
+        "ok": 10
+      }
+    }
+  },
+  "candidate": {
+    "selected": 408,
+    "modules": 2,
+    "totals": {
+      "ok": 408
+    },
+    "id_status_sha256": "0b30662954ce6a961dacf5f1476b13106deed3f7ea25bae3362d68963d2f20ac",
+    "nonpassing": {},
+    "by_module": {
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_quota_cli": {
+        "ok": 10
+      }
+    }
+  },
+  "diagnostics": [
+    [
+      {
+        "shard": "oracle-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "oracle-1.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "oracle-2.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "oracle-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "oracle-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ],
+    [
+      {
+        "shard": "matched-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "matched-1.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "matched-2.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "matched-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "matched-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ]
+  ],
+  "differences": {}
+}

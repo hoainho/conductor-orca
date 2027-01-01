@@ -70,13 +70,17 @@ fn dispatch_recover(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys
     let folder="${d.root}/repair-rounds"
     let name=decision_repair_name(b,lineage,n)
     let path="$folder/$name"
-    let fd=std.os.open(folder,std.os.O_RDONLY|std.os.o_directory()|std.os.o_nofollow(),0)?
+    let fd=try { std.os.open(folder,std.os.O_RDONLY|std.os.o_directory()|std.os.o_nofollow(),0)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,folder) }
+    }
     defer std.os.close_quiet(move fd)
     try { std.os.flock(fd,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail DispatchError { code:7,message:"repair-round state is locked by another operation" } }
     let dir=std.os.DirFd.open_dir_nofollow(folder)?
     defer std.os.DirFd.close_quiet(move dir)
     if n>=3 && sweep_present(dir,decision_repair_name(b,lineage,n+1))? { fail DispatchError { code:7,message:"cannot recover the predecessor of a claimed owner-approved repair round" } }
-    let original=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+    let original=try { dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,path) }
+    }
     let marker=if preflight { "dispatch preflight v2\n" } else { "" }
     let stamp=sweep_nanos(std.sys.stat_mtime(original))
     let user=std.os.current_euid()

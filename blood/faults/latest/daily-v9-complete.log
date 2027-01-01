@@ -1,0 +1,7 @@
+test_daily_alerts_changed_real_observation_failures_once (tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once) ... ok
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 2.790s
+
+OK

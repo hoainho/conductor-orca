@@ -1,4 +1,6 @@
-> **Current rehearsal** — [24 standalone commands, native Claude guard, optional NanoBrain and open acceptance issues](parity/README.md). [Three-way measurements](parity/performance.md).
+> **Current rehearsal** — [Vietnamese report, the nine dispatch failures, UID and packaging controls](faults/README.md) · [Reproduction](faults/reproduce.md) · [All three configurations](faults/latest/paired.md).
+>
+> **Earlier rehearsal** — [24 standalone commands, native Claude guard, optional NanoBrain and open acceptance issues](parity/README.md). [Three-way measurements](parity/performance.md).
 >
 > **Historical rehearsal** — [20 standalone commands, four hybrid commands and the Claude guard boundary](services/README.md). [Approved plan and scoring criteria](PLAN.md).
 >

@@ -1,0 +1,22 @@
+test_daily_alerts_changed_real_observation_failures_once (tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once) ... ok
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... FAIL
+
+======================================================================
+FAIL: test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/cb7q3dfxue/repo/tests/test_disk_gc_daily.py", line 347, in test_v7_approval_uses_blank_and_populated_config_copies
+    self.assertEqual(info['apply_refused'], [] if approved else ['owner approval required'])
+AssertionError: Lists differ: ['owner approval required', 'required observation unavailable'] != ['owner approval required']
+
+First list contains 1 additional elements.
+First extra element 1:
+'required observation unavailable'
+
+- ['owner approval required', 'required observation unavailable']
++ ['owner approval required']
+
+----------------------------------------------------------------------
+Ran 2 tests in 11.756s
+
+FAILED (failures=1)

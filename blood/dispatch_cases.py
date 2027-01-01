@@ -28,7 +28,7 @@ def put(path,s,mode=0o600):
     path.write_text(s if isinstance(s,str) else json.dumps(s))
     path.chmod(mode)
 
-def run(work,kit,root,count):
+def run(work,kit,root,count,receipts=False):
     os.umask(0o077)
     port=setup(root)
     base=Path(tempfile.mkdtemp(dir=root))
@@ -95,10 +95,13 @@ def run(work,kit,root,count):
         assert hashlib.file_digest((release/'native-bin/dispatch').open('rb'),'sha256').digest()==hashlib.file_digest((work/'bin/dispatch').open('rb'),'sha256').digest()
         def reset():
             shutil.rmtree(h);shutil.copytree(original,h)
-        def invoke(side,a,mode='',unavailable=None,conflict=False):
+        def invoke(side,a,mode='',unavailable=None,conflict=False,deny=None):
             reference=side in ('v9','oracle')
             cfg=dict(env,MODE=mode,PATH=str(tools if reference else runner.bin))
             policy=ref_profile if reference else profile
+            if deny:
+                assert deny.is_relative_to(h)
+                policy+=f'(deny file-read* (subpath "{deny}"))'
             if side=='memory':
                 side='public'
                 endpoint=unavailable or port
@@ -121,6 +124,37 @@ def run(work,kit,root,count):
                 row.pop('ts',None);rows.append(row)
             dirs={clean(str(p.relative_to(h))):oct(stat.S_IMODE(p.stat().st_mode)) for p in (h/'.conductor').rglob('*') if p.is_dir()}
             return dict(code=r.returncode,out=clean(r.stdout.decode()),err=clean(r.stderr.decode()),calls=calls,brief=brief,ledger=rows,dirs=dirs),duration
+        if receipts:
+            # Exercise missing and denied leaves under a private synthetic UID.
+            # The launch path runs with no decision authority. No external tool
+            # can accept a start. Each case gets a separate pristine state.
+            matrix={}
+            identifier='1'*32
+            for label in ('no-directory','no-leaf','denied-empty','denied-full',
+                          'denied-leaf','wrong-mode','unused','used'):
+                matrix[label]={}
+                for side in ('v9','direct','public'):
+                    reset()
+                    directory=h/'.conductor/route-decisions'
+                    path=directory/(identifier+'.json')
+                    if label!='no-directory':directory.mkdir(mode=0o700,parents=True)
+                    if label not in ('no-directory','no-leaf','denied-empty'):
+                        put(path,dict(schema=1,id=identifier,expires_at=int(time.time())+3600),
+                            0o644 if label=='wrong-mode' else 0o600)
+                    if label=='used':os.link(path,path.with_suffix('.used'))
+                    deny=path if label=='denied-leaf' else directory if label.startswith('denied-') else None
+                    def snapshot():
+                        return sorted((p.name,oct(p.stat().st_mode&511),p.stat().st_nlink,p.read_bytes())
+                                      for p in directory.glob('*'))
+                    before=snapshot()
+                    assert args[-2]=='--worktree'
+                    row,_=invoke(side,args[:-2]+['--decision',identifier],deny=deny)
+                    assert row['code'] in (2,9) and not row['calls'] and not row['ledger'] and before==snapshot(),row
+                    matrix[label][side]=row
+                assert matrix[label]['public']==matrix[label]['direct']
+                if not label.startswith('denied-'):
+                    assert matrix[label]['v9']==matrix[label]['public'],matrix[label]
+            return matrix
         observed={}
         for name,a,mode in [('help',['--help'],''),('bad',args+['--selector','x'],''),('scope',args+['--repo','id:other'],''),('preview',args+['--dry-run'],''),('launch',args,''),('lost',args,'lost'),('wrong',args,'wrong'),('ledger',args,'ledger')]:
             for release_run in (False,True):
@@ -166,4 +200,4 @@ def run(work,kit,root,count):
         return dict(failsoft=failsoft,timing={k:distribution(v) for k,v in timings.items()},cases=observed,
             differences={name:[k for k in next(iter(rows.values())) if any(row[k]!=next(iter(rows.values()))[k] for row in rows.values())] for name,rows in observed.items()})
 if __name__=='__main__':
-    print(json.dumps(run(*[Path(x).resolve() for x in sys.argv[1:4]],int(sys.argv[4])),indent=2,ensure_ascii=False))
+    print(json.dumps(run(*[Path(x).resolve() for x in sys.argv[1:4]],int(sys.argv[4]),receipts=sys.argv[5:]==['--receipts']),indent=2,ensure_ascii=False))

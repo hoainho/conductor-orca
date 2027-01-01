@@ -1,0 +1,276 @@
+{
+  "no-directory": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {}
+    },
+    "direct": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {}
+    },
+    "public": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {}
+    }
+  },
+  "no-leaf": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "denied-empty": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision not found\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "denied-full": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted: '<tmp>/case/.conductor/route-decisions/11111111111111111111111111111111.json'\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "denied-leaf": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted: '<tmp>/case/.conductor/route-decisions/11111111111111111111111111111111.json'\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 2,
+      "out": "",
+      "err": "dispatch: [Errno 1] Operation not permitted\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "wrong-mode": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: approval state requires a regular 0600 file owned by the current user\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: approval state requires a regular 0600 file owned by the current user\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: approval state requires a regular 0600 file owned by the current user\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "unused": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: schema 1 lacks a verified worktree binding; record with a new owner comment\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: schema 1 lacks a verified worktree binding; record with a new owner comment\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: schema 1 lacks a verified worktree binding; record with a new owner comment\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  },
+  "used": {
+    "v9": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision already used\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "direct": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision already used\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    },
+    "public": {
+      "code": 9,
+      "out": "",
+      "err": "dispatch: route decision already used\n",
+      "calls": [],
+      "brief": "",
+      "ledger": [],
+      "dirs": {
+        ".conductor/route-decisions": "0o700"
+      }
+    }
+  }
+}

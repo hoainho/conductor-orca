@@ -151,6 +151,12 @@ fn guard_plan(c:Cli,updates:std.json.Value) -> Reply needs { std.sys.Fs,std.sys.
     let commands:Vec<str>=["$guard post","$guard pre"]
     let known=strings(val(state,"commands"))
     for cmd in commands { known.push(cmd.clone()) }
+    // A settings-only restore may have lost its install state. Replace only
+    // this checkout's exact v9 invocations, never a similarly named guard.
+    if !remove {
+        let previous_guard=quoted("$base/hooks/claude-code/conductor_guard.py")
+        for phase in ["pre","post"] { known.push("python3 -I $previous_guard $phase") }
+    }
     let changed=true
     let note="installed"
     let write=""
