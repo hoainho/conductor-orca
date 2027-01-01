@@ -91,7 +91,7 @@ fn merged_entries(entries:Vec<std.json.Value>) -> str {
 fn install_reply(code:u8,fields:Vec<str>) -> Reply {
     Reply { code,out:"${pretty(object(fields),2)}\n" }
 }
-fn remove_install(site:Installation) -> Reply needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError } {
+fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
     let m=read_manifest(site,true)?
     let removed=Vec.new<str>()
     let kept=Vec.new<str>()
@@ -121,6 +121,10 @@ fn remove_install(site:Installation) -> Reply needs { Codec,std.sys.Fs,std.os.Li
         }
     }
     let partial=!left.is_empty()
+    if retire {
+        upgrade_check(!partial,"files changed during removal; preserve edits and retry uninstall")?
+        removal_retire(site)?
+    }
     if !partial && !m.is_null() { std.sys.Fs.remove(install_path(site.target,".conductor-orca/manifest.json")?)? }
     for nested in [true,false] {
         for rel in dirs {
