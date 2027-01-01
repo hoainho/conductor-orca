@@ -163,12 +163,76 @@ def cycle(t, first, second, pin, rules, rollback, empty=False):
     print(label, 'passed', flush=True)
 
 
+def interrupted_main(t, faults, before_write):
+    main, other = t.pins
+    t.project = p = t.tmp / ('before write' if before_write else 'before confirmation')
+    t.mark = mark = p / '.conductor-orca'
+    t.old_install(main, p)
+    writer = mark / 'bin/ledger-append'
+    ledger = mark / 'state/orca-ledger.jsonl'
+
+    def note(i):
+        return dict(row(i), event_type='note', run_id='shared', dispatch='')
+
+    def append(i):
+        t.call(writer, '-', native=False, offline=True, data=json.dumps(note(i)))
+
+    def old(op):
+        return t.call(main / 'bin/conductor-install', op, '--target', p, native=False, offline=True)
+
+    append(83)
+    initial = tree(mark / 'bin'), tree(mark / 'state')
+    faults.add('write' if before_write else 'confirmation')
+    try:
+        t.action('install', '--upgrade-from', main, online=True, code=3)
+    finally:
+        faults.clear()
+    receipt = mark / '.blood-sources'
+    index = mark / '.blood-index'
+    assert receipt.read_bytes().endswith(b'\n') and len(receipt.read_bytes().split(b'\n')) == 4
+    assert not list(index.glob('.covered-*'))
+    assert len(list(index.glob('?' * 64))) == int(not before_write)
+    assert t.action('install', '--rollback-to', main)['verdict'] == 'rolled_back'
+    assert (tree(mark / 'bin'), tree(mark / 'state')) == initial
+    assert old('verify')['verdict'] == 'pass'
+    append(84)
+    kept = tree(mark / 'state')
+    assert old('uninstall')['verdict'] == 'uninstalled'
+    origin = mark / '.blood-main-origin'
+    valid = origin.read_bytes()
+    fx = main / 'tests/fixtures'
+    flags = ['--policy-dir', fx / 'policy', '--omp-config', fx / 'omp.yml']
+    origin.write_bytes(valid + b'bad')
+    before = tree(mark)
+    assert t.action('install', *flags, online=True, code=2)['verdict'] == 'refused'
+    assert before == tree(mark)
+    origin.write_bytes(valid)
+    if before_write:
+        t.old_install(other, p)
+        flags = ['--upgrade-from', other]
+    assert t.action('plan', *flags, online=True)['verdict'] == 'planned'
+    assert t.action('install', *flags, online=True)['memory']['embedded'] == 2
+    assert tree(mark / 'state') == kept
+    if before_write:
+        reject_note(t, writer)
+    else:
+        prior = ledger.read_bytes()
+        t.append(note(85))
+        assert ledger.read_bytes().startswith(prior)
+        assert t.action('install', online=True)['memory']['embedded'] == 3
+    assert t.action('verify', online=True)['verdict'] == 'pass'
+    print(p.name, 'main rollback and reuse passed', flush=True)
+
+
 if __name__ == '__main__':
     os.umask(0o077)
     a, b = [Path(x).resolve() for x in sys.argv[1:]]
     assert a != b and __debug__
-    with responder() as port, tempfile.TemporaryDirectory(dir='/private/tmp', prefix='cb-reuse-') as temp:
+    faults = set()
+    with responder(faults) as port, tempfile.TemporaryDirectory(dir='/private/tmp', prefix='cb-reuse-') as temp:
         trial = Recovery(Path(temp), a, port)
+        for early in (True, False):
+            interrupted_main(trial, faults, early)
         for old in trial.pins:
             for with_rules in (False, True):
                 for undo_first in (False, True):

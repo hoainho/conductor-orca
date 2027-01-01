@@ -93,7 +93,8 @@ fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply ne
     let brain="null"
     if !rollback {
         if !dry && !saved {
-            let _=index_install(site,true,false,"")?
+            let initial=history_main_manifest(u.before,site.target) && !sweep_present(mark,".blood-index")?
+            let _=index_install(site,!initial,false,"",initial)?
             upgrade_stage(u,mark)?
         }
         brain=install_backfill(site,dry)?

@@ -46,6 +46,8 @@ class Responder(BaseHTTPRequestHandler):
         elif path == '/api/v1/init':
             root = req['root_path']
             result = dict(root_path=root, workspace_hash=hashlib.sha256(os.fsencode(root)).hexdigest())
+        elif path == '/api/v1/write' and 'write' in (getattr(self.server, 'faults', None) or ()):
+            code, result = 503, {}
         elif path == '/api/v1/write':
             key = req['source_path']
             result = docs[key] = dict(req, id=key, workspace_hash=ws,
@@ -54,6 +56,8 @@ class Responder(BaseHTTPRequestHandler):
             result = docs.get(req['path'], {})
             if not result:
                 code = 404
+        elif path == '/api/v1/vsearch' and 'confirmation' in (getattr(self.server, 'faults', None) or ()):
+            result = dict(results=[])
         elif path == '/api/v1/vsearch':
             result = dict(results=[dict(workspace_hash=ws, source_path=k, document_id=k, score=1,
                                         snippet=v['content'], collection=v['collection'])
@@ -71,9 +75,10 @@ class Responder(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def responder():
+def responder(faults=None):
     with HTTPServer(('127.0.0.1', 0), Responder) as server:
         server.docs = {}
+        server.faults = faults
         t = threading.Thread(target=server.serve_forever, daemon=True)
         t.start()
         try:

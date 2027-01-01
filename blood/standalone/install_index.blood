@@ -293,7 +293,7 @@ fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vec
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
 
-fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn index_install(site:Installation,dry:bool,require:bool,query:str,prepare_origin:bool=false) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let mark="${site.target}/.conductor-orca"
     let ws=install_hash(site.target)
     let requested=setting("CONDUCTOR_MEMORY_PORT","")
@@ -368,6 +368,14 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     }
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
+    // A first main migration needs a durable zero-confirmation baseline
+    // before the rollback alternate or any event checkpoint can appear.
+    // Never synthesize an empty receipt over an existing workspace.
+    if prepare_origin {
+        upgrade_check(!known && !dry && !sweep_present(base,".blood-sources")?,source_warning())?
+        source_publish(base,d,ws,SourceProof { next:source_seal(ws,[]) })?
+        return "null"
+    }
     if !known { proof=source_receipt(base,d,ws,model,work)? }
     let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,intent)?
     if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {
