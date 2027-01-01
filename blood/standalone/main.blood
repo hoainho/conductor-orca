@@ -1,0 +1,20 @@
+namespace conductor
+pub fn main() {
+    provide { std.sys.Host, std.os.Libc, Codec } {
+        let args = std.os.args()
+        let name = Vec.filled<u8>(256,0)
+        let n = Codec.program(mut name)
+        let program = std.text.from_utf8_lossy(name[..n])
+        let result = match program {
+            "report-check" => report(args),
+            "policy-check" => policy_cli(args),
+            _ => Reply { code: 64, err: "unknown command $program\n" }
+        }
+        let status = try {
+            if result.out != "" { std.sys.Stdio.write_out(result.out)? }
+            if result.err != "" { std.sys.Stdio.write_err_bytes(result.err)? }
+            result.code
+        } catch { std.sys.IoError { .. } => 1u8 }
+        std.os.exit(status)
+    }
+}

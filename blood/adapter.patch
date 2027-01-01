@@ -1576,7 +1576,7 @@
  if __name__ == "__main__":
 --- a/conductor_orca/quota.py
 +++ b/conductor_orca/quota.py
-@@ -24,21 +24,20 @@
+@@ -24,21 +24,18 @@
  import json
  import math
  import os
@@ -1584,11 +1584,11 @@
  import sys
 -import tempfile
  import time
- from dataclasses import replace
+-from dataclasses import replace
  from datetime import datetime, timedelta, timezone
  
  from .common import HOME, exclusive_temp, model_of, provider_of
- from . import devin, routing
+-from . import devin, routing
 +from ._readings import (STATE_SCHEMA, RULES_PATH, GateError, UsageError, load_rules, _check_sweep_rules,
 +                        default_state_path, _number, _left, _reset, _window, _is_fable, _label, _account_id,
 +                        Pools, parse_usage, load_state)
@@ -1601,7 +1601,7 @@
  DAY = 86400.0
  NEW_PERIOD_RESET_SHIFT = 3600.0   # an account whose reset moved later by more than this started a new weekly window
  NEW_PERIOD_LEFT_JUMP = 0.05       # or whose quota came back by more than this
-@@ -46,37 +45,6 @@
+@@ -46,35 +43,19 @@
  ASTRA_OWNER_IMPLEMENT_SELECTOR = "openai-codex/gpt-6.3-astra:high"
  
  
@@ -1634,12 +1634,23 @@
 -
 -def default_state_path():
 -    return os.environ.get("QUOTA_STATE") or os.path.join(HOME, ".conductor", "quota-pacing.json")
--
--
++def __getattr__(name):
++    # Retain v9's module attributes without loading route and credential
++    # services on a read-only quota alert.
++    if name == "devin":
++        from . import devin
++        return devin
++    if name == "routing":
++        from . import routing
++        return routing
++    if name == "replace":
++        from dataclasses import replace
++        return replace
++    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+ 
+ 
  def now_ts():
-     """Wall clock, or QUOTA_NOW (epoch seconds) for transcripts and tests."""
-     value = os.environ.get("QUOTA_NOW")
-@@ -91,68 +59,6 @@
+@@ -91,68 +72,6 @@
  
  
  # ---------------------------------------------------------------- reading `omp usage --json`
@@ -1708,12 +1719,10 @@
  
  def _fresh_codex_usage(raw, now):
      """Provider-wide readings for native Astra plans and owner-pinned runs, never #297 selector-scoped receipts."""
-@@ -177,92 +83,6 @@
-             entry = dict(entry, limits=limits)
-         reports.append(entry)
+@@ -179,98 +98,14 @@
      return {"reports": reports}
--
--
+ 
+ 
 -def parse_usage(raw, rules):
 -    """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
 -    providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
@@ -1798,10 +1807,28 @@
 -                       "window_5h_used": min(used) if used else None, "accounts": rows,
 -                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
 -    return pools
- 
- 
+-
+-
  def _devin_key(seat):
-@@ -350,6 +170,7 @@
+     return f"credential:{seat}" if isinstance(seat, int) else _account_id("devin", seat)
+ 
+ 
+ def _measure_devin(raw, now, meter, failed_id=None):
+     """Latch stops by seat until its observed weekly reset. Never persist vendor identities or auth data."""
++    from . import devin
++    from dataclasses import replace
+     inventory, history = devin.read_metadata(history_at=now)
+     readings, seats, blocked = devin.live_weeks(raw, inventory, now, history)
+     meter = {k: v for k, v in (meter or {}).items() if v["reset"] is None or v["reset"] > now}
+@@ -310,6 +145,7 @@
+ 
+ def _gate_pools(pools, raw, now, failed_id=None, meter=None):
+     """Replace the display aggregate with a fresh, metered weekly balance per selectable seat."""
++    from . import devin
+     inventory, weeks, seats, meter, stopped = _measure_devin(raw, now, meter, failed_id)
+     pools = copy.copy(pools)
+     pools.devin_inventory, pools.devin_weeks, pools.devin_seats, pools.devin_at = inventory, weeks, seats, now
+@@ -350,6 +186,7 @@
  
  def check_exact(selector, rules, *, omp, path, env):
      """Read-only exact-lane preflight. A provider-wide balance cannot prove selector quota."""
@@ -1809,7 +1836,23 @@
      provider, now = provider_of(selector), now_ts()
      try:
          result = subprocess.run([omp, "usage", "--json", "--provider", provider, "--no-extensions"],
-@@ -673,14 +494,8 @@
+@@ -519,6 +356,7 @@
+ 
+ def _complete(name, pools, state, now=None):
+     """The reading proves the whole pool: present, not ambiguous, and every recently seen account reported."""
++    from . import devin
+     if name == "devin" and pools.devin_weeks is not None:
+         return name in pools and all(cid in pools.devin_weeks for cid in pools.devin_inventory
+                                      if devin.selectable(pools.devin_inventory, cid, pools.devin_at))
+@@ -602,6 +440,7 @@
+ def _gpt_out(pools, state, rules):
+     """Weekly evidence that GPT cannot serve a writer, else None: Codex A and B have an empty week AND every Devin
+     account is under the writer's reserve (0 in exhaustion mode)."""
++    from . import devin
+     codex, devin, reserve = rules["native_pool"]["gpt"], rules["fallback_pool"], _reserve(state, rules)
+     if not (_week_spent(codex, pools, state, rules, 0.0) and _week_spent(devin, pools, state, rules, reserve)):
+         return None
+@@ -673,14 +512,8 @@
  def _row_hard(row, state, rules, floor=None):
      """`floor` is the sweep floor or an item-201 reserve override reverified for this retry.
      The sweep's seat-specific minimum is checked separately and cannot be lowered by item 201."""
@@ -1826,7 +1869,39 @@
  
  
  def _acc_hard(acc, state, rules, floor=None):
-@@ -1203,6 +1018,8 @@
+@@ -836,6 +669,7 @@
+ # ---------------------------------------------------------------- the decision
+ 
+ def _resolve(family, current, rules, role=None, *, pin_current=False):
++    from . import routing
+     if (family == "minimax" or provider_of(current) == "minimax-code") and role is not None and role != "chore":
+         raise GateError("MiniMax serves only chore, not %s (family %s, current %s)" % (role, family, current))
+     if family not in rules["native_pool"]:
+@@ -865,6 +699,7 @@
+ 
+ def _sweep(state, pools, rules, now, role, family, admission, running_id=None):
+     """Return the preferred seat and per-seat minimums; only a continuing turn can use the running floor."""
++    from . import devin
+     cfg = rules["pacing"]["devin_sweep"]
+     if role == "chore" or family not in cfg["families"]:
+         return None, {}
+@@ -898,6 +733,7 @@
+     """-> (candidate or None, reason, flags, account, funded). `None` means the step cannot run now (wait). `funded`:
+     the candidate runs on proven daily budget (no limit hit), the only kind of run that justifies a virtual day.
+     floors: {pool: floor} of verified reserve overrides, for the retry only."""
++    from . import devin
+     on_devin, boundary = ctx["on_devin"], ctx["boundary"]
+     model = rules["models"][ctx["key"]]
+     flags = []
+@@ -994,6 +830,7 @@
+     rate_limited: the current provider answered 429 / usage limit (the whole pool); model_error: only the current
+     model is unavailable (MiniMax-M4 -> M3.1 Flash in the same pool). notify=False suppresses new notices only,
+     not quota decisions or pacing state transitions. grants: {pool: verified reserve override} for this role."""
++    from . import devin, routing
+     key = _resolve(family, current, rules, role, pin_current=pin_current)
+     rules = _freshness_rules(rules, key, role, pin_current)
+     events = []
+@@ -1203,6 +1040,8 @@
      """Send one status to the quota recipient through the Orca CLI (ORCA overrides the binary). The body ends with
      the idempotency key. -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
      'unknown' (timeout or an unreadable failure: the message may have been delivered, so it is never resent)."""
@@ -1835,7 +1910,7 @@
      runner = runner or subprocess.run
      fd, path = exclusive_temp(tempfile.gettempdir(), "quota-notice-")
      try:
-@@ -1255,15 +1072,6 @@
+@@ -1255,15 +1094,6 @@
  
  # ---------------------------------------------------------------- state files, the gate and the outbox
  
@@ -1851,10 +1926,11 @@
  def write_state(path, state):
      """Atomic: exclusive temp file in the same directory, fsync, mode 0600, rename over the old file."""
      directory = os.path.dirname(os.path.abspath(path))
-@@ -1326,41 +1134,65 @@
+@@ -1326,41 +1156,66 @@
               native_only=False):
      """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
      notify=False also leaves pending notices unsent; detail still reports them."""
++    from . import devin
 +    from contextlib import ExitStack
 +    from . import _native, reserve_override
 +
@@ -1949,7 +2025,7 @@
      detail = dict(detail, events=[e["subject"] for e in events], notify_pending=_pending(state),
                    notify_unconfirmed=_pending(state, "unconfirmed"))
      return (decision, detail) if with_detail else decision
-@@ -1390,6 +1222,9 @@
+@@ -1390,6 +1245,9 @@
      the ambiguous aggregate included) so a label that shifts when an account is missing never moves an alert; `names`
      maps a key to its display label. `seen` lists, per window, the keys that have a number in this reading."""
      reserve, trigger = float(rules["pacing"]["reserve"]), float(rules["pacing"]["window_5h_trigger"])
@@ -1959,7 +2035,7 @@
      left, low, high, names = {}, [], [], {}
      seen = {"low": [], "window_5h_high": []}
      for name, pool in sorted(pools.items()):
-@@ -1399,11 +1234,12 @@
+@@ -1399,11 +1257,12 @@
              names[key] = "%s:%s" % (name, row["label"]) if per_account or row["label"] == "?" else name
              left[key] = round(row["left"], 4)
              seen["low"].append(key)
@@ -1974,7 +2050,7 @@
                      high.append(key)
      return {"left": left, "low": sorted(low), "window_5h_high": sorted(high), "seen": seen, "names": names,
              "unknown": sorted(set(rules["pools"]) - set(pools)), "all_low": exhaustion_now(pools, rules)}
-@@ -1437,54 +1273,82 @@
+@@ -1437,54 +1296,82 @@
      5: changed but the send failed (retried next run). The first run with nothing low is a silent baseline. A pool
      missing from the reading keeps its previous alert keys (unknown is not recovered). Read, compare, send and write
      happen under one lock, so concurrent runs send one alert per change."""

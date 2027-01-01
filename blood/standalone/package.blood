@@ -1,0 +1,13 @@
+Package {
+    name: "conductor"
+    version: "0.2.0"
+    entry: "conductor.main"
+    ffi: Ffi {
+        symbols: ["conductor_*"]
+        macos: Link {
+            c_sources: ["bindings.c"]
+            lib_dirs: ["lib"]
+            libs: ["yaml","pcre2-8"]
+        }
+    }
+}

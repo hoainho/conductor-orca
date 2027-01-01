@@ -1,0 +1,132 @@
+namespace conductor
+
+fn git(root: str, argv: Vec<str>, label: str) -> str needs { std.sys.Process } fails { Problem } {
+    let command = std.sys.command("git")
+    std.sys.arg(mut command,"-C")
+    std.sys.arg(mut command,root)
+    for arg in argv { std.sys.arg(mut command,arg) }
+    try {
+        let result = std.sys.run_bytes(command,std.u64.MAX)?
+        if result.status != std.sys.Exit.Code(0) || result.truncated {
+            let detail = std.text.from_utf8_lossy(result.stderr).trim()
+            let limit = detail.floor_char_boundary(std.num.min<u64>(300,detail.len()))
+            fail Problem { message: "$label failed: ${piece(detail,0,limit)}" }
+        }
+        std.text.from_utf8_lossy(result.stdout)
+    } catch {
+        std.sys.IoError { .. } => fail Problem { message: "[Errno 2] No such file or directory: 'git'" },
+        _ => ?
+    }
+}
+
+fn git_paths(root: str, base: str, others: bool) -> Vec<str> needs { std.sys.Process } fails { Problem } {
+    let answer = if others {
+        git(root,["ls-files","--others","--exclude-standard","-z"],"git ls-files --others")?
+    } else {
+        git(root,["diff","--name-only","-z","--no-ext-diff","--no-textconv",base.clone()],"git diff --name-only")?
+    }
+    let paths = Vec.new<str>()
+    for name in answer.split("\x00") { if name != "" { paths.push(name.clone()) } }
+    paths
+}
+
+fn file_content(root: str,path: str) -> Option<str> needs { std.sys.Fs } fails { Problem } {
+    let full = "$root/$path"
+    let regular = try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(full))?.kind == std.sys.FileKind.File }
+                  catch { std.sys.IoError { .. } => false }
+    if !regular { return .None }
+    try { .Some(std.text.from_utf8_lossy(std.sys.Fs.read(full)?)) }
+    catch { std.sys.IoError { .. } => fail Problem { message: "[Errno 13] Permission denied: ${repr(full)}" } }
+}
+
+// The subprocess owns its pipes until close or abort. The duplex writer drains
+// stdout while queuing requests. Read one object at a time after that.
+fn fetch(mut child: std.sys.IoChild, r: Rules, root: str, base: str, paths: Vec<str>,mut flags: Vec<str>) needs { std.sys.Process, std.sys.Fs, Codec } fails { std.sys.IoError, Problem } {
+    let requests = std.bytes.Bytes.new()
+    for path in paths { requests.push_str("$base:$path"); requests.push_byte(0) }
+    child.write_all(requests)?
+    child.close_stdin()
+    let buffer = std.bytes.Bytes.new()
+    for path in paths {
+        let boundary = 0u64
+        while true {
+            boundary = std.bytes.find_byte(buffer,0,buffer.len(),0)
+            if boundary < buffer.len() { break }
+            if child.read_stdout_some(mut buffer)? == 0 { fail Problem { message: "incomplete Git batch response" } }
+        }
+        let header = std.text.from_utf8_lossy(buffer.view_range(0,boundary))
+        buffer.consume(boundary+1)
+        if header == "$base:$path missing" { continue }
+        let fields = header.split(" ")
+        if fields.len() != 3 { fail Problem { message: "unexpected Git batch response" } }
+        let size: Option<u64> = try std.num.parse_u64(fields[2])
+        let .Some(n) = size else { fail Problem { message: "invalid Git batch size" } }
+        while buffer.len() <= n {
+            if child.read_stdout_some(mut buffer)? == 0 { fail Problem { message: "incomplete Git batch response" } }
+        }
+        if buffer.view_of()[n] != 0 { fail Problem { message: "unexpected Git batch response" } }
+        if fields[1] == "blob" {
+            if file_content(root,path)? is .Some(current) {
+                let old = live_assertions(r,std.text.from_utf8_lossy(buffer.view_range(0,n)))
+                let now = live_assertions(r,current)
+                if old > now {
+                    flags.push(object(["kind",q("assertions_removed"),"path",q(path),"removed","${old-now}",
+                                       "added","0","how",q("whole-file count")]))
+                }
+            }
+        }
+        buffer.consume(n+1)
+    }
+    if buffer.len() != 0 || child.read_stdout_some(mut buffer)? != 0 { fail Problem { message: "unexpected Git batch response" } }
+}
+fn originals(r: Rules,root: str,base: str,paths: Vec<str>,mut flags: Vec<str>) needs { std.sys.Process, std.sys.Fs, Codec } fails { Problem } {
+    if paths.is_empty() { return }
+    let cmd = std.sys.command("git")
+    for a in ["-C",root.clone(),"cat-file","--batch","-Z"] { std.sys.arg(mut cmd,a) }
+    let child = try { std.sys.spawn_io(cmd,std.sys.SpawnOptions.piped())? }
+        catch { std.sys.IoError { .. } => fail Problem { message: "git cat-file failed" } }
+    try { fetch(mut child,r,root,base,paths,mut flags)? } catch {
+        Problem { message } => { child.abort(); fail Problem { message } },
+        std.sys.IoError { .. } => { child.abort(); fail Problem { message: "git cat-file failed" } }
+    }
+    let result = try { child.close()? } catch { std.sys.IoError { .. } => fail Problem { message: "git cat-file failed" } }
+    if result.status != std.sys.Exit.Code(0) { fail Problem { message: "git cat-file failed: ${result.stderr.trim()}" } }
+}
+
+fn git_report(root: str,base: str,patterns: Scope,reported: Vec<str>,mut errors: Vec<str>) -> Vec<str> needs { Codec, std.sys.Fs, std.sys.Process } fails { Problem } {
+    let changes = git_paths(root,base,false)?
+    let others = git_paths(root,base,true)?
+    for path in others { changes.push(path.clone()) }
+    let missing = Vec.new<str>()
+    for path in unique(changes) { if !reported.contains(path) { missing.push(path.clone()) } }
+    missing.sort()
+    for path in missing {
+        if !covered(patterns,path) {
+            errors.push(issue("file_out_of_scope","actual Git change $path is outside files_in_scope",["path",q(path),"source",q("git")]))
+        }
+    }
+    for path in missing { errors.push(issue("file_not_reported","actual Git change $path is missing from files_changed",["path",q(path)])) }
+    let r = compile_rules()
+    defer release_rules(r)
+    let diff = git(root,["diff","--find-renames","--no-color","--no-ext-diff","--no-textconv",base.clone()],"git diff")?
+    let flags = patch_flags(r,diff.replace("\r\n","\n").replace("\r","\n"),"")
+    let done = Set.new<str>()
+    for flag in flags {
+        let f = parsed(flag)
+        if field(f,"kind") == "assertions_removed" { let _ = done.insert(field(f,"path")) }
+    }
+    let names = Vec.new<str>()
+    for path in git_paths(root,base,false)? {
+        if has(r.path,path) && !done.contains(path) { names.push(path.clone()) }
+    }
+    originals(r,root,base,names,mut flags)?
+    for path in others {
+        if !has(r.path,path) { continue }
+        let .Some(body) = file_content(root,path)? else { continue }
+        if body.contains("\x00") { continue }
+        let patch = "diff --git a/tests/__untracked__.py b/tests/__untracked__.py\n@@\n+"
+        patch.push(body.replace("\n","\n+"))
+        for item in patch_flags(r,patch,path) { flags.push(item.clone()) }
+    }
+    flags
+}

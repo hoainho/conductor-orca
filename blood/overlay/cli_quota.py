@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-from . import _native, devin, quota
+from . import _native, quota
 from ._command import Command
 
 
@@ -56,6 +56,7 @@ class _Gate(_Quota):
     def step(self, op, text, i, j):
         a = self.args
         if op == "credential_error":
+            from . import devin
             return a.credential_id is not None and not (a.weekly_exhausted and devin.credential_id(a.credential_id))
         if op == "usage_error":
             self.parser.error(text)

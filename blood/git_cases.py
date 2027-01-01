@@ -30,7 +30,7 @@ def lexer(reference, candidate):
     print("matched 2000 seeded patches")
 
 
-def exercise(candidate):
+def exercise(candidate, standalone=None):
     with tempfile.TemporaryDirectory(prefix="report parity ") as directory:
         home = Path(directory).resolve()
         wt = home / "repo"
@@ -63,10 +63,13 @@ def exercise(candidate):
         def compare(label, *options, report="worker.json", spec="spec.yaml", code=2):
             index = wt / ".git/index"
             before = hashlib.sha256(index.read_bytes()).digest()
-            runs = [call(sys.executable, "-I", "-B", tree / "bin/report-check", report, spec, *options,
-                         check=False) for tree in (ROOT, candidate)]
-            runs.append(call(candidate / "native-bin/report-check", report, spec, *options, check=False))
-            runs.append(call(candidate / "bin/report-check", report, spec, *options, check=False))
+            runs = [call(sys.executable, "-I", "-B", ROOT / "bin/report-check", report, spec, *options, check=False)]
+            if standalone is None:
+                runs.append(call(sys.executable,"-I","-B",candidate / "bin/report-check",report,spec,*options,check=False))
+                runs.append(call(candidate / "native-bin/report-check", report, spec, *options, check=False))
+                runs.append(call(candidate / "bin/report-check", report, spec, *options, check=False))
+            else:
+                runs.append(standalone(home,env,["report-check",report,spec,*options]))
             for r in runs:
                 assert (r.stdout, r.stderr) == (runs[0].stdout, runs[0].stderr), (label, runs)
                 assert r.returncode == code, (label, r.returncode, r.stderr, r.stdout)

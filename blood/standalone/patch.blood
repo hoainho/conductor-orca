@@ -1,0 +1,174 @@
+namespace conductor
+
+fn test_path_re() -> str { "(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\\.[A-Za-z0-9]+$$|(^|/)test_[^/]+\\.py$$" }
+fn assert_re() -> str { "\\bexpect\\s*\\(|\\bassert\\w*\\b|\\.should\\b|\\bto(?:Be|Equal|Throw|Match|Contain)\\w*\\s*\\(|(?:^|[\\s;])(?:it|test)\\s*\\(|\\bt\\.(?:Error|Fatal)f?\\s*\\(" }
+fn skip_re() -> str { "\\.(?:skip|only|todo)(?:\\s*\\.\\s*[A-Za-z]+)*\\s*(?:[(`]|(?://.*|/\\*.*?\\*/\\s*)?$$)|\\b(?:xit|xdescribe|xtest)\\s*\\(|@pytest\\.mark\\.(?:skip|xfail)|@unittest\\.skip|\\bt\\.Skip\\s*\\(|#\\[ignore\\]" }
+fn test_name_re() -> str { "[._-](?:test|spec)\\.[A-Za-z0-9]+$$|^test_[^/]+\\.py$$|_test\\.[A-Za-z0-9]+$$" }
+fn comment_re() -> str { "^\\s*(?://|#|/\\*|\\*|--|<!--)" }
+fn block_comment_re() -> str { "(?s)/\\*.*?\\*/" }
+fn header_re() -> str { "^diff --git (\"(?:[^\"\\\\]|\\\\.)*\"|\\S+) (\"(?:[^\"\\\\]|\\\\.)*\"|\\S+)$$" }
+
+struct Rules { path: u64, name: u64, assertion: u64, skip: u64, comment: u64, block: u64, header: u64 }
+fn compile_rules() -> Rules needs { Codec } {
+    Rules { path: Codec.compile(test_path_re()), name: Codec.compile(test_name_re()),
+            assertion: Codec.compile(assert_re()), skip: Codec.compile(skip_re()),
+            comment: Codec.compile(comment_re()), block: Codec.compile(block_comment_re()),
+            header: Codec.compile(header_re()) }
+}
+fn release_rules(r: Rules) needs { Codec } {
+    for h in [r.path,r.name,r.assertion,r.skip,r.comment,r.block,r.header] { Codec.close_re(h) }
+}
+fn without_blocks(r: Rules,s: str, live: bool) -> str needs { Codec } {
+    let at = 0u64
+    let first = 0u64
+    let end = 0u64
+    let out = ""
+    while Codec.search(r.block,s,at,mut first,mut end) >= 0 {
+        out.push(s[at..first])
+        if live {
+            for i in first..end { if s.byte(i) == 10 { out.push("\n") } }
+        } else { out.push(" ") }
+        at = end
+    }
+    out.push(s[at..])
+    out
+}
+fn live_assertions(r: Rules,src: str) -> u64 needs { Codec } {
+    let n = 0u64
+    for line in without_blocks(r,src,true).lines() {
+        if has(r.assertion,line) && !has(r.comment,line) { n += 1 }
+    }
+    n
+}
+fn locate(s: str, part: str) -> u64 {
+    try { s.find(part)? } catch { std.NotFound { .. } => s.len() }
+}
+fn line_mask(r: Rules,s: str, plus: bool) -> u64 needs { Codec } {
+    let mask = 0u64
+    if has(r.assertion,s) { mask = if has(r.comment,s) { 2u64 } else { 3u64 } }
+    let close = locate(s,"*/")
+    if close < s.len() {
+        mask |= 4
+        if plus {
+            let rest = without_blocks(r,after(s,close+2),false)
+            if has(r.assertion,rest) && !has(r.comment,rest) { mask |= 8 }
+            if has(r.skip,rest) { mask |= 16 }
+        }
+    }
+    if plus {
+        let start = locate(s,"/*")
+        if start < s.len() && !after(s,start+2).contains("*/") {
+            mask |= 32
+            if has(r.skip,piece(s,0,start)) { mask |= 64 }
+        } else if has(r.skip,s) || has(r.skip,without_blocks(r,s,false)) { mask |= 128 }
+    }
+    mask
+}
+
+// Decode Git core.quotePath C escapes before matching the path and filing a finding.
+fn unquote(s: str) -> str {
+    if s.len() < 2 || !s.starts_with("\"") || !s.ends_with("\"") { return s.clone() }
+    let buf = std.bytes.Bytes.new()
+    let i = 1u64
+    while i+1 < s.len() {
+        let b = s.byte(i)
+        i += 1
+        if b == 92 && i+1 < s.len() {
+            b = s.byte(i)
+            i += 1
+            if b >= 48 && b <= 55 {
+                let v = b.to_u64()-48
+                for _k in 0..2 {
+                    if i+1 >= s.len() || s.byte(i) < 48 || s.byte(i) > 55 { break }
+                    v = v*8 + s.byte(i).to_u64()-48
+                    i += 1
+                }
+                b = (v%256).to_u8()
+            } else {
+                b = match b { 97 => 7u8,98 => 8u8,116 => 9u8,110 => 10u8,118 => 11u8,102 => 12u8,114 => 13u8,_ => b }
+            }
+        }
+        buf.push_byte(b)
+    }
+    std.text.from_utf8_lossy(buf)
+}
+fn header_path(r: Rules,line: str) -> str needs { Codec } {
+    let s = after(line,11)
+    let ok = has(r.header,line)
+    if ok && (s.starts_with("\"") || s.contains(" \"")) {
+        let i = 0u64
+        if s.starts_with("\"") {
+            i = 1
+            while i < s.len() && s.byte(i) != 34 { i += if s.byte(i) == 92 { 2u64 } else { 1u64 } }
+            i += 1
+        } else { i = locate(s," ") }
+        if i < s.len() {
+            let p = unquote(after(s,i+1))
+            if p.len() >= 2 && p.is_char_boundary(2) { return after(p,2) }
+        }
+        return ""
+    }
+    if s.len() > 5 && s.starts_with("a/") {
+        let n = (s.len()-5)/2
+        if s.is_char_boundary(n+2) {
+            let candidate = piece(s,2,n+2)
+            if s == "a/$candidate b/$candidate" { return candidate }
+        }
+    }
+    let i = locate(s," ")
+    if ok && i+3 <= s.len() && s.is_char_boundary(i+3) { return after(s,i+3) }
+    ""
+}
+fn skip_patch(line: str) -> bool {
+    for prefix in ["---","+++","index ","new file","similarity","rename ","Binary"] {
+        if line.starts_with(prefix) { return true }
+    }
+    false
+}
+fn patch_flags(r: Rules,patch: str,override_path: str) -> Vec<str> needs { Codec } {
+    let rows = Vec.new<u64>()
+    let names: Vec<str> = [""]
+    let ids = Map.new<str,u64>()
+    for line in patch.split("\n") {
+        let tag = 0u64
+        let mask = 0u64
+        let id = 0u64
+        if line.starts_with("diff --git ") || line.starts_with("rename from ") || line.starts_with("rename to ") {
+            let path = ""
+            if line.starts_with("diff --git ") { tag = 1; path = header_path(r,line) }
+            else if line.starts_with("rename from ") { tag = 2; path = unquote(after(line,12)) }
+            else { tag = 3; path = unquote(after(line,10)) }
+            if path != "" {
+                if !ids.contains(path) { ids.insert(path.clone(),names.len()); names.push(path.clone()) }
+                id = ids.lookup(path) ?? 0
+                if has(r.path,path) { mask |= 1 }
+                let parts = path.split("/")
+                if has(r.name,parts[parts.len()-1]) { mask |= 2 }
+            }
+        } else if line.starts_with("deleted file mode") { tag = 4 }
+        else if line.starts_with("@@") { tag = 5 }
+        else if skip_patch(line) { continue }
+        else if line.len() > 0 && line.is_char_boundary(1) {
+            tag = match line.byte(0) { 45 => 6u64,43 => 7u64,32 => 8u64,_ => 0u64 }
+            mask = line_mask(r,after(line,1),tag == 7)
+        }
+        rows.push(tag)
+        rows.push(id)
+        rows.push(mask)
+    }
+    let out = Vec.filled<u64>(8*(rows.len()/3),0)
+    let end = findings(rows,names.len()-1,mut out)
+    assert end > 0
+    let flags = Vec.new<str>()
+    for i in 0..((end-1)/4) {
+        let kind = out[4*i]
+        let path = if override_path != "" { q(override_path) } else { q(names[out[4*i+1]]) }
+        let x = out[4*i+2]
+        let y = out[4*i+3]
+        if kind == 1 { flags.push(object(["kind",q("test_moved_out_of_tests"),"path",path,"to",q(names[x])])) }
+        else if kind == 2 { flags.push(object(["kind",q("test_file_deleted"),"path",path])) }
+        else if kind == 3 { flags.push(object(["kind",q("assertions_removed"),"path",path,"removed","$x","added","$y"])) }
+        else { flags.push(object(["kind",q("skip_or_only_added"),"path",path,"count","$x"])) }
+    }
+    flags
+}

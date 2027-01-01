@@ -1,0 +1,159 @@
+namespace conductor
+
+extern service Codec {
+    fn program(mut dst: [u8]) -> u64 = "conductor_program"
+    fn compile(pattern: [u8]) -> u64 = "conductor_re"
+    fn search(handle: u64, text: [u8], at: u64, mut start: u64, mut end: u64) -> i32 = "conductor_match"
+    fn close_re(handle: u64) = "conductor_free_re"
+    fn yaml(src: [u8], mut line: u64, mut col: u64) -> u64 = "conductor_yaml"
+    fn close_yaml(handle: u64) = "conductor_free_yaml"
+    fn node(handle: u64, index: u64, mut size: u64, mut style: u64) -> u64 = "conductor_node"
+    fn scalar(handle: u64, index: u64, mut dst: [u8]) = "conductor_scalar"
+    fn child(handle: u64, index: u64, slot: u64, mut key: u64) -> u64 = "conductor_child"
+}
+
+struct Problem { message: str }
+
+fn matches(pattern: str, text: str) -> bool needs { Codec } {
+    let h = Codec.compile(pattern)
+    assert h != 0
+    defer Codec.close_re(h)
+    has(h,text)
+}
+
+fn has(h: u64, text: str) -> bool needs { Codec } {
+    let a = 0u64
+    let b = 0u64
+    Codec.search(h,text,0,mut a,mut b) >= 0
+}
+
+fn piece(s: str, a: u64, b: u64) -> str { s[a..b].clone() }
+fn after(s: str, a: u64) -> str { piece(s,a,s.len()) }
+fn q(s: str) -> str { std.json.encode(s) }
+fn repr(s: str) -> str {
+    let mark = if s.contains("'") && !s.contains("\"") { "\"" } else { "'" }
+    let body = s.replace("\\","\\\\").replace(mark,"\\$mark").replace("\n","\\n").replace("\r","\\r").replace("\t","\\t")
+    "$mark$body$mark"
+}
+fn val(v: std.json.Value,k: str) -> std.json.Value { try { v.get(k)? } catch { std.NotFound { .. } => .Null } }
+fn elem(v: std.json.Value,i: u64) -> std.json.Value { try { v.at(i)? } catch { std.NotFound { .. } => .Null } }
+fn text(v: std.json.Value) -> str { v.as_str() ?? "" }
+fn field(v: std.json.Value,k: str) -> str { text(val(v,k)) }
+fn strings(v: std.json.Value) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in 0..v.len() { out.push(text(elem(v,i))) }
+    out
+}
+fn parsed(s: str) -> std.json.Value {
+    try { std.json.Value.parse(s)? } catch { std.json.Bad { .. } => .Null }
+}
+fn pretty(raw: str, indent: u64) -> str {
+    let opt = std.json.PrettyOptions { indent, escape_non_ascii: true }
+    try { std.json.format_pretty_with(raw,opt)? } catch { std.json.Bad { .. } => raw.clone() }
+}
+
+fn yaml_scalar(raw: str, style: u64) -> str needs { Codec } {
+    if style == 1 {
+        let lower = std.text.ascii_lower_str(raw)
+        if lower == "true" || lower == "yes" || lower == "on" { return "true" }
+        if lower == "false" || lower == "no" || lower == "off" { return "false" }
+        if lower == "null" || lower == "~" || lower == "" { return "null" }
+        if parsed(raw).is_number() { return raw.clone() }
+    }
+    q(raw)
+}
+fn yaml_value(h: u64, id: u64, depth: u64, mut budget: u64) -> str needs { Codec } fails { Problem } {
+    if depth > 128 || budget == 0 { fail Problem { message: "excessive YAML nesting or aliases" } }
+    budget -= 1
+    let n = 0u64
+    let style = 0u64
+    let kind = Codec.node(h,id,mut n,mut style)
+    if kind == 0 { return "null" }
+    if kind == 1 {
+        let raw = Vec.filled<u8>(n,0)
+        Codec.scalar(h,id,mut raw)
+        return yaml_scalar(std.text.from_utf8_lossy(raw),style)
+    }
+    let out = if kind == 2 { "[" } else { "{" }
+    for i in 0..n {
+        if i > 0 { out.push(",") }
+        let key = 0u64
+        let child = Codec.child(h,id,i,mut key)
+        if kind == 3 {
+            let k = yaml_value(h,key,depth+1,mut budget)?
+            out.push(if k.starts_with("\"") { k.clone() } else { q(k) })
+            out.push(":")
+        }
+        out.push(yaml_value(h,child,depth+1,mut budget)?)
+    }
+    out.push(if kind == 2 { "]" } else { "}" })
+    out
+}
+fn yaml_parse(s: str) -> std.json.Value needs { Codec } fails { Problem } {
+    let line = 0u64
+    let col = 0u64
+    let h = Codec.yaml(s,mut line,mut col)
+    if h == 0 { fail Problem { message: "invalid YAML at line $line column $col" } }
+    defer Codec.close_yaml(h)
+    let budget = 1000000u64
+    parsed(yaml_value(h,1,0,mut budget)?)
+}
+
+fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind, .. } => {
+            let why = match kind {
+                .NotFound => "[Errno 2] No such file or directory",
+                .Denied => "[Errno 13] Permission denied",
+                .IsDir => "[Errno 21] Is a directory",
+                .NotDir => "[Errno 20] Not a directory",
+                _ => "[Errno 5] Input/output error"
+            }
+            fail Problem { message: "$why: ${repr(path)}" }
+        },
+        std.Malformed { at } => fail Problem { message: "invalid UTF-8 at $at" }
+    }
+}
+fn keys(v: std.json.Value) -> Vec<str> {
+    let out = Vec.new<str>()
+    if v is .Object { keys: names, .. } {
+        for i in 0..names.len() { out.push(names.get(i).clone()) }
+    }
+    out
+}
+fn array(items: Vec<str>) -> str { "[${std.text.join(items,",")}]" }
+fn object(pairs: Vec<str>) -> str {
+    let out = "{"
+    for i in 0..pairs.len() {
+        if i%2 == 0 {
+            if i > 0 { out.push(",") }
+            out.push(q(pairs[i]))
+            out.push(":")
+        } else { out.push(pairs[i]) }
+    }
+    out.push("}")
+    out
+}
+fn issue(code: str, message: str, details: Vec<str>) -> str {
+    let pairs: Vec<str> = ["code", q(code), "message", q(message)]
+    for item in details { pairs.push(item.clone()) }
+    object(pairs)
+}
+fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let s = read(path)?
+    try { std.json.Value.parse(s)? } catch {
+        std.json.Bad { .. } => {
+            let at = 0u64
+            let prev = 0u8
+            while at < s.len() && s.byte(at) <= 32 { at += 1 }
+            if at < s.len() && s.byte(at) == 123 {
+                prev = 123
+                at += 1
+                while at < s.len() && s.byte(at) <= 32 { at += 1 }
+            }
+            let reason = if prev == 123 { "Expecting property name enclosed in double quotes" } else { "Expecting value" }
+            let lines = piece(s,0,at).split("\n")
+            fail Problem { message: "$reason: line ${lines.len()} column ${lines[lines.len()-1].len()+1} (char $at)" }
+        }
+    }
+}

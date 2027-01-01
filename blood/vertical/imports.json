@@ -1,0 +1,50 @@
+{
+  "alert-stub": [
+    "conductor_orca._blood",
+    "conductor_orca._command",
+    "conductor_orca._native",
+    "conductor_orca._readings",
+    "conductor_orca.cli_quota",
+    "conductor_orca.common",
+    "conductor_orca.picker",
+    "conductor_orca.quota"
+  ],
+  "gate-preview": [
+    "conductor_orca._blood",
+    "conductor_orca._command",
+    "conductor_orca._native",
+    "conductor_orca._readings",
+    "conductor_orca.cli_quota",
+    "conductor_orca.common",
+    "conductor_orca.devin",
+    "conductor_orca.quota",
+    "conductor_orca.reserve_override",
+    "conductor_orca.routing"
+  ],
+  "pick": [
+    "conductor_orca._blood",
+    "conductor_orca._command",
+    "conductor_orca._native",
+    "conductor_orca._readings",
+    "conductor_orca.common",
+    "conductor_orca.picker"
+  ],
+  "report": [
+    "conductor_orca._blood",
+    "conductor_orca._command",
+    "conductor_orca._native",
+    "conductor_orca.common",
+    "conductor_orca.report",
+    "conductor_orca.schema",
+    "conductor_orca.scope"
+  ],
+  "report-many": [
+    "conductor_orca._blood",
+    "conductor_orca._command",
+    "conductor_orca._native",
+    "conductor_orca.common",
+    "conductor_orca.report",
+    "conductor_orca.schema",
+    "conductor_orca.scope"
+  ]
+}

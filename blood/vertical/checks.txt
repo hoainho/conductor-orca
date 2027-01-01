@@ -1,7 +1,7 @@
 {
   "passed": 42,
   "groups": 7,
-  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/vertical/fresh-s2iQ4YQJ/.scratch/candidate-v9ly33pg/toolkit/bin",
+  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/vertical/fresh-YDUd0RWX/.scratch/candidate-g9v6y51g/toolkit/bin",
   "python": "3.12.0",
   "os": "Darwin",
   "kernel": "27.2.0",
@@ -11,7 +11,7 @@
 {
   "passed": 42,
   "groups": 7,
-  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/vertical/fresh-s2iQ4YQJ/.scratch/candidate-v9ly33pg/toolkit/native-bin",
+  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/vertical/fresh-YDUd0RWX/.scratch/candidate-g9v6y51g/toolkit/native-bin",
   "python": "3.12.0",
   "os": "Darwin",
   "kernel": "27.2.0",
@@ -95,13 +95,17 @@ Jev agreement {'pairs': 1, 'agreement': 1.0} bad duration exit 2
 fault_cases
 complete paths 12 injected failures 113
 Git batch codec cases 7
+state_cases
+compatibility 11 ledger transitions matched
+bin 11 ledger transitions matched
+native-bin 11 ledger transitions matched
 test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
 test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... ok
 test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... ok
 test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
 
 ----------------------------------------------------------------------
-Ran 4 tests in 3.236s
+Ran 4 tests in 3.694s
 
 OK
 test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
@@ -110,6 +114,9 @@ test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.Dai
 test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
 
 ----------------------------------------------------------------------
-Ran 4 tests in 3.209s
+Ran 4 tests in 3.941s
 
 OK
+relocated direct, symlink and runpy help matched without writes 24
+bin 9 installer, wrapper and recovery observations matched
+native-bin 9 installer, wrapper and recovery observations matched

@@ -1,0 +1,136 @@
+namespace conductor
+
+fn type_name(v: std.json.Value) -> str {
+    if v.is_object() { return "dict" }
+    if v.is_array() { return "list" }
+    if v.is_str() { return "str" }
+    if v.is_bool() { return "bool" }
+    if v.is_number() {
+        let s = v.encode()
+        if s.contains(".") || s.contains("e") || s.contains("E") { return "float" }
+        return "int"
+    }
+    "NoneType"
+}
+fn describes(v: std.json.Value, t: str) -> bool {
+    match t {
+        "object" => v.is_object(), "array" => v.is_array(), "string" => v.is_str(),
+        "number" => v.is_number(), "integer" => type_name(v) == "int",
+        "boolean" => v.is_bool(), "null" => v.is_null(), _ => false
+    }
+}
+fn py(v: std.json.Value) -> str {
+    if v.is_str() { return repr(text(v)) }
+    if v.is_null() { return "None" }
+    if v.is_bool() { return if v.as_bool() ?? false { "True" } else { "False" } }
+    if v.is_array() {
+        let parts = Vec.new<str>()
+        for i in 0..v.len() { parts.push(py(elem(v,i))) }
+        return "[${std.text.join(parts,", ")}]"
+    }
+    if v.is_object() {
+        let parts = Vec.new<str>()
+        for k in keys(v) { parts.push("${repr(k)}: ${py(val(v,k))}") }
+        return "{${std.text.join(parts,", ")}}"
+    }
+    v.encode()
+}
+
+fn schema_walk(v: std.json.Value, schema: std.json.Value, root: std.json.Value, path: str, mut errors: Vec<str>) needs { Codec } {
+    let reference = field(schema,"$$ref")
+    if reference.starts_with("#/") {
+        let branch = root.clone()
+        for k in after(reference,2).split("/") { branch = val(branch,k) }
+        schema_walk(v,branch,root,path,mut errors)
+        return
+    }
+    let t = val(schema,"type")
+    if !t.is_null() {
+        let types: Vec<str> = if t.is_array() { strings(t) } else { [text(t)] }
+        let ok = false
+        for name in types { if describes(v,name) { ok = true } }
+        if !ok {
+            errors.push("$path: expected ${std.text.join(types,"|")}, got ${type_name(v)}")
+            return
+        }
+    }
+    if schema.get_view("const").is_some() && v != val(schema,"const") {
+        errors.push("$path: must equal ${py(val(schema,"const"))}")
+    }
+    let choices = val(schema,"enum")
+    if choices.is_array() {
+        let ok = false
+        for i in 0..choices.len() { if v == elem(choices,i) { ok = true } }
+        if !ok { errors.push("$path: ${py(v)} not in ${py(choices)}") }
+    }
+    for key in ["oneOf","anyOf"] {
+        let variants = val(schema,key)
+        if variants.is_array() {
+            let hits = 0u64
+            for i in 0..variants.len() {
+                let messages = Vec.new<str>()
+                schema_walk(v,elem(variants,i),root,path,mut messages)
+                if messages.is_empty() { hits += 1 }
+            }
+            if key == "oneOf" && hits != 1 { errors.push("$path: must match exactly one of oneOf") }
+            if key == "anyOf" && hits < 1 { errors.push("$path: must match at least one of anyOf") }
+        }
+    }
+    if v.is_str() {
+        let minimum = val(schema,"minLength").as_u64() ?? 0
+        let pattern = field(schema,"pattern")
+        let count = 0u64
+        for _c in text(v).chars() { count += 1 }
+        if count < minimum { errors.push("$path: shorter than $minimum") }
+        if pattern != "" && !matches(pattern,text(v)) { errors.push("$path: ${py(v)} does not match $pattern") }
+    }
+    if v.is_number() && val(schema,"minimum").is_number() {
+        let minimum = val(schema,"minimum")
+        if (v.as_f64() ?? 0.0) < (minimum.as_f64() ?? 0.0) { errors.push("$path: ${py(v)} below minimum ${py(minimum)}") }
+    }
+    if v.is_array() {
+        let minimum = val(schema,"minItems").as_u64() ?? 0
+        if v.len() < minimum { errors.push("$path: fewer than $minimum items") }
+        if val(schema,"uniqueItems").as_bool() ?? false {
+            let seen = Set.new<str>()
+            for i in 0..v.len() { let _ = seen.insert(elem(v,i).encode()) }
+            if seen.len() != v.len() { errors.push("$path: items are not unique") }
+        }
+        let items = val(schema,"items")
+        if items.is_object() {
+            for i in 0..v.len() { schema_walk(elem(v,i),items,root,"$path[$i]",mut errors) }
+        }
+    }
+    if v.is_object() {
+        let minimum = val(schema,"minProperties").as_u64() ?? 0
+        if v.len() < minimum { errors.push("$path: fewer than $minimum properties") }
+        for key in strings(val(schema,"required")) {
+            if v.get_view(key).is_none() { errors.push("$path: missing required ${repr(key)}") }
+        }
+        let deps = val(schema,"dependentRequired")
+        for key in keys(deps) {
+            if v.get_view(key).is_some() {
+                for required in strings(val(deps,key)) {
+                    if v.get_view(required).is_none() {
+                        errors.push("$path: missing required ${repr(required)} (required by ${repr(key)})")
+                    }
+                }
+            }
+        }
+        let props = val(schema,"properties")
+        let extra = val(schema,"additionalProperties")
+        for key in keys(v) {
+            let p = "$path.$key"
+            if props.get_view(key).is_some() { schema_walk(val(v,key),val(props,key),root,p,mut errors) }
+            else if extra.is_object() { schema_walk(val(v,key),extra,root,p,mut errors) }
+            else if !(extra.as_bool() ?? true) { errors.push("$p: unexpected property") }
+        }
+    }
+}
+fn validate(v: std.json.Value, raw: str) -> Vec<str> needs { Codec } {
+    let errors = Vec.new<str>()
+    let schema = parsed(raw)
+    assert schema.is_object()
+    schema_walk(v,schema,schema,"$$",mut errors)
+    errors
+}
