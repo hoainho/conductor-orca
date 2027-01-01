@@ -11,7 +11,7 @@ fn seat_key(id:str,key:str) -> str {
 fn weekly_empty(status:str,used:std.json.Value) -> bool {
     status=="exhausted" || status=="overage" || num(used)>=1.0
 }
-struct SeatWeek { at:f64,reset:f64,left:f64,balance:std.json.Value }
+struct SeatWeek { at:f64,reset:f64,left:f64,balance:std.json.Value,live:bool=false }
 struct SeatReports { reports:Vec<std.json.Value>,ids:Vec<Vec<str>>,claims:Map<str,str>,conflict:Set<str> }
 fn seat_claims(raw:std.json.Value,inventory:std.json.Value,now:f64) -> SeatReports {
     let result=SeatReports { reports:[],ids:[],claims:Map.new<str,str>(),conflict:Set.new<str>() }
@@ -111,8 +111,14 @@ fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> Meter
             let left=num(remaining)
             let reset=num(val(w,"resetsAt"))/1000.0
             if !remaining.is_number() || left<0.0 || left>1.0 || reset<=now { continue }
-            if s.weeks.lookup(key) is .Some(old) && (old.at>at || (old.at==at && (old.left<left || (old.left==left && old.reset<=reset)))) { continue }
-            s.weeks.insert(key.clone(),SeatWeek { at,reset,left,balance:balance.clone() })
+            if s.weeks.lookup(key) is .Some(old) {
+                if old.at>at { continue }
+                if old.at==at && (std.f64.abs(old.left-left)>1e-9 || old.reset!=reset) {
+                    let _=s.denied.insert(key.clone())
+                    continue
+                }
+            }
+            s.weeks.insert(key.clone(),SeatWeek { at,reset,left,balance:balance.clone(),live:true })
         }
         if blocked {
             if s.blocked.lookup(key) is .Some(prev) && prev>at { continue }
@@ -165,7 +171,7 @@ fn observe_stops(raw:std.json.Value,id:str) -> bool needs { Codec,std.sys.Env,st
     }
     let file=quota_database()
     let inventory=metadata_query(file,"SELECT c.id AS id,c.disabled_cause IS NOT NULL AS disabled,MAX(b.blocked_until_ms) AS until_ms FROM auth_credentials c LEFT JOIN auth_credential_blocks b ON b.credential_id=c.id AND b.provider_key IN (c.provider,c.provider || ':' || c.credential_type) WHERE c.provider='devin' AND c.credential_type IN ('oauth','api_key') GROUP BY c.id")
-    let s=seat_measurements(seat_claims(raw,inventory,now),seat_history(file,now),now)
+    let s=seat_measurements(seat_claims(quota_snapshot(raw,now,""),inventory,now),seat_history(file,now),now)
     let old=val(state,"devin_meter")
     if !old.is_object() { old=parsed("{}") }
     let meter=seat_meter(s,old,now,"")

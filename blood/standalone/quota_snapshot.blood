@@ -1,0 +1,204 @@
+namespace conductor
+
+// An account can be reported under multiple credentials. Use typed aliases so
+// an account number and a credential number are never the same identifier.
+fn quota_id(v:std.json.Value) -> str {
+    if v.is_str() { return text(v).trim().clone() }
+    if type_name(v)=="int" && num(v)>0.0 { return v.encode() }
+    ""
+}
+fn quota_email(row:std.json.Value) -> str {
+    let email=field(val(row,"metadata"),"email").trim().lower()
+    if email=="" || field(row,"provider")=="devin" { return "" }
+    array([q(field(row,"provider")),q("email:$email")])
+}
+fn quota_aliases(row:std.json.Value) -> Vec<str> {
+    let meta=val(row,"metadata")
+    let aliases=Vec.new<str>()
+    let account=quota_id(val(meta,"accountId"))
+    let key=field(meta,"accountKey")
+    if account!="" { aliases.push("account:$account") }
+    if key.starts_with("account:") && key.len()>8 { aliases.push(key.clone()) }
+    let ids=val(meta,"credentialIds")
+    for i in 0..ids.len()+1 {
+        if i>0 && !ids.is_array() { break }
+        let id=quota_id(if i==0 { val(meta,"credentialId") } else { elem(ids,i-1) })
+        if id!="" { aliases.push("credential:$id") }
+    }
+    aliases
+}
+fn quota_root(parents:Vec<u64>,index:u64) -> u64 {
+    let i=index
+    while parents[i]!=i { i=parents[i] }
+    i
+}
+// Conflicting observations are unavailable, never a measured zero. In
+// particular, neither a missing week nor history can prove an exception.
+fn quota_unknown(row:std.json.Value) -> std.json.Value {
+    let meta=update_json(val(row,"metadata"),["allowed","false"])
+    parsed(update_json(row,["metadata",meta,"limits","[]","fetchedAt","null"]))
+}
+fn quota_signature(row:std.json.Value) -> str {
+    let meta=val(row,"metadata")
+    let limits=val(row,"limits")
+    let values=Vec.new<str>()
+    for i in 0..limits.len() { values.push(canonical_json(elem(limits,i))) }
+    values.sort()
+    array([val(meta,"allowed").encode(),val(meta,"limitReached").encode(),val(meta,"overageBalanceUsd").encode(),
+           val(meta,"source").encode(),val(row,"status").encode(),array(values)])
+}
+// A credential list is attested only by the current observations of this
+// seat. Never transfer old credentials to a later, partial refresh.
+fn quota_seat(latest:std.json.Value,group:Vec<std.json.Value>) -> std.json.Value {
+    let meta=val(latest,"metadata")
+    let seat=seat_key(field(meta,"accountId"),field(meta,"accountKey"))
+    if seat=="" || seat=="!" { return latest.clone() }
+    let ids=Vec.new<str>()
+    for row in group {
+        if num(val(row,"fetchedAt"))!=num(val(latest,"fetchedAt")) { continue }
+        let m=val(row,"metadata")
+        if seat_key(field(m,"accountId"),field(m,"accountKey"))!=seat { continue }
+        let aliases=val(m,"credentialIds")
+        for i in 0..aliases.len()+1 {
+            if i>0 && !aliases.is_array() { break }
+            let id=if i==0 { val(m,"credentialId") } else { elem(aliases,i-1) }
+            if type_name(id)=="int" && num(id)>0.0 { ids.push(id.encode()) }
+        }
+    }
+    parsed(update_json(latest,["metadata",update_json(meta,["credentialIds",array(unique_sorted(ids))])]))
+}
+// A partial refresh cannot inherit access, reset or a missing window from an
+// older sample. Keep the legacy standalone format for non-overlapping reports.
+fn quota_windows(row:std.json.Value,now:f64,overlap:bool,short:bool) -> bool {
+    let limits=val(row,"limits")
+    let weekly=false
+    let seen=Map.new<str,str>()
+    let has_short=false
+    for i in 0..limits.len() {
+        let lim=elem(limits,i)
+        let w=val(lim,"window")
+        let scope=val(lim,"scope")
+        let id=setting_or_default(field(w,"id"),field(scope,"windowId"))
+        let week=id=="7d" || id=="1w"
+        if !week && id!="5h" { continue }
+        let left=val(val(lim,"amount"),"remainingFraction")
+        let reset=val(w,"resetsAt")
+        let key=array([q(id),q(field(lim,"id")),canonical_json(scope)])
+        let value=array([left.encode(),reset.encode(),val(lim,"status").encode()])
+        if seen.lookup(key) is .Some(prev) && prev!=value { return false }
+        seen.insert(key,value)
+        if overlap && (!probability(left) || ((week || !reset.is_null()) && num(reset)/1000.0<=now)) { return false }
+        if id=="5h" { has_short=true }
+        if week && field(scope,"tier")!="fable" && !field(lim,"id").ends_with(":fable") { weekly=true }
+    }
+    !overlap || (weekly && (!short || has_short))
+}
+fn quota_latest(group:Vec<std.json.Value>,now:f64) -> std.json.Value {
+    let latest=group[0].clone()
+    let at=0.0
+    let conflict=false
+    let account=""
+    let short=false
+    let ttl=if field(latest,"provider")=="devin" { 900.0 } else { 300.0 }
+    for row in group {
+        for alias in quota_aliases(row) {
+            if !alias.starts_with("account:") { continue }
+            if account!="" && account!=alias { return quota_unknown(row) }
+            account=alias.clone()
+        }
+        if group.len()==1 { break }
+        let time=val(row,"fetchedAt")
+        let t=num(time)/1000.0
+        if !time.is_number() || t<=0.0 || t>now { return quota_unknown(row) }
+        if t<now-ttl { continue }
+        let limits=val(row,"limits")
+        for i in 0..limits.len() {
+            let lim=elem(limits,i)
+            if setting_or_default(field(val(lim,"window"),"id"),field(val(lim,"scope"),"windowId"))=="5h" { short=true }
+        }
+        if t>at {
+            latest=row.clone()
+            at=t
+            conflict=false
+        } else if t==at {
+            if quota_signature(latest)!=quota_signature(row) { conflict=true }
+            if canonical_json(row)<canonical_json(latest) { latest=row.clone() }
+        }
+    }
+    let meta=val(latest,"metadata")
+    for flag in ["allowed","limitReached"] {
+        if meta.get_view(flag).is_some() && val(meta,flag).as_bool().is_none() { return quota_unknown(latest) }
+    }
+    let overlap=group.len()>1
+    if conflict || (overlap && at==0.0) || !quota_windows(latest,now,overlap,short) { return quota_unknown(latest) }
+    if overlap && field(latest,"provider")=="devin" { return quota_seat(latest,group) }
+    latest
+}
+fn quota_snapshot(raw:std.json.Value,now:f64,selector:str) -> std.json.Value {
+    let reports=val(raw,"reports")
+    let rows=Vec.new<std.json.Value>()
+    let parents=Vec.new<u64>()
+    let owners=Map.new<str,u64>()
+    let fallback=Set.new<str>()
+    let outside=Set.new<u64>()
+    for i in 0..reports.len() {
+        let row=elem(reports,i)
+        let limits=val(row,"limits")
+        let scoped=Vec.new<str>()
+        let global=false
+        for j in 0..limits.len() {
+            let limit=elem(limits,j)
+            let scope=val(val(limit,"scope"),"selector")
+            let general=scope.is_null() || (scope.is_str() && text(scope)=="")
+            if general { global=true }
+            if (selector=="" && general) || (selector!="" && text(scope)==selector) { scoped.push(limit.encode()) }
+        }
+        // An unrelated selector cannot replace a matching reading. Still
+        // account for seats with no matching evidence in exhaustion checks.
+        if limits.len()>0 && scoped.is_empty() && !(global && access_denied(val(row,"metadata"))) {
+            let _=outside.insert(rows.len())
+        }
+        if scoped.len()!=limits.len() { set_field(mut row,"limits",array(scoped)) }
+        // A shared email is not enough to collapse two known account IDs.
+        let m=val(row,"metadata")
+        if quota_id(val(m,"accountId"))=="" {
+            let key=field(m,"accountKey")
+            if key.starts_with("account:") && key.len()>8 {
+                set_field(mut row,"metadata",update_json(m,["accountId",q(after(key,8))]))
+            } else if quota_email(row)!="" { let _=fallback.insert(quota_email(row)) }
+        }
+        rows.push(row)
+    }
+    for n in 0..rows.len() {
+        let row=rows[n].clone()
+        // Join transitive matches too, e.g. an account-only and a credential-
+        // only row linked by a third report. Anonymous observations stay separate.
+        parents.push(n)
+        let keys=Vec.new<str>()
+        for alias in quota_aliases(row) { keys.push(array([q(field(row,"provider")),q(alias)])) }
+        let email=quota_email(row)
+        if fallback.contains(email) { keys.push(email) }
+        for key in keys {
+            if owners.lookup(key) is .Some(prev) {
+                let root=quota_root(parents,prev)
+                let current=quota_root(parents,n)
+                if root<current { parents[current]=root } else { parents[root]=current }
+            } else { owners.insert(key.clone(),n) }
+        }
+    }
+    let groups=Vec.new<Vec<std.json.Value>>()
+    for _ in rows { groups.push([]) }
+    for i in 0..rows.len() {
+        if !outside.contains(i) {
+            let root=quota_root(parents,i)
+            groups[root].push(rows[i].clone())
+        }
+    }
+    let output=Vec.new<str>()
+    for i in 0..groups.len() {
+        if parents[i]!=i { continue }
+        let row=if groups[i].is_empty() { quota_unknown(rows[i]) } else { quota_latest(groups[i],now) }
+        output.push(row.encode())
+    }
+    parsed(object(["reports",array(output)]))
+}

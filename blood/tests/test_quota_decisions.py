@@ -133,6 +133,184 @@ class Decisions(unittest.TestCase):
         self.assertIsNone(decision["target"])
         self.assertNotIn("reserve_override", decision)
 
+    def observation(self, left, age=0, provider="openai-codex", short=0.9, **metadata):
+        row = report(provider, left, **metadata)
+        row["fetchedAt"] -= age * 1000
+        if short is not None:
+            row["limits"].append(limit(provider, short, "5h"))
+        return row
+
+    def verbose_gate(self, role="review", current=ASTRA, *options):
+        r = self.cli("quota-gate", "--role", role, "--family", "gpt", "--current", current, "--task", "test",
+                     "--boundary", "--dry-run", "--no-notify", "--usage-file", "usage", "--verbose", *options)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def check_native(self, rows, expected):
+        self.reports(*rows, report("devin", 0, allowed=False), report("anthropic", 0, allowed=False))
+        for role, current in [("plan", ASTRA), ("implement", SOL)]:
+            for option in ["--native-only", "--pin-current"]:
+                with self.subTest(role=role, option=option):
+                    d = self.verbose_gate(role, current, option)
+                    self.assertEqual(d["action"], "wait" if expected is None else "continue", d)
+                    self.assertNotIn("reserve_override", d)
+        for args, code in [((), 2), (("--chain-order",), 4)]:
+            with self.subTest(picker=args):
+                r = self.cli("pick", "personal", "review", "--against", "devin/claude-sonnet-5-5:high", "--json", *args)
+                self.assertEqual(r.returncode, code if expected is None else 0, r.stdout + r.stderr)
+                if expected is not None:
+                    selected = json.loads(r.stdout)
+                    self.assertEqual((selected["provider"], selected["remaining"]), ("openai-codex", expected))
+
+    def test_overlap_denied_and_recovered(self):
+        old = self.observation(.78, 2, accountId="A", credentialId=1, allowed=True)
+        denied = self.observation(.80, accountId="A", credentialId=1, allowed=False)
+        for rows in [(old, denied), (denied, old)]:
+            self.check_native(rows, None)
+            self.check_native((*rows, self.observation(.57, accountId="B", credentialId=2)), .57)
+        for age in (2, 301):
+            previous = dict(denied, fetchedAt=(NOW - age) * 1000)
+            latest = self.observation(.66, accountId="A", credentialId=1, allowed=True)
+            self.check_native((previous, latest, latest), .66)
+            self.check_native((latest, previous), .66)
+
+    def test_overlap_unordered_and_incomplete(self):
+        current = self.observation(.78, accountId="A", allowed=True)
+        previous = dict(current, fetchedAt=(NOW - 2) * 1000)
+        for other in [dict(current, metadata=dict(accountId="A", allowed=False)),
+                      self.observation(.67, accountId="A"), dict(current, fetchedAt="unknown"),
+                      dict(current, fetchedAt=(NOW + 1) * 1000)]:
+            with self.subTest(other=other):
+                self.check_native((other, current), None)
+        for limits in ([], current["limits"][1:], [limit("openai-codex", 1.1)]):
+            with self.subTest(limits=limits):
+                self.check_native((previous, dict(current, limits=limits)), None)
+        self.check_native((current, dict(current, limits=current["limits"][::-1])), .78)
+
+    def test_overlap_identity_and_scope(self):
+        old = self.observation(.78, 2, accountId="A", credentialId=1, email="a@example.invalid")
+        for identity in (dict(accountId="A", credentialId=2), dict(credentialId=1),
+                         dict(email="A@example.invalid"), dict(accountKey="account:A")):
+            with self.subTest(identity=identity):
+                self.check_native((old, self.observation(.80, limitReached=True, **identity)), None)
+        bridge = self.observation(.55, 1, credentialId=1, accountId="A")
+        self.check_native((self.observation(.79, 2, credentialId=1), self.observation(.8, allowed=False, accountId="A"), bridge), None)
+        scoped = self.observation(.84, accountId="A", credentialId=1)
+        for entry in scoped["limits"]:
+            entry["scope"] = {"selector": "openai-codex/another"}
+        self.check_native((old, scoped), .78)
+        denied = self.observation(.80, accountId="A", allowed=False)
+        self.check_native((denied, scoped), None)
+        self.reports(old, report("anthropic", .77, accountId="A", credentialId=1, allowed=False))
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--native-only")["action"], "continue")
+
+    def test_overlap_override_requires_latest_complete_readings(self):
+        self.assertEqual(self.add().returncode, 0)
+        grant = self.file.read_bytes()
+        spent = self.observation(0, accountId="A")
+        old = self.observation(.78, 2, accountId="A")
+        seat = self.observation(.08, provider="devin", credentialId=101)
+        previous = self.observation(.76, 2, provider="devin", credentialId=101, allowed=False)
+        for rows in [(old, spent, previous, seat), (seat, previous, spent, old)]:
+            self.reports(*rows, report("anthropic", .87))
+            self.assertEqual(self.gate().get("reserve_override"), "7/e42")
+        for conflict in [dict(spent, fetchedAt="bad"), dict(spent, limits=[]),
+                         self.observation(.8, accountId="A"), dict(seat, limits=[]),
+                         self.observation(.1, provider="devin", credentialId=101),
+                         dict(seat, metadata=dict(credentialId=101, allowed=False))]:
+            with self.subTest(conflict=conflict):
+                self.reports(spent, seat, conflict, report("anthropic", .87))
+                self.waits()
+        scoped = self.observation(.71, accountId="B")
+        for entry in scoped["limits"]:
+            entry["scope"] = {"selector": "openai-codex/another"}
+        self.reports(spent, seat, scoped, report("anthropic", .87))
+        self.waits()
+        self.reports(spent, seat, dict(scoped, metadata=dict(accountId="A")), report("anthropic", .87))
+        self.assertEqual(self.gate().get("reserve_override"), "7/e42")
+        self.assertEqual(self.file.read_bytes(), grant)
+
+    def test_overlap_devin_effective_floor(self):
+        with sqlite3.connect(self.root / "agent.db") as db:
+            db.execute("INSERT INTO auth_credentials VALUES(102,'devin','oauth',NULL)")
+        one = report("devin", .8, credentialId=101)
+        for left, flags, stale in [(.7, dict(allowed=False), True), (.7, dict(limitReached=True), True),
+                                   (.08, {}, True), (.15, {}, True), (.151, {}, False), (.70, {}, False)]:
+            with self.subTest(left=left, flags=flags):
+                two = report("devin", left, credentialId=102, **flags)
+                self.reports(report("openai-codex", 0), report("anthropic", .87), one, two)
+                d = self.verbose_gate()
+                self.assertEqual(d["detail"]["credential_id"], 101)
+                self.assertEqual(d.get("devin_stale_credentials"), [102] if stale else None)
+        self.seed()
+        for left in (.05, .051):
+            self.reports(report("openai-codex", 0), report("anthropic", .87),
+                         report("devin", .08, credentialId=101), report("devin", left, credentialId=102))
+            d = self.verbose_gate()
+            if left == .05:
+                self.assertEqual(d["action"], "wait")
+                self.assertNotIn("reserve_override", d)
+            else:
+                self.assertEqual(d["reserve_override"], "7/e42")
+                self.assertNotIn("devin_stale_credentials", d)
+
+    def test_overlap_shared_email_and_tied_windows(self):
+        old = self.observation(.78, age=2, accountId="A", credentialId=1, email="team@example.invalid")
+        other = self.observation(.85, accountId="B", credentialId=2, email="team@example.invalid", allowed=False)
+        self.check_native((old, other), .78)
+        bad = self.observation(.71, accountId="A", credentialId=1)
+        bad["limits"].append(limit("openai-codex", .68))
+        self.check_native((old, bad), None)
+
+    def test_overlap_alert_and_freshness(self):
+        current = self.observation(.68, accountId="A")
+        old = self.observation(.08, 2, accountId="A")
+        for rows in [(old, current), (current, old)]:
+            self.reports(*rows)
+            r = self.cli("quota-alert", "--print", "--usage-file", "usage")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            alert = json.loads(r.stdout)
+            self.assertEqual(list(alert["left"].values()), [.68])
+            self.assertEqual(alert["low"], [])
+        self.reports(current, self.observation(.05, accountId="A"))
+        alert = json.loads(self.cli("quota-alert", "--print", "--usage-file", "usage").stdout)
+        self.assertIn("openai-codex", alert["unknown"])
+        self.assertEqual(alert["low"], [])
+        # A single stale native report retains the portable role policy.
+        self.reports(self.observation(.79, 301, accountId="A"), report("anthropic", .87))
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--native-only")["action"], "wait")
+        self.assertEqual(self.verbose_gate("implement", SOL, "--native-only")["action"], "continue")
+
+    def test_overlap_devin_aliases_and_recovery(self):
+        with sqlite3.connect(self.root / "agent.db") as db:
+            db.execute("INSERT INTO auth_credentials VALUES(102,'devin','oauth',NULL)")
+        self.seed()
+        one = report("devin", .08, accountId="D", credentialId=101)
+        two = report("devin", .08, accountId="D", credentialId=102)
+        for rows in [(one, two), (two, one)]:
+            self.reports(report("openai-codex", 0), report("anthropic", .87), *rows)
+            d = self.gate()
+            self.assertEqual(d.get("reserve_override"), "7/e42")
+            self.assertNotIn("devin_stale_credentials", d)
+        previous = self.observation(.08, 2, "devin", credentialId=101, accountId="D", credentialIds=[101, 102])
+        denial = self.observation(.74, provider="devin", credentialId=102, allowed=False)
+        for rows in [(previous, denial), (denial, previous)]:
+            self.reports(report("openai-codex", 0), report("anthropic", .87), *rows)
+            self.waits()
+
+    def test_overlap_partial_history_is_not_an_exception(self):
+        with sqlite3.connect(self.root / "agent.db") as db:
+            db.execute("CREATE TABLE usage_history(id, provider, limit_id, account_key, used_fraction, resets_at, recorded_at)")
+            db.execute("INSERT INTO usage_history VALUES(1,'devin','devin:quota:weekly','account:D',.92,?,?)",
+                       ((NOW + 5 * 86400) * 1000, (NOW - 30) * 1000))
+        self.seed()
+        row = report("devin", .08, credentialId=101, accountId="D")
+        for limits in ([], [limit("devin", .9, "5h")]):
+            self.reports(report("openai-codex", 0), report("anthropic", .87), dict(row, limits=limits))
+            self.waits()
+        self.reports(report("openai-codex", 0), report("anthropic", .87), row)
+        self.assertEqual(self.gate().get("reserve_override"), "7/e42")
+
     def test_denial_reproduction(self):
         self.waits()
         self.pages(page(event(DENIAL)))

@@ -1,11 +1,11 @@
 namespace conductor
 
-struct Sweep { account:str="",min:Map<str,f64>,margin:f64=0.0 }
+struct Sweep { account:str="",min:Map<str,f64> }
 fn gate_sweep(mut g:Gate,req:GateRequest) -> Sweep {
     let cfg=val(g.cfg,"devin_sweep")
     let floor=num(val(cfg,"floor_left"))
     let minimum=if req.admission { std.f64.max(floor,val(cfg,"entry_margin").as_f64() ?? 0.01) } else { floor }
-    let result=Sweep { min:Map.new<str,f64>(),margin:minimum }
+    let result=Sweep { min:Map.new<str,f64>() }
     if req.role=="chore" || !strings(val(cfg,"families")).contains(req.family) { return result }
     let latch=std.json.Value.Null
     let fallback=field(g.rules,"fallback_pool")
@@ -24,17 +24,27 @@ fn gate_sweep(mut g:Gate,req:GateRequest) -> Sweep {
     g.latch=latch
     result
 }
-fn gate_stale(g:Gate,floor:f64) -> Vec<i64> {
+// OMP can choose any active credential. A measured but ineligible peer is
+// just as unsafe for unpinned selection as an unmeasured one.
+fn gate_stale(g:Gate,s:Sweep,floor:f64,swept:bool) -> Vec<i64> {
     let stale=Vec.new<i64>()
-    let depleted=Vec.new<i64>()
+    let ineligible=Vec.new<i64>()
     let usable=false
+    let trigger=num(val(g.cfg,"window_5h_trigger"))
+    let peers=gate_pool(g.r,"devin")
     for key in g.r.active {
         let id=parsed(key).as_i64() ?? 0
         let .Some(w)=g.r.weeks.lookup(key) else { stale.push(id);continue }
-        if w.left==0.0 { depleted.push(id) }
-        if w.left>floor { usable=true }
+        let seat=g.r.seats.lookup(key) ?? ""
+        let margin=s.min.lookup(seat) ?? floor
+        let minimum=if swept { margin } else { std.f64.max(floor,margin) }
+        let blocked=g.r.stops.contains(key) || w.left<=minimum+1e-9
+        for a in peers.rows {
+            if a.id==seat && (a.used ?? -1.0)>=trigger-1e-9 { blocked=true }
+        }
+        if blocked { ineligible.push(id) } else { usable=true }
     }
-    if usable { for id in depleted { stale.push(id) } }
+    if usable { for id in ineligible { stale.push(id) } }
     stale.sort()
     stale
 }
@@ -120,7 +130,7 @@ fn gate_route(g:Gate,req:GateRequest,s:Sweep,floors:std.json.Value) -> GateRoute
     }
     if best<n {
         if req.share && req.boundary && (req.family=="gpt" || req.family=="claude") && !g.low && dev.devin &&
-            dev.model==req.key && statuses[best].known && ds.known && ds.reason=="" && gate_stale(g,gate_reserve(g)).is_empty() {
+            dev.model==req.key && statuses[best].known && ds.known && ds.reason=="" && gate_stale(g,s,gate_reserve(g),false).is_empty() {
             if gate_headroom(g,native[best]) is .Some(x) && gate_headroom(g,dev) is .Some(y) && y>x+1e-9 {
                 return choose_gate(dev,"devin_share",flags,ds.account,true)
             }

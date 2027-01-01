@@ -41,7 +41,7 @@ fn omp_registry(path:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,s
     }
 }
 fn omp_quota(usage:std.json.Value,sel:str,cfg:std.json.Value,now:f64) -> str fails { DispatchError } {
-    let reports=val(usage,"reports")
+    let reports=val(quota_snapshot(usage,now,sel),"reports")
     let unknown=DispatchError { code:3,message:"exact selector quota unavailable: exact selector quota unknown: $sel" }
     if usage.is_null() { fail DispatchError { code:3,message:"exact selector quota unavailable: exact selector quota unknown; scoped OMP usage unavailable" } }
     let found=false
@@ -90,4 +90,27 @@ fn dispatch_exact(d:Dispatch,path:str) -> str needs { Codec,std.sys.Fs,std.sys.E
     let block=omp_quota(usage,d.selected,val(d.rules,"pacing"),t)?
     if block!="" { fail DispatchError { code:if block=="exhausted" { 6u8 } else { 5u8 },message:"exact selector quota $block; fallback prohibited" } }
     binary
+}
+
+test "exact quota uses only the requested selector and current account observation" {
+    let sel="openai-codex/test:high"
+    let limits=Vec.new<str>()
+    for w in ["5h","7d"] {
+        limits.push(object(["scope",object(["selector",q(sel)]),"window",object(["id",q(w),"resetsAt","2000000"]),
+                            "amount",object(["remainingFraction","0.8"])]))
+    }
+    let cfg=parsed("{\"window_5h_trigger\":0.85,\"reserve\":0.15}")
+    let older=object(["provider",q("openai-codex"),"metadata",object(["accountId",q("A"),"allowed","false"]),
+                     "limits",array(limits),"fetchedAt","998000"])
+    let newer=older.replace("false","true").replace("998000","1000000")
+    let other=older.replace(sel,"openai-codex/another").replace("998000","1000000")
+    let cases:Vec<Vec<str>>=[[older.clone(),newer.clone(),other.clone()],[other.clone(),newer.clone(),older.clone()]]
+    for rows in cases {
+        let raw=parsed(object(["reports",array(rows)]))
+        assert (try { omp_quota(raw,sel,cfg,1000.0)?=="" } catch { DispatchError { .. }=>false })
+    }
+    for t in ["1000000","1001000"] {
+        let raw=parsed(object(["reports",array([newer.clone(),older.replace("998000",t)])]))
+        assert (try { omp_quota(raw,sel,cfg,1001.0)?!="" } catch { DispatchError { .. }=>true })
+    }
 }
