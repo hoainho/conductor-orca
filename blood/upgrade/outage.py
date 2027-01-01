@@ -1,6 +1,7 @@
 """Stop and restart only the NanoBrain child of this fresh synthetic environment."""
 from pathlib import Path
-import sys,os,time,subprocess,json,socket,tempfile,hashlib
+import sys,os,time,subprocess,json,socket,tempfile
+from contextlib import contextmanager
 sys.path.insert(0,str(Path(__file__).parent.resolve()))
 from run import Trial,row,snapshot,digest,HERE
 
@@ -11,7 +12,8 @@ def until(check,seconds=15):
         time.sleep(.05)
     return True
 
-def trial(pg,binary):
+@contextmanager
+def restartable(pg,binary):
     # Reuse the same isolated startup profile on restart. Only the parent sh
     # holding this child handle can stop it. No PID from outside the script.
     os.umask(0o077)
@@ -36,6 +38,12 @@ read -r action
         assert n.parent==Path('/private/tmp') and n.name.startswith('cbnb.')
         ok=lambda:(n/'brain.log').exists() and 'embed-queue' in (n/'brain.log').read_text()
         assert until(ok)
+        yield n,proc,ok
+    finally:
+        if proc.poll() is None:proc.terminate()
+        proc.wait(timeout=20)
+def trial(pg,binary):
+    with restartable(pg,binary) as (n,proc,ok):
         t=Trial(n,binary)
         project=t.tmp/'restart'
         t.old_install(t.old,project)
@@ -70,8 +78,6 @@ read -r action
         assert snapshot(mark/'state')==before
         return dict(binary=digest(binary),outage_s=delay,automatic=recovered,reconnect_to_vector_s=elapsed if recovered else None,
             offline_verify=reply['verdict'],state_unchanged=True,online_verify=verified['verdict'],status=status.get('memory'))
-    finally:
-        if proc.poll() is None:proc.terminate()
-        proc.wait(timeout=20)
+
 if __name__=='__main__':
     print(json.dumps(trial(Path(sys.argv[1]),Path(sys.argv[2])),indent=2))
