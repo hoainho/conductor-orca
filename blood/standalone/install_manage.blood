@@ -18,7 +18,13 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
         if !kind_of(path,.Dir) { return remove_install(site,false)? }
         let mark=std.os.DirFd.open_dir_nofollow(path)?
         defer std.os.DirFd.close_quiet(move mark)
-        return remove_install(site,removal_begin(site,mark)?)?
+        if !removal_begin(site,mark)? { return remove_install(site,false)? }
+        try { return remove_install(site,true)? }
+        catch {
+            std.sys.IoError { kind,path }=>fail Problem { message:"${run_io_message(kind,path)}. ${removal_advice(site,mark)}" },
+            std.os.Errno { code }=>fail Problem { message:"Removal stopped (errno $code). ${removal_advice(site,mark)}" },
+            Problem { message }=>fail Problem { message:"$message. ${removal_advice(site,mark)}" }
+        }
     }
     if status {
         let integrity=install_integrity(site)?
@@ -78,7 +84,7 @@ fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std
         let _=upgrade_stat(project,".conductor-orca",16384)?
         let mark=project.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move mark)
-        removal_guard(mark,sub)?
+        removal_guard(site,mark,sub)?
         if sweep_present(mark,"state")? {
             let _=upgrade_stat(mark,"state",16384)?
             let state=mark.open_dir_at_nofollow("state")?

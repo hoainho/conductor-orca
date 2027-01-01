@@ -55,7 +55,7 @@ For a main or v9 installation set OLD to the **original clean checkout at the re
 
 Already pulled in place? Stop writers. Exit 2 prevents a switch with no genuine old executable. Preserve the complete modified checkout and user edits offline. Arrange a clean clone of the exact recorded revision at the now-vacant original path, retaining original policy and OMP inputs. Never force a checkout, overwrite a working tree or delete state. Run historical verify, then use a **separate** Blood package as above.
 
-For adding memory to an intact compatible Blood installation, or resuming derived indexing, use `"$I" plan --target "$P"` followed by `"$I" install --target "$P"`. Saved inputs and the dedicated port are reused. Never use this as a substitute for recovering a mixed legacy switch.
+For adding records to an intact compatible Blood installation, or resuming derived indexing, use `"$I" plan --target "$P"` followed by `"$I" install --target "$P"`. Saved inputs and the dedicated port are reused. Never use this as a substitute for recovering a mixed legacy switch.
 
 ## Health, retry and rollback
 
@@ -84,7 +84,11 @@ If restoring from backup, first preserve the current project, metadata and post-
 
 For deliberate uninstall use the active checkout's `bin/conductor-install uninstall --target "$P"`. Project state, private memory and backup directories remain. Never commit or upload these files.
 
-During removal of an upgraded install, the installer renames `.blood-v1` to `.blood-removing` before unlinking files and retains the alternate as `.blood-retired-<inode>`. If the installer reports unfinished removal, keep writers paused and resume only the original uninstall from the same checkout. Older versions could leave `.blood-v1` with missing installation metadata. That state cannot establish removal intent. For ambiguous metadata or conflicting markers, stop, preserve all files and snapshots, and compare with a verified private backup with the owner. Never rename markers or install over the conflict.
+During removal of an upgraded install, the installer renames `.blood-v1` to `.blood-removing` before unlinking files and retains the alternate as `.blood-retired-<inode>`. An interrupted removal can leave commands missing. Keep writers paused and preserve the backups. Resolve the reported filesystem problem and check `"$I" plan --target "$P" --status` from the original Blood checkout. Only when it confirms unfinished removal and the owner still intends removal, resume with `"$I" uninstall --target "$P"` from that same checkout.
+
+**Ambiguous earlier installations.** Older Blood prototypes could leave `.blood-v1` without a live manifest or configuration after removal. This can also happen if Python uninstalls an older rollback that kept its alternate active. Neither supported Python installer creates that alternate by itself. Missing files alone cannot establish intent. For unknown or conflicting state, stop writers, preserve the entire current project and services separately, and review with the owner. Never rename markers, copy individual manifest files, reinstall over a conflict or assume uninstall should continue.
+
+Use the coordinated restore below with a verified backup from before the interruption, including the original toolkits at their recorded paths. Compare later ledger rows and user changes separately. On the isolated restored copy, use the exact recorded Blood checkout for status and verify. If the restored install is Python, verify with the recorded Python checkout. For an intact switched Blood installation, an owner-approved rollback requires the matching Blood and Python checkouts and a successful rollback plan. Verify again with Python. This recovers the recorded version only. If the backup, ownership, paths or checks cannot be confirmed, keep all copies and stop for manual recovery.
 
 ## Migrating reserve approvals
 
@@ -142,7 +146,7 @@ restore_tree profile "$PROFILE"
 
 5. Stop at any difference. Restore the toolkits and external inputs separately. Check identity, paths, versions, local-only settings and permissions before starting the restored PostgreSQL, matching provider and dedicated NanoBrain with embedding workers. With writers still paused, run the status and verify commands above and compare records and counts to the trusted snapshot. Rehearse a new synthetic append only on an isolated synthetic copy. Preserve and reconcile later writes separately with the owner before authorizing any cutover or resuming writers. No automatic database restore is performed.
 
-An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
+An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. A native installation with missing index and receipt also stops. Treat it as an incomplete restore. Use the separate upgrade procedure for a genuine main or v9 installation. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
 
 ## Scope
 

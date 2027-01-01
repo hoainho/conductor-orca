@@ -129,12 +129,11 @@ class Recovery(Trial):
         assert self.action('install', *self.up, online=True)['verdict']=='installed'
 
     def append(self, value):
-        # Avoid a detached refresh during the exact offline boundary checks.
-        self.env['ORCA_LEDGER'] = str(self.ledger)
-        try:
-            self.call(self.mark/'bin/ledger-append', '-', data=json.dumps(value), offline=True)
-        finally:
-            del self.env['ORCA_LEDGER']
+        # Explicit project ledgers now refresh too. Keep the real writer but
+        # deny its detached worker only for these offline interruption checks.
+        # ledger_checks.py exercises the unsuppressed automatic refresh.
+        self.call(self.mark/'bin/ledger-append', '-', data=json.dumps(value), offline=True,
+                  deny='(deny process-exec (regex #"/libexec/conductor-memory$"))')
 
     def refused(self):
         before = tree(self.project)
@@ -279,11 +278,29 @@ class Recovery(Trial):
         retired.rmdir()
         # Deny each next unlink, exercising every restart through the last one.
         for pos, path in enumerate(files + [manifest]):
-            self.action('uninstall', code=2, deny=f'(deny file-write-unlink (literal "{path}"))')
+            failure = self.action('uninstall', code=2, deny=f'(deny file-write-unlink (literal "{path}"))')
+            assert failure['verdict'] == 'refused' and str(path) in failure['error']
+            if path != manifest:
+                before = tree(self.project)
+                status = self.action('plan', '--status', code=2)
+                assert 'uninstall --target' in status['error'] and 'same checkout' in status['error']
+                assert 'missing' in status['error'] and failure['error'].endswith(status['error'])
+                assert tree(self.project) == before
+            else:
+                assert 'retry uninstall' not in failure['error']
             assert os.path.lexists(path)
             assert all(not os.path.lexists(p) for p in files[:pos])
             assert tree(self.state) == saved_state
             if pos == 1:
+                seal = self.mark/'.blood-removing/seal'
+                stamp = seal.read_bytes()
+                seal.write_bytes(stamp + b'conflict')
+                before = tree(self.project)
+                for op, args in [('plan', ['--status']), ('uninstall', [])]:
+                    conflict = self.action(op, *args, code=2)
+                    assert 'verified private backup' in conflict['error']
+                    assert 'retry uninstall' not in conflict['error'] and tree(self.project) == before
+                seal.write_bytes(stamp)
                 wrapper = self.mark/'bin/pick'
                 wrapper.rename(self.project/'saved-pick')
                 self.refused()
