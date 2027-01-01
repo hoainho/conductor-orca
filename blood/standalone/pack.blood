@@ -202,7 +202,7 @@ fn render_pack(header:str,rows:Vec<Candidate>,scored:bool,limit:i64,footer:str) 
         keep.push(rows[i].clone())
     }
     let out="$header\n"
-    for section in ["decision:Decisions and lessons","session:Similar past sessions","symbol:Symbols in scope","impact:Impact of files in scope"] {
+    for section in ["document:Project documents","decision:Decisions and lessons","session:Similar past sessions","symbol:Symbols in scope","impact:Impact of files in scope"] {
         let pieces=section.split(":")
         let started=false
         for hit in keep {

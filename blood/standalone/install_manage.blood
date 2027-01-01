@@ -21,8 +21,12 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
         return remove_install(site,removal_begin(site,mark)?)?
     }
     if status {
-        let result=index_install(site,true,true,opt(c,"--recall"))?
         let integrity=install_integrity(site)?
+        if c.opts.contains("--recall") { upgrade_check(integrity.trusted,"Untrusted project. Verify the installed checkout before requesting evidence.")? }
+        let result=index_install(site,true,true,opt(c,"--recall"))?
+        if field(parsed(result),"server_check")=="selected_only" {
+            return index_selected_reply(site,result,kind_of("$path/.blood-v1",.Dir))
+        }
         let ok=integrity.trusted && num(val(parsed(result),"pending"))==0.0
         return ops_status(site,result,ok,kind_of("$path/.blood-v1",.Dir))
     }

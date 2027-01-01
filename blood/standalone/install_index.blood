@@ -2,7 +2,7 @@ namespace conductor
 
 // Local, project-owned vector side index. No opaque strings from a ledger,
 // task, document or tool can enter a request. The provenance key is a digest.
-struct IndexRow { key:str,body:str,mutable_record:bool=false }
+struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,outcome:str="" }
 struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
 fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fails { Problem,Missing,std.os.Errno } {
     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
@@ -45,7 +45,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fai
                 work.duplicates+=1;continue
             }
             seen.insert(key.clone(),summary.clone())
-            work.rows.push(IndexRow { key,body:summary,mutable_record:!ledger })
+            work.rows.push(IndexRow { key,negative:index_negative(summary),body:summary,mutable_record:!ledger,outcome:if ledger { field(v,"outcome") } else { "" } })
             upgrade_check(work.rows.len()<=512,"more than 512 eligible summaries; leave installation unchanged and request a larger batch migration")?
         }
     }
@@ -132,7 +132,8 @@ fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.
     field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
 }
 struct IndexPlan { doc:std.json.Value,checkpoint:str="" }
-fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,filter:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,filter)? }
     let indexed=0u64
     let embedded=0u64
     let server=0u64
@@ -212,7 +213,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
         if !vec.is_null() {
             let dot=index_score(vec,query)?
             embedded+=1
-            if find && supported { index_candidate(mut choice,row,ws,dot) }
+            if find && supported { index_candidate(mut choice,row,ws,dot,filter) }
         }
     }
     let reason=index_decision(choice,find,supported,embedded==work.rows.len())
@@ -259,7 +260,9 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let port=requested.clone()
     let values=Vec.filled<f64>(512,0.0)
     let supported=index_suitable(query)
-    let model=index_model(if !supported { "Local project information" } else { query.clone() },mut values)?
+    let normalized=if supported { index_normalize(query)? } else { "Local project information" }
+    let model=index_model(normalized,mut values)?
+    let filter=index_constraint(normalized)
     let parent=sweep_parent(mark)?
     defer std.os.DirFd.close_quiet(move parent)
     let exists=sweep_present(parent,".conductor-orca")?
@@ -319,8 +322,8 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
     if !known { proof=source_receipt(base,d,ws,model,work)? }
-    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported)?
-    if num(val(parsed(report),"pending"))==0.0 {
+    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,filter)?
+    if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {
         if !dry { source_publish(base,d,ws,proof)? }
         else if require && proof.previous!=proof.next {
             fail Problem { message:"Source confirmation pending. Pause writers, check the project backup and resume the original install to confirm this generation." }
