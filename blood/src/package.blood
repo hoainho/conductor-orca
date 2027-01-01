@@ -1,0 +1,5 @@
+Package {
+    name: "conductor"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["conductor_*"] }
+}

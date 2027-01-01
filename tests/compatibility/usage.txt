@@ -1,0 +1,38 @@
+usage: alias-guard [-h] [--pre-push] profile worktree [push_args ...]
+usage: conductor-install [-h] {plan,install,uninstall,verify,detect} ...
+usage: conductor-install detect [-h] [--target TARGET] [--policy-dir POLICY_DIR] [--omp-config OMP_CONFIG] [--probe] [--profile PROFILE] [--trust-override] [--dispatch DISPATCH] [--require COMPONENT:LEVEL]
+usage: conductor-install plan [-h] --target TARGET [--policy-dir POLICY_DIR] [--omp-config OMP_CONFIG] [--with-omp-rules]
+usage: conductor-install install [-h] --target TARGET [--policy-dir POLICY_DIR] [--omp-config OMP_CONFIG] [--with-omp-rules]
+usage: conductor-install verify [-h] --target TARGET [--policy-dir POLICY_DIR] [--omp-config OMP_CONFIG] [--live] [--profile PROFILE] [--require-routing] [--rehearsal] [--trust-override] [--omp]
+usage: conductor-install uninstall [-h] --target TARGET [--policy-dir POLICY_DIR] [--omp-config OMP_CONFIG]
+usage: context-pack [-h] --task TASK [--files FILES] [--max-bytes MAX_BYTES] [--item ITEM] profile repo
+usage: disk-gc [-h] {worktrees,sweep} ...
+usage: disk-gc worktrees [-h] [--apply]
+usage: disk-gc sweep [-h] [--apply] [--retention RETENTION] [--report REPORT] [--metadata-only] [--approve-file APPROVE_FILE] [--approved-ref APPROVED_REF]
+usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO [--decision DECISION] [--selector SELECTOR] [--dry-run]
+usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task TASK --checkpoint CHECKPOINT [--dry-run] [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL] [--credential-id CREDENTIAL_ID]
+usage: dispatch claim-recover [-h] --profile PROFILE --item ITEM --lineage LINEAGE --task TASK --round ROUND --evidence EVIDENCE [--dry-run | --apply]
+usage: install-claude-hooks [-h] [--apply] [--remove] [--scope-file SCOPE_FILE] [--flags-path FLAGS_PATH] [--launch-env JSON] [--local] worktree
+usage: install-pre-push [-h] [--profile PROFILE] [--force] worktree
+usage: jev-ask [-h] --questions QUESTIONS [--state STATE] [--profile PROFILE] [--item ITEM] [--purpose PURPOSE] [--model MODEL] [--timeout TIMEOUT]
+usage: ledger-append [-h] [record]
+usage: ledger-append result [-h] --profile PROFILE --dispatch DISPATCH --outcome {accepted,send_back,failed,abandoned} --evidence {review,test,owner}:REF [--replace LINE]
+usage: ledger-span [-h] [--ledger LEDGER] [--results RESULTS] [--state STATE] [--profile PROFILE] [--endpoint ENDPOINT]
+usage: model-route [-h] --task TASK [--profile PROFILE] [--item ITEM]
+usage: new-profile [-h] --bot BOT --root ROOT [--apply] name
+usage: observer-check [-h] [--seen SEEN] [--ledger LEDGER] [--omp-sessions OMP_SESSIONS] [--claude-projects CLAUDE_PROJECTS] [--bot-root BOT=DIR]
+usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE --profile PROFILE --model-requested MODEL_REQUESTED [--dispatch DISPATCH] [--account ACCOUNT] [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY] [--attempt ATTEMPT] --harness {omp,claude} [--run-id RUN_ID] ...
+usage: observer-scan [-h] [--seen SEEN] [--ledger LEDGER] [--omp-sessions OMP_SESSIONS] [--claude-projects CLAUDE_PROJECTS] [--bot-root BOT=DIR]
+usage: pick [-h] [--against AGAINST] [--json] [--chain-order] profile role
+usage: policy-check [-h] [--json]
+usage: quota-alert [-h] [--usage-file USAGE_FILE] [--print] [--send]
+usage: quota-gate [-h] --role ROLE --family FAMILY --current CURRENT --task TASK [--boundary] [--native-only] [--no-devin-share] [--pin-current] [--rate-limited | --weekly-exhausted] [--credential-id CREDENTIAL_ID] [--running-credential RUNNING_CREDENTIAL] [--model-error] [--context-tokens CONTEXT_TOKENS] [--usage-file USAGE_FILE] [--dry-run] [--no-notify] [--verbose]
+usage: report-check [-h] [--worktree WORKTREE] [--base BASE] report spec
+usage: report-glue [-h] --in SOURCE --kind {worker_to_bot,bot_to_bot,notice,doc} [--dry-run] [--json]
+usage: reserve-override [-h] [--file FILE] {add,list,remove} ...
+usage: reserve-override add [-h] --pool POOL --roles ROLES --floor FLOOR --expires EXPIRES --while-exhausted WHILE_EXHAUSTED --item ITEM --event EVENT
+usage: reserve-override list [-h]
+usage: reserve-override remove [-h] [--pool POOL] --item ITEM --event EVENT
+usage: route-decision [-h] {record} ...
+usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM --repo REPO --worktree WORKTREE --spec-file SPEC_FILE --selector SELECTOR --approver {nho,owner,delegate} --reason REASON [--owner-ref OWNER_REF] [--question-ref QUESTION_REF] [--ttl TTL] [--dry-run]
+usage: session-report [-h] [--profile PROFILE] [--days DAYS] [--since SINCE] [--as-of AS_OF] [--by-task] [--ledger LEDGER] [--omp-sessions OMP_SESSIONS] [--claude-projects CLAUDE_PROJECTS]

@@ -1,0 +1,880 @@
+{
+  "alert-stub": {
+    "argv": [
+      "quota-alert",
+      "--print"
+    ],
+    "exit": 0,
+    "stdout": "{\n \"left\": {\n  \"anthropic:fa779bde9ff2\": 0.8,\n  \"devin:c646a57abf6c\": 0.8,\n  \"minimax-code:a34e7c9ddc3c\": 0.8,\n  \"openai-codex:4aba6270043f\": 0.8,\n  \"openai-codex:7c455ac13294\": 0.8\n },\n \"low\": [],\n \"window_5h_high\": [],\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"unknown\": [\n  \"anthropic-fable\"\n ],\n \"all_low\": false\n}\n",
+    "stderr": "",
+    "calls": [
+      {
+        "tool": "omp",
+        "args": [
+          "usage",
+          "--json"
+        ]
+      }
+    ],
+    "state": {}
+  },
+  "alert-file": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--print"
+    ],
+    "exit": 0,
+    "stdout": "{\n \"left\": {\n  \"anthropic:fa779bde9ff2\": 0.8,\n  \"devin:c646a57abf6c\": 0.8,\n  \"minimax-code:a34e7c9ddc3c\": 0.8,\n  \"openai-codex:4aba6270043f\": 0.8,\n  \"openai-codex:7c455ac13294\": 0.8\n },\n \"low\": [],\n \"window_5h_high\": [],\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"unknown\": [\n  \"anthropic-fable\"\n ],\n \"all_low\": false\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "threshold": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--print"
+    ],
+    "exit": 0,
+    "stdout": "{\n \"left\": {\n  \"anthropic:fa779bde9ff2\": 0.15,\n  \"devin:c646a57abf6c\": 0.15,\n  \"minimax-code:a34e7c9ddc3c\": 0.15,\n  \"openai-codex:4aba6270043f\": 0.15,\n  \"openai-codex:7c455ac13294\": 0.15\n },\n \"low\": [],\n \"window_5h_high\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"unknown\": [\n  \"anthropic-fable\"\n ],\n \"all_low\": false\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "all-low": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--print"
+    ],
+    "exit": 0,
+    "stdout": "{\n \"left\": {\n  \"anthropic:fa779bde9ff2\": 0.1,\n  \"devin:c646a57abf6c\": 0.1,\n  \"minimax-code:a34e7c9ddc3c\": 0.1,\n  \"openai-codex:4aba6270043f\": 0.1,\n  \"openai-codex:7c455ac13294\": 0.1\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"window_5h_high\": [],\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"unknown\": [\n  \"anthropic-fable\"\n ],\n \"all_low\": true\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "unknown": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--print"
+    ],
+    "exit": 0,
+    "stdout": "{\n \"left\": {\n  \"devin:c646a57abf6c\": 0.1,\n  \"minimax-code:a34e7c9ddc3c\": 0.1,\n  \"openai-codex:4aba6270043f\": 0.1,\n  \"openai-codex:7c455ac13294\": 0.1\n },\n \"low\": [\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"window_5h_high\": [],\n \"seen\": {\n  \"low\": [\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"names\": {\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"unknown\": [\n  \"anthropic\",\n  \"anthropic-fable\"\n ],\n \"all_low\": false\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "empty": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--print"
+    ],
+    "exit": 3,
+    "stdout": "",
+    "stderr": "quota-alert: omp usage reported no known pool\n",
+    "calls": [],
+    "state": {}
+  },
+  "malformed": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "invalid.json",
+      "--print"
+    ],
+    "exit": 3,
+    "stdout": "",
+    "stderr": "quota-alert: cannot read usage file: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n",
+    "calls": [],
+    "state": {}
+  },
+  "gate-preview": {
+    "argv": [
+      "quota-gate",
+      "--role",
+      "implement",
+      "--family",
+      "claude",
+      "--current",
+      "anthropic/claude-sonnet-5-6:high",
+      "--task",
+      "sample",
+      "--usage-file",
+      "usage.json",
+      "--native-only",
+      "--dry-run"
+    ],
+    "exit": 0,
+    "stdout": "{\"schema\": 1, \"action\": \"continue\", \"role\": \"implement\", \"family\": \"claude\", \"current\": \"anthropic/claude-sonnet-5-6:high\", \"target\": null, \"reason\": \"none\", \"virtual_day\": 0, \"pools\": {\"anthropic\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}, \"minimax-code\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}, \"openai-codex\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}}, \"notify_nho\": false, \"ts\": \"2026-12-07T04:31:49Z\"}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "gate-invalid": {
+    "argv": [
+      "quota-gate",
+      "--role",
+      "implement",
+      "--family",
+      "invalid",
+      "--current",
+      "anthropic/claude-sonnet-5-6:high",
+      "--task",
+      "sample",
+      "--usage-file",
+      "usage.json",
+      "--native-only"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "quota-gate: unknown family 'invalid' (expected one of claude, gpt, minimax)\n",
+    "calls": [],
+    "state": {}
+  },
+  "policy": {
+    "argv": [
+      "policy-check",
+      "--json"
+    ],
+    "exit": 0,
+    "stdout": "{\"errors\": [], \"policy_dir\": \"<home>/policy\", \"schema_version\": 1, \"verdict\": \"pass\"}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "pick": {
+    "argv": [
+      "pick",
+      "personal",
+      "implement",
+      "--json"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.8,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.800 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+    "stderr": "",
+    "calls": [
+      {
+        "tool": "conductor.py",
+        "args": [
+          "status",
+          "--json"
+        ]
+      },
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "worker-list",
+          "--terminal-state",
+          "active",
+          "--limit",
+          "100",
+          "--json"
+        ]
+      },
+      {
+        "tool": "omp",
+        "args": [
+          "usage",
+          "--json"
+        ]
+      }
+    ],
+    "state": {}
+  },
+  "pick-full": {
+    "argv": [
+      "pick",
+      "personal",
+      "implement",
+      "--json"
+    ],
+    "exit": 3,
+    "stdout": "",
+    "stderr": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"worker capacity reached: 4/4 total\",\n  \"exit\": 3\n}\n",
+    "calls": [
+      {
+        "tool": "conductor.py",
+        "args": [
+          "status",
+          "--json"
+        ]
+      },
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "worker-list",
+          "--terminal-state",
+          "active",
+          "--limit",
+          "100",
+          "--json"
+        ]
+      },
+      {
+        "tool": "omp",
+        "args": [
+          "usage",
+          "--json"
+        ]
+      }
+    ],
+    "state": {}
+  },
+  "independence": {
+    "argv": [
+      "pick",
+      "personal",
+      "review",
+      "--json"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"review selection requires --against with the actual implementer model\",\n  \"exit\": 2\n}\n",
+    "calls": [],
+    "state": {}
+  },
+  "review": {
+    "argv": [
+      "pick",
+      "personal",
+      "review",
+      "--against",
+      "devin/gpt-6-2-sol:high",
+      "--json"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n  \"provider\": \"anthropic\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.8,\n  \"reset\": 1796790709000.0,\n  \"role\": \"review\",\n  \"against\": \"devin/gpt-6-2-sol:high\",\n  \"reasons\": [\n    \"role review resolved from omp modelRoles and fallbacks\",\n    \"model vendor anthropic is independent from openai\",\n    \"selected anthropic with remaining=0.800 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"openai-codex/gpt-6-astra:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": false,\n      \"reason\": \"same model vendor openai as --against\",\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"devin/gpt-6-2-sol:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"openai\",\n      \"allowed\": false,\n      \"reason\": \"same model vendor openai as --against\",\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.8,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+    "stderr": "",
+    "calls": [
+      {
+        "tool": "conductor.py",
+        "args": [
+          "status",
+          "--json"
+        ]
+      },
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "worker-list",
+          "--terminal-state",
+          "active",
+          "--limit",
+          "100",
+          "--json"
+        ]
+      },
+      {
+        "tool": "omp",
+        "args": [
+          "usage",
+          "--json"
+        ]
+      }
+    ],
+    "state": {}
+  },
+  "report": {
+    "argv": [
+      "report-check",
+      "report.json",
+      "task.yaml"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"pass\",\n  \"errors\": [],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "evidence": {
+    "argv": [
+      "report-check",
+      "bad.json",
+      "task.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"criterion_missing\",\n      \"message\": \"criterion C1 is missing\",\n      \"criterion\": \"C1\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file other.py is outside files_in_scope\",\n      \"path\": \"other.py\"\n    },\n    {\n      \"code\": \"tests_removed\",\n      \"message\": \"tests_removed must be zero\",\n      \"count\": 1\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "schema": {
+    "argv": [
+      "report-check",
+      "version.json",
+      "task.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"report_schema\",\n      \"message\": \"$.schema_version: must equal 1\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "parse": {
+    "argv": [
+      "report-check",
+      "invalid.json",
+      "task.yaml"
+    ],
+    "exit": 3,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\"\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "report-wide": {
+    "argv": [
+      "report-check",
+      "large.json",
+      "wide.yaml"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"pass\",\n  \"errors\": [],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "report-many": {
+    "argv": [
+      "report-check",
+      "large.json",
+      "many.yaml"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"pass\",\n  \"errors\": [],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-zero": {
+    "argv": [
+      "report-check",
+      "flat.json",
+      "wide.yaml"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"pass\",\n  \"errors\": [],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-segment": {
+    "argv": [
+      "report-check",
+      "nested.json",
+      "single.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file src/\\u0111/f.py is outside files_in_scope\",\n      \"path\": \"src/\\u0111/f.py\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-unicode": {
+    "argv": [
+      "report-check",
+      "nested.json",
+      "question.yaml"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"pass\",\n  \"errors\": [],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-invalid-list": {
+    "argv": [
+      "report-check",
+      "flat.json",
+      "mixed.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"invalid_scope\",\n      \"message\": \"files_in_scope has entries that are not canonical repo-relative paths: src/../lib\",\n      \"entries\": [\n        \"src/../lib\"\n      ]\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file src/f.py is outside files_in_scope\",\n      \"path\": \"src/f.py\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-traversal": {
+    "argv": [
+      "report-check",
+      "traversal.json",
+      "wide.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file src/../f.py is outside files_in_scope\",\n      \"path\": \"src/../f.py\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "glob-double": {
+    "argv": [
+      "report-check",
+      "double.json",
+      "wide.yaml"
+    ],
+    "exit": 2,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file src//f.py is outside files_in_scope\",\n      \"path\": \"src//f.py\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {}
+  },
+  "usage-error": {
+    "argv": [
+      "report-check"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: report-check [-h] [--worktree WORKTREE] [--base BASE] report spec\nreport-check: error: the following arguments are required: report, spec\n",
+    "calls": [],
+    "state": {}
+  },
+  "gate-write": {
+    "argv": [
+      "quota-gate",
+      "--role",
+      "implement",
+      "--family",
+      "claude",
+      "--current",
+      "anthropic/claude-sonnet-5-6:high",
+      "--task",
+      "sample",
+      "--usage-file",
+      "usage.json",
+      "--native-only",
+      "--no-notify"
+    ],
+    "exit": 0,
+    "stdout": "{\"schema\": 1, \"action\": \"continue\", \"role\": \"implement\", \"family\": \"claude\", \"current\": \"anthropic/claude-sonnet-5-6:high\", \"target\": null, \"reason\": \"none\", \"virtual_day\": 0, \"pools\": {\"anthropic\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}, \"minimax-code\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}, \"openai-codex\": {\"left\": 0.8, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.0}}, \"notify_nho\": false, \"ts\": \"2026-12-07T04:31:49Z\"}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "gate.json": [
+        "0o600",
+        "{\n \"accounts\": {\n  \"anthropic/fa779bde9ff2\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"A\",\n   \"last_left\": 0.8,\n   \"pool\": \"anthropic\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"minimax-code/a34e7c9ddc3c\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"A\",\n   \"last_left\": 0.8,\n   \"pool\": \"minimax-code\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"openai-codex/4aba6270043f\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"X1\",\n   \"last_left\": 0.8,\n   \"pool\": \"openai-codex\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"openai-codex/7c455ac13294\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"X2\",\n   \"last_left\": 0.8,\n   \"pool\": \"openai-codex\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  }\n },\n \"anonymous_sets\": {\n  \"anthropic\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  },\n  \"minimax-code\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  },\n  \"openai-codex\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  }\n },\n \"day\": \"2026-12-07\",\n \"devin_meter\": {},\n \"devin_weekly\": [],\n \"exhaustion_mode\": false,\n \"notices\": {},\n \"schema\": 2,\n \"sweep\": null,\n \"tasks\": {\n  \"sample\": {\n   \"family\": \"claude\",\n   \"pool\": \"anthropic\",\n   \"since\": 1796617909.0,\n   \"updated\": 1796617909.0\n  }\n },\n \"unmeasured\": {},\n \"virtual_day\": 0\n}"
+      ],
+      "gate.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "gate-resume": {
+    "argv": [
+      "quota-gate",
+      "--role",
+      "implement",
+      "--family",
+      "claude",
+      "--current",
+      "anthropic/claude-sonnet-5-6:high",
+      "--task",
+      "sample",
+      "--usage-file",
+      "usage.json",
+      "--native-only",
+      "--dry-run"
+    ],
+    "exit": 0,
+    "stdout": "{\"schema\": 1, \"action\": \"wait\", \"role\": \"implement\", \"family\": \"claude\", \"current\": \"anthropic/claude-sonnet-5-6:high\", \"target\": null, \"reason\": \"weekly_reserve\", \"virtual_day\": 0, \"pools\": {\"anthropic\": {\"left\": 0.1, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.7}, \"minimax-code\": {\"left\": 0.1, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.7}, \"openai-codex\": {\"left\": 0.1, \"reset_at\": \"2026-12-09T04:31:49Z\", \"daily_budget\": 0.325, \"used_today\": 0.7}}, \"notify_nho\": false, \"ts\": \"2026-12-07T04:31:49Z\"}\n",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "gate.json": [
+        "0o600",
+        "{\n \"accounts\": {\n  \"anthropic/fa779bde9ff2\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"A\",\n   \"last_left\": 0.8,\n   \"pool\": \"anthropic\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"minimax-code/a34e7c9ddc3c\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"A\",\n   \"last_left\": 0.8,\n   \"pool\": \"minimax-code\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"openai-codex/4aba6270043f\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"X1\",\n   \"last_left\": 0.8,\n   \"pool\": \"openai-codex\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  },\n  \"openai-codex/7c455ac13294\": {\n   \"budget\": 0.325,\n   \"consumed\": 0.0,\n   \"label\": \"X2\",\n   \"last_left\": 0.8,\n   \"pool\": \"openai-codex\",\n   \"reset_at\": 1796790709.0,\n   \"seen\": 1796617909.0,\n   \"vday_base\": 0\n  }\n },\n \"anonymous_sets\": {\n  \"anthropic\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  },\n  \"minimax-code\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  },\n  \"openai-codex\": {\n   \"count\": 0,\n   \"unknown_day\": null\n  }\n },\n \"day\": \"2026-12-07\",\n \"devin_meter\": {},\n \"devin_weekly\": [],\n \"exhaustion_mode\": false,\n \"notices\": {},\n \"schema\": 2,\n \"sweep\": null,\n \"tasks\": {\n  \"sample\": {\n   \"family\": \"claude\",\n   \"pool\": \"anthropic\",\n   \"since\": 1796617909.0,\n   \"updated\": 1796617909.0\n  }\n },\n \"unmeasured\": {},\n \"virtual_day\": 0\n}"
+      ],
+      "gate.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "baseline": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": false,\n \"delivered\": {\n  \"all_low\": false,\n  \"low\": [],\n  \"window_5h_high\": []\n },\n \"low\": [],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "drop": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json"
+    ],
+    "exit": 0,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\n",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "unseen": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json"
+    ],
+    "exit": 0,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic (trước: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2)\nCửa sổ 5h ≥ 85%: không\nCòn lại: devin 80%, minimax-code 80%, openai-codex:X1 80%, openai-codex:X2 80%\nKhông đọc được: anthropic, anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\n",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "recover": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json"
+    ],
+    "exit": 0,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: không (trước: anthropic)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 80%, devin 80%, minimax-code 80%, openai-codex:X1 80%, openai-codex:X2 80%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\n",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": false,\n \"delivered\": {\n  \"all_low\": false,\n  \"low\": [],\n  \"window_5h_high\": []\n },\n \"low\": [],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "stable": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": false,\n \"delivered\": {\n  \"all_low\": false,\n  \"low\": [],\n  \"window_5h_high\": []\n },\n \"low\": [],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "rejected": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 5,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d\n",
+    "stderr": "quota: send to bot:BOSS failed: {\"ok\":false}\n",
+    "calls": [
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "send",
+          "--to",
+          "bot:BOSS",
+          "--type",
+          "status",
+          "--subject",
+          "Cảnh báo quota",
+          "--body-file",
+          "<body-file>",
+          "--json"
+        ],
+        "body": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d",
+        "in_flight": {
+          "all_low": true,
+          "low": [
+            "anthropic:fa779bde9ff2",
+            "devin:c646a57abf6c",
+            "minimax-code:a34e7c9ddc3c",
+            "openai-codex:4aba6270043f",
+            "openai-codex:7c455ac13294"
+          ],
+          "window_5h_high": []
+        }
+      }
+    ],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": null,\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "retry": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 0,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d\n",
+    "stderr": "",
+    "calls": [
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "send",
+          "--to",
+          "bot:BOSS",
+          "--type",
+          "status",
+          "--subject",
+          "Cảnh báo quota",
+          "--body-file",
+          "<body-file>",
+          "--json"
+        ],
+        "body": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d",
+        "in_flight": {
+          "all_low": true,
+          "low": [
+            "anthropic:fa779bde9ff2",
+            "devin:c646a57abf6c",
+            "minimax-code:a34e7c9ddc3c",
+            "openai-codex:4aba6270043f",
+            "openai-codex:7c455ac13294"
+          ],
+          "window_5h_high": []
+        }
+      }
+    ],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "dedupe": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "uncertain": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 5,
+    "stdout": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d\n",
+    "stderr": "quota: send to bot:BOSS failed: unreadable\nquota-alert: send result unknown, not resent (check bot:BOSS's inbox)\n",
+    "calls": [
+      {
+        "tool": "orca",
+        "args": [
+          "orchestration",
+          "send",
+          "--to",
+          "bot:BOSS",
+          "--type",
+          "status",
+          "--subject",
+          "Cảnh báo quota",
+          "--body-file",
+          "<body-file>",
+          "--json"
+        ],
+        "body": "[BOSS · Quota · 07/12 11:31] thay đổi ngưỡng (script, không gọi LLM)\nDưới 15% tuần: anthropic, devin, minimax-code, openai-codex:X1, openai-codex:X2 (trước: không)\nCửa sổ 5h ≥ 85%: không\nCòn lại: anthropic 10%, devin 10%, minimax-code 10%, openai-codex:X1 10%, openai-codex:X2 10%\nKhông đọc được: anthropic-fable (giữ nguyên cảnh báo cũ của các pool này)\nAnthropic, Codex và Devin đều dưới ngưỡng: chế độ cạn quota (dự phòng về 0 cho writer; review khác hãng không tự miễn, Nho quyết khi không còn reviewer khác hãng; test vẫn bắt buộc).\nMã thông báo (idempotency): alert:e1334480ed5d",
+        "in_flight": {
+          "all_low": true,
+          "low": [
+            "anthropic:fa779bde9ff2",
+            "devin:c646a57abf6c",
+            "minimax-code:a34e7c9ddc3c",
+            "openai-codex:4aba6270043f",
+            "openai-codex:7c455ac13294"
+          ],
+          "window_5h_high": []
+        }
+      }
+    ],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "no-resend": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "crash-recovery": {
+    "argv": [
+      "quota-alert",
+      "--usage-file",
+      "usage.json",
+      "--send"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "quota-alert: a previous alert was being sent when the run stopped; not resent (check bot:BOSS's inbox)\n",
+    "calls": [],
+    "state": {
+      "alert.json": [
+        "0o600",
+        "{\n \"all_low\": true,\n \"delivered\": {\n  \"all_low\": true,\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": []\n },\n \"low\": [\n  \"anthropic:fa779bde9ff2\",\n  \"devin:c646a57abf6c\",\n  \"minimax-code:a34e7c9ddc3c\",\n  \"openai-codex:4aba6270043f\",\n  \"openai-codex:7c455ac13294\"\n ],\n \"names\": {\n  \"anthropic:fa779bde9ff2\": \"anthropic\",\n  \"devin:c646a57abf6c\": \"devin\",\n  \"minimax-code:a34e7c9ddc3c\": \"minimax-code\",\n  \"openai-codex:4aba6270043f\": \"openai-codex:X1\",\n  \"openai-codex:7c455ac13294\": \"openai-codex:X2\"\n },\n \"schema\": 2,\n \"seen\": {\n  \"low\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ],\n  \"window_5h_high\": [\n   \"anthropic:fa779bde9ff2\",\n   \"devin:c646a57abf6c\",\n   \"minimax-code:a34e7c9ddc3c\",\n   \"openai-codex:4aba6270043f\",\n   \"openai-codex:7c455ac13294\"\n  ]\n },\n \"ts\": \"2026-12-07T04:31:49Z\",\n \"window_5h_high\": []\n}"
+      ],
+      "alert.json.lock": [
+        "0o600",
+        ""
+      ]
+    }
+  },
+  "append": {
+    "argv": [
+      "ledger-append",
+      "record.json"
+    ],
+    "exit": 0,
+    "stdout": "{\n  \"ts\": \"2026-11-23T12:00:00Z\",\n  \"company\": \"personal\",\n  \"item\": \"fixture-1\",\n  \"dispatch\": \"fixture-dispatch\",\n  \"role\": \"implement\",\n  \"model_requested\": \"@implement\",\n  \"model_actual\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"attempt\": 1,\n  \"outcome\": \"accepted\",\n  \"run_id\": \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\",\n  \"schema_version\": 1,\n  \"policy_commit\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"playbook_version\": \"v1\",\n  \"model_roles_hash\": \"a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806\"\n}\n",
+    "stderr": "",
+    "calls": [
+      {
+        "tool": "git",
+        "args": [
+          "-C",
+          "<home>/policy",
+          "rev-parse",
+          "HEAD"
+        ]
+      }
+    ],
+    "state": {
+      "ledger.jsonl": [
+        "0o600",
+        "{\"attempt\":1,\"company\":\"personal\",\"dispatch\":\"fixture-dispatch\",\"item\":\"fixture-1\",\"model_actual\":\"devin/claude-sonnet-5-6:high\",\"model_requested\":\"@implement\",\"model_roles_hash\":\"a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806\",\"outcome\":\"accepted\",\"playbook_version\":\"v1\",\"policy_commit\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provider\":\"devin\",\"role\":\"implement\",\"run_id\":\"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\",\"schema_version\":1,\"ts\":\"2026-11-23T12:00:00Z\"}\n"
+      ]
+    }
+  },
+  "duplicate": {
+    "argv": [
+      "ledger-append",
+      "record.json"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "ledger-append: duplicate, kept existing run event for run aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\n",
+    "calls": [
+      {
+        "tool": "git",
+        "args": [
+          "-C",
+          "<home>/policy",
+          "rev-parse",
+          "HEAD"
+        ]
+      }
+    ],
+    "state": {
+      "ledger.jsonl": [
+        "0o600",
+        "{\"attempt\":1,\"company\":\"personal\",\"dispatch\":\"fixture-dispatch\",\"item\":\"fixture-1\",\"model_actual\":\"devin/claude-sonnet-5-6:high\",\"model_requested\":\"@implement\",\"model_roles_hash\":\"a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806\",\"outcome\":\"accepted\",\"playbook_version\":\"v1\",\"policy_commit\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provider\":\"devin\",\"role\":\"implement\",\"run_id\":\"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\",\"schema_version\":1,\"ts\":\"2026-11-23T12:00:00Z\"}\n"
+      ]
+    }
+  }
+}

@@ -1,0 +1,113 @@
+namespace conductor
+
+// Match POSIX path strings, including surrogate-escaped Git paths. A unit
+// is one Python code point, independent of its length when encoded in UTF-8.
+priv fn canonical(s: [u32]) -> bool {
+    let start: u64 = 0
+    for i in 0..=s.len() {
+        if i == s.len() || s[i] == 47 {
+            if i == start { return false }
+            if s[start] == 46 && (i == start + 1 || (i == start + 2 && s[start+1] == 46)) {
+                return false
+            }
+            start = i + 1
+        }
+    }
+    true
+}
+
+// CPython str.strip() rejects entries composed exclusively of these characters.
+priv fn blank(s: [u32]) -> bool {
+    for x in s {
+        if !((x >= 9 && x <= 13) || (x >= 28 && x <= 32) || x == 133 ||
+            x == 160 || x == 5760 || (x >= 8192 && x <= 8202) || x == 8232 ||
+            x == 8233 || x == 8239 || x == 8287 || x == 12288) { return false }
+    }
+    true
+}
+
+// reachable[j] says the pattern consumed so far can match path[..j].
+// **/ can end at the current position, or just after any later slash.
+// No recursion or exponential backtracking. Skip literal prefixes first.
+priv fn glob(p: [u32], s: [u32]) -> bool {
+    let k: u64 = 0
+    while k < p.len() && p[k] != 42 && p[k] != 63 {
+        if k >= s.len() || s[k] != p[k] { return false }
+        k += 1
+    }
+    if k == p.len() { return k == s.len() }
+    let reachable = Vec.filled<bool>(s.len()+1, false)
+    reachable[k] = true
+    while k < p.len() {
+        let c = p[k]
+        k += 1
+        if c == 42 {
+            let deep = k < p.len() && p[k] == 42
+            if deep { k += 1 }
+            let dirs = deep && k < p.len() && p[k] == 47
+            if dirs { k += 1 }
+            let active = false
+            for i in 0..s.len() {
+                active = (active || reachable[i]) && (deep || s[i] != 47)
+                if active && (!dirs || s[i] == 47) { reachable[i+1] = true }
+            }
+        } else {
+            let j = s.len()
+            while j > 0 {
+                j -= 1
+                reachable[j+1] = reachable[j] && (if c == 63 { s[j] != 47 } else { s[j] == c })
+            }
+            reachable[0] = false
+        }
+    }
+    reachable[s.len()]
+}
+
+// The two inputs are sequences of length-prefixed code point arrays.
+// Output is one invalidity bit per entry then one coverage bit per path.
+@export("conductor_scope")
+pub fn scope(entries: [u32], paths: [u32], count: u64, mut out: [u8]) -> i32 {
+    if count > out.len() { return -1 }
+    let ok = true
+    let offsets = Vec.new<u64>()
+    let a: u64 = 0
+    for i in 0..count {
+        if a >= entries.len() { return -1 }
+        let end = a + 1 + entries[a].to_u64()
+        if end > entries.len() { return -1 }
+        offsets.push(a)
+        let pat = entries[a+1..end]
+        out[i] = 0
+        if !canonical(pat) || blank(pat) {
+            ok = false
+            out[i] = 1
+        }
+        a = end
+    }
+    if a != entries.len() { return -1 }
+    let b: u64 = 0
+    for i in count..out.len() {
+        if b >= paths.len() { return -1 }
+        let end = b + 1 + paths[b].to_u64()
+        if end > paths.len() { return -1 }
+        let path = paths[b+1..end]
+        out[i] = 0
+        if ok && canonical(path) {
+            for offset in offsets {
+                if glob(entries[offset+1..offset+1+entries[offset].to_u64()], path) {
+                    out[i] = 1
+                    break
+                }
+            }
+        }
+        b = end
+    }
+    if b == paths.len() { 1 } else { -1 }
+}
+
+test "directories and invalid segments" {
+    assert glob([42,42,47,63], [233])
+    assert glob([42,42,47,63], [97,47,98])
+    assert !glob([42,42,47,63], [97,98])
+    assert !canonical([97,47,46,46,47,98])
+}
