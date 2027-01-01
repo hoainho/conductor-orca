@@ -173,7 +173,7 @@ fn iso_time(raw: str) -> str needs { Codec } {
         q("${piece(padded,0,26)}Z")
     } catch { std.Malformed { .. } => "null" }
 }
-fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
+fn receipt(row: std.json.Value, mut data: Vec<str>, include_active:bool) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
     let cmd = std.sys.command(setting("ORCA",setting("ORCA_CLI_COMMAND","orca")))
     let id = field(row,"dispatch")
     let args: Vec<str> = ["orchestration","worker-show","--environment","local","--dispatch",id.clone(),"--json","--full"]
@@ -187,7 +187,15 @@ fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.
     let task = field(row,"task")
     if !yes(val(response,"ok")) || field(dispatch,"id") != id || (task != "" && field(dispatch,"taskId") != task) { return false }
     let status = field(dispatch,"status")
-    if !terminal_dispatch().contains(status) { return false }
+    if !terminal_dispatch().contains(status) {
+        let active:Vec<str>=["created","pending","dispatched","ready","starting","running"]
+        if !include_active || !active.contains(status) { return false }
+        data.push("run_status")
+        data.push(q("in_progress"))
+        data.push("dispatched_at")
+        data.push(iso_time(field(dispatch,"dispatchedAt")))
+        return true
+    }
     let worker = field(val(details,"worker"),"state")
     let run = if status == "cancelled" || worker == "stopped" || worker == "abandoned" { "aborted" }
         else if status == "failed" || status == "circuit_broken" || worker == "failed" { "failed" }
@@ -201,6 +209,9 @@ fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.
     data.push("dispatched_at")
     data.push(iso_time(field(dispatch,"dispatchedAt")))
     true
+}
+fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
+    receipt(row,mut data,false)
 }
 fn result_record(path: str, c: Cli, mut warning: str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Random,std.sys.Clock } fails { Problem,std.sys.IoError } {
     let evidence = opt(c,"--evidence")

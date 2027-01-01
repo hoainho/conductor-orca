@@ -1,0 +1,219 @@
+namespace conductor
+
+fn session_us(ts:str) -> i64 needs { Codec } {
+    if ts=="" { return -1 }
+    // v9 accepts a four-digit year beyond an i64 nanosecond timestamp.
+    // Keep absolute civil days separate and compare in integer microseconds.
+    if ts.len()<10 || ts.floor_char_boundary(10)!=10 { return -1 }
+    let date=try { std.time.parse_date(piece(ts,0,10))? } catch { std.Malformed { .. } => return -1 }
+    let raw=text(parsed(iso_time("1970-01-01${after(ts,10)}")))
+    try { std.time.days_from_civil(date)*86400000000 + std.time.parse_rfc3339(raw)?.ns/1000 }
+    catch { std.Malformed { .. } => -1 }
+}
+fn session_date(us:i64) -> str {
+    let day=std.time.format_date(std.time.civil_from_days(us/86400000000))
+    let time=observed_at((us%86400000000)*1000)
+    "$day${after(time,10)}"
+}
+fn launch_harness(v:std.json.Value) -> str {
+    let provider=field(v,"model_launched").split(",")[0].split(":")[0].split("/")[0].clone()
+    if provider=="anthropic" { return "claude" }
+    if provider=="openai-codex" || provider=="devin" || provider=="minimax-code" { return "omp" }
+    ""
+}
+fn inside(dir:str,parent:str) -> bool { dir==parent || dir.starts_with("$parent/") }
+fn foreign_directory(dir:str,foreign:Vec<str>) -> bool {
+    for parent in foreign { if inside(dir,parent) { return true } }
+    false
+}
+fn session_cwd(raw:str) -> str needs { std.sys.Fs } {
+    if !raw.starts_with("/") || raw.contains("\x00") { return "" }
+    let prefix=raw.clone()
+    let suffix=""
+    while prefix!="" && prefix!="/" {
+        let real=try { std.sys.Fs.resolve(prefix)? } catch { std.sys.IoError { .. } => "" }
+        if real!="" { return std.path.normalize("$real$suffix") }
+        let parent=parent_dir(prefix)
+        if parent==prefix { return "" }
+        suffix="${after(prefix,parent.len())}$suffix"
+        prefix=parent
+    }
+    std.path.normalize(raw)
+}
+fn buckets(harness:str,path:str,home:str,tmp:str) -> Vec<str> needs { Codec } {
+    let names=cwd_keys(path,home,harness)
+    if harness!="omp" { return names }
+    let transformed=path.replace("/","-").replace(":","-")
+    names.push("--${after(transformed,1)}--")
+    let scope="abs"
+    if tmp!="" && inside(path,tmp) {
+        scope="tmp"
+        names.push("-tmp${after(path,tmp.len()).replace("/","-").replace(":","-")}")
+    }
+    if inside(path,home) {
+        if scope=="abs" { scope="home" }
+        names.push(after(path,home.len()).replace("/","-").replace(":","-"))
+    }
+    let parts=path.split("/")
+    let title=substitute("[^a-zA-Z0-9._-]+",parts[parts.len()-1],"-")
+    title=substitute("^-+|-+\\z",title,"")
+    if title.len()>80 { title=after(title,title.len()-80) }
+    if title=="" { title="project" }
+    names.push("$scope-$title-${std.enc.hex_32(std.crypto.sha256(path))}")
+    unique(names)
+}
+fn plain(path:str,kind:std.sys.FileKind) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.lstat(path)?.kind==kind } catch { std.sys.IoError { .. } => false }
+}
+struct Transcript { path:str,us:i64,cwd:str }
+fn transcript(path:str,harness:str) -> Option<Transcript> needs { std.sys.Fs,Codec } {
+    let fd=try { std.sys.Fs.open(path,.ReadNonBlockNoFollow)? } catch { std.sys.IoError { .. } => return .None }
+    defer std.sys.Fs.close_quiet(move fd)
+    let buf=std.bytes.Bytes.new()
+    let count=0u64
+    loop {
+        let n=try { std.sys.Fs.read_some(fd,mut buf)? } catch { std.sys.IoError { .. } => return .None }
+        let start=0u64
+        for i in 0..buf.len()+1 {
+            if i==buf.len() && n!=0 { break }
+            if i<buf.len() && buf.view_of()[i]!=10 { continue }
+            let row=parsed(std.text.from_utf8_lossy(buf.view_range(start,i)))
+            start=i+1
+            if !row.is_object() { continue }
+            count+=1
+            if count>64 { return .None }
+            if harness=="omp" && field(row,"type")!="session" { continue }
+            let us=session_us(field(row,"timestamp"))
+            let raw=field(row,"cwd")
+            if raw!="" && us>=0 { return .Some(Transcript { path:path.clone(),us,cwd:session_cwd(raw) }) }
+        }
+        if n==0 { break }
+        buf.consume(start)
+    }
+    .None
+}
+fn child_files(mut paths:Vec<str>,path:str,harness:str,start:i64,end:i64,foreign:Vec<str>) needs { Codec,std.sys.Fs } {
+    let dir=piece(path,0,path.len()-6)
+    if !plain(dir,.Dir) { return }
+    if harness=="claude" { dir.push("/subagents"); if !plain(dir,.Dir) { return } }
+    for file in inventory_entries(dir) {
+        if file.name=="changes.jsonl" || !file.name.ends_with(".jsonl") || (harness=="claude" && !file.name.starts_with("agent-")) { continue }
+        let child="$dir/${file.name}"
+        if !plain(child,.File) { continue }
+        if transcript(child,harness) is .Some(meta) {
+            if meta.cwd=="" || meta.us<start || meta.us>end || foreign_directory(meta.cwd,foreign) { continue }
+            paths.push(child.clone())
+            if harness=="omp" { child_files(mut paths,child,harness,start,end,foreign) }
+        }
+    }
+}
+fn tokens() -> Vec<str> { ["input_tokens","output_tokens","cache_read_tokens","cache_write_tokens"] }
+fn billable(v:std.json.Value) -> bool { v.is_number() && num(v)>=0.0 }
+fn metric_sum(values:Vec<std.json.Value>) -> str {
+    if values.is_empty() { return q("NA") }
+    let total=0.0f64
+    let integer=true
+    for v in values {
+        if !billable(v) { return q("NA") }
+        if type_name(v)!="int" { integer=false }
+        total+=num(v)
+    }
+    if integer { return "${total.to_i64()}" }
+    floating(.Some(total))
+}
+struct Measured { last:i64, fields:Vec<str> }
+struct Events { times:Vec<i64>,models:Vec<str>,requests:Map<str,std.json.Value>,ids:Vec<str>,tools:Map<str,bool>,calls:Vec<str> }
+fn tool_event(mut e:Events,path:str,id:std.json.Value,index:str,bad:bool) {
+    let key=if id.is_str() { "$path\x00id:${text(id)}" } else { "$path\x00row:$index" }
+    if !e.tools.contains(key) { e.calls.push(key.clone()) }
+    let error=bad || (e.tools.lookup(key) ?? false)
+    e.tools.insert(key,error)
+}
+fn activity_row(mut events:Events,row:std.json.Value,harness:str,path:str,i:u64,start:i64,end:i64) needs { Codec } {
+    let kind=field(row,"type")
+    let omp=harness=="omp"
+    if omp && kind!="message" && kind!="model_usage" { return }
+    if !omp && kind!="assistant" && kind!="user" { return }
+    let us=session_us(field(row,"timestamp"))
+    if us<start || us>end { return }
+    let msg=if kind=="model_usage" { row.clone() } else { val(row,"message") }
+    let role=field(msg,"role")
+    if kind=="model_usage" || role=="assistant" || role=="user" || role=="toolResult" { events.times.push(us) }
+    if kind=="model_usage" || role=="assistant" {
+        let model=field(msg,"model")
+        let usage=val(msg,"usage")
+        if model!="<synthetic>" && (model!="" || usage.len()>0) {
+            if matches("^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}\\z",model) { events.models.push(model.clone()) }
+            let id=field(msg,"id")
+            let key=if omp || id=="" { "$path\x00$i" } else { id.clone() }
+            if !events.requests.contains(key) { events.ids.push(key.clone()) }
+            if usage.len()>0 || !events.requests.contains(key) { events.requests.insert(key,usage) }
+        }
+    }
+    if omp && role=="toolResult" {
+        tool_event(mut events,path,val(msg,"toolCallId"),"$i",yes(val(msg,"isError")))
+        return
+    }
+    let content=val(msg,"content")
+    if !content.is_array() { return }
+    for j in 0..content.len() {
+        let block=elem(content,j)
+        let tag=field(block,"type")
+        if role=="assistant" && ((omp && tag=="toolCall") || (!omp && tag=="tool_use")) {
+            tool_event(mut events,path,val(block,"id"),"$i:$j",false)
+        } else if !omp && role=="user" && tag=="tool_result" {
+            tool_event(mut events,path,val(block,"tool_use_id"),"$i:$j",yes(val(block,"is_error")))
+        }
+    }
+}
+fn elapsed_s(us:i64) -> str {
+    let seconds=std.text.fmt_f64_fixed_ties_even(us.to_f64()/1e6,3)
+    floating(parsed(seconds).as_f64())
+}
+fn activity(meta:Transcript,harness:str,dispatched:i64,end:i64,foreign:Vec<str>) -> Option<Measured> needs { Codec,std.sys.Fs } {
+    let paths:Vec<str>=[meta.path.clone()]
+    child_files(mut paths,meta.path,harness,meta.us,end,foreign)
+    let start=if dispatched>meta.us { dispatched } else { meta.us }
+    let events=Events { times:[],models:[],requests:Map.new<str,std.json.Value>(),ids:[],tools:Map.new<str,bool>(),calls:[] }
+    for path in paths {
+        let bytes=try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return .None }
+        let i=0u64
+        for line in std.text.from_utf8_lossy(bytes).split("\n") {
+            let row=parsed(line)
+            if !row.is_object() { continue }
+            activity_row(mut events,row,harness,path,i,start,end)
+            i+=1
+        }
+    }
+    if events.times.is_empty() { return .None }
+    events.times.sort()
+    let last=events.times[events.times.len()-1]
+    let wall=last-events.times[0]
+    let active=wall
+    for i in 1..events.times.len() {
+        let gap=events.times[i]-events.times[i-1]
+        if gap>900000000 { active-=gap }
+    }
+    let errors=0u64
+    for key in events.calls { if events.tools.lookup(key) ?? false { errors+=1 } }
+    let data:Vec<str>=["wall_s",elapsed_s(wall),"active_s",elapsed_s(active),"model_calls","${events.ids.len()}",
+        "tool_calls","${events.calls.len()}","tool_errors","$errors","observed_models",std.json.encode(unique_sorted(events.models))]
+    if !events.ids.is_empty() {
+        let labels=tokens()
+        labels.push("omp_api_estimate_usd")
+        let attributes:Vec<str>=if harness=="omp" { ["input","output","cacheRead","cacheWrite"] }
+            else { ["input_tokens","output_tokens","cache_read_input_tokens","cache_creation_input_tokens"] }
+        for i in 0..5 {
+            let values=Vec.new<std.json.Value>()
+            for key in events.ids {
+                let usage=events.requests.lookup(key) ?? std.json.Value.Null
+                let value=if i==4 { val(val(usage,"cost"),"total") } else { val(usage,attributes[i]) }
+                if i==4 && (harness!="omp" || num(value)==0.0) { value=std.json.Value.Null }
+                values.push(value)
+            }
+            data.push(labels[i].clone())
+            data.push(metric_sum(values))
+        }
+    }
+    .Some(Measured { last,fields:data })
+}

@@ -1,0 +1,38 @@
+test_child_cwd_within_foreign_worktree_is_not_billed_to_parent (tests.test_session_report.SessionReportTest.test_child_cwd_within_foreign_worktree_is_not_billed_to_parent) ... ok
+test_claude_deduplicates_fragments_and_includes_subagents_without_pricing (tests.test_session_report.SessionReportTest.test_claude_deduplicates_fragments_and_includes_subagents_without_pricing) ... ok
+test_human_outcome_on_harness_row_counts_in_report (tests.test_session_report.SessionReportTest.test_human_outcome_on_harness_row_counts_in_report) ... ok
+test_later_reuse_outside_match_window_does_not_bill_first_run (tests.test_session_report.SessionReportTest.test_later_reuse_outside_match_window_does_not_bill_first_run) ... ok
+test_missing_ambiguous_reused_company_collision_and_profile (tests.test_session_report.SessionReportTest.test_missing_ambiguous_reused_company_collision_and_profile) ... ok
+test_omp_metrics_include_agent_sessions_aux_requests_and_tool_starts (tests.test_session_report.SessionReportTest.test_omp_metrics_include_agent_sessions_aux_requests_and_tool_starts) ... ok
+test_only_activity_inside_orca_dispatch_counts_even_if_journal_continues (tests.test_session_report.SessionReportTest.test_only_activity_inside_orca_dispatch_counts_even_if_journal_continues) ... ok
+test_overdue_excludes_handoff_predecessor_but_not_unresolved_retry (tests.test_session_report.SessionReportTest.test_overdue_excludes_handoff_predecessor_but_not_unresolved_retry) ... ok
+test_overdue_unknown_counts_only_launches_older_than_one_day (tests.test_session_report.SessionReportTest.test_overdue_unknown_counts_only_launches_older_than_one_day) ... ok
+test_report_skips_bad_utf8_json_and_non_object_lines (tests.test_session_report.SessionReportTest.test_report_skips_bad_utf8_json_and_non_object_lines) ... ok
+test_report_skips_incomplete_dispatch_rows (tests.test_session_report.SessionReportTest.test_report_skips_incomplete_dispatch_rows) ... ok
+test_report_uses_replacement_as_final_outcome (tests.test_session_report.SessionReportTest.test_report_uses_replacement_as_final_outcome) ... FAIL
+test_review_and_test_rows_do_not_propose_outcomes (tests.test_session_report.SessionReportTest.test_review_and_test_rows_do_not_propose_outcomes) ... ok
+test_terminal_status_without_end_time_excludes_usage_and_time (tests.test_session_report.SessionReportTest.test_terminal_status_without_end_time_excludes_usage_and_time) ... ok
+test_unknown_orca_status_excludes_usage_and_counts_overdue_unknown (tests.test_session_report.SessionReportTest.test_unknown_orca_status_excludes_usage_and_counts_overdue_unknown) ... ok
+test_unpriced_omp_call_stays_na (tests.test_session_report.SessionReportTest.test_unpriced_omp_call_stays_na) ... ok
+test_writer_success_uses_only_final_writers_and_review_counts_conclusions (tests.test_session_report.SessionReportTest.test_writer_success_uses_only_final_writers_and_review_counts_conclusions) ... ok
+
+======================================================================
+FAIL: test_report_uses_replacement_as_final_outcome (tests.test_session_report.SessionReportTest.test_report_uses_replacement_as_final_outcome)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/tests/test_session_report.py", line 249, in test_report_uses_replacement_as_final_outcome
+    result = self.run_report(self.path.read_bytes(), workers, "--as-of", "9999-01-01", "--since", START)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/tests/test_session_report.py", line 82, in run_report
+    result = subprocess.run([sys.executable, "-I", "-B", ROOT / "bin/session-report", "--ledger", self.path,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/session_cases.py", line 62, in paired
+    raise AssertionError((ref.returncode,proc.returncode,"\n".join(diff[:25])))
+AssertionError: (0, 2, '--- \n\n+++ \n\n@@ -1,271 +1,5 @@\n\n-{\n-  "profile": "personal",\n-  "days": 7,\n-  "window_start": "2026-12-26T00:00:00+00:00",\n-  "as_of": "9999-01-01T00:00:00+00:00",\n-  "total": {\n-    "attempts": 1,\n-    "coverage": {\n-      "unmatched": 1\n-    },\n-    "run_states": {\n-      "succeeded": 1\n-    },\n-    "active_s": {\n-      "p50": "NA",\n-      "p95": "NA",\n-      "samples": 0\n-    },\n-    "wall_s": {\n-      "p50": "NA",\n-      "p95": "NA",\n-      "samples": 0')
+
+----------------------------------------------------------------------
+Ran 17 tests in 4.047s
+
+FAILED (failures=1)
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+{'reports': 19, 'v9_ledger_setup': 2}

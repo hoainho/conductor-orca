@@ -6,7 +6,8 @@ extern service Codec {
     fn compile(pattern: [u8]) -> u64 = "conductor_re"
     fn search(handle: u64, text: [u8], at: u64, mut start: u64, mut end: u64) -> i32 = "conductor_match"
     fn close_re(handle: u64) = "conductor_free_re"
-    fn yaml(src: [u8], mut line: u64, mut col: u64) -> u64 = "conductor_yaml"
+    fn mask(mode:u32) -> u32 = "conductor_umask"
+    fn yaml(src: [u8], mut marks: [u64], mut detail: [u8]) -> u64 = "conductor_yaml"
     fn close_yaml(handle: u64) = "conductor_free_yaml"
     fn node(handle: u64, index: u64, mut size: u64, mut style: u64) -> u64 = "conductor_node"
     fn scalar(handle: u64, index: u64, mut dst: [u8]) = "conductor_scalar"
@@ -91,31 +92,45 @@ fn yaml_value(h: u64, id: u64, depth: u64, mut budget: u64) -> str needs { Codec
     out
 }
 fn yaml_parse(s: str) -> std.json.Value needs { Codec } fails { Problem } {
-    let line = 0u64
-    let col = 0u64
-    let h = Codec.yaml(s,mut line,mut col)
-    if h == 0 { fail Problem { message: "invalid YAML at line $line column $col" } }
+    yaml_document(s,"")?
+}
+fn yaml_document(s:str, path:str) -> std.json.Value needs { Codec } fails { Problem } {
+    let marks=Vec.filled<u64>(5,0)
+    let detail=Vec.filled<u8>(512,0)
+    let h = Codec.yaml(s,mut marks,mut detail)
+    if h == 0 {
+        if path=="" { fail Problem { message: "invalid YAML at line ${marks[0]} column ${marks[1]}" } }
+        fail Problem { message:yaml_diagnostic(s,path,marks,std.text.from_utf8_lossy(detail).split("\x00")[0]) }
+    }
     defer Codec.close_yaml(h)
     let budget = 1000000u64
     parsed(yaml_value(h,1,0,mut budget)?)
 }
 
 // Decode failures are reported at the first byte of the invalid sequence.
-fn utf8_error(raw: [u8], at: u64) -> str {
-    if at >= raw.len() { return "invalid UTF-8 at $at" }
-    let first=raw[at]
-    let count=if first<194 || first>244 { 1u64 } else if first<224 { 2 } else if first<240 { 3 } else { 4 }
-    let n=1u64
-    while n<count && at+n<raw.len() {
-        let b=raw[at+n]
-        if b<128 || b>191 { break }
-        if n==1 && ((first==224 && b<160) || (first==237 && b>=160) ||
-            (first==240 && b<144) || (first==244 && b>=144)) { break }
-        n+=1
+fn utf8_error(raw: [u8], offset: u64) -> str {
+    // Blood reports a missing or bad continuation at the end of the
+    // valid prefix. Rescan only on errors to locate the lead byte.
+    let pos=0u64
+    while pos<raw.len() {
+        if raw[pos]<128 { pos+=1; continue }
+        let at=pos
+        let first=raw[at]
+        let count=if first<194 || first>244 { 1u64 } else if first<224 { 2 } else if first<240 { 3 } else { 4 }
+        let n=1u64
+        while n<count && at+n<raw.len() {
+            let b=raw[at+n]
+            if b<128 || b>191 { break }
+            if n==1 && ((first==224 && b<160) || (first==237 && b>=160) ||
+                (first==240 && b<144) || (first==244 && b>=144)) { break }
+            n+=1
+        }
+        if count>1 && n==count { pos+=n; continue }
+        let kind=if count==1 { "invalid start byte" } else if at+n==raw.len() { "unexpected end of data" } else { "invalid continuation byte" }
+        let part=if n==1 { "byte 0x${std.enc.hex_str(raw[at..at+1])} in position $at" } else { "bytes in position $at-${at+n-1}" }
+        return "'utf-8' codec can't decode $part: $kind"
     }
-    let kind=if count==1 { "invalid start byte" } else if at+n==raw.len() { "unexpected end of data" } else { "invalid continuation byte" }
-    let part=if n==1 { "byte 0x${std.enc.hex_str(raw[at..at+1])} in position $at" } else { "bytes in position $at-${at+n-1}" }
-    "'utf-8' codec can't decode $part: $kind"
+    "invalid UTF-8 at $offset"
 }
 fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
     let raw=try { std.sys.Fs.read(path)? } catch {
@@ -178,4 +193,34 @@ fn parse_json(s: str) -> std.json.Value fails { Problem } {
             fail Problem { message: "$reason: line ${lines.len()} column $column (char ${codes(prefix).len()})" }
         }
     }
+}
+
+fn yaml_diagnostic(raw:str,path:str,marks:[u64],detail:str) -> str {
+    let parts=detail.split("\n")
+    let context=parts[0].clone()
+    let reason=if parts.len()>1 { parts[1].clone() } else { "invalid YAML" }
+    let kind=if marks[4]==3 { "yaml.scanner.ScannerError" } else { "yaml.parser.ParserError" }
+    let mark="  in \"${path}\", line ${marks[0]}, column ${marks[1]}"
+    let lines=raw.split("\n")
+    let token="<stream end>"
+    if marks[0]>0 && marks[0]<=lines.len() && marks[1]>0 {
+        let line=lines[marks[0]-1].clone()
+        let chars=codes(line)
+        if marks[1]<=chars.len() {
+            token=""
+            std.text.push_char(mut token,std.text.Char(chars[marks[1]-1]))
+        }
+    }
+    if reason=="did not find expected node content" {
+        reason="expected the node content, but found '$token'"
+    } else if reason.starts_with("did not find expected ") {
+        reason="expected ${after(reason,22)}, but got '$token'"
+    } else if reason.contains("cannot start any token") {
+        reason="found character ${repr(token)} that cannot start any token"
+    }
+    if context!="" && (marks[0]!=marks[2] || marks[1]!=marks[3]) && marks[4]!=3 {
+        context.push("\n  in \"${path}\", line ${marks[2]}, column ${marks[3]}")
+    }
+    if context!="" { context.push("\n") }
+    "$kind: $context$reason\n$mark"
 }

@@ -94,6 +94,7 @@ fn judge_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.s
         }
     } catch {
         std.sys.IoError { kind:.TimedOut,.. } => failure = "judge call failed: timed out",
+        std.sys.IoError { kind:.Denied,.. } => failure = "judge call failed: [Errno 13] Permission denied: ${repr(external)}",
         std.sys.IoError { .. } => failure = "judge call failed: [Errno 2] No such file or directory: ${repr(external)}"
     }
     let wall = std.text.fmt_f64_fixed_ties_even((std.time.wall_ns()-start).to_f64()/1e9,2)

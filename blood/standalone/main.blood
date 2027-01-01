@@ -5,26 +5,32 @@ pub fn main() {
         let name = Vec.filled<u8>(256,0)
         let n = Codec.program(mut name)
         let program = std.text.from_utf8_lossy(name[..n])
-        let result = match program {
-            "report-check" => report(args),
-            "policy-check" => policy_cli(args),
-            "ledger-span" => span_cli(args),
-            "jev-ask" => judge_cli(args),
-            "reserve-override" => override_cli(args),
-            "ledger-append" => ledger_cli(args),
-            "observer-scan" => scan_cli(args),
-            "pick" => pick_cli(args),
-            "quota-alert" => alert_cli(args),
-            "install-pre-push" => hook_cli(args),
-            "alias-guard" => alias_cli(args),
-            "new-profile" => profile_cli(args),
-            _ => Reply { code: 64, err: "unknown command $program\n" }
-        }
+        let result = if program == "launch" { installed(args) } else { execute(program,args) }
         let status = try {
             if result.out != "" { std.sys.Stdio.write_out(result.out)? }
             if result.err != "" { std.sys.Stdio.write_err_bytes(result.err)? }
             result.code
         } catch { std.sys.IoError { .. } => 1u8 }
         std.os.exit(status)
+    }
+}
+
+fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Random,std.sys.Net,std.os.Libc,std.sys.Stdio } {
+    match program {
+        "report-check" => report(args),
+        "policy-check" => policy_cli(args),
+        "ledger-span" => span_cli(args),
+        "jev-ask" => judge_cli(args),
+        "reserve-override" => override_cli(args),
+        "ledger-append" => ledger_cli(args),
+        "observer-scan" => scan_cli(args),
+        "context-pack" => pack_cli(args),
+        "session-report" => session_cli(args),
+        "pick" => pick_cli(args),
+        "quota-alert" => alert_cli(args),
+        "install-pre-push" => hook_cli(args),
+        "alias-guard" => alias_cli(args),
+        "new-profile" => profile_cli(args),
+        _ => Reply { code: 64, err: "unknown command $program\n" }
     }
 }

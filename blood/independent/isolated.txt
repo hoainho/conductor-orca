@@ -15,6 +15,7 @@ Jev comparisons 5, ledger-span comparisons 4 (disabled endpoint)
 observer-scan comparisons 10, metadata only, ownership, collisions, journal and ledger exclusions
 frozen report observations 13
 malformed JSON diagnostics 9
+malformed UTF-8 diagnostics 8
 clean 0
 missing base 2
 unknown revision 2

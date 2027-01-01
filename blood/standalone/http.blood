@@ -1,0 +1,89 @@
+namespace conductor
+
+struct HttpResult { status:u64, body:str }
+fn form_encode(s:str) -> str {
+    let out=""
+    for i in 0..s.len() {
+        let b=s.byte(i)
+        if (b>=65 && b<=90) || (b>=97 && b<=122) || (b>=48 && b<=57) || b==45 || b==46 || b==95 || b==126 {
+            std.text.push_char(mut out,std.text.Char(b.to_u32()))
+        } else if b==32 { out.push("+") }
+        else { out.push("%${std.text.fmt_hex_u64_upper(b.to_u64(),2)}") }
+    }
+    out
+}
+fn unpack_chunks(data:[u8]) -> str fails { Problem } {
+    let result=std.bytes.Bytes.new()
+    let i=0u64
+    while i<data.len() {
+        let j=i
+        while j+1<data.len() && !(data[j]==13 && data[j+1]==10) { j+=1 }
+        if j+1>=data.len() { break }
+        let token=std.text.from_utf8_lossy(data[i..j]).split(";")[0].trim()
+        let n:Option<u64>=try std.num.parse_u64_radix(token,16)
+        let .Some(count)=n else { break }
+        if count==0 { return std.text.from_utf8_lossy(result) }
+        i=j+2
+        if count>data.len()-i { break }
+        result.push_bytes(data[i..i+count])
+        i+=count+2
+    }
+    fail Problem { message:"incomplete chunked response" }
+}
+// The read-only integrations use local HTTP. Do not follow redirects or
+// consult proxy variables, and never pass arguments through a shell.
+fn local_request(url:str,body:str,seconds:i64) -> HttpResult needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    if !url.starts_with("http://") || url.contains("\n") || url.contains("\r") {
+        fail Problem { message:"invalid local HTTP URL" }
+    }
+    let tail=after(url,7)
+    let boundary=locate(tail,"/")
+    let host=piece(tail,0,boundary)
+    let path=if boundary==tail.len() { "/" } else { after(tail,boundary) }
+    let raw=if host.starts_with("localhost:") { "127.0.0.1:${after(host,10)}" } else { host.clone() }
+    if !raw.starts_with("127.0.0.1:") && !raw.starts_with("[::1]:") {
+        fail Problem { message:"expected local loopback endpoint" }
+    }
+    let addr=try { std.sys.SocketAddr.parse(raw)? } catch { std.Malformed { .. } => fail Problem { message:"invalid local address" } }
+    let fd=std.sys.Net.connect(addr,.Some(std.os.Timespec { sec:seconds,nsec:0 }))?
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd,true)?
+    let method=if body=="" { "GET" } else { "POST" }
+    let content=if body=="" { "" } else { "Content-Length: ${body.len()}\r\n" }
+    let request="$method $path HTTP/1.1\r\nHost: $host\r\nContent-Type: application/json\r\n${content}Connection: close\r\n\r\n$body"
+    std.sys.Net.send(fd,request)?
+    let data=std.bytes.Bytes.new()
+    let clock=std.sys.Clock.now()
+    let timeout=seconds.to_u64()*1000000000
+    loop {
+        let elapsed=std.sys.Clock.now()-clock
+        if elapsed>=timeout { fail Problem { message:"timed out" } }
+        let n=std.sys.read_fd_within(fd.borrow().raw_fd(),"http",mut data,timeout-elapsed,false)?
+        if n==0 { break }
+        if data.len()>67108864 { fail Problem { message:"local response too large" } }
+    }
+    let response=std.text.from_utf8_lossy(data)
+    let start=locate(response,"\r\n\r\n")
+    if start==response.len() { fail Problem { message:"Remote end closed connection without response" } }
+    let header=piece(response,0,start)
+    let fields=header.split("\r\n")[0].split(" ")
+    if fields.len()<2 { fail Problem { message:"invalid status line" } }
+    let status:Option<u64>=try std.num.parse_u64(fields[1])
+    let .Some(code)=status else { fail Problem { message:"invalid HTTP status" } }
+    let chunked=std.text.ascii_lower_str(header).contains("transfer-encoding: chunked")
+    let result=if chunked { unpack_chunks(data.view_range(start+4,data.len()))? } else { after(response,start+4) }
+    HttpResult { status:code,body:result }
+}
+fn local_json(base:str,path:str,body:str) -> std.json.Value needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem } {
+    let response=try { local_request("$base/api/v1$path",body,20)? } catch {
+        std.sys.IoError { kind:.TimedOut,.. } => fail Problem { message:"nano-brain unreachable ($base): timed out" },
+        std.sys.IoError { .. } => fail Problem { message:"nano-brain unreachable ($base): <urlopen error [Errno 61] Connection refused>" },
+        Problem { message } => fail Problem { message:"nano-brain unreachable ($base): $message" }
+    }
+    try { parse_json(response.body)? } catch {
+        Problem { message } => {
+            if response.status>=400 { fail Problem { message:"nano-brain HTTP ${response.status} on $path" } }
+            fail Problem { message:"nano-brain unreachable ($base): $message" }
+        }
+    }
+}

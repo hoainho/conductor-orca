@@ -1,4 +1,4 @@
-> **Latest runtime evidence** — [11 independent Blood commands and 13 hybrid commands](independent/README.md). [Earlier 24-entrypoint build](vertical/README.md) and the 19-function experiment below are historical.
+> **Latest runtime evidence** — [12 independent Blood commands and 12 hybrid commands](independent/README.md). [Earlier 24-entrypoint build](vertical/README.md) and the 19-function experiment below are historical.
 
 
 # Conductor v9 → anomalyco/Blood · isolated migration evidence

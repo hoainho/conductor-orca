@@ -1,0 +1,12 @@
+original default {'v9': 6, 'candidate': 0}
+original foreground {'v9': 6, 'candidate': 6}
+original disabled {'v9': 6, 'candidate': 6}
+expanded default {'v9': 6, 'candidate': 0}
+expanded foreground {'v9': 6, 'candidate': 6}
+expanded disabled {'v9': 6, 'candidate': 6}
+final default {'v9': 6, 'candidate': 6}
+final foreground {'v9': 6, 'candidate': 6}
+final disabled {'v9': 6, 'candidate': 6}
+Regression results {'ok': 1550, 'skipped': 1, 'FAIL': 3, 'ERROR': 1} differences {}
+Additional mismatches ['escaped_surrogate', 'malformed_yaml', 'nonexecutable_judge']
+Verified recorded sources, runtime split and sample distributions, without rerunning commands

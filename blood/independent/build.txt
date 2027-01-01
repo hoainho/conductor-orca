@@ -1,0 +1,39 @@
+blood 0.0.29 (#c8e66b85, store vintage #0a10e4f8)
+ok: check
+ok listed=0 picked=5 executed=5 passed=5 failed=0 skipped=0 refused=0
+alias.blood:50:1: advice lint[swappable_str_params] (conductor.violation): function `conductor.violation` takes 4 consecutive `str` parameters; adjacent strings are easy to transpose at call sites | fix: group related string arguments into a named struct or wrap distinct roles in newtypes
+ld: warning: object file (<standalone>/src/lib/libyaml.a[2](api.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libyaml.a[3](reader.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libyaml.a[4](scanner.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libyaml.a[5](parser.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libyaml.a[6](loader.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[2](libpcre2_8_la-pcre2_auto_possess.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[3](libpcre2_8_la-pcre2_chkdint.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[4](libpcre2_8_la-pcre2_compile.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[5](libpcre2_8_la-pcre2_compile_cgroup.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[6](libpcre2_8_la-pcre2_compile_class.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[8](libpcre2_8_la-pcre2_context.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[12](libpcre2_8_la-pcre2_extuni.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[13](libpcre2_8_la-pcre2_find_bracket.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[14](libpcre2_8_la-pcre2_jit_compile.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[16](libpcre2_8_la-pcre2_match.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[17](libpcre2_8_la-pcre2_match_data.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[19](libpcre2_8_la-pcre2_newline.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[20](libpcre2_8_la-pcre2_ord2utf.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[22](libpcre2_8_la-pcre2_script_run.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[24](libpcre2_8_la-pcre2_string_utils.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[25](libpcre2_8_la-pcre2_study.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[28](libpcre2_8_la-pcre2_tables.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[29](libpcre2_8_la-pcre2_ucd.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[30](libpcre2_8_la-pcre2_valid_utf.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[31](libpcre2_8_la-pcre2_xclass.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ld: warning: object file (<standalone>/src/lib/libpcre2-8.a[32](libpcre2_8_la-pcre2_chartables.o)) was built for newer 'macOS' version (27.0) than being linked (15.0)
+ok: built conductor.main -> <standalone>/bin/report-check
+blood 0.0.29 (#c8e66b85, store vintage #0a10e4f8)
+ok: check
+ok listed=0 picked=13 executed=13 passed=13 failed=0 skipped=0 refused=0
+ok: 0 lint findings
+ok: built conductor -> <integrated build>/libconductor.a
+ok: check
+ok: 0 lint findings
+ok: built conductor.main -> <candidate>/native-bin/report-check

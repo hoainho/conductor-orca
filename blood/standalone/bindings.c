@@ -1,5 +1,9 @@
 // Narrow ABI access to libyaml's document nodes, PCRE2 matches and Darwin argv[0].
 #include <stdint.h>
+#include <stdio.h>
+#include <sys/stat.h>
+
+uint32_t conductor_umask(uint32_t mode) { return umask(mode); }
 #include <stdlib.h>
 #include <string.h>
 #include "yaml.h"
@@ -33,14 +37,21 @@ int32_t conductor_match(uint64_t handle, const uint8_t *text, size_t n, size_t a
     return rc;
 }
 
-uint64_t conductor_yaml(const uint8_t *src, size_t n, uint64_t *line, uint64_t *col) {
+uint64_t conductor_yaml(const uint8_t *src, size_t n, uint64_t *marks, size_t count, uint8_t *detail, size_t capacity) {
     yaml_parser_t parser;
     yaml_document_t *document = calloc(1,sizeof(*document));
     if (!document || !yaml_parser_initialize(&parser)) { free(document); return 0; }
     yaml_parser_set_input_string(&parser,src,n);
     if (!yaml_parser_load(&parser,document)) {
-        *line = parser.problem_mark.line + 1;
-        *col = parser.problem_mark.column + 1;
+        if (count >= 5) {
+            marks[0] = parser.problem_mark.line + 1;
+            marks[1] = parser.problem_mark.column + 1;
+            marks[2] = parser.context_mark.line + 1;
+            marks[3] = parser.context_mark.column + 1;
+            marks[4] = parser.error;
+        }
+        if (capacity) snprintf((char *)detail, capacity, "%s\n%s",
+            parser.context ? parser.context : "", parser.problem ? parser.problem : "");
         free(document);
         document = NULL;
     } else if (!parser.stream_end_produced) {

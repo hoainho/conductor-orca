@@ -15,6 +15,7 @@ from standalone_build import COMMANDS
 
 class Standalone:
     def __init__(self,work,base):
+        assert work!=ROOT and (work/"src/main.blood").is_file() and (work/"compiler/blood").is_file(),work
         self.base=base
         self.bin=base/"bin"
         self.bin.mkdir()

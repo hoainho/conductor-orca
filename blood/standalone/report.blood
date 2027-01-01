@@ -152,12 +152,19 @@ fn report(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Process } 
         return diagnostic("report-check",usage,"unrecognized arguments: ${std.text.join(unmatched," ")}")
     }
     try {
-        let worker = read_json(pos[0])?
+        let raw_worker = read(pos[0])?
+        let worker = parse_json(raw_worker)?
         let raw_spec = read(pos[1])?
         // v9 lets YAML parse exceptions escape. Keep status 1 and stderr
         // distinct from file and JSON errors, without imitating a Python stack.
-        let spec = try { yaml_parse(raw_spec)? } catch {
-            Problem { message } => return Reply { code:1,err:"report-check: ${pos[1]}: $message\n" }
+        let spec = try { yaml_document(raw_spec,pos[1])? } catch {
+            Problem { message } => return Reply { code:1,err:"$message\n" }
+        }
+        if raw_worker.contains("\\ud") || raw_worker.contains("\\uD") {
+            let units=protect_units(raw_worker,worker,spec)?
+            let result=report_check(parse_json(units.source)?,spec,root,base)
+            result.out=restore_units(result.out,units)
+            return result
         }
         report_check(worker,spec,root,base)
     } catch {

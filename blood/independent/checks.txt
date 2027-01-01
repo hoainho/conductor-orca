@@ -1,0 +1,157 @@
+compat-bin
+{
+  "passed": 42,
+  "groups": 7,
+  "target": "<candidate>/bin",
+  "python": "3.12.0",
+  "os": "Darwin",
+  "kernel": "27.2.0",
+  "machine": "arm64",
+  "cpus": 15
+}
+
+compat-native-bin
+{
+  "passed": 42,
+  "groups": 7,
+  "target": "<candidate>/native-bin",
+  "python": "3.12.0",
+  "os": "Darwin",
+  "kernel": "27.2.0",
+  "machine": "arm64",
+  "cpus": 15
+}
+
+entrypoints
+help/error compatibility and native [38, 24, 38, 24]
+
+workflows
+compatibility 48 matched
+bin 48 matched
+native-bin 48 matched
+invalid argument refusals 24
+alias-guard exit 3 calls 0 state paths 0
+context-pack exit 2 calls 0 state paths 0
+disk-gc exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+install-pre-push exit 3 calls 1 state paths 0
+install-claude-hooks exit 2 calls 0 state paths 0
+observer-run exit 2 calls 0 state paths 0
+route-decision exit 2 calls 0 state paths 0
+conductor-install exit 2 calls 0 state paths 0
+jev-ask exit 2 calls 0 state paths 0
+ledger-span exit 0 calls 0 state paths 2
+model-route exit 2 calls 0 state paths 2
+report-glue exit 0 calls 0 state paths 2
+reserve-override exit 0 calls 0 state paths 2
+observer-check exit 2 calls 0 state paths 2
+session-report exit 2 calls 0 state paths 2
+observer-scan exit 0 calls 0 state paths 2
+session-report exit 0 calls 0 state paths 2
+new-profile exit 2 calls 0 state paths 2
+new-profile exit 0 calls 0 state paths 2
+new-profile exit 0 calls 0 state paths 5
+new-profile exit 2 calls 0 state paths 5
+
+git_cases
+matched 2000 seeded patches
+clean 0
+missing base 2
+unknown revision 2
+missing worktree 2
+missing file 3
+malformed report 3
+schema precedence 2
+abbreviated flags 0
+unknown option 2
+missing option value 2
+tracked and untracked 2
+ordered findings ['test_moved_out_of_tests', 'skip_or_only_added', 'assertions_removed', 'skip_or_only_added', 'test_file_deleted', 'skip_or_only_added']
+staged 2
+committed 2
+whole-file fallback 2
+matched 14 CLI cases and index contents
+
+health
+missing {'lines': 0, 'accepted': 0, 'first_pass_acceptance': None}
+launch {'lines': 1, 'accepted': 0, 'first_pass_acceptance': None}
+accepted {'lines': 2, 'accepted': 1, 'first_pass_acceptance': 1.0}
+send_back replacement {'lines': 3, 'accepted': 1, 'first_pass_acceptance': 0.5}
+mixed {'lines': 4, 'accepted': 1, 'first_pass_acceptance': 0.333}
+Jev agreement {'pairs': 1, 'agreement': 1.0} bad duration exit 2
+
+state_cases
+compatibility 11 ledger transitions matched
+bin 11 ledger transitions matched
+native-bin 11 ledger transitions matched
+
+launcher_cases
+relocated direct, symlink and runpy help matched without writes 24
+
+install_cases
+bin 9 installer, wrapper and recovery observations matched
+native-bin 9 installer, wrapper and recovery observations matched
+
+patchdiff
+ok: built conductor.main -> <standalone>/patch-nlyr3_4s/patches
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+matched 2000 seeded patches
+
+export
+ok: built conductor.main -> <capture>/bin/ledger-span
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 23 rejected, 20 accepted but unsaved, 23 recovered, 23 skipped
+blood 23 rejected, 20 accepted but unsaved, 23 recovered, 23 skipped
+66 ordered payloads, checkpoints, file modes, drop logs and CLI matched in transport fixture
+
+limits
+path rejected at byte 1
+JSON: "�"
+'a\udcffb'
+'\udcff'
+
+psdiag
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
+test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... ok
+test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... ok
+test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 4.032s
+
+OK
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
+test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... ok
+test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... ok
+test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.421s
+
+OK
+
+differential
+scope 61383 pairs plus 256 threaded calls
+report criteria 192
+hard limit and alert 1200 each
+routing 192
+ranking 1000
+policy 32
+ledger result preconditions 24
+JSON depth and session gaps 1000 each
+pack rendering 100
+observer aggregate 20
+malformed ABI refusals 7
+binary Git status 3000
+profile names 1000
+installer modes 128 plan checks 192
+SSH host parsing 10000
+dispatch route and error streams 399
+OTLP byte payloads 500
+
+fault_cases
+complete paths 12 injected failures 113
+Git batch codec cases 7
+

@@ -30,45 +30,45 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "pick": {
       "embedded_python": false,
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "policy-check": {
       "embedded_python": false,
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "new-profile": {
       "embedded_python": false,
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "alias-guard": {
       "embedded_python": false,
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "quota-gate": {
       "embedded_python": true,
@@ -85,9 +85,9 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "model-route": {
       "embedded_python": true,
@@ -104,18 +104,18 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "jev-ask": {
       "embedded_python": false,
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "report-glue": {
       "embedded_python": true,
@@ -142,9 +142,9 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "observer-run": {
       "embedded_python": true,
@@ -171,9 +171,9 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "dispatch": {
       "embedded_python": true,
@@ -190,9 +190,9 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "conductor-install": {
       "embedded_python": true,
@@ -229,9 +229,9 @@
       "linked": [
         "/usr/lib/libSystem.B.dylib"
       ],
-      "sha256": "c6cf4b1e018c7e234585ceaf1bd9827afd4d3a6cf92164d0efd3c13d66fc16bd",
+      "sha256": "de5a89a265732540562de62b803c50a760c056e7971ff890b03f0a34584f0e01",
       "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
-      "git_blob": "b3e840fc7a84a355163e47822e0c283665cbada7"
+      "git_blob": "443bc29a2cfab4a457fc87b2d42a3c41a7172a0d"
     },
     "install-claude-hooks": {
       "embedded_python": true,
@@ -256,6 +256,7 @@
   },
   "source_sha256": {
     "blood/adapter.patch": "d0a81bc6dfe7a8baccb0a0b91fc927500e0c0a37cc1d431c4a6e1f9baca1f06b",
+    "blood/boundary_cases.py": "067c803f8aaf751ce97503345d9b1b2bb266f651bcf48ad46b4107df7d124589",
     "blood/bridge.c": "7160ea847f7ef6345aeb5ed7b4e1e011add52256069d5290fe00422fce694d7a",
     "blood/build.py": "246d540f345e1eda71d5908f20b2927123ab27045dddca794970889b4b487fcb",
     "blood/compare.py": "d1a925be391c84033f4ad3588561712d92db41889ab5274b24c1ba7f8667df88",
@@ -293,6 +294,7 @@
     "blood/probes/codec.blood": "641a14a8aa7977c9f81c88d87429995bfc9e67ddb1d764006af3a6539123c740",
     "blood/probes/package.blood": "0574cfc3969c4d4374f5623dcc20faf95fcb2d0010e79588bbda582bccf49fe1",
     "blood/provenance.py": "5dae6022aee6f3ff6af350a866ed61c1ecf3ef4191a157fd88fe02d9b4cd5ec8",
+    "blood/public_cases.py": "23d9f4ee20b65a8299ae69fa95e4eebb1e7ec434e3a0b00554b1d99899cb38bf",
     "blood/rebuild.py": "c718450d6df81b92facebf7fba1dd4f211ee4dd40dd057732c4d99bfd699d37c",
     "blood/regression.py": "44c8aaed41d6f6f38817001ed5ee73694daf2cb84d486f17d6f60d765f65dd74",
     "blood/results.py": "03657803bf18d9ed61b65594c10e7a1107be3a70ceb27cd05acb95c478c779bb",
@@ -316,15 +318,15 @@
     "blood/standalone/alias.blood": "bfbcf184fc109969279e085adeb7736efdfd19b81dfb0c85447d498882ced583",
     "blood/standalone/bindings.c": "5dc58d84d2d02e68aa40865e079ddff6fdd41fb0835fab1c800dfd5233493db6",
     "blood/standalone/cli.blood": "115a110c1bd01e9f47271a9dbb02456f77627311e4d24c4e78ad64fa0be58bde",
-    "blood/standalone/codec.blood": "dc401889442e656d000fc9cf7b62753e8f028d572f818dc65b8e2085d7666076",
+    "blood/standalone/codec.blood": "54c725d13ed1f70b25790d68a6840d5b59d657847f249b380d10295378d44850",
     "blood/standalone/git.blood": "f4ebd423a9040a31100b58342b087d1a8ee34c2a2ff0e134eb1df47db7134036",
     "blood/standalone/help.blood": "0325cc39b370738162debd3040e9fac297e2de213bae93f907ccdaeef738b600",
-    "blood/standalone/hook.blood": "ce3e8ebee59291ca187291ec7965c93af303531fa05c2dc161a9c854637085b5",
-    "blood/standalone/inventory.blood": "0b5b5e9ecb8aea92d14e9406d59155209cf19da8201607f6c441d4b136eaabcb",
+    "blood/standalone/hook.blood": "c056a3022c7eb65f4fa23ba3f039a20ff7b7122588fda2cc0e16a21d648a3e67",
+    "blood/standalone/inventory.blood": "097fff1064b2ab1801dcfd653dab5a60405532a7baf3fc4724c28b9f68a73f2d",
     "blood/standalone/jev.blood": "21a31e264697767f540de875a380efa38982310a1d613b87b3f42ad207a3d074",
     "blood/standalone/ledger.blood": "d593e71a9d498bca6e08fdbb26153ca700c53c2bd3529ea6c28d5d2326c7ab7f",
     "blood/standalone/main.blood": "61120162ba30832ee994cc77c1aa03c6f50742c7c6ef94d0f83c11a6c15e4dae",
-    "blood/standalone/observer.blood": "7bde6e914ee20e18439a4ac47b5aaa2d7f754158e4c9a49d05bed05fe5da53e3",
+    "blood/standalone/observer.blood": "323f063f9d530717a44225e123b46d4afe1edc37bb5c6206f2c518d63cce0521",
     "blood/standalone/otel.blood": "bb793fb6bd90ea885c5bb05a086cead60fccf5b59488d1a097f74575d0753fb6",
     "blood/standalone/override.blood": "c12285460d93f495503ca967f16f384c159a333e143dc2c5685a36bd4668a055",
     "blood/standalone/package.blood": "9dad25f784033192dad4a12269fac2e67a9e3739f9917090c4cd8ec2b63e521e",
@@ -333,12 +335,13 @@
     "blood/standalone/policy.blood": "48325320bcccd21b118eb330178673caae155ae3bcb7497e7b0dcbbb488ea7f5",
     "blood/standalone/profile.blood": "6a8b3d08d37bd461c4d55b71398febff2f9dfea8dbb89af8f1c93bc14b697904",
     "blood/standalone/readings.blood": "f7a30afa4268d3dfea48752d8c15464bf856a9f78ef1c6d1c9af2a5acbf753ed",
-    "blood/standalone/report.blood": "52e460ca3018027521ca466f9ad4198eefe504d89238475b77fff684039fa2bf",
+    "blood/standalone/report.blood": "73c92034541767fc3b62c662436e98f5e7f148d6dfc4952c6d80ff925334cb68",
     "blood/standalone/schema.blood": "b79d677da3a8c56afcca2d7d98cad0b1ee12a23a750fab522a4eabfdde4b6309",
     "blood/standalone/span.blood": "dd1e68a43906750412a1ab06f996bc601806b379cf5e0350643aa46c5afe561f",
     "blood/standalone_build.py": "6e9e64f27faca1d8b97495414c995a341e0a0e180d713436282d1891a4949e26",
-    "blood/standalone_cases.py": "355294776a15db87b2771ab6a30671ba808601f7d2401a69b4664923c9d06e90",
+    "blood/standalone_cases.py": "147efafd60cfa53e3b25951ba355cb9e992649ffe768b3167f449d9ec04b0106",
     "blood/state_cases.py": "2c0cc282a727eddd0eb900d349d1ecddb24f223e40228d1522cfa4262da09949",
+    "blood/verify_evidence.py": "13c098bbe0277ca26af3c061405e83e5db6f3a971fc7eb10c4451961f01d64b2",
     "blood/workflows.py": "a145f96c449aaf8de2fcc56aeb544ba32930b9218bcc8dd08e3efd56ae7a3ece",
     "config/routing-rules.json": "ef6336f0b39d7f31527406f070ff45124bf8613721d09792710aaec3a54e750b",
     "schemas/aliases.schema.json": "8b40b3af0186c552dc1c66d086faddc60d5fcc09a46d4c80fcbe306d9a48509c",

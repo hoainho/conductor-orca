@@ -14,7 +14,7 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","context-pack")
 
 
 def prepare(work):
@@ -65,7 +65,7 @@ def build(archive):
     out=work/"bin"/COMMANDS[0]
     for args in [["--version"],["check"],["test"],["lint"],["build","conductor.main","--offline","--release","-o",out]]:
         subprocess.run([compiler,*args],cwd=src,env=env,stdout=sys.stderr,check=True)
-    for name in COMMANDS[1:]:
+    for name in (*COMMANDS[1:],"launch"):
         os.link(out,out.with_name(name))
     print(work)
 

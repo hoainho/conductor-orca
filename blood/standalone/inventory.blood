@@ -33,7 +33,7 @@ fn inventory_owners(roots:BotRoots, home:str, harness:str) -> Map<str,str> {
     for path in roots.paths {
         let bot=roots.bots.lookup(path) ?? "unknown"
         for key in cwd_keys(path,home,harness) {
-            if (owners.lookup(key) ?? bot.clone())!=bot { owners.insert(key.clone(),"unknown") }
+            if owners.lookup(key) is .Some(prior) && prior!=bot { owners.insert(key.clone(),"unknown") }
             else { owners.insert(key.clone(),bot.clone()) }
         }
     }
