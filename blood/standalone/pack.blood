@@ -144,14 +144,15 @@ fn gather(base:str,space:Workspace,repo:str,tags:Vec<str>,files:Vec<str>,raw:str
     hits
 }
 
-fn judge_request(c:Cli,questions:str,state:str,purpose:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem } {
+fn judge_request(mut logged:bool,c:Cli,questions:str,state:str,purpose:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem } {
     let args:Vec<str>=["--questions",questions.clone(),"--state",state.clone(),"--profile",c.pos[0].clone(),"--purpose",purpose.clone()]
     if c.opts.contains("--item") { args.push("--item"); args.push(opt(c,"--item")) }
-    let reply=judge_cli(args)
+    let reply=run_judge(args,mut logged)
     if reply.code!=0 { fail Problem { message:reply.err.trim().replace("jev-ask: ","") } }
     parsed(reply.out)
 }
 fn score_hits(mut hits:Hits,raw:str,c:Cli) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem } {
+    let logged=false
     let start=0u64
     while start<hits.rows.len() {
         let count=std.num.min<u64>(6,hits.rows.len()-start)
@@ -167,7 +168,7 @@ fn score_hits(mut hits:Hits,raw:str,c:Cli) needs { Codec,std.sys.Fs,std.sys.Env,
             items.push(q("${row.category}: ${row.title} — ${row.summary}"))
         }
         let state=object(["task",q(clip(raw,600)),"hits",object(items)])
-        let result=judge_request(c,json_line(parsed(object(questions))),json_line(parsed(state)),"context-pack-score")?
+        let result=judge_request(mut logged,c,json_line(parsed(object(questions))),json_line(parsed(state)),"context-pack-score")?
         let answers=val(result,"answers")
         for i in 0..count {
             let score=val(val(answers,"h$i"),"score")

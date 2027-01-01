@@ -46,14 +46,14 @@ def assemble(work):
             os.link(dst.parent/COMMANDS[0],dst)
     for name in COMMANDS:
         (candidate/"bin"/name).write_text(LAUNCH)
-    os.link(candidate/"native-bin"/COMMANDS[0],candidate/"native-bin/launch")
+    os.link(candidate/"native-bin"/COMMANDS[0],candidate/"conductor_orca/launch")
     # Generator and integrity checks share the one immutable wrapper template.
     # The interpreter is still needed by the installer itself at this stage.
     installer=candidate/"conductor_orca/install.py"
     source=installer.read_text()
     old='exec python3 -B "$D/../toolkit/conductor_orca/launch.py"'
     assert source.count(old)==1
-    installer.write_text(source.replace(old,'exec "$D/../toolkit/native-bin/launch"'))
+    installer.write_text(source.replace(old,'exec "$D/../toolkit/conductor_orca/launch"'))
     print(candidate)
 
 

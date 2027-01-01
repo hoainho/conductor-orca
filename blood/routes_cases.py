@@ -124,7 +124,7 @@ def run(work,candidate):
         (tools/"git").symlink_to("/usr/bin/git")
         def call(args,environment,restrict=False,input=b""):
             cmd=["/usr/bin/sandbox-exec","-p",profile,*args] if restrict else args
-            return subprocess.run(cmd,cwd=home,env=environment,input=input,capture_output=True,timeout=16)
+            return subprocess.run(cmd,cwd=home,env=environment,umask=0o022,input=input,capture_output=True,timeout=16)
         for command in [["git","clone","--no-local","--single-branch","-q",ROOT,toolkit],
                         ["git","init","-q",project]]:
             call(command,env).check_returncode()
@@ -148,10 +148,10 @@ def run(work,candidate):
             # Python library or executable access for any of the tests below.
             install("install",0)
             wrappers=[(installed/name).read_text() for name in TOOLS]
-            assert all(("native-bin/launch" in s)==native for s in wrappers)
+            assert all(('conductor_orca/launch"' in s)==native for s in wrappers)
             if native:
                 assert all("python" not in s for s in wrappers)
-                assert hashlib.sha256((toolkit/"native-bin/launch").read_bytes()).digest()==hashlib.sha256((work/"bin/launch").read_bytes()).digest()
+                assert hashlib.sha256((toolkit/"conductor_orca/launch").read_bytes()).digest()==hashlib.sha256((work/"bin/launch").read_bytes()).digest()
             actual={}
             def invoke(label,*args,code=0,direct=False,delta=None,mode="hits"):
                 server.calls=[]
@@ -175,8 +175,10 @@ def run(work,candidate):
                 argv=(home/"args").read_text().splitlines() if (home/"args").exists() else []
                 # Judge receives JSON documents. Preserve field order in the call list.
                 argv=[json.loads(v) if v.startswith("{") else v for v in argv]
+                drop=home/"direct-drop" if direct else state/"otel.log"
+                drops=[line.split(" ",1)[1] for line in drop.read_text().splitlines()] if drop.exists() else []
                 actual[label]=(p.returncode,p.stdout,p.stderr,server.calls,events,argv,
-                               log.stat().st_mode if log.exists() else None)
+                               log.stat().st_mode if log.exists() else None,drops)
                 if native:
                     for i,(x,y) in enumerate(zip(original[label],actual[label],strict=True)):
                         assert x==y,(label,i,str(x)[:950],str(y)[:950])

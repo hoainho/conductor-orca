@@ -14,7 +14,7 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","context-pack")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","context-pack")
 
 
 def prepare(work):

@@ -84,7 +84,7 @@ fn match_launches(mut db:SessionIndex,w:Window) needs { Codec,std.sys.Fs } {
             for name in unique(names) {
                 if db.shared.contains("${a.harness}\x00$name") { continue }
                 scoped=false
-                let roots=if a.harness=="omp" { w.omp.clone() } else { w.claude.clone() }
+                let roots=if a.harness=="omp" { w.omp } else { w.claude }
                 for root in roots { inspect_bucket(mut found,"$root/$name",a.cwd,a.harness,w) }
             }
         }

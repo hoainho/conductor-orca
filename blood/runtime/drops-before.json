@@ -1,0 +1,16 @@
+{
+  "case": "context-pack, installed, two scoring chunks",
+  "v9": [
+    33152,
+    [
+      "OTLP span dropped: endpoint scheme must be http (loopback only)"
+    ]
+  ],
+  "candidate": [
+    33152,
+    [
+      "OTLP span dropped: endpoint scheme must be http (loopback only)",
+      "OTLP span dropped: endpoint scheme must be http (loopback only)"
+    ]
+  ]
+}

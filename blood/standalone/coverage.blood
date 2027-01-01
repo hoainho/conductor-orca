@@ -1,0 +1,123 @@
+namespace conductor
+
+struct Traces { matched:Set<str>,native:Set<str>,other:Set<str> }
+fn phoenix_page(path:str,query:str,cursor:str) -> std.json.Value needs { std.sys.Net,std.sys.Clock,std.os.Libc } fails { Problem } {
+    let base="http://127.0.0.1:6006/v1/"
+    let suffix=if cursor=="" { "" } else { "&cursor=${form_encode(cursor)}" }
+    let response=try { local_request("$base$path?$query$suffix","",5)? } catch {
+        std.sys.IoError { kind:.Denied,.. } => fail Problem { message:"<urlopen error [Errno 13] Permission denied>" },
+        std.sys.IoError { kind:.NotPermitted,.. } => fail Problem { message:"<urlopen error [Errno 1] Operation not permitted>" },
+        std.sys.IoError { kind:.TimedOut,.. } => fail Problem { message:"timed out" },
+        std.sys.IoError { .. } => fail Problem { message:"<urlopen error [Errno 61] Connection refused>" },
+        _=>?
+    }
+    if response.status>=400 { fail Problem { message:"HTTP Error ${response.status}" } }
+    let page=parse_json(response.body)?
+    let data=val(page,"data")
+    if !data.is_array() { fail Problem { message:"'data'" } }
+    page
+}
+fn advance_page(page:std.json.Value,cursor:str) -> str fails { Problem } {
+    let next=field(page,"next_cursor")
+    if next!="" && next==cursor { fail Problem { message:"Phoenix cursor did not advance" } }
+    next
+}
+fn required_field(row:std.json.Value,key:str) -> std.json.Value fails { Problem } {
+    if row.get_view(key).is_none() { fail Problem { message:repr(key) } }
+    val(row,key)
+}
+fn phoenix_traces(start:i64,end:i64) -> Traces needs { std.sys.Net,std.sys.Clock,std.os.Libc } fails { Problem } {
+    let hits=Traces { matched:Set.new<str>(),native:Set.new<str>(),other:Set.new<str>() }
+    let window="limit=1000&start_time=${form_encode(observed_at(start))}&end_time=${form_encode(observed_at(end))}"
+    let cursor=""
+    loop {
+        let projects=phoenix_page("projects","limit=100",cursor)?
+        let rows=val(projects,"data")
+        for i in 0..rows.len() {
+            let project=elem(rows,i)
+            if !text(required_field(project,"name")?).starts_with("conductor-") { continue }
+            let key=form_encode(text(required_field(project,"id")?)).replace("+","%20")
+            let page_key=""
+            loop {
+                let spans=phoenix_page("projects/$key/spans",window,page_key)?
+                let items=val(spans,"data")
+                for n in 0..items.len() {
+                    let span=elem(items,n)
+                    let attrs=required_field(span,"attributes")?
+                    if text(required_field(span,"name")?)!="conductor.ledger" {
+                        if val(attrs,"conductor.run_id").is_str() { let _=hits.native.insert(field(attrs,"conductor.run_id")) }
+                        continue
+                    }
+                    let id=val(attrs,"conductor.ledger.id")
+                    let trace=text(required_field(required_field(span,"context")?,"trace_id")?)
+                    let rid=text(id)
+                    let fingerprint=std.enc.hex_32(std.crypto.sha256("observer-run\x00$rid"))
+                    if id.is_str() && piece(fingerprint,0,32)==trace { let _=hits.matched.insert(rid) }
+                    else { let _=hits.other.insert(trace) }
+                }
+                page_key=advance_page(spans,page_key)?
+                if page_key=="" { break }
+            }
+        }
+        cursor=advance_page(projects,cursor)?
+        if cursor=="" { break }
+    }
+    hits
+}
+struct Coverage { seen:u64=0,traced:u64=0,ledgered:u64=0,native:u64=0,unwrapped:u64=0 }
+fn coverage_summary(obs:Observation,hits:Traces,start:i64,end:i64) -> str {
+    let labels=Map.new<str,str>()
+    let bots=Vec.new<str>()
+    let totals=Map.new<str,Coverage>()
+    let ids=obs.journal_ids.clone()
+    for id in obs.sessions.ids { if !obs.agents.contains(id) { ids.push(id.clone()) } }
+    for id in ids {
+        let unwrapped=!obs.agents.contains(id)
+        let name=""
+        if unwrapped {
+            let .Some(session)=obs.sessions.rows.lookup(id) else { continue }
+            name=labels.lookup(std.text.lower(session.bot)) ?? session.bot.clone()
+        } else {
+            name=obs.agents.lookup(id) ?? ""
+            labels.insert(std.text.lower(name),name.clone())
+            let ns=obs.stamps.lookup(id) ?? 0
+            if ns<start || ns>=end { continue }
+        }
+        let count=totals.lookup(name) ?? Coverage {}
+        if count.seen==0 { bots.push(name.clone()) }
+        count.seen+=1
+        if hits.matched.contains(id) { count.traced+=1 }
+        if hits.native.contains(id) { count.native+=1 }
+        if obs.ledgered.contains(id) { count.ledgered+=1 }
+        if unwrapped { count.unwrapped+=1 }
+        totals.insert(name,count)
+    }
+    let data=Vec.new<str>()
+    for key in bots {
+        let c=totals.lookup(key) ?? Coverage {}
+        add_pair(mut data,key,object(["seen","${c.seen}","traced","${c.traced}","ledgered","${c.ledgered}",
+            "native_traced","${c.native}","unwrapped_sessions","${c.unwrapped}"]))
+    }
+    object(data)
+}
+fn coverage_cli(args:Vec<str>) -> Reply needs { std.sys.Fs,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Process,std.os.Libc,Codec } {
+    let c=parse_cli("observer-check",args,[],[],["--seen","--ledger","--omp-sessions","--claude-projects","--bot-root"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let end=std.time.wall_ns()
+    let start=end-86400000000000
+    try {
+        let observations=inventory_snapshot(c,end)?
+        let hits=phoenix_traces(start,end)?
+        let summary=coverage_summary(observations,hits,start,end)
+        let rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+        let error=rule_error(rules)
+        if error!="" { fail Problem { message:error } }
+        let stale=stale_credentials(end.to_f64()/1e9,rules)
+        let out=object(["from",q(observed_at(start)),"until",q(observed_at(end)),"journal_present",std.json.encode(observations.present),
+            "by_bot",summary,"legacy_ledger_traces","${hits.other.len()}","devin_stale_credentials",std.json.encode(stale)])
+        Reply { code:0,out:"${compact(parsed(out))}\n" }
+    } catch {
+        Problem { message } => Reply { code:2,err:"observer-check: cannot measure coverage: $message\n" },
+        std.sys.IoError { .. } => Reply { code:2,err:"observer-check: cannot measure coverage: missing toolkit\n" }
+    }
+}

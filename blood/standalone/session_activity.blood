@@ -31,8 +31,8 @@ fn session_cwd(raw:str) -> str needs { std.sys.Fs } {
     let prefix=raw.clone()
     let suffix=""
     while prefix!="" && prefix!="/" {
-        let real=try { std.sys.Fs.resolve(prefix)? } catch { std.sys.IoError { .. } => "" }
-        if real!="" { return std.path.normalize("$real$suffix") }
+        let existing:Option<str>=try std.sys.Fs.resolve(prefix)
+        if existing is .Some(real) { return std.path.normalize("$real$suffix") }
         let parent=parent_dir(prefix)
         if parent==prefix { return "" }
         suffix="${after(prefix,parent.len())}$suffix"

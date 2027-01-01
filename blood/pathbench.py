@@ -24,7 +24,12 @@ def main(candidate, count=31):
                    GIT_ALLOW_PROTOCOL="file",GIT_OPTIONAL_LOCKS="0",ALIASES_JSON=str(root/"policy/aliases.json"),
                    CONDUCTOR_OTEL_LOG=str(root/"otel.log"),OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="invalid")
         subprocess.run(["/usr/bin/git","init","-q","trial"],env=env,cwd=root,check=True)
+        (root/"empty.jsonl").touch()
         commands=[
+            ("install-claude-hooks trial --remove",0),
+            ("observer-check --bot-root bad",2),
+            ("session-report --ledger empty.jsonl --omp-sessions empty --claude-projects empty --as-of 2026-11-24T00:00:00Z",0),
+            ("context-pack personal missing --task task.yaml",2),
             ("policy-check --json",0),
             ("observer-scan --seen absent --ledger absent --omp-sessions empty --claude-projects empty",0),
             ("new-profile trial --bot Example --root ./other",0),
@@ -37,7 +42,7 @@ def main(candidate, count=31):
         ]
         for cmd,expected in commands:
             argv=cmd.split()
-            child=dict(env,PATH=str(Path(sys.executable).parent)+":/usr/bin:/bin") if argv[0]=="install-pre-push" else env
+            child=dict(env,PATH=str(Path(sys.executable).parent)+":/usr/bin:/bin") if argv[0] in ("install-pre-push","install-claude-hooks") else env
             samples=[[],[]]
             for i in range(count+3):
                 pair=[]

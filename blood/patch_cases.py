@@ -38,6 +38,7 @@ def run(work):
             if file.name=="lib": shutil.copytree(file,tmp/"lib")
             elif file.suffix in [".blood",".c",".h"]: shutil.copy2(file,tmp)
         (tmp/"main.blood").write_text(DRIVER)
+        (tmp/"launch.blood").unlink()  # Test driver replaces the CLI dispatcher.
         base=Path(out)
         runner=Standalone(work,base)
         test=tmp/"patches"

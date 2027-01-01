@@ -26,6 +26,8 @@ fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys
         "observer-scan" => scan_cli(args),
         "context-pack" => pack_cli(args),
         "session-report" => session_cli(args),
+        "observer-check" => coverage_cli(args),
+        "install-claude-hooks" => claude_hooks_cli(args),
         "pick" => pick_cli(args),
         "quota-alert" => alert_cli(args),
         "install-pre-push" => hook_cli(args),

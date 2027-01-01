@@ -52,6 +52,10 @@ fn jev_span(c: Cli, answer: std.json.Value, confidence: std.json.Value, elapsed:
     post_span(endpoint(),body)?
 }
 fn judge_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } {
+    let logged=false
+    run_judge(args,mut logged)
+}
+fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } {
     let c = parse_cli("jev-ask",args,[],[],["--questions","--state","--profile","--item","--purpose","--model","--timeout"],["--questions"])
     if c.stop is .Some(r) { return r.clone() }
     let timeout = 10.0f64
@@ -120,12 +124,13 @@ fn judge_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.s
     let log = setting("JEV_LOG","${home_dir()}/.conductor/judge.log")
     try { append_text(log,json_line(parsed(object(fields))))? }
     catch { std.sys.IoError { .. } => return Reply { code:1,err:"jev-ask: cannot append $log\n" } }
-    try { jev_span(c,answer,confidence,elapsed,failure != "")? }
+    let failure_note=try { jev_span(c,answer,confidence,elapsed,failure != "")?; "" }
     catch {
-        Problem { message } => { let _ = log_drop(message) },
-        std.sys.IoError { .. } => { let _ = log_drop("<urlopen error [Errno 61] Connection refused>") },
-        std.os.Errno { .. } => { let _ = log_drop("jev span skipped: OSError") }
+        Problem { message } => message,
+        std.sys.IoError { .. } => "<urlopen error [Errno 61] Connection refused>",
+        std.os.Errno { .. } => "jev span skipped: OSError"
     }
+    if failure_note!="" && !logged { logged=true; let _=log_drop(failure_note) }
     if failure != "" { return Reply { code:1,err:"jev-ask: $failure\n" } }
     Reply { code:0,out:"${pretty(answer.encode(),2)}\n" }
 }

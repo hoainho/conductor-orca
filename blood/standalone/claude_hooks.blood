@@ -1,0 +1,240 @@
+namespace conductor
+
+// The installer writes v9's exact guard command as settings data. It never runs a guard.
+fn guard_group(index:u64,command:str) -> str {
+    let handler=Vec.new<str>()
+    add_pair(mut handler,"type",q("command"))
+    add_pair(mut handler,"command",q(command))
+    add_pair(mut handler,"timeout","30")
+    if index==0 { add_pair(mut handler,"onFailure",q("block")) }
+    let group=Vec.new<str>()
+    add_pair(mut group,"hooks",array([object(handler)]))
+    if index<3 { add_pair(mut group,"matcher",q("Bash|Edit|Write|MultiEdit|NotebookEdit")) }
+    object(group)
+}
+fn without_key(v:std.json.Value,key:str) -> std.json.Value {
+    let pairs=Vec.new<str>()
+    for k in keys(v) { if k!=key { add_pair(mut pairs,k,val(v,k).encode()) } }
+    parsed(object(pairs))
+}
+fn assigned(v:std.json.Value,key:str,value:str) -> std.json.Value {
+    parsed(update_json(v,[key.clone(),value.clone()]))
+}
+fn guard_merge(before:std.json.Value,commands:Vec<str>,known:Vec<str>,remove:bool) -> std.json.Value {
+    let events:Vec<str>=["PreToolUse","PostToolUse","PostToolUseFailure","PostToolBatch","UserPromptSubmit","Stop"]
+    let hooks=val(before,"hooks")
+    if remove && !hooks.is_object() { return before.clone() }
+    for i in 0..events.len() {
+        let event=events[i].clone()
+        let groups=val(hooks,event)
+        if remove && !groups.is_array() { continue }
+        let out=Vec.new<str>()
+        let placed=false
+        let current=guard_group(i,commands[if i==0 { 1u64 } else { 0u64 }])
+        if groups.is_array() {
+            for j in 0..groups.len() {
+                let g=elem(groups,j)
+                let members=val(g,"hooks")
+                let keep=Vec.new<str>()
+                let ours=false
+                if members.is_array() {
+                    for n in 0..members.len() {
+                        let member=elem(members,n)
+                        if known.contains(field(member,"command")) { ours=true }
+                        else { keep.push(member.encode()) }
+                    }
+                }
+                if !ours { out.push(g.encode()); continue }
+                if !keep.is_empty() { out.push(update_json(g,["hooks",array(keep)])) }
+                if !placed && !remove { out.push(current.clone()); placed=true }
+            }
+        }
+        if !remove && !placed { out.push(current) }
+        if out.is_empty() { hooks=without_key(hooks,event) }
+        else { hooks=assigned(hooks,event,array(out)) }
+    }
+    if remove && hooks.len()==0 { without_key(before,"hooks") } else { assigned(before,"hooks",hooks.encode()) }
+}
+fn guard_target(path:str,directory:bool) -> bool needs { std.sys.Fs } fails { Problem } {
+    let meta=try { std.sys.Fs.lstat(path)? } catch {
+        std.sys.IoError { kind:.NotFound,.. } => return false,
+        std.sys.IoError { .. } => fail Problem { message:"cannot inspect $path" }
+    }
+    if directory && meta.kind!=.Dir { fail Problem { message:"$path is not a real directory inside the worktree (symlink?)" } }
+    if !directory && meta.kind!=.File { fail Problem { message:"$path is not a regular file (symlink?)" } }
+    true
+}
+fn guard_parse(path:str,data:str) -> std.json.Value fails { Problem } {
+    if data.trim()=="" { return parsed("{}") }
+    let v=try { parse_json(data)? } catch { Problem { message } => fail Problem { message:"cannot parse $path: $message (left untouched)" } }
+    if !v.is_object() { fail Problem { message:"$path is not a JSON object (left untouched)" } }
+    v
+}
+fn backup_encode(data:str) -> str {
+    let bytes=Vec.filled<u8>(std.enc.base64_encoded_len(data.len(),.Standard),0)
+    let _=std.enc.base64_encode_into(data,.Standard,mut bytes)
+    std.text.from_utf8_lossy(bytes)
+}
+fn backup_decode(data:str) -> str fails { Problem } {
+    let bytes=Vec.filled<u8>(data.len(),0)
+    try {
+        let n=std.enc.base64_decode_into(data,.Standard,mut bytes)?
+        std.bytes.to_str(bytes[..n])?
+    } catch { std.Malformed { .. } => fail Problem { message:"damaged backup" } }
+}
+fn write_and_sync(tmp:str,body:str,mode:u32) needs { std.sys.Fs,std.os.Libc } fails { std.sys.IoError } {
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str(tmp),.CreateNew,384)?
+    try {
+        std.sys.Fs.write_all(fd,body)?
+        std.sys.Fs.sync(fd,.Stable)?
+        std.os.fchmod(fd.borrow().raw_fd(),mode)?
+    } catch {
+        std.sys.IoError { kind,path } => {
+            try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. }=>{ remove_created(tmp)?; fail std.sys.IoError { kind:.Denied,path:tmp.clone() } } }
+            remove_created(tmp)?
+            fail std.sys.IoError { kind,path }
+        },
+        std.os.Errno { .. } => {
+            try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { .. }=>{ remove_created(tmp)?; fail std.sys.IoError { kind:.Denied,path:tmp.clone() } } }
+            remove_created(tmp)?
+            fail std.sys.IoError { kind:.Denied,path:tmp.clone() }
+        }
+    }
+    try { std.sys.Fs.close(move fd)? } catch { std.sys.IoError { kind,path }=>{ remove_created(tmp)?; fail std.sys.IoError { kind,path } } }
+}
+fn hook_replace(dir:str,target:str,body:str,mode:u32) needs { std.sys.Fs,std.os.Libc } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    let (pid,nonce)=std.sys.Fs.temp_seed(target)
+    let tmp="$dir/.conductor-$pid-$nonce.tmp"
+    write_and_sync(tmp,body,mode)?
+    try { std.sys.Fs.rename(tmp,target)? }
+    catch { std.sys.IoError { kind,path }=>{ remove_created(tmp)?; fail std.sys.IoError { kind,path } } }
+}
+fn guard_plan(c:Cli,updates:std.json.Value) -> Reply needs { std.sys.Fs,std.sys.Env,std.sys.Process,std.os.Libc,Codec } fails { Problem,std.sys.IoError } {
+    let remove=c.opts.contains("--remove")
+    let apply=c.opts.contains("--apply")
+    let input=c.pos[0].clone()
+    let wt=absolute(input)
+    if !kind_of(wt,.Dir) { fail Problem { message:"$input is not a directory" } }
+    let root=std.sys.Fs.resolve(wt)?
+    let home=absolute(home_dir())
+    let real=try { std.sys.Fs.resolve(home)? } catch { std.sys.IoError { .. }=>home.clone() }
+    if root==real || root=="$real/.claude" { fail Problem { message:"refusing to touch the user's home/.claude ($root): hooks are installed per worktree only" } }
+    let top=try { git(root,["rev-parse","--show-toplevel"],"git")? } catch { Problem { .. }=>fail Problem { message:"$input is not the root of a git worktree" } }
+    if top.trim()=="" || std.sys.Fs.resolve(top.trim())?!=root { fail Problem { message:"$input is not the root of a git worktree" } }
+    let dir="$wt/.claude"
+    let _=guard_target(dir,true)?
+    let stem=if c.opts.contains("--local") { "settings.local" } else { "settings" }
+    let path="$dir/$stem.json"
+    let store="$dir/conductor-guard.$stem.state.json"
+    let existed=guard_target(path,false)?
+    let installed=guard_target(store,false)?
+    let changes=updates.clone()
+    let scope=opt(c,"--scope-file")
+    let flags=opt(c,"--flags-path")
+    if scope!="" { changes=assigned(changes,"CONDUCTOR_SCOPE_FILE",q(absolute(scope))) }
+    if flags!="" {
+        if !absolute(flags).starts_with("$home/.conductor/") { fail Problem { message:"--flags-path must stay under $home/.conductor (got $flags)" } }
+        changes=assigned(changes,"CONDUCTOR_HOOK_FLAGS",q(absolute(flags)))
+    }
+    let raw=if existed { read(path)? } else { "" }
+    let mode=if existed { std.sys.Fs.lstat(path)?.mode.to_u32()%4096 } else { 420u32 }
+    let before=guard_parse(path,raw)?
+    let state=if installed { parsed(read(store)?) } else { parsed("{}") }
+    if installed && num(val(state,"schema"))!=1.0 { fail Problem { message:"$store is damaged; restore the settings file by hand and delete it" } }
+    let owner=field(state,"file")
+    if installed && owner!="$stem.json" {
+        fail Problem { message:"$store belongs to $owner, not to $stem.json; refusing to use it" }
+    }
+    let base=toolkit()?
+    let guard=quoted("$base/hooks/claude-code/conductor_guard.py")
+    let commands:Vec<str>=["python3 -I $guard post","python3 -I $guard pre"]
+    let known=strings(val(state,"commands"))
+    for cmd in commands { known.push(cmd.clone()) }
+    let changed=true
+    let note="installed"
+    let write=""
+    let delete=false
+    let after=before.clone()
+    let previous=if installed { val(state,"env_prev") } else { parsed("{}") }
+    let saved=if installed { val(state,"env_set") } else { parsed("{}") }
+    let unchanged=existed && std.enc.hex_32(std.crypto.sha256(raw))==field(state,"installed_sha256")
+    let exact=!installed || (unchanged && val(state,"exact").encode()=="true")
+    let has_original=if installed { val(state,"existed").encode()=="true" } else { existed }
+    let new_state=""
+    if remove && !installed {
+        changed=false
+        note="not installed (no state for $stem.json): nothing to remove"
+    } else if remove && exact {
+        note="restored the original file byte for byte"
+        delete=val(state,"original_b64").is_null()
+        if !delete { write=backup_decode(field(state,"original_b64"))? }
+        after=guard_parse(path,write)?
+    } else {
+        after=guard_merge(before,commands,known,remove)
+        let env=val(after,"env")
+        if remove {
+            note="settings were edited since install: removed only the guard entries and kept the other changes"
+            if env.is_object() {
+                for key in keys(saved) {
+                    if val(env,key).encode()!=val(saved,key).encode() { continue }
+                    let old=val(previous,key)
+                    if old.is_null() { env=without_key(env,key) }
+                    else { env=assigned(env,key,old.encode()) }
+                }
+                if env.len()==0 { after=without_key(after,"env") }
+                else { after=assigned(after,"env",env.encode()) }
+            }
+            delete=after.len()==0 && !has_original
+            if existed { write=json_text(after.encode()) }
+        } else {
+            for key in keys(changes) {
+                if previous.get_view(key).is_none() { previous=assigned(previous,key,val(env,key).encode()) }
+                env=assigned(env,key,val(changes,key).encode())
+                saved=assigned(saved,key,val(changes,key).encode())
+            }
+            if changes.len()>0 { after=assigned(after,"env",env.encode()) }
+            write=json_text(after.encode())
+            let orig=if installed { val(state,"original_b64").encode() } else if existed { q(backup_encode(raw)) } else { "null" }
+            let perms=if installed { val(state,"mode").encode() } else if existed { "$mode" } else { "null" }
+            new_state=object(["schema","1","file",q("$stem.json"),"existed",std.json.encode(has_original),"original_b64",orig,
+                "installed_sha256",q(std.enc.hex_32(std.crypto.sha256(write))),"exact",std.json.encode(exact),"commands",std.json.encode(commands),
+                "mode",perms,"env_prev",previous.encode(),"env_set",saved.encode()])
+            changed=!existed || raw!=write || state.encode()!=new_state
+        }
+    }
+    if changed && apply {
+        if !remove { hook_replace(dir,store,json_text(new_state),384)? }
+        if delete && existed { std.sys.Fs.remove(path)? }
+        else if !delete && (write!="" || exact) { hook_replace(dir,path,write,mode)? }
+        if remove { std.sys.Fs.remove(store)? }
+    }
+    let verb=if remove { "remove" } else { "write" }
+    let prefix=if apply { "applied:" } else { "dry run: would $verb" }
+    let suffix=if changed { "" } else { " [no change]" }
+    let out="$prefix $path ($note)$suffix\n"
+    if !apply && changed {
+        out.push(json_text(after.encode()))
+        out.push("re-run with --apply to do it. Only this worktree's .claude/ is touched; ~/.claude is never read or written.\n")
+    }
+    Reply { code:0,out }
+}
+fn claude_hooks_cli(args:Vec<str>) -> Reply needs { std.sys.Env,std.sys.Fs,std.sys.Process,std.os.Libc,Codec } {
+    let c=parse_cli("install-claude-hooks",args,["worktree"],["--apply","--remove","--local"],["--scope-file","--flags-path","--launch-env"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let launch=opt(c,"--launch-env")
+    let settings=parsed(launch)
+    if c.opts.contains("--launch-env") && launch.trim()!="null" {
+        let token=repr(launch)
+        if settings.is_null() { return diagnostic("install-claude-hooks",manual("install-claude-hooks").split("\n\n")[0],"argument --launch-env: invalid loads value: $token") }
+        let names:Vec<str>=["SCRATCH_DIR","TASK_ID","DISPATCH_ID","SCOPE_REQUIRED","SCOPE_MODE","RUN_FILE"]
+        let valid=settings.len()==6 && opt(c,"--scope-file")!="" && !c.opts.contains("--local") && !c.opts.contains("--remove")
+        for key in names { if !val(settings,"CONDUCTOR_$key").is_str() { valid=false } }
+        if !valid { return Reply { code:2,err:"install-claude-hooks: --launch-env requires the dispatch environment and --scope-file in project settings\n" } }
+    }
+    try { guard_plan(c,settings)? } catch {
+        Problem { message }=>Reply { code:2,err:"install-claude-hooks: $message\n" },
+        std.sys.IoError { path,.. }=>Reply { code:2,err:"install-claude-hooks: cannot update $path\n" }
+    }
+}
+
