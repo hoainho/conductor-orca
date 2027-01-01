@@ -92,9 +92,9 @@ def checkout(base, source, name, commit):
 def stage(base, src):
     check(git(base, "-C", src, "rev-parse", "--show-toplevel") == str(src), "expected toolkit clone")
     head = git(base, "-C", src, "rev-parse", "HEAD")
-    from frozen import HEAD, copy_verified
+    from frozen import HEAD, INTEGRATED, copy_verified
     from package_check import HEAD as PACKAGED_HEAD
-    if head in (HEAD, PACKAGED_HEAD):
+    if head in (HEAD, PACKAGED_HEAD, INTEGRATED):
         return copy_verified(base, src)
     kit = checkout(base, src, "new kit", head)
     # Overlay the shipped working tree, including the untracked multicall binary.
@@ -271,6 +271,9 @@ class Case:
                   "wrong active link")
         self.observations["backup_links"] = len(links)
 
+    def vector_files(self):
+        return [p for p in self.index.iterdir() if p.name != "service"]
+
     def check_memory(self, reply, count, writes):
         m = reply["memory"]
         check(m["model"].startswith("apple-en-512-r") and m["pending_task_records"] == 1
@@ -282,7 +285,7 @@ class Case:
                   "unverified server embeddings")
         cfg = json.loads((self.index / "service").read_bytes())
         check(cfg["workspace"] == self.ws and int(cfg["port"]) == self.port, "unbound endpoint")
-        vectors = [p for p in self.index.iterdir() if p.name != "service"]
+        vectors = self.vector_files()
         check(mode(self.index) == 0o700 and mode(self.index / "service") == 0o600
               and len(vectors) == count, "index files")
         for f in vectors:
@@ -349,7 +352,8 @@ class Case:
         check(status["verdict"] == "ready" and status["backup_present"], "status")
         recall = self.installer("plan", "--recall", "pending task")["memory"]
         hit = recall["nearest"]
-        self.observations.update(recall_status=recall.get("recall_status"), nearest_present=hit is not None)
+        self.observations.update(recall_status=recall.get("recall_status"), nearest_present=hit is not None,
+                                 match=recall.get("match") or (hit or {}).get("match"))
         self.pending_recall(recall)
         before = tree(self.target, identity=True)
         repeated = self.installer("install", UP, self.old)

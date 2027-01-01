@@ -1,0 +1,175 @@
+{
+  "binary": "2863a956b12765afd2d96a547128556c4a7f821c02e7569cc00e6d8473cfff84",
+  "before": {
+    "hidden-0": {
+      "distinct": 1,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "hidden-1": {
+      "distinct": 1,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "tie-0": {
+      "distinct": 1,
+      "status": "ambiguous",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "tie-1": {
+      "distinct": 1,
+      "status": "ambiguous",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "unsupported-0": {
+      "distinct": 2,
+      "status": "unsupported",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "unsupported-1": {
+      "distinct": 2,
+      "status": "unsupported",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "english-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "correct": true,
+      "cosine": 0.4479581188067242
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "correct": true,
+      "cosine": 0.4479581188067242
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "correct": true,
+      "cosine": 0.4109463603079537
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "correct": true,
+      "cosine": 0.4109463603079537
+    }
+  },
+  "after": {
+    "hidden-0": {
+      "distinct": 1,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "hidden-1": {
+      "distinct": 1,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "tie-0": {
+      "distinct": 1,
+      "status": "ambiguous",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "tie-1": {
+      "distinct": 1,
+      "status": "ambiguous",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "unsupported-0": {
+      "distinct": 2,
+      "status": "unsupported",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "unsupported-1": {
+      "distinct": 2,
+      "status": "unsupported",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "english-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "correct": true,
+      "cosine": 0.4479581188067242
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "correct": true,
+      "cosine": 0.4479581188067242
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": "no_informative_match",
+      "source": null,
+      "correct": null,
+      "cosine": null
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "correct": true,
+      "cosine": 0.4109463603079537
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "correct": true,
+      "cosine": 0.4109463603079537
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "fault": "simulated hidden vsearch response",
+  "recall": 1,
+  "verify": 1,
+  "install": 3,
+  "pending": 1,
+  "new_document_writes": 0,
+  "state_unchanged": true,
+  "backup_guidance": true,
+  "verified_after_restoring_visibility": true
+}

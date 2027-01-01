@@ -1,0 +1,12 @@
+regressions-legacy status 1 PASS 21 FAIL 0
+Original 26 adjudication: preview, coverage, retention and replay failed. New append blocked.
+21 passed 4 failed 1 blocked. See original incomplete trace. No replacement values.
+regressions-native status 0 PASS 26 FAIL 0
+checks status 1 PASS 47 FAIL 5
+Row 2 prior removal guard masks checkpoint validation, including after repair.
+Row 3 prior removal guard masks checkpoint validation, including after repair.
+All 13 refused operations unchanged across 5 restored copies including retries.
+Current incomplete vector 2 plan, install, refresh unchanged, repair verified.
+Current incomplete vector 3 plan, install, refresh unchanged, repair verified.
+Native v1 damaged row 2 plan and install unchanged, repair verified.
+Native v1 damaged row 3 plan and install unchanged, repair verified.

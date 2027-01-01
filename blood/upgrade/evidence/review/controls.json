@@ -1,0 +1,123 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "fresh": {
+    "interrupt": "interrupted",
+    "recovery": "Keep writers stopped. Run conductor-install uninstall --target with this same project and checkout. If exit 4, preserve state and resolve only the reported conflicts. After exit 0 repeat the original install and verify.",
+    "uninstall_install_verify": [
+      0,
+      0,
+      0
+    ],
+    "empty": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 0,
+      "server_embedded": 0,
+      "server_check": "vsearch"
+    }
+  },
+  "interrupted": {
+    "signal": 9,
+    "legacy_rows": 24,
+    "initial_vectors": 2,
+    "status": "refused",
+    "after": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 24,
+      "eligible": 24,
+      "indexed": 24,
+      "embedded": 24,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 22,
+      "new_vectors": 22,
+      "pending_task_records": 24,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 24,
+      "server_embedded": 24,
+      "server_check": "vsearch"
+    },
+    "postgres": [
+      24,
+      0,
+      24,
+      1
+    ]
+  },
+  "older_alias": {
+    "refused": 2,
+    "owner_fixture_preserved_both": true,
+    "new_vectors": 1,
+    "new_documents": 0,
+    "verify": 0
+  },
+  "events": {
+    "after_format_and_replay": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 29,
+      "eligible": 28,
+      "indexed": 28,
+      "embedded": 28,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 26,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 28,
+      "server_embedded": 28,
+      "server_check": "vsearch"
+    },
+    "postgres": [
+      28,
+      0,
+      28,
+      4
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "binary": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+  "outage_s": 55.0045151670347,
+  "automatic": true,
+  "reconnect_to_vector_s": 0.21204708301229402,
+  "offline_verify": "fail",
+  "state_unchanged": true,
+  "online_verify": "pass",
+  "status": {
+    "model": "apple-en-512-r1",
+    "preprocessing": "apple-lexical-en1-vi-hf2",
+    "supported_language": "en, vi via installed translation",
+    "stored_model_label": "unverified",
+    "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+    "discovered": 2,
+    "eligible": 2,
+    "indexed": 2,
+    "embedded": 2,
+    "excluded": 0,
+    "reasons": {
+      "unsafe_or_invalid": 0,
+      "different_project": 0,
+      "private_or_unknown_files": 0,
+      "duplicates": 0
+    },
+    "pending": 0,
+    "failed": 0,
+    "new_documents": 0,
+    "new_vectors": 0,
+    "pending_task_records": 0,
+    "nearest": null,
+    "recall_status": "not_requested",
+    "local_vectors": 2,
+    "server_embedded": 2,
+    "server_check": "vsearch"
+  }
+}

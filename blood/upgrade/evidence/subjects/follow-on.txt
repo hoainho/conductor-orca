@@ -1,0 +1,7 @@
+blood/standalone/codec.blood
+blood/standalone/install_index.blood
+blood/standalone/install_rank.blood
+blood/standalone/install_refresh.blood
+blood/upgrade/TranslationBinding.swift
+blood/upgrade/guide.md
+blood/upgrade/relevance.py

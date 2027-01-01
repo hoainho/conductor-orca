@@ -1,0 +1,9 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.ZRvw3S0e/nano-brain: OK
+verified_payload_files 304
+private_ports 50793 50794
+8-unselected 1 1 1
+9-unselected 0 1 1
+9-selected 1 1 1
+9-local 1 1 1

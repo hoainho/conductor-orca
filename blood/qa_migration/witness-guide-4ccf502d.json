@@ -1,0 +1,367 @@
+{
+  "cases": {
+    "main/fresh": {
+      "confirmed_documents": 1,
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 1,
+          "witnesses": 1
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 1,
+          "witnesses": 1
+        }
+      ],
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        }
+      ],
+      "pending_after_append": 0,
+      "preserved_state_entries": 1,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 1,
+      "shared_rule_unchanged": true,
+      "vectors": 1
+    },
+    "main/guide": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        }
+      ],
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "nearest_present": false,
+      "offline_rollback": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "outage": {
+        "install": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "plan": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "status": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        }
+      },
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "vectors": 3
+    },
+    "main/legacy": {
+      "byte_exact_reinstalled_manifest_after_rollback": true,
+      "confirmed_documents": 2,
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "shared_rule_unchanged": true,
+      "umask": "0o77",
+      "vectors": 2
+    },
+    "v9/fresh": {
+      "confirmed_documents": 1,
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 1,
+          "witnesses": 1
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 1,
+          "witnesses": 1
+        }
+      ],
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        }
+      ],
+      "pending_after_append": 0,
+      "preserved_state_entries": 1,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 1,
+      "shared_rule_unchanged": true,
+      "vectors": 1
+    },
+    "v9/guide": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        }
+      ],
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "nearest_present": false,
+      "offline_rollback": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "outage": {
+        "install": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "plan": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "status": {
+          "correct_saved_port_and_retry": true,
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 57504 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        }
+      },
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "vectors": 3
+    },
+    "v9/legacy": {
+      "byte_exact_reinstalled_manifest_after_rollback": true,
+      "confirmed_documents": 2,
+      "index_layout": [
+        {
+          "other_files": 1,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "shared_rule_unchanged": true,
+      "umask": "0o77",
+      "vectors": 2
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "base_commit": "4ccf502dd8efea161ee434bd1cf34797230ec6c5",
+    "bundle_archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "bundle_entries": 305,
+    "bundle_manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18",
+    "commits_above_main": 12,
+    "content_modes_sha256": "b40139cf14363379ab1eaa6af2f002996b67f716add190ae5900c9501c44171d",
+    "files": 304,
+    "git_fsck": "pass",
+    "git_tree": "08fb45fc3d0f540fd851b2b74aec29594a14ea90",
+    "guide_sha256": "088f96ba010cf2d0935df27a82cc15f7e1cdb3e0ae2242076f270530898d0404",
+    "installer_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_entries": 305,
+    "manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18",
+    "overlay": {
+      "modified": 15,
+      "untracked": 46
+    },
+    "parent": "ec50c3f3b941ff154944c4035de038700083afec",
+    "private_copy_verified": true,
+    "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "release_record_sha256": "0bb9eafad3705c1ab5a782b693c5c465f3609663650b2f9e708a860267bde3f2",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true
+}

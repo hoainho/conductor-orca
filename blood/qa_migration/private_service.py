@@ -155,7 +155,7 @@ def verify_dependencies(pg, brain):
 
 
 @contextlib.contextmanager
-def queue_service(base, pg, brain, provider):
+def queue_service(base, pg, brain, provider, *, after_shutdown=None):
     """The project launcher creates its own database, ports and sandboxed pair."""
     import re
     if pg.name != "pg" or brain.resolve() != pg.parent / "nano-brain":
@@ -207,4 +207,10 @@ def queue_service(base, pg, brain, provider):
                     raise RuntimeError(f"private PG still running in {instance}")
                 if proc.returncode != 0 and (instance / "brain.pid").exists():
                     raise RuntimeError(f"unconfirmed service stop in {instance}")
-                shutil.rmtree(instance)
+                try:
+                    if after_shutdown is not None and proc.returncode == 0:
+                        after_shutdown(instance)
+                finally:
+                    if (instance / "db/postmaster.pid").exists():
+                        raise RuntimeError("restarted test database has not stopped")
+                    shutil.rmtree(instance)

@@ -1,0 +1,33 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "before": [
+    2,
+    0,
+    2,
+    2
+  ],
+  "cold_copy": "project, database and profile matched mtree, omitted ledger rejected",
+  "omitted": {
+    "status": [
+      0,
+      "ready",
+      1
+    ],
+    "verify": [
+      0,
+      "pass",
+      null
+    ],
+    "install": [
+      0,
+      "unchanged",
+      1
+    ],
+    "upgrade": [
+      0,
+      "unchanged",
+      1
+    ]
+  },
+  "full_restore": 2
+}

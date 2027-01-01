@@ -1,0 +1,81 @@
+{
+  "binary": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+  "checks": [
+    {
+      "row": 2,
+      "tests": {
+        "plan": {
+          "rc": 2,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        },
+        "install": {
+          "rc": 2,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        },
+        "refresh": {
+          "rc": 3,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        }
+      },
+      "recovered": 0,
+      "verify": 0,
+      "recovered_rows": 4
+    },
+    {
+      "row": 3,
+      "tests": {
+        "plan": {
+          "rc": 2,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        },
+        "install": {
+          "rc": 2,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        },
+        "refresh": {
+          "rc": 3,
+          "entries": 71,
+          "rows": 3,
+          "files": true,
+          "timestamps": true,
+          "server": true,
+          "versions": true,
+          "counts": 3
+        }
+      },
+      "recovered": 0,
+      "verify": 0,
+      "recovered_rows": 4
+    }
+  ]
+}

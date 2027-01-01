@@ -66,5 +66,5 @@ if __name__=='__main__':
         runner.package.main()
     else:
         path=PRIOR_QA if suite in ('refresh','controls','targeted') else HERE
-        assert suite in ('refresh','controls','targeted','loss','scope','edge','direct','checkpoint')
+        assert suite in ('refresh','controls','targeted','loss','scope','edge','direct','checkpoint','topics')
         runpy.run_path(str(path/(suite+'.py')),run_name='__main__')

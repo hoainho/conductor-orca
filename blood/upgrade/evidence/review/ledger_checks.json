@@ -1,0 +1,30 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "main": {
+    "rows": 7,
+    "eligible": 6,
+    "excluded": 1,
+    "foreign_hit": false,
+    "direct_and_override": [
+      8,
+      0,
+      8,
+      5
+    ],
+    "main_extensions": 4,
+    "help_and_other_preserved": true
+  },
+  "v9": {
+    "rows": 3,
+    "eligible": 2,
+    "excluded": 1,
+    "foreign_hit": false,
+    "direct_and_override": [
+      4,
+      0,
+      4,
+      4
+    ],
+    "help_and_other_preserved": true
+  }
+}

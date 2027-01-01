@@ -1,0 +1,22 @@
+{
+  "commit": "038ede67bcfeb9f8116606582adb56f388822255",
+  "source": "f58a969eed66b2eb1bf3eaeb0593877a49ee8922",
+  "source_tree": "96dfb01e0b65d573b60bb03df4550b0876c87d65",
+  "source_files": 537,
+  "matched": 210,
+  "omitted": 267,
+  "changed": 60,
+  "blood_files": 167,
+  "blood_differences": [
+    "blood/standalone/install_manage.blood",
+    "blood/standalone/install_manifest.blood",
+    "blood/standalone/install_snapshot.blood"
+  ],
+  "ranking_file_matches": true,
+  "blood_extras": [
+    "blood/ops_ux/ops_status.blood",
+    "blood/standalone/install_removal.blood"
+  ],
+  "package_files": 300,
+  "extras": 30
+}

@@ -1,0 +1,330 @@
+{
+  "binary": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+  "before": [
+    2,
+    0,
+    2,
+    2
+  ],
+  "cold_copy": "project, database and profile matched mtree, omitted ledger rejected",
+  "omitted": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "worker_refused": 3,
+  "full_restore": 2,
+  "empty_ledger": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "partial_line": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "different_event_same_count": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "missing_typed_source": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "missing_receipt": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "missing_index": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "missing_history_and_index": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ],
+    "worker": 3,
+    "backend_digest": "957812af0ffe6f6b523fc43e4c4decb0a64199d498899308d71c0e472774441d",
+    "files_preserved": true,
+    "action": "matching private backup"
+  },
+  "missing_history_no_sources": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ],
+    "worker": 3,
+    "backend_digest": "957812af0ffe6f6b523fc43e4c4decb0a64199d498899308d71c0e472774441d",
+    "files_preserved": true,
+    "action": "matching private backup"
+  },
+  "offline": [
+    3,
+    1,
+    3
+  ],
+  "append": [
+    3,
+    0,
+    3,
+    3
+  ],
+  "missing_tail": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "older_index": {
+    "plan": [
+      2,
+      "refused",
+      null
+    ],
+    "status": [
+      2,
+      "refused",
+      null
+    ],
+    "verify": [
+      1,
+      "fail",
+      null
+    ],
+    "install": [
+      2,
+      "refused",
+      null
+    ],
+    "upgrade": [
+      2,
+      "refused",
+      null
+    ]
+  },
+  "typed_update": 3,
+  "rollback_rows": 2
+}

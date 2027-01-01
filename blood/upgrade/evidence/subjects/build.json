@@ -1,0 +1,39 @@
+{
+  "base": "133c139932da921e9abb410d108ae6fa21007f18",
+  "chain": [
+    "d9456ad351d53c8380f92f2039f24e6988e5e208",
+    "98bc35ef8c70e08eb59dc2a61593006f1c61a0a1",
+    "b76b15eb82c813eb56e5b471cbe73051253ea754",
+    "c3d0f20e36472ddb6648b1627fa1980e5bf63b30",
+    "0d8d0c55afb9a3ba3f9fdd2c87fb817e00251751",
+    "f58a969eed66b2eb1bf3eaeb0593877a49ee8922"
+  ],
+  "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+  "reference": "39f3e3b432c0abaca352bc638798f39101717fdb",
+  "ops": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+  "ops_sha256": "9d3cd3954c547440c2917babafde010c5d4b2a5165c583ee0c43a0fbb4f0f8ac",
+  "recovery": "fc63d82ec0d8a3910992f4a2890d27fe625c6023",
+  "assembly": "own paths plus ops and recovery 4 product files with local status branch",
+  "platform": "macOS 27.2.1 arm64",
+  "compiler": "blood 0.0.29 (#c8e66b85, store vintage #0a10e4f8)",
+  "compiler_sha256": "35f0db7266cd6dc1ffde7cace64f7223c98fa2ed9daa71ffd3661e1b618c04b2",
+  "archive": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+  "release": {
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "libexec/conductor-memory": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+    "native-bin/conductor-install": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+    "docs/blood-upgrade.md": "dc88ff497eca313c893e35d01ed13745466b8a00a9c83b32a850fa2d846a823b"
+  },
+  "tools": {
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae"
+  },
+  "checks": [
+    "ok: check",
+    "ok listed=0 picked=7 executed=7 passed=7 failed=0 skipped=0 refused=0"
+  ],
+  "lint_advice": 236,
+  "ld_warnings": 52,
+  "synthetic": true
+}

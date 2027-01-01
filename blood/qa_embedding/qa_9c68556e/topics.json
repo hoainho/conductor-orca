@@ -1,0 +1,395 @@
+{
+  "binary": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+  "alone": {
+    "inputs": {
+      "1": "Task outcome. The implement task was accepted."
+    },
+    "before": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.02580359464039328
+        ],
+        "rc": 0,
+        "status": "no_informative_match",
+        "returned": null,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [],
+        "private_in_output": false
+      },
+      {
+        "query": "accepted task",
+        "want": 1,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.5956494824278128
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": "ledger_outcome",
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      }
+    ],
+    "after": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.02580359464039328
+        ],
+        "rc": 0,
+        "status": "no_informative_match",
+        "returned": null,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [],
+        "private_in_output": false
+      },
+      {
+        "query": "accepted task",
+        "want": 1,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.5956494824278128
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": "ledger_outcome",
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      }
+    ]
+  },
+  "mixed": {
+    "inputs": {
+      "2": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted.",
+      "1": "Task outcome. The implement task was accepted."
+    },
+    "before": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.4320162176128547,
+          0.02580359464039328
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "repair cracked pottery",
+        "want": 2,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.952830730390953,
+          0.1616181152278292
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "accepted task",
+        "want": null,
+        "raw": [
+          1,
+          2
+        ],
+        "scores": [
+          0.5956494824278128,
+          0.1735928917965368
+        ],
+        "rc": 0,
+        "status": "ambiguous",
+        "returned": null,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [],
+        "private_in_output": false
+      }
+    ],
+    "after": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.4320162176128547,
+          0.02580359464039328
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "repair cracked pottery",
+        "want": 2,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.952830730390953,
+          0.1616181152278292
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "accepted task",
+        "want": null,
+        "raw": [
+          1,
+          2
+        ],
+        "scores": [
+          0.5956494824278128,
+          0.1735928917965368
+        ],
+        "rc": 0,
+        "status": "ambiguous",
+        "returned": null,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [],
+        "private_in_output": false
+      }
+    ]
+  },
+  "other": {
+    "inputs": {
+      "1": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+    },
+    "before": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.4320162176128547
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "ocean navigation",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.4385816465562026
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      }
+    ],
+    "after": [
+      {
+        "query": "marigold velvet",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.4320162176128547
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "ocean navigation",
+        "want": null,
+        "raw": [
+          1
+        ],
+        "scores": [
+          0.4385816465562026
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      }
+    ]
+  },
+  "long": {
+    "inputs": {
+      "1": "Keywords v2 · not, organize, large, summer, local, artist, sculpture. Task outcome. The implement task was accepted.",
+      "2": "Keywords v2 · not, organize, large, summer, local, artist, photography. Task outcome. The implement task was accepted."
+    },
+    "before": [
+      {
+        "query": "summer exhibition without sculpture",
+        "want": 1,
+        "raw": [
+          1,
+          2
+        ],
+        "scores": [
+          0.6742401192862983,
+          0.6002017064052105
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "summer exhibition without photography",
+        "want": 2,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.6667915499590387,
+          0.6499275003732103
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      }
+    ],
+    "after": [
+      {
+        "query": "summer exhibition without sculpture",
+        "want": 1,
+        "raw": [
+          1,
+          2
+        ],
+        "scores": [
+          0.6742401192862983,
+          0.6002017064052105
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 1,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          1
+        ],
+        "private_in_output": false
+      },
+      {
+        "query": "summer exhibition without photography",
+        "want": 2,
+        "raw": [
+          2,
+          1
+        ],
+        "scores": [
+          0.6667915499590387,
+          0.6499275003732103
+        ],
+        "rc": 0,
+        "status": "matched",
+        "returned": 2,
+        "scoped": true,
+        "match": null,
+        "pack_ids": [
+          2
+        ],
+        "private_in_output": false
+      }
+    ]
+  }
+}

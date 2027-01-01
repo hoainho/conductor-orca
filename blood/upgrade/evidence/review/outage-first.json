@@ -1,0 +1,9 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "test": "outage.py",
+  "exit": 1,
+  "reason": "KeyError on missing status.memory at line 77 after second vector observed and online verification passed",
+  "original_status_reason": "unrecorded",
+  "repeat": "outage-repeat.json",
+  "control": "busy.json"
+}

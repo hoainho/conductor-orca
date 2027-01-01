@@ -9,6 +9,10 @@ This is a local rehearsal with synthetic projects. It exercises actual historica
 
 ## Current result on 2027-01-01
 
+[Integrated migration and restore 4ccf502d](4ccf502d.md) recorded 30 passes, 20 failures and 8 blocked checks on the frozen suite. Separate checks for the new source receipt, continuity and recovery recorded 36 passes and one line-limit discrepancy. Both real legacy pins retained new writes and restored the historical executable.
+
+## Earlier build a556304b
+
 [Packaging and reference lifecycle a556304b](a556304b.md) passed 17 lifecycle cases, three isolated build and verification commands, and four synthetic bundle checks. The current source installs Python only. Use the documented main pin for a future migration or start with the verified native package. Earlier recall failures remain recorded separately.
 
 ## Earlier build 61b118af

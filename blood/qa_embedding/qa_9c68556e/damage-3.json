@@ -1,0 +1,99 @@
+{
+  "binary": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+  "prior": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "prior_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 501.94,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 3,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "damaged_row": 3,
+  "damaged_preview": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 87.42,
+    "error": "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner before retrying.",
+    "memory": {}
+  },
+  "preview_local_unchanged": true,
+  "preview_server_unchanged": true,
+  "damaged_install": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 30.04,
+    "error": "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner before retrying.",
+    "memory": {}
+  },
+  "after_refusal": {
+    "unchanged_corrupt_file": true,
+    "doc_v2": 0,
+    "server_mappings": 3,
+    "sources_same": true,
+    "local_v2": 0,
+    "retained_files": 0
+  },
+  "state_intact": true,
+  "index_intact": true,
+  "server_intact": true,
+  "restored": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 24.96,
+    "error": "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner before retrying.",
+    "memory": {}
+  },
+  "recovered_audit": {
+    "documents": 3,
+    "unique_texts": 3,
+    "vectors": 3,
+    "index_bytes": 31681,
+    "state_bytes": 1469,
+    "chunks": 3,
+    "pending_chunks": 0,
+    "mapped_chunks": 3,
+    "workspace_mappings": 3,
+    "distinct_db_vectors": 3,
+    "padded_768": 3,
+    "server_min_cosine": 0.5158927512766323,
+    "exact_self_hits": 3,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "after_restore_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 25.84,
+    "nano_brain": null,
+    "failed": [
+      "manifest",
+      "fixture:smoke"
+    ]
+  }
+}

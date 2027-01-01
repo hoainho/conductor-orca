@@ -1,0 +1,1234 @@
+{
+  "binary": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+  "pottery": {
+    "titles": [
+      "Repair cracked pottery"
+    ],
+    "coverage": {
+      "documents": 1,
+      "unique_texts": 1,
+      "vectors": 1,
+      "index_bytes": 10645,
+      "state_bytes": 488,
+      "chunks": 1,
+      "pending_chunks": 0,
+      "mapped_chunks": 1,
+      "workspace_mappings": 1,
+      "distinct_db_vectors": 1,
+      "padded_768": 1,
+      "server_min_cosine": 0.9999999773513021,
+      "exact_self_hits": 1,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "repair cracked pottery",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.952830730390953
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "pottery",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6998084148064811
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "mend broken ceramics",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5541903233301245
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4385816465562026
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4320162176128547
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "repair broken bicycles",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5229950786338735
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "repair cracked pottery": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.952830730390953
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "pottery": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6998084148064811
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "mend broken ceramics": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5541903233301245
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "ocean navigation": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4385816465562026
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "marigold velvet": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4320162176128547
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "repair broken bicycles": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5229950786338735
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "repair cracked pottery",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.952830730390953
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "pottery",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6998084148064811
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "mend broken ceramics",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5541903233301245
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4385816465562026
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4320162176128547
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "repair broken bicycles",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5229950786338735
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "repair cracked pottery": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.952830730390953
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "pottery": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6998084148064811
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "mend broken ceramics": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5541903233301245
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "ocean navigation": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4385816465562026
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "marigold velvet": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4320162176128547
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "repair broken bicycles": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5229950786338735
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  },
+  "library": {
+    "titles": [
+      "Organize library shelves"
+    ],
+    "coverage": {
+      "documents": 1,
+      "unique_texts": 1,
+      "vectors": 1,
+      "index_bytes": 10652,
+      "state_bytes": 490,
+      "chunks": 1,
+      "pending_chunks": 0,
+      "mapped_chunks": 1,
+      "workspace_mappings": 1,
+      "distinct_db_vectors": 1,
+      "padded_768": 1,
+      "server_min_cosine": 0.999999981119528,
+      "exact_self_hits": 1,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "library shelves",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6345515788755112
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "library",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6973311366547202
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "arrange books",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4770687775114313
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "organize music festivals",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5014688420735379
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "storm forecast",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.3391934257194824
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "library shelves": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6345515788755112
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · organize, library, shelf. Task outcome. The implement task was accepted."
+        },
+        "library": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6973311366547202
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · organize, library, shelf. Task outcome. The implement task was accepted."
+        },
+        "arrange books": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4770687775114313
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "organize music festivals": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5014688420735379
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "storm forecast": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.3391934257194824
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "library shelves",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6345515788755112
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "library",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.6973311366547202
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "arrange books",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.4770687775114313
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "organize music festivals",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.5014688420735379
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "storm forecast",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.3391934257194824
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "library shelves": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6345515788755112
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · organize, library, shelf. Task outcome. The implement task was accepted."
+        },
+        "library": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.6973311366547202
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · organize, library, shelf. Task outcome. The implement task was accepted."
+        },
+        "arrange books": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.4770687775114313
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "organize music festivals": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.5014688420735379
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "storm forecast": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.3391934257194824
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  },
+  "garden": {
+    "titles": [
+      "Water the flower garden"
+    ],
+    "coverage": {
+      "documents": 1,
+      "unique_texts": 1,
+      "vectors": 1,
+      "index_bytes": 10622,
+      "state_bytes": 489,
+      "chunks": 1,
+      "pending_chunks": 0,
+      "mapped_chunks": 1,
+      "workspace_mappings": 1,
+      "distinct_db_vectors": 1,
+      "padded_768": 1,
+      "server_min_cosine": 0.9999999815478188,
+      "exact_self_hits": 1,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "water the garden",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.8694177001860347
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "garden",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.8068429227389939
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "irrigate blossoms",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.591514647238057
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "water quality",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.562373345162209
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "aircraft maintenance",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.284835897739394
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "water the garden": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.8694177001860347
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "garden": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.8068429227389939
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "irrigate blossoms": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.591514647238057
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "water quality": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.562373345162209
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "aircraft maintenance": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.284835897739394
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "water the garden",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.8694177001860347
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "garden",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.8068429227389939
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "irrigate blossoms",
+          "want": 1,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.591514647238057
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "water quality",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.562373345162209
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "aircraft maintenance",
+          "want": null,
+          "raw": [
+            1
+          ],
+          "scores": [
+            0.284835897739394
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "water the garden": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.8694177001860347
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "garden": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.8068429227389939
+          ],
+          "raw_keyword_order": [
+            1
+          ],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "irrigate blossoms": {
+          "expected": 1,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.591514647238057
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Keywords v2 · water, flower, garden. Task outcome. The implement task was accepted."
+        },
+        "water quality": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.562373345162209
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "aircraft maintenance": {
+          "expected": null,
+          "raw_vector_order": [
+            1
+          ],
+          "raw_scores": [
+            0.284835897739394
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  },
+  "collision": {
+    "titles": [
+      "Tune a grand piano",
+      "Tune a grand piano"
+    ],
+    "coverage": {
+      "documents": 2,
+      "unique_texts": 1,
+      "vectors": 2,
+      "index_bytes": 21052,
+      "state_bytes": 968,
+      "chunks": 2,
+      "pending_chunks": 0,
+      "mapped_chunks": 2,
+      "workspace_mappings": 2,
+      "distinct_db_vectors": 1,
+      "padded_768": 2,
+      "server_min_cosine": 0.9999999792799745,
+      "exact_self_hits": 2,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "tune grand piano",
+          "want": null,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            1,
+            1
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "tune grand piano": {
+          "expected": null,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            1,
+            1
+          ],
+          "raw_keyword_order": [
+            1,
+            2
+          ],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "tune grand piano",
+          "want": null,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            1,
+            1
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "tune grand piano": {
+          "expected": null,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            1,
+            1
+          ],
+          "raw_keyword_order": [
+            1,
+            2
+          ],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  }
+}

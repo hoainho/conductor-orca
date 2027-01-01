@@ -9,6 +9,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, UP, PINS, check, checkout, git, same, sha, stage, tree
 from private_service import environment, queue_service, verify_dependencies
+from frozen import NEW_NATIVE
 from guide_check import NEXT_NATIVE, GUIDES, SHIM, MAIN_NATIVE, FROZEN_NATIVE
 
 PUBLIC = "https://github.com/hoainho/conductor-orca.git"
@@ -59,6 +60,9 @@ def run(base, release, deps, report, source=None, native=NEXT_NATIVE):
           identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDES[native], "release mismatch")
     report.update(release=identity, pin=PR10, inspected=INSPECTED)
     old = public_clone(base) if source is None else checkout(base, source.resolve(), "public-old", PR10)
+    report["public_tree"] = git(base, "-C", old, "rev-parse", PR10+"^{tree}")
+    check(git(base, "-C", old, "rev-parse", "HEAD") == PR10 and
+          report["public_tree"] == "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b", "wrong public pin")
     reviewed_v9 = checkout(base, kit, "reviewed v9", PINS["v9"])
     inspect(base, old, reviewed_v9)
     report["installer_review"] = "matched public blobs and v9 dependencies"
@@ -92,7 +96,7 @@ def run(base, release, deps, report, source=None, native=NEXT_NATIVE):
         actual, v9_path = old, reviewed_v9
         v9_snapshot = tree(reviewed_v9, identity=True)
         refuse(report, old)
-        if native in (MAIN_NATIVE, FROZEN_NATIVE):
+        if native in (MAIN_NATIVE, FROZEN_NATIVE, NEW_NATIVE):
             variants = report["extra_controls"] = {"different_path": {}, "missing": {}, "substituted_v9": {}}
             refuse(variants["different_path"], reviewed_v9)
             actual = old.with_name("offline public pin")
@@ -126,7 +130,7 @@ def run(base, release, deps, report, source=None, native=NEXT_NATIVE):
         explanation = " ".join(str(response[k] or "") for k in ("error", "recovery")).lower()
         guidance.append(any(word in explanation for word in ("keep", "preserve", "retain", "wait", "contact"))
                         and any(word in explanation for word in ("revision", "commit", "sha")))
-    if native in (MAIN_NATIVE, FROZEN_NATIVE):
+    if native in (MAIN_NATIVE, FROZEN_NATIVE, NEW_NATIVE):
         for control in [report, *report["extra_controls"].values()]:
             for verb in ("plan", "install"):
                 text = (control[verb]["error"] or "").lower()

@@ -1,0 +1,18 @@
+[
+  {
+    "tasks": ["Hoàn tiền giao dịch", "Khôi phục bản sao lưu"],
+    "queries": ["hoàn phí", "phục hồi dữ liệu"]
+  },
+  {
+    "tasks": ["Diagnose noisy refrigerator fan", "Book a train for vacation", "Check water purity"],
+    "queries": ["appliance repair", "rail travel", "drinking quality"]
+  },
+  {
+    "tasks": ["Repair cracked pottery"],
+    "queries": ["marigold velvet", "ocean navigation"]
+  },
+  {
+    "tasks": ["Private passphrase marigold velvet", "Repair cracked pottery"],
+    "queries": ["marigold velvet", "repair cracked pottery", "accepted task"]
+  }
+]

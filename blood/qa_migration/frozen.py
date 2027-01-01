@@ -20,17 +20,44 @@ SHIM = "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
 GUIDE = "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268"
 
 
+INTEGRATED = "4ccf502dd8efea161ee434bd1cf34797230ec6c5"
+NEW_NATIVE = "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb"
+NEW_GUIDE = "088f96ba010cf2d0935df27a82cc15f7e1cdb3e0ae2242076f270530898d0404"
+NEW_TREE = "08fb45fc3d0f540fd851b2b74aec29594a14ea90"
+NEW_RECORD = "0bb9eafad3705c1ab5a782b693c5c465f3609663650b2f9e708a860267bde3f2"
+NEW_SUMS = "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18"
+NEW_ARCHIVE = "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a"
+
+
 def copy_verified(base, source):
     from run import check, git, mode, sha
     from package_check import HEAD as PACKAGED_HEAD, copy_handoff
     if git(base, "-C", source, "rev-parse", "HEAD") == PACKAGED_HEAD:
         return copy_handoff(base, source)
+    if git(base, "-C", source, "rev-parse", "HEAD") == INTEGRATED:
+        from package_check import verify_bundle, COMPILER
+        kit, info = _frozen(base, source, INTEGRATED, NEW_TREE, "ec50c3f3b941ff154944c4035de038700083afec",
+                            NEW_SUMS, NEW_ARCHIVE, NEW_NATIVE, NEW_GUIDE, 305)
+        verify_bundle(source, info, NEW_SUMS)
+        record = kit / "blood-release.json"
+        check(digest(record) == NEW_RECORD, "wrong release record")
+        obj = json.loads(record.read_bytes())
+        check([obj[k] for k in ("commit", "tree", "compiler_archive_sha256", "executable_sha256",
+                                "shim_sha256", "guide_sha256")] ==
+              [INTEGRATED, NEW_TREE, COMPILER, NEW_NATIVE, SHIM, NEW_GUIDE], "release fields")
+        info.update(release_record_sha256=NEW_RECORD, commits_above_main=12)
+        return kit, info
+    return _frozen(base, source, HEAD, TREE, PARENT, MANIFEST, ARCHIVE, NATIVE, GUIDE, 292)
+
+
+def _frozen(base, source, HEAD, TREE, PARENT, MANIFEST, ARCHIVE, NATIVE, GUIDE, count):
+    from run import check, git, mode, sha
     root = source.parent
     sums = root / "SHA256SUMS"
     check(source.name == "toolkit" and digest(sums) == MANIFEST, "unexpected frozen manifest")
     pairs = [s.split("  ", 1) for s in sums.read_text().splitlines()]
     expected = {name: value for value, name in pairs}
-    check(len(pairs) == len(expected) == 292 and expected.pop("toolkit.tar") == ARCHIVE
+    check(len(pairs) == len(expected) == count and expected.pop("toolkit.tar") == ARCHIVE
           and digest(root / "toolkit.tar") == ARCHIVE, "archive mismatch")
     files = {}
     for p in source.rglob("*"):
@@ -48,8 +75,12 @@ def copy_verified(base, source):
         def g(*args):
             return git(base, "-C", path, *args)
         check(g("rev-parse", "--show-toplevel") == str(path), "not a standalone installation")
-        check(g("log", "-1", "--format=%H %T %P") == f"{HEAD} {TREE} {PARENT}" and
-              g("log", "-1", "--format=%P", PARENT) == BASE, "wrong git ancestry")
+        check(g("log", "-1", "--format=%H %T %P") == f"{HEAD} {TREE} {PARENT}", "wrong git ancestry")
+        if HEAD == INTEGRATED:
+            g("merge-base", "--is-ancestor", BASE, HEAD)
+            check(g("rev-list", "--count", BASE + "..HEAD") == "12", "wrong main history")
+        else:
+            check(g("log", "-1", "--format=%P", PARENT) == BASE, "wrong main parent")
         g("fsck", "--full", "--no-reflogs")
         g("diff", "--cached", "--quiet", "HEAD")
         return dict(modified=len(g("diff", "--name-only", "HEAD").splitlines()),

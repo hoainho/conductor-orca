@@ -10,7 +10,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, PINS, UP, DOWN, check, checkout, same, sha, stage, tree
 from private_service import queue_service, verify_dependencies
-from frozen import NATIVE as FROZEN_NATIVE, GUIDE as FROZEN_GUIDE
+from frozen import NATIVE as FROZEN_NATIVE, GUIDE as FROZEN_GUIDE, NEW_NATIVE, NEW_GUIDE
 
 NATIVE = "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee"
 SHIM = "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
@@ -23,7 +23,7 @@ NEXT_GUIDE = "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
 
 MAIN_NATIVE = "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6"
 MAIN_GUIDE = "dfc348227f4c8223b4a6b5b4ce566266c6c75b447101aaa56ebf4e49332248b4"
-GUIDES = {FROZEN_NATIVE: FROZEN_GUIDE, NATIVE: GUIDE, NEXT_NATIVE: NEXT_GUIDE, MAIN_NATIVE: MAIN_GUIDE}
+GUIDES = {NEW_NATIVE: NEW_GUIDE, FROZEN_NATIVE: FROZEN_GUIDE, NATIVE: GUIDE, NEXT_NATIVE: NEXT_GUIDE, MAIN_NATIVE: MAIN_GUIDE}
 
 
 def historical_recall(c, recall):

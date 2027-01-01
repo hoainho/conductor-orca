@@ -1,0 +1,32 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "size": 1050207,
+  "digest": "5ece489307885473e6332ce00a986f271334ebc0bc02b14d3a2b0f21e3b9f5e1",
+  "rows": 3,
+  "initial": [
+    3,
+    0,
+    3,
+    2
+  ],
+  "reupgrade": [
+    4,
+    0,
+    4,
+    2
+  ],
+  "malformed": [
+    2,
+    2
+  ],
+  "prefix_unchanged": true,
+  "recall": true,
+  "final": [
+    5,
+    0,
+    5,
+    2
+  ],
+  "final_bytes": 1050963,
+  "final_rows": 5
+}

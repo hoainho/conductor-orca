@@ -10,6 +10,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, PINS, UP, check, checkout, same, sha, stage, tree
 from private_service import queue_service, verify_dependencies
+from frozen import NEW_NATIVE
 from guide_check import MAIN_NATIVE, FROZEN_NATIVE, GUIDES, SHIM
 
 SCENARIOS = ("moved", "missing", "tracked_edit", "untracked_file", "broken_git",
@@ -102,7 +103,7 @@ def run(base, release, deps):
     kit, identity = stage(base, release.resolve())
     identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
     native = os.environ.get("QA_MIGRATION_NATIVE", MAIN_NATIVE)
-    check(native in (MAIN_NATIVE, FROZEN_NATIVE) and
+    check(native in (MAIN_NATIVE, FROZEN_NATIVE, NEW_NATIVE) and
           identity["installer_sha256"] == identity["provider_sha256"] == native and
           identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDES[native], "wrong package")
     pg, brain = deps / "pg", deps / "nano-brain"

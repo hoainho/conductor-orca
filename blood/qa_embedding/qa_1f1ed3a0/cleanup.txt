@@ -1,0 +1,14 @@
+blind 1 /private/tmp/cbnb.VXcCwezG removed
+controls 0 /private/tmp/cbnb.frVInfPp removed
+damage-2 0 /private/tmp/cbnb.oWElUnVG removed
+damage-3 0 /private/tmp/cbnb.wbExRboj removed
+direct 0 /private/tmp/cbnb.Dfhi66b6 removed
+edge 0 /private/tmp/cbnb.1EUT5ZE2 removed
+full-2 0 /private/tmp/cbnb.zIzBQGAb removed
+full-3 0 /private/tmp/cbnb.3yh2zzrU removed
+loss 0 /private/tmp/cbnb.xfMKH441 removed
+refresh 0 /private/tmp/cbnb.L3cVgRTW removed
+scope 0 /private/tmp/cbnb.yD220Y2U removed
+topics 0 /private/tmp/cbnb.zlm8rfxt removed
+12 distinct roots absent
+40/40 returned hits scoped, exact server content, untrusted and marker free. 48/48 zero keyword hits with server margin.

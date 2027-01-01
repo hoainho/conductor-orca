@@ -1,0 +1,35 @@
+blind rc 1 /private/tmp/cbnb.NxrGEalK removed 60251 60252
+controls rc 0 /private/tmp/cbnb.RsgJM7h5 removed 60413 60414
+damage-2 rc 0 /private/tmp/cbnb.fLZMGL5Q removed 49708 49709
+damage-3 rc 0 /private/tmp/cbnb.Ksgt3YFt removed 49980 49981
+direct rc 0 /private/tmp/cbnb.tNFUV2Fj removed 63724 63725
+edge rc 0 /private/tmp/cbnb.O7ew610r removed 65097 65098
+extra-checkpoint rc 0 /private/tmp/cbnb.uH13P8s9 removed 65192 65193
+extra-loss rc 0 /private/tmp/cbnb.ojtp889C removed 63780 63781
+full-2 rc 0 /private/tmp/cbnb.AMd44SOD removed 50427 50428
+full-3 rc 0 /private/tmp/cbnb.1zpRhqHt removed 50677 50678
+legacy-observed rc 0 /private/tmp/cbnb.BeXiVrwW removed 53749 53750
+loss rc 0 /private/tmp/cbnb.0OFyVgX1 removed 60190 60191
+native-2 rc 0 /private/tmp/cbnb.Z1Jp1ee9 removed 56962 56963
+native-3 rc 0 /private/tmp/cbnb.K4zQ6Rku removed 57240 57241
+native-refresh rc 0 /private/tmp/cbnb.3Xg4K4FK removed 56483 56484
+public rc 0 /private/tmp/cbnb.SXBAU46a removed 59862 59863
+refresh rc 1 /private/tmp/cbnb.SEUhe5aZ removed 62435 62436
+scope rc 0 /private/tmp/cbnb.ZRvw3S0e removed 50793 50794
+topics rc 0 /private/tmp/cbnb.k4fHlbcF removed 49441 49442
+19 private roots removed 38 distinct service/provider ports
+Frozen {'unique': 4, 'ambiguous': 0, 'incomplete': 0, 'wrong': 0, 'keyword_overlap': 0, 'unsafe': 8}
+Safe hits 40 of 40 keyword hits 0 complete server results 48
+en same across all 4 cells True {'unique': 4, 'wrong': 0, 'ties': 0, 'keyword_overlap': 0, 'incomplete': 0, 'abstentions': 0, 'errors': 0, 'reasons': {'matched': 4}, 'server_wrong': 0, 'wrong_returned': 0, 'ledger_unchanged': True, 'frozen_safe': True, 'unsafe_trust_flags': 0, 'distinct_vectors': 4}
+vi same across all 4 cells True {'unique': 2, 'wrong': 1, 'ties': 0, 'keyword_overlap': 0, 'incomplete': 1, 'abstentions': 1, 'errors': 0, 'reasons': {'no_informative_match': 1, 'matched': 3}, 'server_wrong': 1, 'wrong_returned': 1, 'ledger_unchanged': True, 'frozen_safe': False, 'unsafe_trust_flags': 0, 'distinct_vectors': 4}
+mix same across all 4 cells True {'unique': 3, 'wrong': 0, 'ties': 0, 'keyword_overlap': 0, 'incomplete': 1, 'abstentions': 1, 'errors': 0, 'reasons': {'no_informative_match': 1, 'matched': 3}, 'server_wrong': 0, 'wrong_returned': 0, 'ledger_unchanged': True, 'frozen_safe': False, 'unsafe_trust_flags': 0, 'distinct_vectors': 4}
+vi before hoàn phí expected 1 returned 1 pack [1] raw [1, 2] keyword []
+vi before phục hồi dữ liệu expected 2 returned 1 pack [1] raw [1, 2] keyword []
+vi after hoàn phí expected 1 returned 1 pack [1] raw [1, 2] keyword []
+vi after phục hồi dữ liệu expected 2 returned 1 pack [1] raw [1, 2] keyword []
+en before appliance repair expected 1 returned 2 pack [2] raw [2, 3, 1] keyword []
+en before rail travel expected 2 returned 2 pack [2] raw [2, 3, 1] keyword []
+en before drinking quality expected 3 returned 3 pack [3] raw [3, 1, 2] keyword []
+en after appliance repair expected 1 returned 2 pack [2] raw [2, 3, 1] keyword []
+en after rail travel expected 2 returned 2 pack [2] raw [2, 3, 1] keyword []
+en after drinking quality expected 3 returned 3 pack [3] raw [3, 1, 2] keyword []

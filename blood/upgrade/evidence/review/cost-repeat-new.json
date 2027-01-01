@@ -1,0 +1,84 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "input": "731814ef3053ad97c9f5df30acc0c6b4f26dbb28f61b09083e1a9a7b845483c5",
+  "install_ms": 13265.103875,
+  "counts": [
+    512,
+    0,
+    512,
+    2
+  ],
+  "samples": [
+    {
+      "requests": 7,
+      "paths": {
+        "/health": 1,
+        "/api/status": 1,
+        "/api/v1/doctor": 1,
+        "/api/v1/stats": 1,
+        "/api/v1/vsearch": 2,
+        "/api/v1/get": 1
+      },
+      "ms": 124.68625
+    },
+    {
+      "requests": 7,
+      "paths": {
+        "/health": 1,
+        "/api/status": 1,
+        "/api/v1/doctor": 1,
+        "/api/v1/stats": 1,
+        "/api/v1/vsearch": 2,
+        "/api/v1/get": 1
+      },
+      "ms": 125.447292
+    },
+    {
+      "requests": 7,
+      "paths": {
+        "/health": 1,
+        "/api/status": 1,
+        "/api/v1/doctor": 1,
+        "/api/v1/stats": 1,
+        "/api/v1/vsearch": 2,
+        "/api/v1/get": 1
+      },
+      "ms": 124.893167
+    },
+    {
+      "requests": 7,
+      "paths": {
+        "/health": 1,
+        "/api/status": 1,
+        "/api/v1/doctor": 1,
+        "/api/v1/stats": 1,
+        "/api/v1/vsearch": 2,
+        "/api/v1/get": 1
+      },
+      "ms": 123.595375
+    },
+    {
+      "requests": 7,
+      "paths": {
+        "/health": 1,
+        "/api/status": 1,
+        "/api/v1/doctor": 1,
+        "/api/v1/stats": 1,
+        "/api/v1/vsearch": 2,
+        "/api/v1/get": 1
+      },
+      "ms": 126.361792
+    }
+  ],
+  "verify": {
+    "requests": 1029,
+    "ms": 3855.099083
+  },
+  "simulated_missing_get": {
+    "nonselected_recall": 0,
+    "status": 2,
+    "verify": 1,
+    "install": 2,
+    "selected_recall": 2
+  }
+}

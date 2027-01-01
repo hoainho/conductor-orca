@@ -1,0 +1,53 @@
+PASS checkpoint 2 plan refuses without changes
+PASS checkpoint 2 install refuses without changes
+FAIL checkpoint 2 restored
+PASS checkpoint 3 plan refuses without changes
+PASS checkpoint 3 install refuses without changes
+FAIL checkpoint 3 restored
+PASS context healthy
+PASS context without_index
+PASS context foreign_binding
+PASS context wrong_project
+PASS context wrong_project_without_index
+PASS context restored
+PASS excluded foreign pending
+PASS protected metadata and exact scope
+PASS direct writes map before any maintenance
+PASS duplicate rejected and other path isolated
+PASS query pending task
+PASS query record pending
+PASS query pending events
+PASS query accepted tasks
+PASS query task
+PASS query events
+PASS query tasks not pending
+PASS query secret token
+PASS two pending records ambiguous across restart
+PASS direct write persistence
+PASS 8-unselected bounded recall
+PASS 8-unselected full status and verify
+PASS 9-unselected bounded recall
+PASS 9-unselected full status and verify
+PASS 9-selected bounded recall
+PASS 9-selected full status and verify
+PASS 9-local bounded recall
+PASS 9-local full status and verify
+PASS empty
+PASS complete_restore
+PASS combined loss stop status
+PASS combined loss recovery guidance status
+PASS combined loss stop verify
+PASS combined loss recovery guidance verify
+PASS combined loss stop plan
+PASS combined loss stop plain_install
+PASS combined loss stop upgrade_retry
+PASS alone marigold velvet
+PASS alone accepted task
+FAIL mixed marigold velvet
+PASS mixed repair cracked pottery
+PASS mixed accepted task
+FAIL other marigold velvet
+FAIL other ocean navigation
+PASS long summer exhibition without sculpture
+PASS long summer exhibition without photography
+47 passed 5 failed 0 blocked

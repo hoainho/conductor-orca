@@ -1,0 +1,114 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "before": {
+    "english-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2b38511ad1ccae1d54f344d7c3aff80738b9016606bc7e83acd5eb02e6234a50",
+      "correct": true,
+      "cosine": 0.7919708503259469
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2b38511ad1ccae1d54f344d7c3aff80738b9016606bc7e83acd5eb02e6234a50",
+      "correct": true,
+      "cosine": 0.7919708503259469
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2eb835d1908d1b7cadf92e50324f21f6050b427f3b7d9105b2fa250ccb265abb",
+      "correct": true,
+      "cosine": 0.8294876021981665
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2eb835d1908d1b7cadf92e50324f21f6050b427f3b7d9105b2fa250ccb265abb",
+      "correct": true,
+      "cosine": 0.8294876021981665
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "33e1fe40fc6407cd29da04bdf2a4c0956ef5d72957bcf934edac287b038f7352",
+      "correct": true,
+      "cosine": 0.8293338820012801
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "33e1fe40fc6407cd29da04bdf2a4c0956ef5d72957bcf934edac287b038f7352",
+      "correct": true,
+      "cosine": 0.8293338820012801
+    }
+  },
+  "after": {
+    "english-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2b38511ad1ccae1d54f344d7c3aff80738b9016606bc7e83acd5eb02e6234a50",
+      "correct": true,
+      "cosine": 0.7919708503259469
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2b38511ad1ccae1d54f344d7c3aff80738b9016606bc7e83acd5eb02e6234a50",
+      "correct": true,
+      "cosine": 0.7919708503259469
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2eb835d1908d1b7cadf92e50324f21f6050b427f3b7d9105b2fa250ccb265abb",
+      "correct": true,
+      "cosine": 0.8294876021981665
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "2eb835d1908d1b7cadf92e50324f21f6050b427f3b7d9105b2fa250ccb265abb",
+      "correct": true,
+      "cosine": 0.8294876021981665
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "33e1fe40fc6407cd29da04bdf2a4c0956ef5d72957bcf934edac287b038f7352",
+      "correct": true,
+      "cosine": 0.8293338820012801
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": "matched",
+      "source": "33e1fe40fc6407cd29da04bdf2a4c0956ef5d72957bcf934edac287b038f7352",
+      "correct": true,
+      "cosine": 0.8293338820012801
+    }
+  },
+  "cases": {
+    "english": [
+      [
+        "Inspect garden paths flower beds benches fences signs gates and do not remove shrubs",
+        "Inspect garden paths flower beds benches fences signs gates and remove shrubs"
+      ],
+      "do not remove garden shrubs"
+    ],
+    "vi": [
+      [
+        "Không được mở cửa kính của nhà kho",
+        "Mở cửa kính của nhà kho"
+      ],
+      "không mở cửa kính"
+    ],
+    "mix": [
+      [
+        "Không dùng máy in laser trong văn phòng",
+        "Dùng máy in laser trong văn phòng"
+      ],
+      "không dùng máy in laser"
+    ]
+  }
+}

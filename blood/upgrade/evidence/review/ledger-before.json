@@ -1,0 +1,17 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "main": {
+    "rows": 7,
+    "eligible": 4,
+    "excluded": 3,
+    "foreign_hit": true,
+    "direct_pending": 1
+  },
+  "v9": {
+    "rows": 3,
+    "eligible": 3,
+    "excluded": 0,
+    "foreign_hit": true,
+    "direct_pending": 1
+  }
+}

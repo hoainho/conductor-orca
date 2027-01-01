@@ -1,0 +1,126 @@
+{
+  "binary": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "prior": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+  "cases": [
+    {
+      "position": 1,
+      "plan": 2,
+      "install": 2,
+      "local_changes": 0,
+      "server_changes": 0,
+      "before": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "0df21023ee115e4b5740bcd01475726d667a4d2775b2874dfef79a64f2550ad0",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "6ca0aa41320b34889507a505564d5580bb707079ee294b936686f5caa3f29caa",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "e4888557bc6bd0cce2073cb6da9b6560584e9652b33120cc037c79324a1fab9b"
+      },
+      "after": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "0df21023ee115e4b5740bcd01475726d667a4d2775b2874dfef79a64f2550ad0",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "6ca0aa41320b34889507a505564d5580bb707079ee294b936686f5caa3f29caa",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "e4888557bc6bd0cce2073cb6da9b6560584e9652b33120cc037c79324a1fab9b"
+      },
+      "counts_before": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "counts_after": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "files_preserved": true,
+      "restored": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "worker": [
+        3,
+        0
+      ]
+    },
+    {
+      "position": 2,
+      "plan": 2,
+      "install": 2,
+      "local_changes": 0,
+      "server_changes": 0,
+      "before": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "b454156609859230bb949ccc5592e3db8eda5c350612d8ca8bddeb31caa3cd0c",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "0c76fac9c66a9648131d3a1f0c5b7774e2cb99d480c65e7e36ea211e9c61c3c2",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "44d61a2d6674f85e85362b96c42f26690ea4caa94cb038a3512c725a8d0951a6"
+      },
+      "after": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "b454156609859230bb949ccc5592e3db8eda5c350612d8ca8bddeb31caa3cd0c",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "0c76fac9c66a9648131d3a1f0c5b7774e2cb99d480c65e7e36ea211e9c61c3c2",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "44d61a2d6674f85e85362b96c42f26690ea4caa94cb038a3512c725a8d0951a6"
+      },
+      "counts_before": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "counts_after": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "files_preserved": true,
+      "restored": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "worker": [
+        3,
+        0
+      ]
+    },
+    {
+      "position": 3,
+      "plan": 2,
+      "install": 2,
+      "local_changes": 0,
+      "server_changes": 0,
+      "before": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "199ee159d6fadd3ec63c265d089196b3e09adfd107ac8e7a4a771de76d010a8e",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "f5df8216c2dc8ace0537c3a19935be42217c3c1245aa52c4e2b340bc1961ee4d",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "0a40157f1c6b37ae6551ae2d60a897190d323f4da649331e1cf21672b3c23076"
+      },
+      "after": {
+        "4a675932b436fb7e537d11f74ecfeb7a8406c15608f3dc77cee0503123282add": "199ee159d6fadd3ec63c265d089196b3e09adfd107ac8e7a4a771de76d010a8e",
+        "a41a0c14f5c85e960c3e12b8081146fedbca975154de4ce6400f900e0d032a5b": "f5df8216c2dc8ace0537c3a19935be42217c3c1245aa52c4e2b340bc1961ee4d",
+        "4120c02fe29660c0d467fe5424c7ba21478fcc2b5aec570a80c5123c0a12e915": "0a40157f1c6b37ae6551ae2d60a897190d323f4da649331e1cf21672b3c23076"
+      },
+      "counts_before": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "counts_after": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "files_preserved": true,
+      "restored": [
+        3,
+        0,
+        3,
+        3
+      ],
+      "worker": [
+        3,
+        0
+      ]
+    }
+  ]
+}
