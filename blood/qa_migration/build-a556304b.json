@@ -1,0 +1,45 @@
+{
+  "builds": {
+    "integrate": {
+      "rc": 0,
+      "warnings": 52
+    },
+    "offline_rebuilt": {
+      "rc": 0,
+      "verified": [
+        "Package matches the clean source rebuild",
+        "24 launchers, management help, Python shim and missing NanoBrain checks passed"
+      ],
+      "warnings": 52
+    },
+    "offline_supplied_copy": {
+      "rc": 0,
+      "verified": [
+        "Package matches the clean source rebuild",
+        "24 launchers, management help, Python shim and missing NanoBrain checks passed"
+      ],
+      "warnings": 52
+    }
+  },
+  "historical_objects_present": false,
+  "management_help": true,
+  "payload_and_executable_bits_match": true,
+  "release": {
+    "base_commit": "a556304bc2dd0de1a53e579e656d91571826079d",
+    "compiler_archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+    "content_modes_sha256": "6830f951ad4e45513ac5713fb0a7cdd52011562b970921f13b6b00a5a483a18c",
+    "files": 293,
+    "git_tree": "9284fa1b4552453331e03dbf8d539661d86f24e5",
+    "guide_sha256": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268",
+    "installer_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "manifest_sha256": "2fe1ed503b9d60110fc32c88ea75a9840d6fcea643720b15d02d8a28da2723e4",
+    "parent": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+    "private_copy_verified": true,
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "release_record_sha256": "c0dac7fb2b73d3e43859a26c5ca86013db98b701ffcbca2234dc19e111630881",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "tracked_files": 247
+  },
+  "release_record_preserved": true,
+  "source_depth": 1
+}

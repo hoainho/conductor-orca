@@ -22,6 +22,9 @@ GUIDE = "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268"
 
 def copy_verified(base, source):
     from run import check, git, mode, sha
+    from package_check import HEAD as PACKAGED_HEAD, copy_handoff
+    if git(base, "-C", source, "rev-parse", "HEAD") == PACKAGED_HEAD:
+        return copy_handoff(base, source)
     root = source.parent
     sums = root / "SHA256SUMS"
     check(source.name == "toolkit" and digest(sums) == MANIFEST, "unexpected frozen manifest")

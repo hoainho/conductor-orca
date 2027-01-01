@@ -93,7 +93,8 @@ def stage(base, src):
     check(git(base, "-C", src, "rev-parse", "--show-toplevel") == str(src), "expected toolkit clone")
     head = git(base, "-C", src, "rev-parse", "HEAD")
     from frozen import HEAD, copy_verified
-    if head == HEAD:
+    from package_check import HEAD as PACKAGED_HEAD
+    if head in (HEAD, PACKAGED_HEAD):
         return copy_verified(base, src)
     kit = checkout(base, src, "new kit", head)
     # Overlay the shipped working tree, including the untracked multicall binary.

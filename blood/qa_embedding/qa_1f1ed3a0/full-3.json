@@ -1,0 +1,23 @@
+{
+  "binary": "1f1ed3a09883131c9b82b9dd8816948c9c88c6792607ae9bb061979a515c3307",
+  "refusals": [
+    {
+      "action": "plan",
+      "rc": 2,
+      "local_entries": 57,
+      "changed": [],
+      "docs": 3,
+      "unchanged": true
+    },
+    {
+      "action": "install",
+      "rc": 2,
+      "local_entries": 57,
+      "changed": [],
+      "docs": 3,
+      "unchanged": true
+    }
+  ],
+  "row": 3,
+  "recovered": 0
+}

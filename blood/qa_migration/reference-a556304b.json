@@ -1,0 +1,398 @@
+{
+  "cases": {
+    "doc-pin-rules": {
+      "after_append": 3,
+      "backup_links": 7,
+      "confirmed_documents": 3,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify_after": true,
+      "initial_server_matches": 2,
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "no_python_verify_rc": 0,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_manifest": true,
+      "pending_after_append": 0,
+      "pending_tasks": 1,
+      "python_fresh": {
+        "install": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "repeated_upgrade": "unchanged",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "status": "ready",
+      "toolkit_usable": true,
+      "umask": "0o77",
+      "unchanged_reference_entries": 136,
+      "vectors": 3,
+      "verify_before": true
+    },
+    "main-normal": {
+      "after_append": 3,
+      "backup_links": 1,
+      "confirmed_documents": 3,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify_after": true,
+      "initial_server_matches": 2,
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "no_python_verify_rc": 0,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_manifest": true,
+      "pending_after_append": 0,
+      "pending_tasks": 1,
+      "python_fresh": {
+        "install": {
+          "actions": 11,
+          "advisory": null,
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 11,
+          "advisory": null,
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "repeated_upgrade": "unchanged",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "status": "ready",
+      "toolkit_usable": true,
+      "umask": "0o22",
+      "unchanged_reference_entries": 136,
+      "vectors": 3,
+      "verify_before": true
+    },
+    "main-rules": {
+      "after_append": 3,
+      "backup_links": 7,
+      "confirmed_documents": 3,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify_after": true,
+      "initial_server_matches": 2,
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "no_python_verify_rc": 0,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_manifest": true,
+      "pending_after_append": 0,
+      "pending_tasks": 1,
+      "python_fresh": {
+        "install": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "repeated_upgrade": "unchanged",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "status": "ready",
+      "toolkit_usable": true,
+      "umask": "0o77",
+      "unchanged_reference_entries": 136,
+      "vectors": 3,
+      "verify_before": true
+    },
+    "source-normal": {
+      "blood_install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "blood_plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "ledger_lines": 3,
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "python_after_refusal": true,
+      "python_fresh": {
+        "install": {
+          "actions": 11,
+          "advisory": "Python reference only. This source revision is not a supported Blood upgrade origin. For a new project use blood/BUILD.md or the pinned Python checkout in docs/install.md before installing. Never relabel an existing manifest.",
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 11,
+          "advisory": "Python reference only. This source revision is not a supported Blood upgrade origin. For a new project use blood/BUILD.md or the pinned Python checkout in docs/install.md before installing. Never relabel an existing manifest.",
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "a556304bc2dd0de1a53e579e656d91571826079d",
+      "result": "pass",
+      "toolkit_usable": true,
+      "umask": "0o22",
+      "unchanged_entries": 45,
+      "unchanged_reference_entries": 311,
+      "verify_before": true
+    },
+    "source-rules": {
+      "blood_install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "blood_plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "ledger_lines": 3,
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "python_after_refusal": true,
+      "python_fresh": {
+        "install": {
+          "actions": 19,
+          "advisory": "Python reference only. This source revision is not a supported Blood upgrade origin. For a new project use blood/BUILD.md or the pinned Python checkout in docs/install.md before installing. Never relabel an existing manifest.",
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 19,
+          "advisory": "Python reference only. This source revision is not a supported Blood upgrade origin. For a new project use blood/BUILD.md or the pinned Python checkout in docs/install.md before installing. Never relabel an existing manifest.",
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "a556304bc2dd0de1a53e579e656d91571826079d",
+      "result": "pass",
+      "toolkit_usable": true,
+      "umask": "0o77",
+      "unchanged_entries": 54,
+      "unchanged_reference_entries": 311,
+      "verify_before": true
+    },
+    "v9-normal": {
+      "after_append": 3,
+      "backup_links": 1,
+      "confirmed_documents": 3,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify_after": true,
+      "initial_server_matches": 2,
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "no_python_verify_rc": 0,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_manifest": true,
+      "pending_after_append": 0,
+      "pending_tasks": 1,
+      "python_fresh": {
+        "install": {
+          "actions": 11,
+          "advisory": null,
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 11,
+          "advisory": null,
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "repeated_upgrade": "unchanged",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "status": "ready",
+      "toolkit_usable": true,
+      "umask": "0o22",
+      "unchanged_reference_entries": 426,
+      "vectors": 3,
+      "verify_before": true
+    },
+    "v9-rules": {
+      "after_append": 3,
+      "backup_links": 7,
+      "confirmed_documents": 3,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify_after": true,
+      "initial_server_matches": 2,
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "no_python_verify_rc": 0,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_manifest": true,
+      "pending_after_append": 0,
+      "pending_tasks": 1,
+      "python_fresh": {
+        "install": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "installed"
+        },
+        "plan": {
+          "actions": 19,
+          "advisory": null,
+          "verdict": "planned"
+        }
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "repeated_upgrade": "unchanged",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "status": "ready",
+      "toolkit_usable": true,
+      "umask": "0o77",
+      "unchanged_reference_entries": 426,
+      "vectors": 3,
+      "verify_before": true
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "release": {
+    "base_commit": "a556304bc2dd0de1a53e579e656d91571826079d",
+    "compiler_archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+    "content_modes_sha256": "6830f951ad4e45513ac5713fb0a7cdd52011562b970921f13b6b00a5a483a18c",
+    "files": 293,
+    "git_tree": "9284fa1b4552453331e03dbf8d539661d86f24e5",
+    "guide_sha256": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268",
+    "installer_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "manifest_sha256": "2fe1ed503b9d60110fc32c88ea75a9840d6fcea643720b15d02d8a28da2723e4",
+    "parent": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+    "private_copy_verified": true,
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "release_record_sha256": "c0dac7fb2b73d3e43859a26c5ca86013db98b701ffcbca2234dc19e111630881",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "tracked_files": 247
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true
+}

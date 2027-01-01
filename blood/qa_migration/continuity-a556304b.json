@@ -1,0 +1,145 @@
+{
+  "cases": {
+    "current-normal": {
+      "all_rows_stamped_original_commit": true,
+      "baseline_unchanged": true,
+      "blood": "refused",
+      "checkout_unchanged": true,
+      "exact_manifest_and_root": true,
+      "final_ledger_rows": 3,
+      "fresh_warning": true,
+      "historical_execution_without_native": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "ledger_prefix_and_pending_task_preserved": true,
+      "no_snapshot_or_index": true,
+      "original_project_entries": 45,
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "repeat_preview": "unchanged",
+      "repeat_warning": false,
+      "result": "pass",
+      "revision": "a556304bc2dd0de1a53e579e656d91571826079d",
+      "rules": false
+    },
+    "current-rules": {
+      "all_rows_stamped_original_commit": true,
+      "baseline_unchanged": true,
+      "blood": "refused",
+      "checkout_unchanged": true,
+      "exact_manifest_and_root": true,
+      "final_ledger_rows": 3,
+      "fresh_warning": true,
+      "historical_execution_without_native": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "ledger_prefix_and_pending_task_preserved": true,
+      "no_snapshot_or_index": true,
+      "original_project_entries": 54,
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "unchanged": true
+      },
+      "repeat_preview": "unchanged",
+      "repeat_warning": false,
+      "result": "pass",
+      "revision": "a556304bc2dd0de1a53e579e656d91571826079d",
+      "rules": true
+    },
+    "main-normal": {
+      "after_native_append": 3,
+      "all_rows_stamped_original_commit": true,
+      "baseline_unchanged": true,
+      "blood": "upgraded and rolled back",
+      "checkout_unchanged": true,
+      "exact_manifest_and_root": true,
+      "final_ledger_rows": 4,
+      "fresh_warning": false,
+      "historical_execution_without_native": true,
+      "initial_server_matches": 2,
+      "ledger_prefix_and_pending_task_preserved": true,
+      "original_project_entries": 45,
+      "repeat_preview": "unchanged",
+      "repeat_warning": false,
+      "result": "pass",
+      "revision": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "rules": false,
+      "snapshot_original_manifest": true
+    },
+    "main-rules": {
+      "after_native_append": 3,
+      "all_rows_stamped_original_commit": true,
+      "baseline_unchanged": true,
+      "blood": "upgraded and rolled back",
+      "checkout_unchanged": true,
+      "exact_manifest_and_root": true,
+      "final_ledger_rows": 4,
+      "fresh_warning": false,
+      "historical_execution_without_native": true,
+      "initial_server_matches": 2,
+      "ledger_prefix_and_pending_task_preserved": true,
+      "original_project_entries": 54,
+      "repeat_preview": "unchanged",
+      "repeat_warning": false,
+      "result": "pass",
+      "revision": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "rules": true,
+      "snapshot_original_manifest": true
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "release": {
+    "base_commit": "a556304bc2dd0de1a53e579e656d91571826079d",
+    "compiler_archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+    "content_modes_sha256": "6830f951ad4e45513ac5713fb0a7cdd52011562b970921f13b6b00a5a483a18c",
+    "files": 293,
+    "git_tree": "9284fa1b4552453331e03dbf8d539661d86f24e5",
+    "guide_sha256": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268",
+    "installer_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "manifest_sha256": "2fe1ed503b9d60110fc32c88ea75a9840d6fcea643720b15d02d8a28da2723e4",
+    "parent": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+    "private_copy_verified": true,
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "release_record_sha256": "c0dac7fb2b73d3e43859a26c5ca86013db98b701ffcbca2234dc19e111630881",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "tracked_files": 247
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "source_blobs": {
+    "844e5a0427026e605097df9c1ef7f3b1f6049fee": {
+      "bin/conductor-install": "525e21112ab6b2446295841c1cb42c9698540b67",
+      "bin/policy-check": "d3a7e76ce2dd2322425dee64feed76c021c5be66",
+      "conductor_orca/install.py": "612a577236bac2aeeaae03e9ad6864c8507a2c1a",
+      "conductor_orca/launch.py": "fd442504670c79d37d582f1637a5bdea780e1620"
+    },
+    "a556304bc2dd0de1a53e579e656d91571826079d": {
+      "bin/conductor-install": "525e21112ab6b2446295841c1cb42c9698540b67",
+      "bin/policy-check": "d3a7e76ce2dd2322425dee64feed76c021c5be66",
+      "conductor_orca/install.py": "ba46879b1c224ad5277242ce13bf28eb33f38961",
+      "conductor_orca/launch.py": "fd442504670c79d37d582f1637a5bdea780e1620"
+    }
+  }
+}

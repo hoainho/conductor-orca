@@ -9,6 +9,10 @@ This is a local rehearsal with synthetic projects. It exercises actual historica
 
 ## Current result on 2027-01-01
 
+[Packaging and reference lifecycle a556304b](a556304b.md) passed 17 lifecycle cases, three isolated build and verification commands, and four synthetic bundle checks. The current source installs Python only. Use the documented main pin for a future migration or start with the verified native package. Earlier recall failures remain recorded separately.
+
+## Earlier build 61b118af
+
 [Frozen integration 61b118af](61b118af.md) recorded 52 passed, 6 failed and 0 blocked under the established expectations. All failures required a search hit for metadata-only records. The new guide excludes them from recall. Six separate checks using the documented abstention behavior passed through migration and rollback, including offline service guidance. The original failures and prior results are retained.
 
 ## Earlier build 566775f0

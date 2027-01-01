@@ -2,26 +2,37 @@ namespace conductor
 
 // Local, project-owned vector side index. No opaque strings from a ledger,
 // task, document or tool can enter a request. The provenance key is a digest.
-struct IndexRow { key:str,body:str,mutable_record:bool=false }
-struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
-fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fails { Problem,Missing,std.os.Errno } {
+struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,outcome:str="" }
+struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,foreign:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
+fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool) needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
     let seen=Map.new<str,str>()
+    let trees:Vec<str>=[project.clone()]
+    let checked=false
     for n in sweep_names(d)? {
         if !sources.contains(n) { work.private_files+=1;continue }
-        let _=upgrade_stat(d,n,32768)?
-        let raw=sweep_read_at(d,n)?
+        let raw=if n=="orca-ledger.jsonl" { history_read(d)? } else {
+            let _=upgrade_stat(d,n,32768)?
+            sweep_read_at(d,n)?
+        }
         if raw.trim()!="" { work.files.push("file-$n") }
         for line in raw.split("\n") {
             if line.trim()=="" { continue }
-            let v=try { parse_json(line)? } catch { Problem { .. }=>parsed("{}") }
+            let v=try { parse_json(line)? } catch {
+                Problem { .. }=>{ if n=="orca-ledger.jsonl" { fail Problem { message:source_warning() } };parsed("{}") }
+            }
             let summary=""
             let identity=""
             if n=="orca-ledger.jsonl" {
+                if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
+                    let tree=field(v,"worktree_path")
+                    if tree!=project && !checked { trees=history_trees(project);checked=true }
+                    if !trees.contains(tree) { work.foreign+=1;work.excluded+=1;continue }
+                }
                 let main_row=validate(v,main_ledger_schema()).is_empty() &&
                     (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
                     !v.get_view("event_type").is_some() && !v.get_view("harness").is_some()
-                if (main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v) {
+                if ((main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v)) || (main_pin && history_plain(v)) {
                     let outcome=field(v,"outcome")
                     if outcome=="pending" { work.pending_tasks+=1 }
                     summary=index_domain(v)?
@@ -45,18 +56,18 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fai
                 work.duplicates+=1;continue
             }
             seen.insert(key.clone(),summary.clone())
-            work.rows.push(IndexRow { key,body:summary,mutable_record:!ledger })
+            work.rows.push(IndexRow { key,negative:index_negative(summary),body:summary,mutable_record:!ledger,outcome:if ledger { field(v,"outcome") } else { "" } })
             upgrade_check(work.rows.len()<=512,"more than 512 eligible summaries; leave installation unchanged and request a larger batch migration")?
         }
     }
 }
-fn index_discover(mark:std.os.DirFd) -> IndexWork needs { Codec,std.os.Libc } fails { Problem,Missing,std.os.Errno } {
+fn index_discover(mark:std.os.DirFd,project:str) -> IndexWork needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let work=IndexWork {}
     if sweep_present(mark,"state")? {
         let _=upgrade_stat(mark,"state",16384)?
         let state=mark.open_dir_at_nofollow("state")?
         defer std.os.DirFd.close_quiet(move state)
-        index_read(state,mut work)?
+        index_read(state,mut work,project,history_main(mark,project,false)?)?
     }
     work
 }
@@ -131,7 +142,9 @@ fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.
     if Codec.sentence(prior,mut vector)!=1 { return false }
     field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
 }
-fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+struct IndexPlan { doc:std.json.Value,checkpoint:str="" }
+fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,filter:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,filter)? }
     let indexed=0u64
     let embedded=0u64
     let server=0u64
@@ -142,7 +155,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
     let start=std.sys.Clock.now()
     // Read the full prior inventory before any write, even when a newly
     // discovered source precedes a missing server record in traversal order.
-    let docs=Vec.new<std.json.Value>()
+    let plans=Vec.new<IndexPlan>()
     for row in work.rows {
         upgrade_check(std.sys.Clock.now()-start<30000000000,"index time budget exhausted; rerun install to resume")?
         let path="session://conductor/$ws/legacy/${row.key}"
@@ -151,15 +164,10 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
         if doc.is_null() {
             upgrade_check(!proof.confirmed.contains(install_hash("$model\n$ws\n${row.key}")),source_warning())?
         }
-        docs.push(doc)
-    }
-    for i in 0..work.rows.len() {
-        upgrade_check(std.sys.Clock.now()-start<30000000000,"index time budget exhausted; rerun install to resume")?
-        let row=work.rows[i].clone()
-        let path="session://conductor/$ws/legacy/${row.key}"
-        let request=object(["workspace",q(ws),"path",q(path)])
-        let doc=docs[i].clone()
         let vec=index_load(dir,model,ws,row)?
+        if !doc.is_null() {
+            upgrade_check(field(doc,"id")!="" && strings(val(doc,"tags")).contains("source_${row.key}"),"unverified document identity; restore the matching private backup")?
+        }
         if !doc.is_null() && !index_match(doc,ws,path,row.body) {
             let prior=field(doc,"content")
             let previous=index_load(dir,model,ws,IndexRow { key:row.key.clone(),body:prior.clone() },true)?
@@ -170,6 +178,28 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
                 (!previous.is_null() || legacy_proof(dir,old,prior)?), "unverified document revision; restore original inputs and review")?
             doc=.Null
         }
+        let checkpoint=""
+        if !vec.is_null() { let _=index_score(vec,query)? }
+        if vec.is_null() && !dry {
+            let values=Vec.filled<f64>(512,0.0)
+            upgrade_check(index_model(row.body,mut values)?==model,"model changed during migration")?
+            let id=install_hash("$model\n$ws\n${row.key}")
+            let data=std.json.encode(values)
+            let content=install_hash(row.body)
+            checkpoint=object(["model",q(model),"preprocessing",q(index_profile()),"content_hash",q(content),"digest",q(install_hash("$id\n$model\n${index_profile()}\n$content\n$data")),"vector",data])
+            let temp=".vector-${install_hash("$id\n$checkpoint")}"
+            if sweep_present(dir,temp)? { let _=upgrade_file(dir,temp,384)? }
+        }
+        plans.push(IndexPlan { doc,checkpoint })
+    }
+    // Nothing was published during validation. Only the locked second pass
+    // may write documents or atomically exchange a checkpoint.
+    for i in 0..work.rows.len() {
+        upgrade_check(std.sys.Clock.now()-start<30000000000,"index time budget exhausted; rerun install to resume")?
+        let row=work.rows[i].clone()
+        let path="session://conductor/$ws/legacy/${row.key}"
+        let request=object(["workspace",q(ws),"path",q(path)])
+        let doc=plans[i].doc.clone()
         if doc.is_null() && !dry {
             let body=object(["workspace",q(ws),"source_path",q(path),"content",q(row.body),"tags",array([q("conductor_summary"),q("source_${row.key}")]),"collection",q("conductor_summary")])
             let result=index_http(port,"/api/v1/write",body)?
@@ -181,16 +211,12 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
             upgrade_check(index_match(doc,ws,path,row.body),"NanoBrain document scope or content conflict")?
             indexed+=1
         } else if !dry { fail Problem { message:"NanoBrain write not readable, retry install" } }
-        if vec.is_null() && !dry {
-            let values=Vec.filled<f64>(512,0.0)
-            upgrade_check(index_model(row.body,mut values)?==model,"model changed during migration")?
+        if plans[i].checkpoint!="" {
             let id=install_hash("$model\n$ws\n${row.key}")
-            let data=std.json.encode(values)
-            let content=install_hash(row.body)
-            upgrade_put_vector(dir,id,object(["model",q(model),"preprocessing",q(index_profile()),"content_hash",q(content),"digest",q(install_hash("$id\n$model\n${index_profile()}\n$content\n$data")),"vector",data]))?
-            vec=index_load(dir,model,ws,row)?
+            upgrade_put_vector(dir,id,plans[i].checkpoint)?
             vectors+=1
         }
+        let vec=index_load(dir,model,ws,row)?
         if !vec.is_null() { local+=1 }
         if !doc.is_null() && index_confirm(port,ws,path,row.body,field(doc,"id"),dry)? {
             server+=1
@@ -198,7 +224,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
         if !vec.is_null() {
             let dot=index_score(vec,query)?
             embedded+=1
-            if find && supported { index_candidate(mut choice,row,ws,dot) }
+            if find && supported { index_candidate(mut choice,row,ws,dot,filter) }
         }
     }
     let reason=index_decision(choice,find,supported,embedded==work.rows.len())
@@ -234,7 +260,7 @@ fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Lib
 fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vectors:u64,hit:str) -> str {
     let n=work.rows.len()
     object(["model",q(model),"preprocessing",q(index_profile()),"supported_language",q("en, vi via installed translation"),"stored_model_label",q("unverified"),"model_evidence",q("Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels."),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
-        "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
+        "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded-work.foreign}","different_project","${work.foreign}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
 
@@ -245,7 +271,9 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let port=requested.clone()
     let values=Vec.filled<f64>(512,0.0)
     let supported=index_suitable(query)
-    let model=index_model(if !supported { "Local project information" } else { query.clone() },mut values)?
+    let normalized=if supported { index_normalize(query)? } else { "Local project information" }
+    let model=index_model(normalized,mut values)?
+    let filter=index_constraint(normalized)
     let parent=sweep_parent(mark)?
     defer std.os.DirFd.close_quiet(move parent)
     let exists=sweep_present(parent,".conductor-orca")?
@@ -256,9 +284,16 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
         let _=upgrade_stat(parent,".conductor-orca",16384)?
         let m=parent.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move m)
-        work=index_discover(m)?
+        work=index_discover(m,site.target)?
         known=sweep_present(m,".blood-index")?
-        upgrade_check(known || !sweep_present(m,".blood-sources")?,source_warning())?
+        if !known {
+            // A completed native installation always had an index. Losing
+            // both the receipt and index is not an empty first installation.
+            upgrade_check(!sweep_present(m,".blood-sources")?,source_warning())?
+            if sweep_present(m,"manifest.json")? && sweep_present(m,"bin")? {
+                upgrade_check(!upgrade_bin(m)?,source_warning())?
+            }
+        }
         if known {
             let dir=sweep_private_dir(m,".blood-index")?
             defer std.os.DirFd.close_quiet(move dir)
@@ -305,7 +340,12 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
     if !known { proof=source_receipt(base,d,ws,model,work)? }
-    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported)?
-    if !dry && num(val(parsed(report),"pending"))==0.0 { source_publish(base,d,ws,proof)? }
+    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,filter)?
+    if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {
+        if !dry { source_publish(base,d,ws,proof)? }
+        else if require && proof.previous!=proof.next {
+            fail Problem { message:"Source confirmation pending. Pause writers, check the project backup and resume the original install to confirm this generation." }
+        }
+    }
     report
 }

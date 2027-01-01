@@ -42,22 +42,31 @@ fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
     if n==0 { fail Missing { reason:"Offline English lexical model unavailable. Check locally installed language resources." } }
     let words=Vec.new<str>()
     let noun=false
+    let negated=index_negative(text)
     for line in std.text.from_utf8_lossy(buffer[..n]).split("\n") {
         let parts=line.split(" ")
         if parts.len()!=3 { continue }
         let term=parts[2]
-        if term=="not" || term=="without" || term=="never" || term=="no" {
-            if words.len()<7 { words.push(term.clone()) }
+        if index_negative(term) {
             continue
         }
         if (parts[0]=="Noun" || parts[0]=="Verb" || parts[0]=="Adjective") && parts[1]=="1" &&
-            matches("^[a-z]{3,20}\\z",term) && !words.contains(term) && !index_sensitive(term) && words.len()<7 {
+            matches("^[a-z]{3,20}\\z",term) && !words.contains(term) && !index_sensitive(term) {
             if parts[0]=="Noun" { noun=true }
             words.push(term.clone())
         }
     }
     if words.is_empty() || (!noun && words.len()<2) { return fallback }
+    // Never truncate away a late negation or the final object. Restrict
+    // retained terms to the same dictionary and seven-term budget.
+    let limit=if negated { 6u64 } else { 7u64 }
+    if words.len()>limit {
+        let reduced=words.slice(0,3)
+        for i in words.len()-(limit-3)..words.len() { reduced.push(words[i].clone()) }
+        words=reduced
+    }
     let list=std.text.join(words,", ")
+    if negated { list="not, $list" }
     if vi {
         let outcome=match field(v,"outcome") {
             "accepted"=>"đã được chấp nhận","pending"=>"đang chờ","failed"=>"thất bại","abandoned"=>"đã dừng",_=>"cần sửa lại"
