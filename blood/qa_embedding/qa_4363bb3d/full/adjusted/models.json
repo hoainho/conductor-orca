@@ -1,0 +1,577 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "vi": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 41930,
+      "state_bytes": 1936,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.999999977878789,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 3,
+    "queries": {
+      "Khởi hành ở sân ga": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          2,
+          4,
+          3
+        ],
+        "raw_scores": [
+          0.284676013050266,
+          0.18863536897308253,
+          0.18546081772899392,
+          0.11340122865974522
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": null,
+        "conductor_text": null
+      },
+      "Cấp ẩm luống rau giống": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.3661949763578145,
+          0.2567252437901315,
+          0.24593312155397118,
+          0.15866224522277805
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Chủ đề v2 (EN) · garden, house, water, young, tomato, plant. Công việc đã được chấp nhận."
+      },
+      "Điều trị vật nuôi gặp nạn": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.4966091973642439,
+          0.4221948323765534,
+          0.22682039958977762,
+          0.06425081194423787
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Chủ đề v2 (EN) · veterinarian, treat, broken, leg, puppy. Công việc đã được chấp nhận."
+      },
+      "Khống chế hỏa hoạn": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          2,
+          3,
+          1
+        ],
+        "raw_scores": [
+          0.4908707627146027,
+          0.2549611206947132,
+          0.2348746543618252,
+          0.13822173168638252
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Chủ đề v2 (EN) · firefighting, rescue, force, battle, fire, burning, house. Công việc đã được chấp nhận."
+      }
+    },
+    "texts": {
+      "2": "Chủ đề v2 (EN) · garden, house, water, young, tomato, plant. Công việc đã được chấp nhận.",
+      "4": "Chủ đề v2 (EN) · firefighting, rescue, force, battle, fire, burning, house. Công việc đã được chấp nhận.",
+      "1": "Chủ đề v2 (EN) · passenger, train, cross, track. Công việc đã được chấp nhận.",
+      "3": "Chủ đề v2 (EN) · veterinarian, treat, broken, leg, puppy. Công việc đã được chấp nhận."
+    }
+  },
+  "mix": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 42007,
+      "state_bytes": 1944,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.9999999752001376,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 4,
+    "queries": {
+      "Khởi hành tại railway station": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          4,
+          3,
+          2
+        ],
+        "raw_scores": [
+          0.5280307098352112,
+          0.29464842194307495,
+          0.23940072608221952,
+          0.14215882412255465
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Chủ đề v2 (EN) · railway, line, transport, passenger, express, train. Công việc đã được chấp nhận."
+      },
+      "Cấp ẩm cho young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.5072999088058353,
+          0.4411432747201325,
+          0.22960260680655453,
+          0.16773396746913427
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Chủ đề v2 (EN) · greenhouse, staff, water, tomato, seedling. Công việc đã được chấp nhận."
+      },
+      "Điều trị sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.5438136206583615,
+          0.27766231473102754,
+          0.26828572044668597,
+          0.11105542186977468
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Chủ đề v2 (EN) · veterinary, clinic, accept, injure, puppy. Công việc đã được chấp nhận."
+      },
+      "Dập lửa tại burning house": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          3,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.5227570867298046,
+          0.31610886073027467,
+          0.23799774098584803,
+          0.09669494627942832
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Chủ đề v2 (EN) · firefighting, team, contain, residential, fire. Công việc đã được chấp nhận."
+      }
+    },
+    "texts": {
+      "4": "Chủ đề v2 (EN) · firefighting, team, contain, residential, fire. Công việc đã được chấp nhận.",
+      "3": "Chủ đề v2 (EN) · veterinary, clinic, accept, injure, puppy. Công việc đã được chấp nhận.",
+      "2": "Chủ đề v2 (EN) · greenhouse, staff, water, tomato, seedling. Công việc đã được chấp nhận.",
+      "1": "Chủ đề v2 (EN) · railway, line, transport, passenger, express, train. Công việc đã được chấp nhận."
+    }
+  },
+  "en": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 41881,
+      "state_bytes": 1922,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.9999999797458351,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 4,
+    "queries": {
+      "Railway station departure": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          4,
+          2,
+          3
+        ],
+        "raw_scores": [
+          0.43886550856006834,
+          0.3343766031541624,
+          0.18337514523881648,
+          0.16268710493931637
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Keywords v2 · locomotive, pull, passenger, carriage, steel, track. Task outcome. The implement task was accepted."
+      },
+      "Irrigation for young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.3963423325568075,
+          0.3467242591337476,
+          0.2838705567232285,
+          0.19746071295110634
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Keywords v2 · greenhouse, gardener, water, seedling. Task outcome. The implement task was accepted."
+      },
+      "Medical care for sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.5433557718712028,
+          0.4795874929102093,
+          0.3309207954029152,
+          0.20710689022624817
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Keywords v2 · veterinarian, treat, injured, puppy. Task outcome. The implement task was accepted."
+      },
+      "Putting out residential blazes": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          1,
+          2,
+          3
+        ],
+        "raw_scores": [
+          0.38845036653124465,
+          0.32557666617471426,
+          0.31761654304500897,
+          0.1777494593965936
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Keywords v2 · firefighter, extinguish, flame, burning, house. Task outcome. The implement task was accepted."
+      }
+    },
+    "texts": {
+      "1": "Keywords v2 · locomotive, pull, passenger, carriage, steel, track. Task outcome. The implement task was accepted.",
+      "3": "Keywords v2 · veterinarian, treat, injured, puppy. Task outcome. The implement task was accepted.",
+      "4": "Keywords v2 · firefighter, extinguish, flame, burning, house. Task outcome. The implement task was accepted.",
+      "2": "Keywords v2 · greenhouse, gardener, water, seedling. Task outcome. The implement task was accepted."
+    }
+  },
+  "missing_model": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 240.86,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "no_change_on_denial": true,
+  "normal": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 359.72,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "provider": {
+    "model": "apple-en-512-r1",
+    "dimensions": 768,
+    "cosine": 0.9999999821838913,
+    "wrong_revision_returned_vector": false
+  },
+  "observed_model": "fixture-obsolete-r0",
+  "changed_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 80.09,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_recall": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 74.54,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Keywords v2 · confirm, payment, monthly, subscription. Task outcome. The implement task was accepted.",
+        "cosine": 0.42651162387049296,
+        "trusted": false
+      },
+      "recall_status": "matched",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 372.28,
+    "nano_brain": true,
+    "failed": []
+  },
+  "changed_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 257.02,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "after_install_model": "fixture-obsolete-r0",
+  "source_preserved": true,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "libexec/conductor-memory": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268"
+  }
+}

@@ -1,0 +1,22 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.wpTsJ1xH/nano-brain: OK
+fresh 0
+online 
+positive_keyword 
+offline_verify 1
+offline_counts 
+before_cli 
+status 0
+verify 0
+after_checks 
+restored 
+restored_verify 0
+missing_backend 
+missing_backend_status 1
+missing_backend_verify 1
+missing_backend_reinstall 3
+after_reinstall 
+holdout_install 0
+holdout_audit 
+holdout 

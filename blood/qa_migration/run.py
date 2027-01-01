@@ -69,7 +69,20 @@ def git(base, *args):
 
 def checkout(base, source, name, commit):
     path = base / name
-    git(base, "clone", "--quiet", "--no-local", "--no-checkout", source, path)
+    # A clean release can have entirely separate history. Fetch only the
+    # requested, allowlisted object into a new disposable checkout, including
+    # for the recovery path. Nothing is fetched into the toolkit or workspace.
+    history = os.environ.get("QA_MIGRATION_HISTORY")
+    if history and commit in PINS.values():
+        source = Path(history).resolve(strict=True)
+        check(source.is_dir(), "historical fixture repository required")
+        check(git(base, "-C", source, "rev-parse", commit + "^{commit}") == commit,
+              "historical object unavailable")
+        git(base, "init", "--quiet", path)
+        git(base, "-C", path, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+            "--depth=1", source, commit)
+    else:
+        git(base, "clone", "--quiet", "--no-local", "--no-checkout", source, path)
     git(base, "-C", path, "checkout", "--quiet", "--detach", commit)
     check(git(base, "-C", path, "rev-parse", "HEAD") == commit, "checkout mismatch")
     check(not git(base, "-C", path, "status", "--porcelain"), "dirty historical tree")
@@ -79,6 +92,9 @@ def checkout(base, source, name, commit):
 def stage(base, src):
     check(git(base, "-C", src, "rev-parse", "--show-toplevel") == str(src), "expected toolkit clone")
     head = git(base, "-C", src, "rev-parse", "HEAD")
+    from frozen import HEAD, copy_verified
+    if head == HEAD:
+        return copy_verified(base, src)
     kit = checkout(base, src, "new kit", head)
     # Overlay the shipped working tree, including the untracked multicall binary.
     # Reconstruct hard links only between private copies.
@@ -330,16 +346,16 @@ class Case:
         self.no_python()
         status = self.installer("plan", "--status")
         check(status["verdict"] == "ready" and status["backup_present"], "status")
-        hit = self.installer("plan", "--recall", "pending task")["memory"]["nearest"]
-        role = "implement" if self.queue else "project"
-        check(hit["trusted"] is False and hit["summary"] == f"Task outcome. The {role} task was pending."
-              and hit["source"].startswith(f"session://conductor/{self.ws}/legacy/"), "recall")
+        recall = self.installer("plan", "--recall", "pending task")["memory"]
+        hit = recall["nearest"]
+        self.observations.update(recall_status=recall.get("recall_status"), nearest_present=hit is not None)
+        self.pending_recall(recall)
         before = tree(self.target, identity=True)
         repeated = self.installer("install", UP, self.old)
         same(before, tree(self.target, identity=True), "repeat upgrade")
         check(repeated["verdict"] == "unchanged", "upgrade not idempotent")
         self.check_memory(repeated, 2, 0)
-        self.observations.update(repeat="unchanged", recall="pending", normal_verify="pass")
+        self.observations.update(repeat="unchanged", normal_verify="pass")
         self.append(dict(self.record, item=73, dispatch="ctx_new", outcome="failed"), True)
         self.prior = tree(self.state, identity=True)
         pending = self.wait_after_write()
@@ -358,6 +374,13 @@ class Case:
         self.continuity()
         self.check_backup()
         self.observations.update(rollback="legacy verify and append passed", repeat_rollback="unchanged")
+
+    def pending_recall(self, recall):
+        hit = recall["nearest"]
+        role = "implement" if self.queue else "project"
+        check(hit and hit["trusted"] is False and hit["summary"] == f"Task outcome. The {role} task was pending."
+              and hit["source"].startswith(f"session://conductor/{self.ws}/legacy/"), "recall")
+        self.observations["recall"] = "pending"
 
     def no_python(self):
         before = tree(self.target, identity=True)
@@ -691,7 +714,7 @@ def run(args, base):
         check(release["guide_sha256"] == args.guide_sha256, "staged guide identity mismatch")
     report = dict(release=release, pins=PINS, cases={})
     print(release, file=sys.stderr, flush=True)
-    provider = args.release.resolve() / "libexec/conductor-memory" if args.service == "queue" else None
+    provider = kit / "libexec/conductor-memory" if args.service == "queue" else None
     server = None, None, False
     with contextlib.ExitStack() as stack:
         if set(args.cases) - OFFLINE:

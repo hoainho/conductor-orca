@@ -1,0 +1,53 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.KitXKCoX/nano-brain: OK
+inputs 
+service 
+backend 
+plan 0
+upgrade 0
+coverage 
+local 
+repeat 0
+verify 1
+status 0
+typed_install 0
+typed_audit 
+typed_quality 
+foreign_get 
+foreign_vector_hits 
+intent_install 0
+intent_audit 
+intent_quality 
+vi_install 0
+vi_audit 
+vi_quality 
+no_id_install 0
+no_id_before 
+format_status 0
+format_install 0
+format_after 
+stable_paths 
+replay_install 0
+replay_after 
+event_install 0
+event_inventory 
+event_repeat 0
+formatted_scope 
+paired_scope 
+auto_install 0
+online_append 
+auto_verify 1
+offline_verify 1
+automatic_restart 
+post_restart_status 0
+post_restart_verify 1
+post_restart_audit 
+db_unchanged 
+restart_audit 
+restart_semantic 
+restart_intents 
+restart_vi 
+marker_in_blobs 
+serve_only 3
+negative_unchanged 

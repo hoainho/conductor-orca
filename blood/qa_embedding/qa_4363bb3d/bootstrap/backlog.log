@@ -1,0 +1,19 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.CDYEBKHE/nano-brain: OK
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/multilingual/package.py", line 59, in <module>
+    main()
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/multilingual/package.py", line 45, in main
+    with release.release() as (fx,pkg):
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/release.py", line 85, in release
+    pkg=fx.prepare(SRC)
+        ^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 91, in prepare
+    self.command('/usr/bin/git', 'checkout', '-q', '--detach', REV, cwd=dest)
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 82, in command
+    raise RuntimeError(str(args[0]), proc.returncode, proc.stderr[:600], proc.stdout[:300])
+RuntimeError: ('/usr/bin/git', 128, 'fatal: unable to read tree (39f3e3b432c0abaca352bc638798f39101717fdb)\n', '')

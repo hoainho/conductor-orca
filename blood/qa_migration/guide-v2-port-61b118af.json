@@ -1,0 +1,340 @@
+{
+  "cases": {
+    "main/guide": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "manifest_restored": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "offline_rollback": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "outage": {
+        "install": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "plan": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "status": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        }
+      },
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "unchanged_old_entries": 136,
+      "vectors": 3
+    },
+    "main/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "no_python_verify_rc": 0,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "umask": "0o22",
+      "unchanged_old_entries": 136,
+      "vectors": 4
+    },
+    "main/rules": {
+      "backup_links": 7,
+      "confirmed_documents": 4,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "no_python_verify_rc": 0,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "umask": "0o77",
+      "unchanged_old_entries": 136,
+      "vectors": 4
+    },
+    "v9/guide": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "manifest_restored": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "offline_rollback": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "outage": {
+        "install": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "plan": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        },
+        "status": {
+          "error": "NanoBrain /health failed on loopback. Start the isolated local service on port 53085 and retry the same command.",
+          "rc": 3,
+          "recovery": null,
+          "unchanged": true,
+          "verdict": "missing_prerequisite"
+        }
+      },
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "unchanged_old_entries": 426,
+      "vectors": 3
+    },
+    "v9/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "no_python_verify_rc": 0,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "umask": "0o22",
+      "unchanged_old_entries": 426,
+      "vectors": 4
+    },
+    "v9/rules": {
+      "backup_links": 7,
+      "confirmed_documents": 4,
+      "failures": [],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+      "nearest_present": false,
+      "no_python_verify_rc": 0,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "metadata-only abstention",
+      "recall_status": "no_informative_match",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "umask": "0o77",
+      "unchanged_old_entries": 426,
+      "vectors": 4
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "495361935e23334ebb7685777033dc9eae452a3c032651008f7455cf2caf0f67",
+    "base_commit": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+    "content_modes_sha256": "cdfbb8699cbfe9cf1a21baf1e06c657edaefd9493844fa2dbcf2ad6d20d07a41",
+    "files": 291,
+    "git_fsck": "pass",
+    "git_tree": "74c9207d64f3584a6000b929793b2e7ee98ef1c6",
+    "guide_sha256": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268",
+    "installer_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_entries": 292,
+    "manifest_sha256": "80ca4189760f95e41bc3e94d734c6ce1215f57b96c5367cb6e69219deb787e72",
+    "overlay": {
+      "modified": 15,
+      "untracked": 45
+    },
+    "parent": "11074fd3ab32d6c6aeacefaa41b65c354d1397b1",
+    "private_copy_verified": true,
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true
+}

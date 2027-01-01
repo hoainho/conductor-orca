@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/check.py", line 134, in <module>
+    queued(load(sys.argv[1]),load(sys.argv[2]))
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/check.py", line 116, in queued
+    check('stable normalized events',a['stable_paths'] and a['replay_install']['memory']['eligible']==2)
+                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'eligible'

@@ -1,0 +1,17 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.C8tnpBi1/nano-brain: OK
+installed 0
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/full_run.py", line 36, in <module>
+    runpy.run_path(str(HERE/(name+'.py')),run_name='__main__')
+  File "<frozen runpy>", line 286, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/targeted.py", line 171, in <module>
+    result={'backup':backup,'safety':safety,'queries':query_oracle}[sys.argv[1]](fx)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/targeted.py", line 156, in query_oracle
+    hit=cli['memory']['nearest']
+        ~~~~~~~~~~~~~^^^^^^^^^^^
+KeyError: 'nearest'

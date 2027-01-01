@@ -1,0 +1,15 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.E2ZZRfip/nano-brain: OK
+tie [{'query': 'repair broken violin', 'want': None, 'server': [1, 2, 3], 'scores': [1, 1, 0.36630592536651985], 'cli': None, 'pack': [], 'status': 'ambiguous', 'passed': True}, {'query': 'inspect solar panels', 'want': 3, 'server': [3, 1, 2], 'scores': [0.8990300862789246, 0.3713013761240598, 0.3713013761240598], 'cli': 3, 'pack': [], 'status': 'matched', 'passed': False}]
+negation [{'query': 'allow access to the garden', 'want': 1, 'server': [1, 2], 'scores': [0.8766045004236858, 0.5838946211571543], 'cli': 1, 'pack': [], 'status': 'matched', 'passed': False}, {'query': 'do not allow access to the garden', 'want': 2, 'server': [2, 1], 'scores': [0.8860031398947872, 0.5159465920034696], 'cli': 2, 'pack': [], 'status': 'matched', 'passed': False}]
+mixed [{'query': 'sửa đàn violin', 'want': 1, 'server': [1, 2], 'scores': [0.9069904899028379, 0.34599369875916164], 'cli': 1, 'pack': [], 'status': 'matched', 'passed': False}, {'query': 'kiểm tra solar panels', 'want': 2, 'server': [2, 1], 'scores': [0.9030309136140066, 0.33120095632094504], 'cli': 2, 'pack': [], 'status': 'matched', 'passed': False}]
+late [{'query': 'school lunch menu without nuts', 'want': 2, 'server': [2, 1], 'scores': [0.6223034203412725, 0.6223034203412725], 'cli': None, 'pack': [], 'status': 'ambiguous', 'passed': False}]
+short [{'query': 'coffee without sugar', 'want': 1, 'server': [1, 2], 'scores': [1, 0.8455069155071916], 'cli': 1, 'pack': [], 'status': 'matched', 'passed': False}, {'query': 'coffee with sugar', 'want': 2, 'server': [2, 1], 'scores': [0.929166081731975, 0.8575523393695462], 'cli': 2, 'pack': [], 'status': 'matched', 'passed': False}]
+status 3
+verify 1
+recall 3
+status 3
+verify 1
+recall 3
+recovered 0

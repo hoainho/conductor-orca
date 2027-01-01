@@ -1,0 +1,7 @@
+{
+  "control": "297ad515396df3fe3deed4effa16a12b9f23a1275c42f4809bfe70434af25634",
+  "fixture": "sweep_free: count*size*0 in temporary sources only",
+  "plan": 2,
+  "install": 2,
+  "unchanged": true
+}

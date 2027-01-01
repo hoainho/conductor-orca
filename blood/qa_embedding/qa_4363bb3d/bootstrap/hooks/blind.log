@@ -1,0 +1,22 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.WJyxlFjY/nano-brain: OK
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/runner.py", line 50, in <module>
+    package.main()
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/multilingual/package.py", line 45, in main
+    with release.release() as (fx,pkg):
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/release.py", line 85, in release
+    pkg=fx.prepare(SRC)
+        ^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/runner.py", line 27, in prepare
+    return isolated.copy_package(src,fx.kit)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 34, in copy_package
+    out.parent.mkdir(exist_ok=True)
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/pathlib.py", line 1312, in mkdir
+    os.mkdir(self, mode)
+FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/cbnb.WJyxlFjY/package/hooks/claude-code'

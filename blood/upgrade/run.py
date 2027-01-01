@@ -58,6 +58,11 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         dest=self.tmp/name
         self.git('clone','--no-local','--no-checkout','-q','--single-branch',ROOT,dest)
         self.git('-C',dest,'checkout','-q','--detach',revision)
+        # Git may read every just-checked-out blob to resolve racy timestamps.
+        # Advance the fixture's index into the next second before denying
+        # Python source reads. No worktree file or release protection changes.
+        stamp=(dest/'.git/index').stat().st_mtime
+        time.sleep(max(0,math.floor(stamp)+1.01-time.time()))
         self.git('-C',dest,'update-index','--force-write-index','--refresh')
         return dest
     def package(self,name,binary):

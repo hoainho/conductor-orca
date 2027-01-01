@@ -4,14 +4,14 @@ import sys,json,os,hashlib,time,re,subprocess,http.client
 sys.path.insert(0,str(Path(__file__).parent.resolve()))
 from run import Trial,row,snapshot,digest
 
-def proof(t,instance,project):
+def proof(t,instance,project,pg=None):
     ws=hashlib.sha256(os.fsencode(project)).hexdigest()
     # Independent observer, SELECT only on this fresh synthetic Unix socket.
     q=f"""select count(*),count(*) filter(where c.embed_status='pending'),
               count(distinct e.chunk_id), count(distinct ev.id)
           from chunks c left join embeddings e on e.chunk_id=c.id
           left join embedding_vectors ev on ev.id=e.vector_id where c.workspace_hash='{ws}';"""
-    base=Path(sys.argv[3])
+    base=pg or Path(sys.argv[3])
     assert base.parent.name.startswith('cbnb.') and base.name=='pg' and base.parent.parent==Path('/private/tmp')
     values=subprocess.check_output([base/'bin/psql','-X','-h',instance,'-d','postgres','-Atc',q],
                 env=dict(t.env,PGOPTIONS='-c default_transaction_read_only=on'),cwd=t.tmp,text=True)

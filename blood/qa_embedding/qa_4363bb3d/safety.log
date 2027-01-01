@@ -1,0 +1,13 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.5Wz7aRfD/nano-brain: OK
+install 0
+deny_translation 0
+normal 0
+denied_query 0
+normal_query 0
+model_status 2
+model_verify 1
+preprocessing_status 2
+preprocessing_verify 1
+restored_verify 1

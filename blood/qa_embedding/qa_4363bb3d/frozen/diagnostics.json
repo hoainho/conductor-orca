@@ -1,0 +1,384 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "opaque_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 659.55,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "opaque_coverage": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 21194,
+    "state_bytes": 959,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 1,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999783896631,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "opaque_unique_values": 1,
+  "opaque_texts": [
+    "Task outcome. The implement task was accepted.",
+    "Task outcome. The implement task was accepted."
+  ],
+  "opaque_original_preserved": true,
+  "opaque_scores": [
+    0.27439299930459327,
+    0.27439299930459327
+  ],
+  "opaque_recall": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 86.2,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "no_informative_match",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "english_before": {
+    "payment reimbursement": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.5124532736384799,
+        0.2756023178855368
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Keywords v2 · pay, restaurant, bill. Task outcome. The implement task was accepted."
+    },
+    "apple farming": {
+      "expected": 2,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.6201113611105757,
+        0.39130379257166614
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 2,
+      "conductor_text": "Keywords v2 · harvest, fruit, orchard. Task outcome. The fix task was accepted."
+    }
+  },
+  "blocked_accented_query_en": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 4031.92,
+    "error": "Vietnamese requires installed Apple high-fidelity Vietnamese to English translation on macOS 26.4 or later. Check local language availability and retry. Nothing is downloaded.",
+    "memory": {}
+  },
+  "control_en": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 85.4,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Keywords v2 · harvest, fruit, orchard. Task outcome. The fix task was accepted.",
+        "cosine": 0.620110049298518,
+        "trusted": false
+      },
+      "recall_status": "matched",
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "translation_control": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 3515.72,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "blocked_status": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 4050.92,
+    "error": "Vietnamese requires installed Apple high-fidelity Vietnamese to English translation on macOS 26.4 or later. Check local language availability and retry. Nothing is downloaded.",
+    "memory": {}
+  },
+  "blocked_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 4361.19,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "translation_unchanged": true,
+  "english_after": {
+    "payment reimbursement": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.5124532736384799,
+        0.2756023178855368
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Keywords v2 · pay, restaurant, bill. Task outcome. The implement task was accepted."
+    },
+    "apple farming": {
+      "expected": 2,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.6201113611105757,
+        0.39130379257166614
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 2,
+      "conductor_text": "Keywords v2 · harvest, fruit, orchard. Task outcome. The fix task was accepted."
+    }
+  },
+  "wrong_vector_coverage": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21030,
+    "state_bytes": 977,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 1,
+    "padded_768": 2,
+    "server_min_cosine": 0.37286723635151064,
+    "exact_self_hits": 1,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "wrong_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 78.1,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "wrong_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 369.01,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "wrong_recall": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 84.15,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "incomplete",
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "wrong_retry": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 1007.46,
+    "error": "NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "ledger_retained": true
+}

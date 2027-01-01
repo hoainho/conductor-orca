@@ -1,0 +1,19 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.XevL6QIO/nano-brain: OK
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/dispatch.py", line 60, in <module>
+    output=run(fx)
+           ^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/dispatch.py", line 48, in run
+    results[key]=check(p,q,target)
+                 ^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/dispatch.py", line 27, in check
+    result=capture(p,q)
+           ^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/dispatch.py", line 16, in capture
+    result=json.loads(fx.command(sys.executable,'-IB',path,fx.old,fx.kit,p.path,query,p.ws,
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 82, in command
+    raise RuntimeError(str(args[0]), proc.returncode, proc.stderr[:600], proc.stdout[:300])
+RuntimeError: ('/Library/Frameworks/Python.framework/Versions/3.12/bin/python3', 1, 'fatal: Invalid path \'/private/tmp\': Operation not permitted\nTraceback (most recent call last):\n  File "/private/tmp/cbnb.XevL6QIO/transport.py", line 13, in <module>\n    test.setUp()\n  File "/private/tmp/cbnb.XevL6QIO/original/tests/test_dispatch.py", line 375, in setUp\n    subprocess.run([*git, "init", "-q"], check=True, env=git_env)\n  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/subprocess.py", line 571, in run\n    raise CalledProcessError(retcode, process.args,\nsubprocess.CalledProcessError: Command \'[\'git\', \'-C\', \'/private/tmp/cbnb.XevL6QIO/tmpywiso02g/policy\', \'', '')

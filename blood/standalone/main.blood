@@ -25,7 +25,9 @@ fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys
             if args.len()==2 && args[0]=="refresh" {
                 for i in 0..24 {
                     if i>0 { std.sys.Clock.sleep(std.time.Duration { ns:std.num.min<i64>(i.to_i64(),6)*500000000 }) }
-                    try { return Reply { code:0,out:index_refresh(args[1])? } } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>continue }
+                    try { return Reply { code:0,out:index_refresh(args[1])? } } catch {
+                        Problem { message }=>{ if message==source_warning() { return Reply { code:3,err:"$message\n" } };continue },
+                        Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>continue }
                 }
                 return Reply { code:3,err:"Index refresh pending. Check conductor-install plan --status.\n" }
             }

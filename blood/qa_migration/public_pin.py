@@ -9,7 +9,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, UP, PINS, check, checkout, git, same, sha, stage, tree
 from private_service import environment, queue_service, verify_dependencies
-from guide_check import NEXT_NATIVE, NEXT_GUIDE, SHIM
+from guide_check import NEXT_NATIVE, GUIDES, SHIM, MAIN_NATIVE, FROZEN_NATIVE
 
 PUBLIC = "https://github.com/hoainho/conductor-orca.git"
 PR10 = "809c20f4ec81d464e9ec4474e11685ceeae48a18"
@@ -50,23 +50,24 @@ def inspect(base, old, kit):
     check(not git(base, "-C", old, "status", "--porcelain"), "dirty PR fixture")
 
 
-def run(base, release, deps, report, source=None):
+def run(base, release, deps, report, source=None, native=NEXT_NATIVE):
     for name in ("tmp", "home"):
         (base / name).mkdir()
     kit, identity = stage(base, release.resolve())
     identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
-    check(identity["installer_sha256"] == identity["provider_sha256"] == NEXT_NATIVE and
-          identity["shim_sha256"] == SHIM and identity["guide_sha256"] == NEXT_GUIDE, "release mismatch")
+    check(identity["installer_sha256"] == identity["provider_sha256"] == native and
+          identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDES[native], "release mismatch")
     report.update(release=identity, pin=PR10, inspected=INSPECTED)
     old = public_clone(base) if source is None else checkout(base, source.resolve(), "public-old", PR10)
-    inspect(base, old, kit)
+    reviewed_v9 = checkout(base, kit, "reviewed v9", PINS["v9"])
+    inspect(base, old, reviewed_v9)
     report["installer_review"] = "matched public blobs and v9 dependencies"
     pg, brain = deps / "pg", deps / "nano-brain"
     report["dependencies"] = verify_dependencies(pg, brain)
-    with queue_service(base, pg, brain, release.resolve() / "libexec/conductor-memory") as (port, proc, cfg):
+    with queue_service(base, pg, brain, kit / "libexec/conductor-memory") as (port, proc, cfg):
         report["service"] = cfg
         c = Case(base, kit, old, "public-pin", (port, proc, True), report)
-        reviewed = tree(old / "bin", identity=True)
+        reviewed = tree(old, identity=True)
         c.setup(rules=True)
         c.seed()
         c.verify(True)
@@ -76,18 +77,42 @@ def run(base, release, deps, report, source=None):
         report["installation"] = "historical verify passed"
         report["result"] = "fail"
         before = tree(c.target, identity=True)
-        for verb in ("plan", "install"):
-            cmd = [kit / "bin/conductor-install", verb, "--target", c.target, UP, old]
-            p = subprocess.run(**c.command(cmd, True, port=True), capture_output=True, timeout=45)
-            reply = json.loads(p.stdout)
-            report[verb] = dict(rc=p.returncode, verdict=reply.get("verdict"),
-                                error=reply.get("error"), recovery=reply.get("recovery") or reply.get("next"))
-            same(before, tree(c.target, identity=True), "unsupported " + verb)
-            check(p.returncode == 2 and reply["verdict"] == "refused", "expected refusal")
+        def refuse(destination, source):
+            for verb in ("plan", "install"):
+                cmd = [kit / "bin/conductor-install", verb, "--target", c.target, UP, source]
+                p = subprocess.run(**c.command(cmd, True, port=True), capture_output=True, timeout=45)
+                reply = json.loads(p.stdout)
+                destination[verb] = dict(rc=p.returncode, verdict=reply.get("verdict"),
+                                         error=reply.get("error"), recovery=reply.get("recovery") or reply.get("next"))
+                same(before, tree(c.target, identity=True), "unsupported " + verb)
+                same(reviewed, tree(actual, identity=True), "historical checkout after " + verb)
+                same(v9_snapshot, tree(v9_path, identity=True), "v9 control after " + verb)
+                check(p.returncode == 2 and reply["verdict"] == "refused", "expected refusal")
+
+        actual, v9_path = old, reviewed_v9
+        v9_snapshot = tree(reviewed_v9, identity=True)
+        refuse(report, old)
+        if native in (MAIN_NATIVE, FROZEN_NATIVE):
+            variants = report["extra_controls"] = {"different_path": {}, "missing": {}, "substituted_v9": {}}
+            refuse(variants["different_path"], reviewed_v9)
+            actual = old.with_name("offline public pin")
+            old.rename(actual)
+            try:
+                refuse(variants["missing"], old)
+                check(not old.exists(), "missing checkout recreated")
+                reviewed_v9.rename(old)
+                v9_path = old
+                try:
+                    refuse(variants["substituted_v9"], old)
+                finally:
+                    old.rename(reviewed_v9)
+            finally:
+                actual.rename(old)
         c.continuity()
         c.verify(True)
         check(c.legacy_only_probe(), "legacy gate changed")
-        same(reviewed, tree(old / "bin", identity=True), "old executable files")
+        same(reviewed, tree(old, identity=True), "historical checkout")
+        report["unchanged_historical_entries"] = len(reviewed)
         same(before, tree(c.target, identity=True), "old project")
         check(not git(base, "-C", old, "status", "--porcelain"), "old checkout changed")
         report.update(result="pass", unchanged_project_entries=len(before), no_backup_or_index=(
@@ -101,6 +126,13 @@ def run(base, release, deps, report, source=None):
         explanation = " ".join(str(response[k] or "") for k in ("error", "recovery")).lower()
         guidance.append(any(word in explanation for word in ("keep", "preserve", "retain", "wait", "contact"))
                         and any(word in explanation for word in ("revision", "commit", "sha")))
+    if native in (MAIN_NATIVE, FROZEN_NATIVE):
+        for control in [report, *report["extra_controls"].values()]:
+            for verb in ("plan", "install"):
+                text = (control[verb]["error"] or "").lower()
+                guidance.append(all(word in text for word in ("unsupported recorded revision",
+                                    "keep the exact original", "manifest intact", "never relabel",
+                                    "wait for a compatible release")))
     report["actionable_recovery"] = "pass" if all(guidance) else "fail"
     if not all(guidance):
         report.update(result="fail", error="No actionable recovery for the unsupported historical revision.")
@@ -112,7 +144,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="qamig-", dir="/private/tmp") as root:
         try:
             source = Path(sys.argv[3]) if len(sys.argv) == 4 else None
-            run(Path(root), Path(sys.argv[1]), Path(sys.argv[2]), result, source)
+            run(Path(root), Path(sys.argv[1]), Path(sys.argv[2]), result, source, os.environ.get("QA_MIGRATION_NATIVE", NEXT_NATIVE))
         except Exception as exc:
             result.update(error=str(exc))
         print(json.dumps(result, indent=2, sort_keys=True).replace(root, "$TMP"))

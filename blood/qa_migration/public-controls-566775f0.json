@@ -1,0 +1,107 @@
+{
+  "actionable_recovery": "pass",
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "extra_controls": {
+    "different_path": {
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      },
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      }
+    },
+    "missing": {
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      },
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      }
+    },
+    "substituted_v9": {
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      },
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "recovery": null,
+        "verdict": "refused"
+      }
+    }
+  },
+  "historical_verify_after": true,
+  "inspected": {
+    "AGENTS.md": "b359cec26d4c5eebc4d235afa968524f438e88f9",
+    "bin/conductor-install": "525e21112ab6b2446295841c1cb42c9698540b67",
+    "conductor_orca/install.py": "43498ba85ae30a267ca22a60ce9862e10107ff6b",
+    "conductor_orca/launch.py": "fd442504670c79d37d582f1637a5bdea780e1620"
+  },
+  "install": {
+    "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+    "rc": 2,
+    "recovery": null,
+    "verdict": "refused"
+  },
+  "installation": "historical verify passed",
+  "installer_review": "matched public blobs and v9 dependencies",
+  "legacy_rows_without_memory_summary": 2,
+  "no_backup_or_index": true,
+  "old_controls": [
+    {
+      "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "rc": 0
+    }
+  ],
+  "pin": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+  "plan": {
+    "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+    "rc": 2,
+    "recovery": null,
+    "verdict": "refused"
+  },
+  "recorded_commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+  "release": {
+    "base_commit": "bd6cd806091cfd404e5357d9c6a5a5afe755fe23",
+    "content_modes_sha256": "697ddfcf164308db63aab7a6fbfb205cc98e9ee235e394baa01397464b6b3016",
+    "files": 286,
+    "guide_sha256": "dfc348227f4c8223b4a6b5b4ce566266c6c75b447101aaa56ebf4e49332248b4",
+    "installer_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "provider_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "pass",
+  "safe_refusal": "pass",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "umask": "0o77",
+  "unchanged_historical_entries": 437,
+  "unchanged_project_entries": 54
+}

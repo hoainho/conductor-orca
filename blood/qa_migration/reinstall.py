@@ -8,7 +8,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, PINS, UP, DOWN, check, checkout, same, sha, stage, tree
 from private_service import queue_service, verify_dependencies
-from guide_check import NEXT_NATIVE, NEXT_GUIDE, SHIM
+from guide_check import NEXT_NATIVE, GUIDES, SHIM
 
 
 def cycle(c, legacy):
@@ -66,16 +66,16 @@ def cycle(c, legacy):
         c.native_identity()
 
 
-def run(base, release, deps):
+def run(base, release, deps, native=NEXT_NATIVE):
     for name in ("home", "tmp"):
         (base / name).mkdir()
     kit, identity = stage(base, release.resolve())
     identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
-    check(identity["installer_sha256"] == identity["provider_sha256"] == NEXT_NATIVE
-          and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == NEXT_GUIDE, "release mismatch")
+    check(identity["installer_sha256"] == identity["provider_sha256"] == native
+          and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDES[native], "release mismatch")
     pg, brain = deps / "pg", deps / "nano-brain"
     report = dict(release=identity, dependencies=verify_dependencies(pg, brain), cases={})
-    with queue_service(base, pg, brain, release.resolve() / "libexec/conductor-memory") as (port, proc, cfg):
+    with queue_service(base, pg, brain, kit / "libexec/conductor-memory") as (port, proc, cfg):
         report["service"] = cfg
         for name, pin in PINS.items():
             old = checkout(base, kit, name, pin)
@@ -97,6 +97,6 @@ def run(base, release, deps):
 if __name__ == "__main__":
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="qamig-") as temp:
-        result = run(Path(temp), *map(Path, sys.argv[1:]))
+        result = run(Path(temp), *map(Path, sys.argv[1:3]), *sys.argv[3:])
         print(json.dumps(result, indent=2, sort_keys=True).replace(temp, "$TMP"))
         sys.exit(int(any(r["result"] != "pass" for r in result["cases"].values())))

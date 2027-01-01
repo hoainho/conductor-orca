@@ -10,6 +10,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run import Case, PINS, UP, DOWN, check, checkout, same, sha, stage, tree
 from private_service import queue_service, verify_dependencies
+from frozen import NATIVE as FROZEN_NATIVE, GUIDE as FROZEN_GUIDE
 
 NATIVE = "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee"
 SHIM = "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
@@ -20,7 +21,20 @@ NEXT_NATIVE = "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13"
 NEXT_GUIDE = "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
 
 
-def prepare(c):
+MAIN_NATIVE = "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6"
+MAIN_GUIDE = "dfc348227f4c8223b4a6b5b4ce566266c6c75b447101aaa56ebf4e49332248b4"
+GUIDES = {FROZEN_NATIVE: FROZEN_GUIDE, NATIVE: GUIDE, NEXT_NATIVE: NEXT_GUIDE, MAIN_NATIVE: MAIN_GUIDE}
+
+
+def historical_recall(c, recall):
+    hit = recall["nearest"]
+    report = c.observations
+    check(hit and hit["trusted"] is False and hit["source"].startswith(f"session://conductor/{c.ws}/"),
+          "recall project recovery")
+    report["project_recovery_recall"] = "scoped untrusted hit"
+
+
+def prepare(c, recall_check=historical_recall):
     # The project-local hook is intentionally unrelated and never executed.
     hooks = c.target / ".claude"
     hooks.mkdir()
@@ -51,10 +65,10 @@ def prepare(c):
     c.continuity()
     status = c.installer("plan", "--status")
     check(status["verdict"] == "ready", "status")
-    hit = c.installer("plan", "--recall", "project recovery")["memory"]["nearest"]
-    check(hit and hit["trusted"] is False and hit["source"].startswith(f"session://conductor/{c.ws}/"),
-          "recall project recovery")
-    report["project_recovery_recall"] = "scoped untrusted hit"
+    recall = c.installer("plan", "--recall", "project recovery")["memory"]
+    hit = recall["nearest"]
+    report.update(recall_status=recall.get("recall_status"), nearest_present=hit is not None)
+    recall_check(c, recall)
     c.verify(False)
     c.native_identity()
     same(hook_before, tree(hooks, identity=True), "independent hook")
@@ -101,13 +115,13 @@ def run(base, release, deps, pin=NATIVE):
         (base / name).mkdir()
     kit, identity = stage(base, release.resolve())
     identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
-    guide = {NATIVE: GUIDE, NEXT_NATIVE: NEXT_GUIDE}[pin]
+    guide = GUIDES[pin]
     check(identity["installer_sha256"] == identity["provider_sha256"] == pin
           and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == guide, "wrong release")
     pg, brain = deps / "pg", deps / "nano-brain"
     report = dict(release=identity, dependencies=verify_dependencies(pg, brain), cases={})
     waiting = []
-    with queue_service(base, pg, brain, release.resolve() / "libexec/conductor-memory") as (port, proc, cfg):
+    with queue_service(base, pg, brain, kit / "libexec/conductor-memory") as (port, proc, cfg):
         report["service"] = cfg
         for name, revision in PINS.items():
             data = report["cases"][name] = {}

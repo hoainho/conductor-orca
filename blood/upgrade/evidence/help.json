@@ -1,0 +1,203 @@
+{
+  "main": {
+    "public": {
+      "alias-guard": {
+        "identical": true,
+        "old_length": 382,
+        "new_length": 382
+      },
+      "conductor-install": {
+        "identical": true,
+        "old_length": 595,
+        "new_length": 595
+      },
+      "context-pack": {
+        "identical": true,
+        "old_length": 444,
+        "new_length": 444
+      },
+      "install-pre-push": {
+        "identical": true,
+        "old_length": 377,
+        "new_length": 377
+      },
+      "jev-ask": {
+        "identical": true,
+        "old_length": 753,
+        "new_length": 753
+      },
+      "ledger-append": {
+        "identical": false,
+        "old_length": 203,
+        "new_length": 265
+      },
+      "ledger-span": {
+        "identical": true,
+        "old_length": 390,
+        "new_length": 390
+      },
+      "new-profile": {
+        "identical": true,
+        "old_length": 252,
+        "new_length": 252
+      },
+      "pick": {
+        "identical": false,
+        "old_length": 320,
+        "new_length": 460
+      },
+      "policy-check": {
+        "identical": true,
+        "old_length": 182,
+        "new_length": 182
+      },
+      "report-check": {
+        "identical": true,
+        "old_length": 260,
+        "new_length": 260
+      }
+    },
+    "installed": {
+      "jev-ask": true,
+      "context-pack": true,
+      "report-check": true,
+      "alias-guard": true,
+      "ledger-append": false,
+      "pick": false,
+      "policy-check": true
+    }
+  },
+  "v9": {
+    "public": {
+      "alias-guard": {
+        "identical": true,
+        "old_length": 382,
+        "new_length": 382
+      },
+      "conductor-install": {
+        "identical": true,
+        "old_length": 595,
+        "new_length": 595
+      },
+      "context-pack": {
+        "identical": true,
+        "old_length": 444,
+        "new_length": 444
+      },
+      "disk-gc": {
+        "identical": true,
+        "old_length": 296,
+        "new_length": 296
+      },
+      "dispatch": {
+        "identical": true,
+        "old_length": 1017,
+        "new_length": 1017
+      },
+      "install-claude-hooks": {
+        "identical": true,
+        "old_length": 1233,
+        "new_length": 1233
+      },
+      "install-pre-push": {
+        "identical": true,
+        "old_length": 377,
+        "new_length": 377
+      },
+      "jev-ask": {
+        "identical": true,
+        "old_length": 753,
+        "new_length": 753
+      },
+      "ledger-append": {
+        "identical": true,
+        "old_length": 265,
+        "new_length": 265
+      },
+      "ledger-span": {
+        "identical": true,
+        "old_length": 390,
+        "new_length": 390
+      },
+      "model-route": {
+        "identical": true,
+        "old_length": 634,
+        "new_length": 634
+      },
+      "new-profile": {
+        "identical": true,
+        "old_length": 252,
+        "new_length": 252
+      },
+      "observer-check": {
+        "identical": true,
+        "old_length": 407,
+        "new_length": 407
+      },
+      "observer-run": {
+        "identical": true,
+        "old_length": 808,
+        "new_length": 808
+      },
+      "observer-scan": {
+        "identical": true,
+        "old_length": 439,
+        "new_length": 439
+      },
+      "pick": {
+        "identical": true,
+        "old_length": 460,
+        "new_length": 460
+      },
+      "policy-check": {
+        "identical": true,
+        "old_length": 182,
+        "new_length": 182
+      },
+      "quota-alert": {
+        "identical": true,
+        "old_length": 556,
+        "new_length": 556
+      },
+      "quota-gate": {
+        "identical": true,
+        "old_length": 2243,
+        "new_length": 2243
+      },
+      "report-check": {
+        "identical": true,
+        "old_length": 260,
+        "new_length": 260
+      },
+      "report-glue": {
+        "identical": true,
+        "old_length": 629,
+        "new_length": 629
+      },
+      "reserve-override": {
+        "identical": true,
+        "old_length": 646,
+        "new_length": 646
+      },
+      "route-decision": {
+        "identical": true,
+        "old_length": 177,
+        "new_length": 177
+      },
+      "session-report": {
+        "identical": true,
+        "old_length": 762,
+        "new_length": 762
+      }
+    },
+    "installed": {
+      "jev-ask": true,
+      "context-pack": true,
+      "report-check": true,
+      "alias-guard": true,
+      "ledger-append": true,
+      "pick": true,
+      "policy-check": true
+    }
+  }
+}

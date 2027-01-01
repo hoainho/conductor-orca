@@ -1,0 +1,174 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "guide": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268",
+  "launchers": 24,
+  "fresh": [
+    "fixture:policy-check",
+    "fixture:pick",
+    "fixture:pick",
+    "fixture:report-check",
+    "fixture:ledger-append",
+    "fixture:ledger-line"
+  ],
+  "local_model": {
+    "status": 2,
+    "recall": 2,
+    "verify": 1,
+    "install": 2,
+    "owner_restored": 0
+  },
+  "local_preprocessing": {
+    "status": 2,
+    "recall": 2,
+    "verify": 1,
+    "install": 2,
+    "owner_restored": 0
+  },
+  "uninstall_preserved_state": true,
+  "unsupported": {
+    "simulated_unqualified_revision": [
+      2,
+      2
+    ],
+    "corrupt": [
+      2,
+      2
+    ],
+    "wrong_location": [
+      2,
+      2
+    ],
+    "missing": [
+      2,
+      2
+    ],
+    "modified": [
+      2,
+      2
+    ],
+    "target_unchanged": true,
+    "historical_verify": 0
+  },
+  "main": {
+    "initial_ms": 464.817084,
+    "initial": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 14,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    },
+    "after_result_and_new_task": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 16,
+      "eligible": 7,
+      "indexed": 7,
+      "embedded": 7,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 7,
+      "server_embedded": 7,
+      "server_check": "vsearch"
+    },
+    "before_rows": 1,
+    "after_rows": 3,
+    "rollback_rows": 3,
+    "after_legacy_write": 4
+  },
+  "v9": {
+    "initial_ms": 440.681042,
+    "initial": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 14,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    },
+    "after_result_and_new_task": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 16,
+      "eligible": 7,
+      "indexed": 7,
+      "embedded": 7,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 7,
+      "server_embedded": 7,
+      "server_check": "vsearch"
+    },
+    "before_rows": 1,
+    "after_rows": 3,
+    "rollback_rows": 3,
+    "after_legacy_write": 4
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "coverage": {
+    "documents": 3,
+    "unique_texts": 2,
+    "vectors": 3,
+    "index_bytes": 31565,
+    "state_bytes": 1466,
+    "chunks": 3,
+    "pending_chunks": 0,
+    "mapped_chunks": 3,
+    "workspace_mappings": 3,
+    "distinct_db_vectors": 2,
+    "padded_768": 3,
+    "server_min_cosine": 0.9999999785965061,
+    "exact_self_hits": 3,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "unique": {
+    "rc": 2,
+    "captured": 0,
+    "detail": "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+    "cli_rc": 0,
+    "status": "matched",
+    "user_hit": true,
+    "ledger_intact": true,
+    "correct": false,
+    "passed": false
+  },
+  "tie": {
+    "rc": 2,
+    "captured": 0,
+    "detail": "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+    "cli_rc": 0,
+    "status": "ambiguous",
+    "user_hit": false,
+    "ledger_intact": true,
+    "correct": false,
+    "passed": false
+  },
+  "unique_after": {
+    "rc": 2,
+    "captured": 0,
+    "detail": "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+    "cli_rc": 0,
+    "status": "matched",
+    "user_hit": true,
+    "ledger_intact": true,
+    "correct": false,
+    "passed": false
+  },
+  "tie_after": {
+    "rc": 2,
+    "captured": 0,
+    "detail": "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+    "cli_rc": 0,
+    "status": "ambiguous",
+    "user_hit": false,
+    "ledger_intact": true,
+    "correct": false,
+    "passed": false
+  }
+}

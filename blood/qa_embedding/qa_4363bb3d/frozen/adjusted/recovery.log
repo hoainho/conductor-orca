@@ -1,0 +1,29 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.Q5LKibNr/nano-brain: OK
+temp_kill -9
+temp_partial 
+temp_status 1
+temp_retry 0
+temp_recovered 
+temp_repeat 0
+temp_verify 0
+temp_leftovers 
+published_kill -9
+published_partial 
+published_status 1
+published_retry 0
+published_recovered 
+published_repeat 0
+published_verify 0
+published_leftovers 
+install 0
+model_denied 3
+missing_status 1
+missing_verify 1
+repair 0
+edit_status 1
+edit_install 0
+edit_audit 
+edit_visible 
+repeat 0

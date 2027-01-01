@@ -1,0 +1,151 @@
+{
+  "binary": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+  "before": {
+    "hidden-0": {
+      "distinct": 1,
+      "status": null,
+      "source": "df9d27687addb8d8d0467228181a615f692e2ad8fa714d667a68488e650154e4",
+      "cosine": 0.2909259125387524
+    },
+    "hidden-1": {
+      "distinct": 1,
+      "status": null,
+      "source": "669bc1fb45368ad3093be3cba8aaefd7dc33daf9fd2cf9b204840c2d053dd48b",
+      "cosine": 0.2909259125387524
+    },
+    "tie-0": {
+      "distinct": 1,
+      "status": null,
+      "source": "384fead3e0b8c8d43e7a12c394450be7d20ce70c590540339f90e5aba1eaa7e4",
+      "cosine": 0.7228326609903948
+    },
+    "tie-1": {
+      "distinct": 1,
+      "status": null,
+      "source": "2059221d4a40c653436cdf2795786cab3a1493306517666aa13e38456a00894a",
+      "cosine": 0.7228326609903948
+    },
+    "unsupported-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "679733e002901f4201230f8f0503e96b44d78aa3e76cb9f090621c8b90c8e47c",
+      "cosine": 0.31285513653827196
+    },
+    "unsupported-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "679733e002901f4201230f8f0503e96b44d78aa3e76cb9f090621c8b90c8e47c",
+      "cosine": 0.31285513653827196
+    },
+    "english-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "cosine": 0.4112629329564826
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "cosine": 0.4112629329564826
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "be4533aecd4c7e80ec7981dac3efbd73d5dff749f0cbad9e105b56dd56c0c7f4",
+      "cosine": 0.47984982034405577
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "be4533aecd4c7e80ec7981dac3efbd73d5dff749f0cbad9e105b56dd56c0c7f4",
+      "cosine": 0.47984982034405577
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "cosine": 0.37799647866600494
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "cosine": 0.37799647866600494
+    }
+  },
+  "after": {
+    "hidden-0": {
+      "distinct": 1,
+      "status": null,
+      "source": "df9d27687addb8d8d0467228181a615f692e2ad8fa714d667a68488e650154e4",
+      "cosine": 0.2909259125387524
+    },
+    "hidden-1": {
+      "distinct": 1,
+      "status": null,
+      "source": "669bc1fb45368ad3093be3cba8aaefd7dc33daf9fd2cf9b204840c2d053dd48b",
+      "cosine": 0.2909259125387524
+    },
+    "tie-0": {
+      "distinct": 1,
+      "status": null,
+      "source": "384fead3e0b8c8d43e7a12c394450be7d20ce70c590540339f90e5aba1eaa7e4",
+      "cosine": 0.7228326609903948
+    },
+    "tie-1": {
+      "distinct": 1,
+      "status": null,
+      "source": "2059221d4a40c653436cdf2795786cab3a1493306517666aa13e38456a00894a",
+      "cosine": 0.7228326609903948
+    },
+    "unsupported-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "679733e002901f4201230f8f0503e96b44d78aa3e76cb9f090621c8b90c8e47c",
+      "cosine": 0.31285513653827196
+    },
+    "unsupported-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "679733e002901f4201230f8f0503e96b44d78aa3e76cb9f090621c8b90c8e47c",
+      "cosine": 0.31285513653827196
+    },
+    "english-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "cosine": 0.4112629329564826
+    },
+    "english-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "f95888373ba2e555e7a9af7aafe96e7c2805ba03dc508295e27fa7be7c73c942",
+      "cosine": 0.4112629329564826
+    },
+    "vi-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "be4533aecd4c7e80ec7981dac3efbd73d5dff749f0cbad9e105b56dd56c0c7f4",
+      "cosine": 0.47984982034405577
+    },
+    "vi-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "be4533aecd4c7e80ec7981dac3efbd73d5dff749f0cbad9e105b56dd56c0c7f4",
+      "cosine": 0.47984982034405577
+    },
+    "mix-0": {
+      "distinct": 2,
+      "status": null,
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "cosine": 0.37799647866600494
+    },
+    "mix-1": {
+      "distinct": 2,
+      "status": null,
+      "source": "b3083eb5f4462e4a9caf05b7696228e7c5cb15b128df83349182e74049ed38c4",
+      "cosine": 0.37799647866600494
+    }
+  }
+}

@@ -1,0 +1,13 @@
+PASS Backup rehearsal after missing mapping
+PASS Dummy sensitive tasks and private fields reduced to opaque metadata
+PASS Foreign workspace API fails closed
+PASS Local model and preprocessing mismatch refused
+PASS Independent query and document profile agreement
+PASS Blocked translation refuses upgrade, keeps original, normal control works
+PASS Blocked translation refuses recall, status and verify without mutation
+PASS Incorrectly mapped vector detected despite no pending SQL chunks
+PASS English historical intent IDs before and after restart
+PASS Opaque titles keep separate identities and ledger bytes
+FAIL Opaque title representations remain distinguishable
+PASS Recall abstains on identical unrelated scores
+11/12 focused checks passed

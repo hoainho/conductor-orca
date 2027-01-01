@@ -1,0 +1,28 @@
+{
+  "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+  "v9": "39f3e3b432c0abaca352bc638798f39101717fdb",
+  "base": "ce51af428bfb516d46825248fcf2a3da47bbf8b2",
+  "delta": "133c139932da921e9abb410d108ae6fa21007f18",
+  "operator": "9d3cd3954c547440c2917babafde010c5d4b2a5165c583ee0c43a0fbb4f0f8ac",
+  "package": {
+    "native-bin/conductor-install": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "libexec/conductor-memory": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268"
+  },
+  "replay": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "check": true,
+  "test": [
+    "ok listed=0 picked=7 executed=7 passed=7 failed=0 skipped=0 refused=0"
+  ],
+  "lint_advice": 234,
+  "link_warning": 52,
+  "tools": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "time_utc": "2027-01-01T08:10:29.841673+00:00",
+  "free_gib": 71.64116668701172,
+  "base_budget_gib": 75.96430989541113
+}

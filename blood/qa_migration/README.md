@@ -9,6 +9,14 @@ This is a local rehearsal with synthetic projects. It exercises actual historica
 
 ## Current result on 2027-01-01
 
+[Frozen integration 61b118af](61b118af.md) recorded 52 passed, 6 failed and 0 blocked under the established expectations. All failures required a search hit for metadata-only records. The new guide excludes them from recall. Six separate checks using the documented abstention behavior passed through migration and rollback, including offline service guidance. The original failures and prior results are retained.
+
+## Earlier build 566775f0
+
+[Preliminary main-based package 566775f0](566775f0.md) passed 58 executions with 0 failed and 0 blocked. Both commands now distinguish unsupported PR 10 installations, repairable supported checkouts and invalid manifests. Use the separate historical fixture source described in the report when the release lacks the old Git objects.
+
+## Earlier build 1150cf24
+
 [Build 1150cf24 migration and newer-pin eligibility](1150cf24.md) passed 30 frozen executions, two guide walkthroughs and four additional reinstall cases. The genuine newer PR 10 installation was safely refused, but its diagnostic gave no recovery action.
 
 ## Earlier build cb97470a

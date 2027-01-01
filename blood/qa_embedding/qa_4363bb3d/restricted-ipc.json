@@ -1,0 +1,85 @@
+{
+  "binary": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "english": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 730.83,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "vietnamese": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 4211.47,
+    "error": "Vietnamese requires installed Apple high-fidelity Vietnamese to English translation on macOS 26.4 or later. Check local language availability and retry. Nothing is downloaded.",
+    "memory": {}
+  },
+  "legacy_unchanged": true,
+  "unrestricted_translation_control": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 3393.01,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "recall_status": "not_requested",
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_query_translation": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 4030.61,
+    "error": "Vietnamese requires installed Apple high-fidelity Vietnamese to English translation on macOS 26.4 or later. Check local language availability and retry. Nothing is downloaded.",
+    "memory": {}
+  },
+  "retained": true
+}

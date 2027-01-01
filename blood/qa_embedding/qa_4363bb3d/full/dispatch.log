@@ -1,0 +1,5 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.CtyLmoOM/nano-brain: OK
+unique {'rc': 2, 'captured': 0, 'detail': "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n", 'cli_rc': 0, 'status': 'matched', 'user_hit': True, 'ledger_intact': True, 'correct': False, 'passed': False}
+tie {'rc': 2, 'captured': 0, 'detail': "model-route: [Errno 1] Operation not permitted: '$ACCOUNT_HOME/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n", 'cli_rc': 0, 'status': 'ambiguous', 'user_hit': False, 'ledger_intact': True, 'correct': False, 'passed': False}

@@ -1,0 +1,47 @@
+namespace conductor
+
+// Scores are cosine similarities, never probabilities. Abstain on ties,
+// including separate events with indistinguishable approved projections.
+struct IndexChoice { first:f64= -2.0,second:f64= -2.0,hit:str="null" }
+
+fn index_suitable(query:str) -> bool needs { Codec } {
+    query.len()<=512 && !index_sensitive(query) &&
+        matches("[A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]{2}",query) &&
+        !matches("[^A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ0-9 ,.'?!()-]",query)
+}
+fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64) {
+    // Metadata-only ledger records still count toward indexing coverage.
+    if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
+        !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
+    if dot>choice.first {
+        choice.second=choice.first
+        choice.first=dot
+        choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false"])
+    } else if dot>choice.second { choice.second=dot }
+}
+fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) -> str {
+    if !asked { return "not_requested" }
+    if !supported { return "unsupported" }
+    if !complete { return "incomplete" }
+    if choice.first<0.30 { return "no_informative_match" }
+    if choice.first-choice.second<=0.01 { return "ambiguous" }
+    "matched"
+}
+
+test "abstain on hidden material, close scores and incomplete coverage" {
+    let a=IndexRow { key:"a",body:"Keywords v2 · guide. Task outcome." }
+    let b=IndexRow { key:"b",body:"Keywords v2 · manual. Task outcome." }
+    let r=IndexChoice {}
+    index_candidate(mut r,IndexRow { key:"c",body:"Task outcome." },"w",1.0)
+    assert index_decision(r,true,true,true)=="no_informative_match"
+    index_candidate(mut r,a,"w",0.65)
+    assert index_decision(r,true,true,true)=="matched"
+    assert index_decision(r,true,true,false)=="incomplete"
+    assert index_decision(r,true,false,true)=="unsupported"
+    index_candidate(mut r,b,"w",0.655)
+    assert index_decision(r,true,true,true)=="ambiguous"
+    let s=IndexChoice {}
+    index_candidate(mut s,b,"w",0.655)
+    index_candidate(mut s,a,"w",0.65)
+    assert index_decision(s,true,true,true)=="ambiguous"
+}

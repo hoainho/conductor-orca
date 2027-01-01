@@ -34,9 +34,9 @@ fn index_refresh(ws:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Pro
     upgrade_check(num(val(parsed(report),"pending"))==0.0,"vectors pending")?
     report
 }
-// A query is encoded on device only. Fetch just the winning scoped document
-// and compare it byte-for-byte with its closed-vocabulary projection.
+// Apply the same coverage and uncertainty rules to dispatch and context packs.
 fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    if !index_suitable(term) { return .Null }
     let path="$project/.conductor-orca"
     let ws=install_hash(project)
     let parent=sweep_parent(path)?
@@ -51,21 +51,11 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     let work=index_discover(mark)?
     let query=Vec.filled<f64>(512,0.0)
     let model=index_model(term,mut query)?
+    let proof=source_receipt(mark,dir,ws,model,work)?
     index_provider_check(port,ws,model)?
     index_server_model(port,ws,model)?
-    let best = -2.0
-    let key=""
-    let body=""
-    for row in work.rows {
-        let vector=index_load(dir,model,ws,row)?
-        if vector.is_null() { continue }
-        let dot=index_score(vector,query)?
-        if dot>best { best=dot;key=row.key.clone();body=row.body.clone() }
-    }
-    if best<0.1 { return .Null }
-    let source="session://conductor/$ws/legacy/$key"
-    let doc=index_http(port,"/api/v1/get",object(["workspace",q(ws),"path",q(source)]))?
-    upgrade_check(index_match(doc,ws,source,body),"unconfirmed memory")?
-    upgrade_check(index_confirm(port,ws,source,body,field(doc,"id"),true)?,"unconfirmed server vector")?
-    parsed(object(["source",q(source),"text",q(body)]))
+    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true)?)
+    let hit=val(report,"nearest")
+    if field(report,"recall_status")!="matched" || hit.is_null() { return .Null }
+    parsed(object(["source",q(field(hit,"source")),"text",q(field(hit,"summary"))]))
 }

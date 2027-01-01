@@ -1,0 +1,34 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "outage_s": 55.00755666702753,
+  "automatic": true,
+  "reconnect_to_vector_s": 0.1680284999893047,
+  "offline_verify": "fail",
+  "state_unchanged": true,
+  "online_verify": "pass",
+  "status": {
+    "model": "apple-en-512-r1",
+    "preprocessing": "apple-lexical-en1-vi-hf1",
+    "supported_language": "en, vi via installed translation",
+    "stored_model_label": "unverified",
+    "discovered": 2,
+    "eligible": 2,
+    "indexed": 2,
+    "embedded": 2,
+    "excluded": 0,
+    "reasons": {
+      "unsafe_or_invalid": 0,
+      "private_or_unknown_files": 0,
+      "duplicates": 0
+    },
+    "pending": 0,
+    "failed": 0,
+    "new_documents": 0,
+    "new_vectors": 0,
+    "pending_task_records": 0,
+    "nearest": null,
+    "local_vectors": 2,
+    "server_embedded": 2,
+    "server_check": "vsearch"
+  }
+}

@@ -1,0 +1,74 @@
+namespace conductor
+
+// A lower bound on already confirmed sources, never a global count. IDs bind
+// the model, canonical project and immutable event or editable typed topic.
+struct SourceProof { previous:str="",confirmed:Vec<str>=[],next:str="" }
+fn source_warning() -> str {
+    "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall."
+}
+fn source_seal(ws:str,ids:Vec<str>) -> str {
+    let payload=std.text.join(ids,"\n")
+    "v1\n$ws\n${install_hash("$ws\n$payload")}\n$payload"
+}
+fn source_receipt(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,model:str,work:IndexWork) -> SourceProof needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let ids=work.files.clone()
+    for row in work.rows { ids.push(install_hash("$model\n$ws\n${row.key}")) }
+    ids.sort()
+    let proof=SourceProof { next:source_seal(ws,ids) }
+    let tracked=sweep_present(mark,".blood-sources")?
+    let warning=source_warning()
+    for name in sweep_names(dir)? {
+        // Prior packages already carry scoped active vector IDs. Temporary
+        // and retired files never establish record membership.
+        if name.len()==64 && matches("^[0-9a-f]{64}\\z",name) {
+            upgrade_check(ids.contains(name),warning)?
+            if !tracked { proof.confirmed.push(name.clone()) }
+        }
+        if name.starts_with(".covered-") { upgrade_check(tracked,warning)? }
+    }
+    if !tracked { return proof }
+    proof.previous=upgrade_file(mark,".blood-sources",384)?
+    let parts=proof.previous.split("\n")
+    upgrade_check(parts.len()>=4 && parts.len()<=520,warning)?
+    for i in 3..parts.len() {
+        let id=parts[i].clone()
+        if parts.len()==4 && id=="" { break }
+        upgrade_check(ids.contains(id) && !proof.confirmed.contains(id),warning)?
+        proof.confirmed.push(id)
+    }
+    upgrade_check(proof.previous==source_seal(ws,proof.confirmed),warning)?
+    if !proof.confirmed.is_empty() {
+        let stamp=install_hash(proof.previous)
+        let name=".covered-$stamp"
+        upgrade_check(sweep_present(dir,name)? && upgrade_file(dir,name,384)?==stamp,warning)?
+    }
+    proof
+}
+
+// Publish the immutable index witness before advancing the project receipt.
+// The previous receipt remains valid across interruption of either step.
+fn source_publish(mark:std.os.DirFd,dir:std.os.DirFd,ws:str,proof:SourceProof) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+    if proof.next==proof.previous { return }
+    let previous=proof.previous.clone()
+    if previous=="" {
+        previous=source_seal(ws,[])
+        let init=".sources-${install_hash(std.sys.Random.bytes(16)?)}"
+        upgrade_put(mark,init,previous,384)?
+        sweep_move(mark,init,mark,".blood-sources")?
+        if previous==proof.next { return }
+    }
+    let stamp=install_hash(proof.next)
+    let name=".covered-$stamp"
+    let temp=".sources-${install_hash(std.sys.Random.bytes(16)?)}"
+    if !sweep_present(dir,name)? {
+        upgrade_put(dir,temp,stamp,384)?
+        sweep_move(dir,temp,dir,name)?
+    }
+    upgrade_check(upgrade_file(dir,name,384)?==stamp && upgrade_file(mark,".blood-sources",384)?==previous,source_warning())?
+    upgrade_put(mark,temp,proof.next,384)?
+    upgrade_swap(mark,temp,mark,".blood-sources")?
+    // Only discard our superseded derived receipt after checking both sides.
+    upgrade_check(upgrade_file(mark,temp,384)?==previous && upgrade_file(mark,".blood-sources",384)?==proof.next,source_warning())?
+    mark.unlink_at(temp,0)?
+    mark.sync()?
+}

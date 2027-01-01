@@ -1,0 +1,20 @@
+{
+  "commit": "61b118af88c4d0ac9758e32be0d4a5139fa918cd",
+  "tree": "74c9207d64f3584a6000b929793b2e7ee98ef1c6",
+  "manifest_sha256": "80ca4189760f95e41bc3e94d734c6ce1215f57b96c5367cb6e69219deb787e72",
+  "archive_sha256": "495361935e23334ebb7685777033dc9eae452a3c032651008f7455cf2caf0f67",
+  "verified_files": 291,
+  "dev_files": 288,
+  "different": [
+    "README.md",
+    "blood/BUILD.md",
+    "blood/upgrade/ambiguity.py",
+    "blood/upgrade/missing_proof.py",
+    "blood/upgrade/offline.py",
+    "blood/upgrade/profile_refresh.py"
+  ],
+  "native": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "provider": "4363bb3d65a048e19447b3639995e0470268048f1db6da83159803ae664fbfe9",
+  "wrapper": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+  "guide": "3a02dfc0c8bf19575c4bf439ae1b364732db97ee63f2192b925ed7f1fab8b268"
+}

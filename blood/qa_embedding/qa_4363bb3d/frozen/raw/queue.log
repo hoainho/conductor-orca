@@ -1,0 +1,21 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.AzKm5e9O/nano-brain: OK
+inputs 
+service 
+backend 
+plan 0
+upgrade 0
+coverage 
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/frozen_run.py", line 81, in <module>
+    runner.package.main()
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/multilingual/package.py", line 49, in main
+    data=tests[args.suite](fx,pkg)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/server.py", line 115, in queue_tests
+    save('local',validate_vectors(p))
+                 ^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/cases.py", line 156, in validate_vectors
+    assert len(paths) == len(docs) and max_error < 1e-6
+AssertionError

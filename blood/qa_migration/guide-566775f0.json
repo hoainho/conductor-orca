@@ -1,0 +1,116 @@
+{
+  "cases": {
+    "main": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "manifest_restored": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+      "offline_rollback": "pass",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_files_checked": 136,
+      "pending_after_append": 0,
+      "project_recovery_recall": "scoped untrusted hit",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "vectors": 3
+    },
+    "v9": {
+      "backup_links": 7,
+      "before_offline_rollback": "pass",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_verify": "pass",
+      "immediate_rollback_preview": {
+        "error": "project busy; retry after current maintenance",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "independent_hook": "unchanged",
+      "ledger_lines": 4,
+      "legacy_rows_without_memory_summary": 2,
+      "management_help": "pass",
+      "manifest_restored": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+      "offline_rollback": "pass",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_files_checked": 426,
+      "pending_after_append": 0,
+      "project_recovery_recall": "scoped untrusted hit",
+      "result": "pass",
+      "saved_inputs_maintenance": [
+        "unchanged",
+        "unchanged"
+      ],
+      "server_check": "vsearch",
+      "server_confirmed": 3,
+      "umask": "0o77",
+      "vectors": 3
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "release": {
+    "base_commit": "bd6cd806091cfd404e5357d9c6a5a5afe755fe23",
+    "content_modes_sha256": "697ddfcf164308db63aab7a6fbfb205cc98e9ee235e394baa01397464b6b3016",
+    "files": 286,
+    "guide_sha256": "dfc348227f4c8223b4a6b5b4ce566266c6c75b447101aaa56ebf4e49332248b4",
+    "installer_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "provider_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "566775f061f9b60a5c86886f0f2f04c5381e447ff57e4d4bc77d8ab61ea06ab6",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true
+}
