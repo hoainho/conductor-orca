@@ -1,0 +1,110 @@
+namespace conductor
+
+fn state_read(dir:std.os.DirFd,name:str) -> std.json.Value needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let fd=try { flag_open(dir,name,std.os.O_RDONLY)? }
+        catch { std.os.Errno { code } if code == std.os.ENOENT =>return .Null,_=>? }
+    defer std.os.close_quiet(move fd)
+    let data=std.bytes.Bytes.new()
+    let buf=Vec.filled<u8>(8192,0)
+    loop {
+        let n=std.os.read(fd,mut buf)?
+        if n==0 { break }
+        data.push_bytes(buf[..n])
+    }
+    let raw=try { data.to_str()? } catch { std.Malformed { .. }=>return .Null }
+    parsed(raw)
+}
+fn escaped_unit(code:u32) -> str {
+    let out="\\u"
+    for shift in [12u32,8u32,4u32,0u32] {
+        let i=((code>>shift)&15).to_u64()
+        out.push(piece("0123456789abcdef",i,i+1))
+    }
+    out
+}
+fn ascii_state(data:std.json.Value) -> str {
+    let out=""
+    for c in json_line(data).chars() {
+        let n:u32=c
+        if n<127 { std.text.push_char(mut out,std.text.Char(n)) }
+        else if n<65536 { out.push(escaped_unit(n)) }
+        else {
+            out.push(escaped_unit(55296+(n-65536)/1024))
+            out.push(escaped_unit(56320+(n-65536)%1024))
+        }
+    }
+    out
+}
+fn state_replace(dir:std.os.DirFd,name:str,data:std.json.Value) needs { std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
+    try {
+        let st=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+        if (std.sys.stat_mode(st)&61440)==40960 { fail Problem { message:"$name is a symlink" } }
+    } catch { std.os.Errno { code } if code == std.os.ENOENT =>{},_=>? }
+    let token=piece(std.enc.hex_32(std.crypto.sha256(std.sys.Random.bytes(16)?)),0,16)
+    let tmp=".state-$token.tmp"
+    let fd=dir.open_at_bytes(tmp,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    try {
+        let written=try { std.os.write_all(fd,ascii_state(data))?; 0i32 } catch { std.os.Errno { code }=>code }
+        std.os.close(move fd)?
+        if written!=0 { fail std.os.Errno { code:written } }
+        dir.rename_at_bytes(tmp,dir,name)?
+    } catch { std.os.Errno { code }=>{ let _=try dir.unlink_at(tmp,0);fail std.os.Errno { code } } }
+}
+fn scope_history_key(key:str) -> str {
+    if key.starts_with("scope-warned|") { return key.clone() }
+    if !key.starts_with("file_out_of_scope|") { return "" }
+    let path=after(key,18)
+    let end=path.len()
+    while end>0 && path.byte(end-1)!=124 { end-=1 }
+    "scope-warned|${if end==0 { path.clone() } else { piece(path,0,end-1) }}"
+}
+fn seen_update(state:std.json.Value,session:str,added:Vec<str>) -> std.json.Value {
+    let known=strings(val(state,session))
+    let recent=Vec.new<str>()
+    let history=Vec.new<str>()
+    for key in known {
+        if key.starts_with("scope-warned|") { history.push(key.clone()) } else { recent.push(key.clone()) }
+    }
+    for key in added { if !known.contains(key) { recent.push(key.clone()) } }
+    let start=if recent.len()>500 { recent.len()-500 } else { 0u64 }
+    for i in 0..start {
+        let k=scope_history_key(recent[i])
+        if k!="" { history.push(k) }
+    }
+    let result=recent.slice(start,recent.len())
+    for path in unique_sorted(history) { result.push(path.clone()) }
+    let next=parsed(update_json(state,[session.clone(),std.json.encode(result)]))
+    if next.len()<=50 { return next }
+    let fields=Vec.new<str>()
+    let names=keys(next)
+    for i in names.len()-50..names.len() { fields.push(names[i].clone()); fields.push(val(next,names[i]).encode()) }
+    parsed(object(fields))
+}
+fn seen_action(op:str,session:str,requested:Vec<str>) -> std.json.Value needs { std.sys.Fs,std.sys.Env,std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
+    let file="${flag_file()}.seen.json"
+    let dir=flag_parent(file)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let name=after(file,parent_dir(file).len()+1)
+    let id=if session=="" { "-" } else { session.clone() }
+    if op=="mark" {
+        let lock=flag_open(dir,"$name.lock",std.os.O_WRONLY|std.os.O_CREAT)?
+        defer std.os.close_quiet(move lock)
+        std.os.flock(lock,.Exclusive)?
+        let data=state_read(dir,name)?
+        let next=seen_update(data,id,requested)
+        state_replace(dir,name,next)?
+        return .Null
+    }
+    let state=state_read(dir,name)?
+    let existing=strings(val(state,id))
+    let selected=Vec.new<str>()
+    if op=="scope" {
+        for key in existing {
+            let k=scope_history_key(key)
+            if k!="" { selected.push(after(k,13)) }
+        }
+        return parsed(std.json.encode(unique_sorted(selected)))
+    }
+    for k in requested { if !existing.contains(k) { selected.push(k.clone()) } }
+    parsed(std.json.encode(selected))
+}

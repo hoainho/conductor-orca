@@ -1,4 +1,6 @@
-> **Current rehearsal** — [16 standalone CLI processes, seven compiled installed routes and eight hybrid commands](runtime/README.md). [Migration and approved follow-up plan](PLAN.md).
+> **Current rehearsal** — [20 standalone commands, four hybrid commands and the Claude guard boundary](services/README.md). [Approved plan and scoring criteria](PLAN.md).
+>
+> **Historical rehearsal** — [16 standalone CLI processes, seven compiled installed routes and eight hybrid commands](runtime/README.md). [Migration and approved follow-up plan](PLAN.md).
 >
 > **Historical runtime evidence** — [12 independent Blood commands and 12 hybrid commands](independent/README.md). [Earlier 24-entrypoint build](vertical/README.md) and the 19-function experiment below are historical.
 

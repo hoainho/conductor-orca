@@ -1,0 +1,409 @@
+{
+  "reference": "39f3e3b432c0abaca352bc638798f39101717fdb",
+  "compiler": "blood 0.0.29 (#c8e66b85, store vintage #0a10e4f8)",
+  "archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+  "host": {
+    "machine": "arm64",
+    "kernel": "27.2.0",
+    "cpu": "Apple M5 Pro",
+    "logical": 15,
+    "memory_bytes": 68719476736,
+    "git": "git version 2.54.0 (Apple Git-157)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "python": "3.12.0"
+  },
+  "static_resources": {
+    "libyaml": {
+      "version": "0.2.7",
+      "header": "d5393735cb0a7f3affe718f68906f382fa98697d902f19f28b36041f96715129",
+      "library": "8a4f5d5e1fb666837ef1913d12efcc8abcb858e11b34f437e641887413dabd7a"
+    },
+    "pcre2": {
+      "version": "10.50",
+      "header": "f8c5187bc3abd8e0478bf29e812355b3e3b2c6bfdaa4d7c4c044ac7ddac8636f",
+      "library": "37e295c6b047ed5b580783a2f9ada7158cfe88d15f583c2294c98bf85309c62d"
+    }
+  },
+  "commands": {
+    "report-check": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "pick": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "policy-check": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "new-profile": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "alias-guard": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "quota-gate": {
+      "embedded_python": true,
+      "linked": [
+        "/Library/Frameworks/Python.framework/Versions/3.12/Python",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "461ba5f8dcfed24ad9146261167ab2684c975052b9e6be8988e5f62d5a59d315",
+      "public_launcher": "e1fd0b34aa6956c6a4c46c7e6b5b7d56cca302235e63a068e0a3d24239b19f04",
+      "git_blob": "3a29fe144ad0952a235be142b5b43c639ef58058"
+    },
+    "quota-alert": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "model-route": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "ledger-append": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "jev-ask": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "report-glue": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "context-pack": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "ledger-span": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "observer-run": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "observer-check": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "observer-scan": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "dispatch": {
+      "embedded_python": true,
+      "linked": [
+        "/Library/Frameworks/Python.framework/Versions/3.12/Python",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "461ba5f8dcfed24ad9146261167ab2684c975052b9e6be8988e5f62d5a59d315",
+      "public_launcher": "1d9e5b85f21ea78aefd1a1cf17afca95c47707fc0cb5fd787b1c816eef0912bd",
+      "git_blob": "3a29fe144ad0952a235be142b5b43c639ef58058"
+    },
+    "reserve-override": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "conductor-install": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "disk-gc": {
+      "embedded_python": true,
+      "linked": [
+        "/Library/Frameworks/Python.framework/Versions/3.12/Python",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "461ba5f8dcfed24ad9146261167ab2684c975052b9e6be8988e5f62d5a59d315",
+      "public_launcher": "d89b5522556f34039afddbed7836cf71411f5f99ce2510307039d8549b668a87",
+      "git_blob": "3a29fe144ad0952a235be142b5b43c639ef58058"
+    },
+    "session-report": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "install-pre-push": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "install-claude-hooks": {
+      "embedded_python": false,
+      "linked": [
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "237efae4016635374b00b6785aa182113c25102694950e282d0545a7b87cfbf2",
+      "public_launcher": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+      "git_blob": "1561efe9ab46d6c143f63eceba544816d2e01c73"
+    },
+    "route-decision": {
+      "embedded_python": true,
+      "linked": [
+        "/Library/Frameworks/Python.framework/Versions/3.12/Python",
+        "/usr/lib/libSystem.B.dylib"
+      ],
+      "sha256": "461ba5f8dcfed24ad9146261167ab2684c975052b9e6be8988e5f62d5a59d315",
+      "public_launcher": "1aa07efa789be6ce7a38ef7557bf58c9774f0d6e0771acb0c4dbce3461b172f7",
+      "git_blob": "3a29fe144ad0952a235be142b5b43c639ef58058"
+    }
+  },
+  "source_sha256": {
+    "blood/adapter.patch": "d0a81bc6dfe7a8baccb0a0b91fc927500e0c0a37cc1d431c4a6e1f9baca1f06b",
+    "blood/boundary_cases.py": "067c803f8aaf751ce97503345d9b1b2bb266f651bcf48ad46b4107df7d124589",
+    "blood/bridge.c": "7160ea847f7ef6345aeb5ed7b4e1e011add52256069d5290fe00422fce694d7a",
+    "blood/build.py": "246d540f345e1eda71d5908f20b2927123ab27045dddca794970889b4b487fcb",
+    "blood/check_runtime.py": "95f2eb5829d1a92746d7519330a394d4425a5d537eee965c1b55482b20df78ea",
+    "blood/check_services.py": "868fc9dca2a35aa5a6ad87310b64148e6489319e6231d4f49ea335da7665dae6",
+    "blood/claude_cases.py": "11682eb0b5a8ae1f02b02e948765f6225007b8c3b07d0445ef3e2e36b07d6bca",
+    "blood/compare.py": "d1a925be391c84033f4ad3588561712d92db41889ab5274b24c1ba7f8667df88",
+    "blood/diagnostic_cases.py": "2180092c6ed6fac43990480bd33e1295db698bb2a9c605940c9ed9729fc9dd19",
+    "blood/differential.py": "5e2d501ec0bf602b1e11aa6369b9d515b8febd1fbd654ba008125430717f1472",
+    "blood/edge_cases.py": "ae36d5906a575cea160f37956cb216c2104f5aa600a7ae12c762a02be8dd25f4",
+    "blood/edge_review.py": "82679681accf6365c8aee341fcd6443e6ffde85a0ee79943abd5ecded9df8f0e",
+    "blood/entrypoints.py": "1aa3db51a71e4a0a4b69d32b648420652cea638b241e18b1a830e12310e3819e",
+    "blood/event.h": "8c05f319ee242bbe93eec1d541487d5ead1f9a6aa4a5c9ca278eeff2cb7c7ccc",
+    "blood/export_cases.py": "1cc2a15cd6de9577b45b2e648954068f69a0aee96c846b8115425fec827ddf84",
+    "blood/external_cases.py": "04808fc1e9ec3a1e11762117c4282d8a634d54480b98a055f8531e3260081d34",
+    "blood/fault_cases.py": "5b759bea3d022ac8250fabe75b171c9bb28150e0c7246d79330fdf932f7dda2c",
+    "blood/fixture_account.py": "2582a8b0957d102407cd4f952032e0e3542a15d667e8ed06d9be50d2811693c3",
+    "blood/flag_cases.py": "447b368a7d7be5b87e30f3994a3ccfaa3d9be9f0bc828b605fbe79302c871253",
+    "blood/git_cases.py": "2af946f6efd85c4d55ce03d9cd24d4a38ad9977524957cc07d857c54340b3ba2",
+    "blood/gitbench.py": "b774ac9d238e9e1fc051bd97edbe43692d80ddcd4325ec5f2349c47e30f42dc8",
+    "blood/glue_cases.py": "c90873f4764eca253ceab3df892d0209c4b4f6daee2704e473c2137f4b59a51e",
+    "blood/glue_data.py": "c34c7ce79a55754851ef0971268767419f7549ebfbab09a1911aa845286e7dfa",
+    "blood/guard/driver.blood": "c98fc7571e289476df99f2facef81c1c7f40e63ce010af8012c258b2fd5dc6ee",
+    "blood/guard/flag_state.blood": "8a4b8f59109f7361b2907915ec845b65dc91c7589c345099aa250a90229ab04c",
+    "blood/guard/flag_writer.blood": "a94de55a96e02eab3819216de7ea765ff9c12320290f76ecd9af6d167e98b7b6",
+    "blood/guard_integration.py": "86b0ae39cfa88b26532f90b721ae4452766deb60f8b54276201510de34c79e70",
+    "blood/health.py": "821ddd50415acbb9bb6a40413caad452ea50d9320833ea70233bd77b1ca0630b",
+    "blood/host.c": "7bca3cf908c45340b598b10c85668ae5dd65ba016dded5ac16e7f1d434e1eeb0",
+    "blood/imports.py": "6742475a86e3bab90a42f14139dfb6ded5c167e425aff721888a9eb52919fbfb",
+    "blood/independent_manifest.py": "37bbcfe271c37c18d7e9b2a3546f49bae3b6d5ee85a4937cbaa27bc979c1e9e4",
+    "blood/install_cases.py": "2a38a93f545bb957e20e985d6686ae811f77df05cd85bbecfec57c8ec3d735b8",
+    "blood/installer_service_cases.py": "ec8bc1ae5abbf9121a41a596967684b79254f474b6421bac3260000196f1766a",
+    "blood/integrate.py": "b4fff9c4f36a228444564db6d3154942b4c0bfddc45f8c0022eb5ef3f0ed22be",
+    "blood/kernels.py": "dcdd1a5002f6ff69b25a758c9b714779732d560ced466eb59bd6c323f20a416f",
+    "blood/launcher_cases.py": "fcdb8d58f9a01aaabf6bc87c6e015095271e23702e7ba6c88eb914cbb9f65b78",
+    "blood/maintenance.py": "2a70615d6d4a6598e43ea44f7319c46a50b24bfbaf171465fffb755acef7c396",
+    "blood/maintenance_controls.py": "8aa0c737c3f25a59ff3d9dfebcb62d36f82809e2cd1ac6e790bc8de92189c1a9",
+    "blood/native/launcher.in": "59b30f03b97239db5dd210bb24db65eb02e3e81c31506f870361ca04b2f9d215",
+    "blood/native/main.blood": "3ccd240c5824d2aa6f0739b3280f6ab44cbaf84091cc365df6b3fd16c4feb752",
+    "blood/native/package.blood": "88b23fc5376fd1001c45341e9e522889c83627b6a838696f3e7e61f18f44e4bc",
+    "blood/native/runtime.c": "a81b1d3c8f57d39560a827845b8a09de7d1e0da6327a30bd18d9b2c51934b0e6",
+    "blood/observer_cases.py": "c57dcecb0bfb862e335bd01b160fe8a5735fc5a4fadbd218c92051fa19068ce8",
+    "blood/overlay/_blood.py": "43184eeaeada01bef16d09da6996179de64ff3848825346130efa67c05088a6e",
+    "blood/overlay/_command.py": "1d65ab14cf7f5c061877c39f9a3c198153e5b3fe1ad96f6d19975050c848d036",
+    "blood/overlay/_options.py": "4f77f9e1aab97569a0ed06ce1bca762ad78b010934721f1f947a707531211cc5",
+    "blood/overlay/_readings.py": "c4fbf7f14f8d81a59cc17e5ab9016d4896ce6f472748f2aacaf713bf4139df8a",
+    "blood/overlay/cli_quota.py": "fdeee75df8fd8ab7d939eb77bab6e103c007052bf86ab7fb424e8cb7f689d75f",
+    "blood/overlay/report.py": "0a7d0ab2dd1e4d5b3d07545b7cb8c80c96feffdd0a8b49c659f7642b552267b7",
+    "blood/overlay/scope.py": "05cb224d38158722e49ab1c447436d3eadb4b89a22bee770ebdf0d191a9b67a3",
+    "blood/patch_cases.py": "f93a55403c4b13d0654ac9077880dcbf1c697de7095ad3296afc22013deea65f",
+    "blood/pathbench.py": "39e6373da53b9d2d792fbc1a634e5fa79fa2b273617d23e05fa0d84799d9d08d",
+    "blood/pickbench.py": "5266d14e9e6b85ef885265c1e390450a6dc3b6eaaa4206ece10420d40cdbf56a",
+    "blood/probes/codec.blood": "641a14a8aa7977c9f81c88d87429995bfc9e67ddb1d764006af3a6539123c740",
+    "blood/probes/package.blood": "0574cfc3969c4d4374f5623dcc20faf95fcb2d0010e79588bbda582bccf49fe1",
+    "blood/provenance.py": "5dae6022aee6f3ff6af350a866ed61c1ecf3ef4191a157fd88fe02d9b4cd5ec8",
+    "blood/public_cases.py": "23d9f4ee20b65a8299ae69fa95e4eebb1e7ec434e3a0b00554b1d99899cb38bf",
+    "blood/rebuild.py": "c718450d6df81b92facebf7fba1dd4f211ee4dd40dd057732c4d99bfd699d37c",
+    "blood/regression.py": "9c4a24c84447beab44322aaa0171cfd2b783a9ceedfb79d7e51fce6ba0ead3bf",
+    "blood/rehearse_services.py": "de1517c68c5f474ded29ae91fe1f53502dffa51bc10ee19448df8af7f8dfaffb",
+    "blood/results.py": "03657803bf18d9ed61b65594c10e7a1107be3a70ceb27cd05acb95c478c779bb",
+    "blood/route_cases.py": "40e623088154a40f948368e3db67c57b9c5fdb0573efac12e66f591ba8d295a4",
+    "blood/routes_cases.py": "7c62e4cf9ae6d54d243da899cfc399f924e44086ace5b64d23b3e166949b92b1",
+    "blood/run_cases.py": "76633401d1a8b0bb9b01f6437a68b2afbdba9f4e0e13f27e757c2dd48f245946",
+    "blood/service_bench.py": "2d50b8a1719facac6c1d3debd29c68f70a21309d8549e960a0b9d9885ccffcec",
+    "blood/service_results.py": "5bedd99314934e996bf7bb3853f3c17ec834a9de0b1d42be4c8aa6c401ac295e",
+    "blood/session_cases.py": "13720438d8a91c1d5285db92ee3d65233d37976503adb00a8b97dd6128c97ffb",
+    "blood/snapshot_pairs.py": "f46803603fa0e2b460d9c7f133c7795c8a1e1d263ab85f1f55d863503bb881ea",
+    "blood/src/decision.blood": "f55a0b502bfe7dbe971b3a59e0d4c3951f16761bea3082907d569bda1605e86f",
+    "blood/src/evidence.blood": "cbfb22d5a5df97c506adccbc844a2b1a546e08a37fcc738a108e9b13d8897384",
+    "blood/src/findings.blood": "9a9766fafe7ccf74491d6b60498f6e4b90619649851be58da0966194098f50b1",
+    "blood/src/local.blood": "2380b0ea94ba47a475795735234ce63edcf9e386caae5eb1f779acd2e3c3ab37",
+    "blood/src/operations.blood": "2257941f4d25274341b6f3c4a0eefc9f672d0bc415f050c70b0086814007aae5",
+    "blood/src/options.blood": "3635321dbaf4c8de58007932611c65a148d2f97c125313a79ff018a9f2da088d",
+    "blood/src/package.blood": "0c202e4d312b215885d5676e6dfb6e417ca24d8091b62c193b5a2a7b861238bf",
+    "blood/src/quota.blood": "50549ab5081bdd2afcb65bbb11fb89f397a3b80341510123a5d0b32d4109e5e7",
+    "blood/src/report.blood": "cb6455bf7560ae1e90568372d34569a31c449fbebaf31869ffbe98fafd817613",
+    "blood/src/routing_cli.blood": "11a3e874d34a03014d1ca8b199ae1c785d9ba56317a0fc0a34931714fe356045",
+    "blood/src/scope.blood": "096aa9709913855a5b4e04329770e039620c3a881cb3464dc79b5cc274d0ede1",
+    "blood/src/selection.blood": "d3037b13de75ad0d3a39244d3418877c1262656a678e1a22f1ee6f8cc66e87e5",
+    "blood/src/streams.blood": "b6b2c948ad63defaee3611697c4b0489bc5b6424a554b423f549a08fe9f14dfb",
+    "blood/src/telemetry.blood": "10470a2eacf8695eb07b2be6e591e0b4e748099bc23d8194ae43f9177df13fdf",
+    "blood/src/workflows.blood": "1e1075483c2f5a93082463ef433626b5fd8fadb8a3af66456f9262f257dd620b",
+    "blood/standalone/alert.blood": "5b2a5ac8954b46db3fa83235cd4944ecc2ea59a87cf57ac72109813feb4d0d6d",
+    "blood/standalone/alias.blood": "bfbcf184fc109969279e085adeb7736efdfd19b81dfb0c85447d498882ced583",
+    "blood/standalone/bindings.c": "744a51a604b7fee60d528511217855e6701a2fa21f43662b517cbced46f23acb",
+    "blood/standalone/claude_hooks.blood": "74fcf35d752c38e22c85577b86eff6a6b4fb36614fd12e7941bda2566f0f0860",
+    "blood/standalone/cli.blood": "342dbae78317928a384265f24be93adbe60e6d4ff3b20979bc9fcd84759a8a6d",
+    "blood/standalone/codec.blood": "c4835c1ff77a939dc2840268c0b63c1e3b5ca3a2e4c9ec35c3d7a40ce7568b7d",
+    "blood/standalone/coverage.blood": "f260ca9736cf3e895604b96682dd0915487ffbbadf91e4e0b0d1f4416b7db947",
+    "blood/standalone/devin.blood": "cb2321b7dc6f7736b46000d03467a6b516655ae0e71df9ce5357da8cf7b98009",
+    "blood/standalone/git.blood": "f4ebd423a9040a31100b58342b087d1a8ee34c2a2ff0e134eb1df47db7134036",
+    "blood/standalone/glue.blood": "aebf1955dd65dd95aeb9a50d5a0e9b369c8be4fae183fc72d5e0a75b259fb126",
+    "blood/standalone/glue_facts.blood": "03e96c7a8bae438383a289721d4224309b8d3c74a918ecf0caeb49e6b13ffb4c",
+    "blood/standalone/glue_groups.blood": "5828205857a5a528349b7c18a1c089dc44686fb0675f35959551319ab218b0f6",
+    "blood/standalone/glue_layout.blood": "5de5e8dfc8dd60805fea9737c1bfd41ffa6dd925ca565293c47e72425f365e58",
+    "blood/standalone/help.blood": "e58060d1dd8ae38973faf169c039a156eccfa10d0d5c5dc048de6094a6e94f99",
+    "blood/standalone/hook.blood": "c056a3022c7eb65f4fa23ba3f039a20ff7b7122588fda2cc0e16a21d648a3e67",
+    "blood/standalone/http.blood": "2ca0ef7749e574acd80ec5ccfab81e179ba3d79ced26ca19d71a30df2d3320ba",
+    "blood/standalone/install_apply.blood": "8e6b352e19a21284668570be776925f8c85c087e1260f5f9acd982f37e8a5235",
+    "blood/standalone/install_check.blood": "52bbe95b17b925d81ba6730b69d2d3befdeb0933abed2e9f1682a790139ce81f",
+    "blood/standalone/install_cli.blood": "b33fa392dad198823173eb66ab1dc07cbca1c8e5d04c7901fb466780bad99538",
+    "blood/standalone/install_detect.blood": "202564671d766a29d3117aa9c74b3cce40ee3e0ad9161e8c0b8c537bdd08c985",
+    "blood/standalone/install_manifest.blood": "22dbf81f8781bf0c51aecdc61a2dd80239a64bc1ace513d5b397ff45e4b2fa52",
+    "blood/standalone/install_paths.blood": "c256d947994df092a9bf03d177b0280634c15025a6ad072aa192bc852620d190",
+    "blood/standalone/install_verify.blood": "4c8caef00f7e2e7ecf702b51f5e47a0e8cd7a46f7a10575335f0d357f1c75071",
+    "blood/standalone/inventory.blood": "097fff1064b2ab1801dcfd653dab5a60405532a7baf3fc4724c28b9f68a73f2d",
+    "blood/standalone/jev.blood": "c035f01805b3840fc6b7e16178112f3b1d7153cfd55bd7e56ed1590289b5d026",
+    "blood/standalone/launch.blood": "0b7d6b91115ead2c9e51b8a561f64d192bfdadfc94d8936aaad7e36b4e87fd00",
+    "blood/standalone/ledger.blood": "44f4e926249cc09d594f2efd639fc3c1bde709f3d7e8ac0c553235f9a05df058",
+    "blood/standalone/main.blood": "4d4ba4eb318b4d839e3a1290278158ba263a5e47ed3cc142dba731ff9164b525",
+    "blood/standalone/model_route.blood": "2be1b4109c6b5f3b2ac0dceff282a1a25892cada7b59b1cd60467d43a64e6295",
+    "blood/standalone/observer.blood": "9c6a6166c377beff8b2eb799be4dda5f44fd098ca235049aa045e02ab8b229ac",
+    "blood/standalone/observer_run.blood": "2c6e29948c4e32856f319a46ec9d5bb1c6e8de09426761090e0250e914bd668b",
+    "blood/standalone/otel.blood": "bb793fb6bd90ea885c5bb05a086cead60fccf5b59488d1a097f74575d0753fb6",
+    "blood/standalone/override.blood": "c12285460d93f495503ca967f16f384c159a333e143dc2c5685a36bd4668a055",
+    "blood/standalone/pack.blood": "cb6a22f52de4090d632e8ef8246e4928d133f7b5cb643ac70003704e566edbd8",
+    "blood/standalone/package.blood": "9dad25f784033192dad4a12269fac2e67a9e3739f9917090c4cd8ec2b63e521e",
+    "blood/standalone/patch.blood": "d6d8e5eab02ea261105e9d300f884610cac79283d4c92a8fd088d42f78cd271c",
+    "blood/standalone/picker.blood": "46dfffc9c6fe350896b105f68eaaccf07239db87f9109253c75d880c75c4543f",
+    "blood/standalone/policy.blood": "48325320bcccd21b118eb330178673caae155ae3bcb7497e7b0dcbbb488ea7f5",
+    "blood/standalone/profile.blood": "6a8b3d08d37bd461c4d55b71398febff2f9dfea8dbb89af8f1c93bc14b697904",
+    "blood/standalone/readings.blood": "f7a30afa4268d3dfea48752d8c15464bf856a9f78ef1c6d1c9af2a5acbf753ed",
+    "blood/standalone/report.blood": "b95790fc993069b273b067477518fba276391cb479344a5cd70a0e1e726eadfc",
+    "blood/standalone/route_history.blood": "6276ede1ee092834a5fddfa121ef42fab7c5fc7afc0be302d4c12cdd4aa2f52a",
+    "blood/standalone/routing.blood": "caa5ddfe77b5e1599bad0e9929f0fa6e1f10c2ae04492db4facac8cc925073a7",
+    "blood/standalone/run_meter.blood": "afaf1b224e4605cabbbfab7ddd613d3ea5966b3eeae0f44096d06fdd439d8415",
+    "blood/standalone/run_usage.blood": "235f9fdc30559e39d2ccc15a196d774ef8e9b8c2734c5087262b09939ae93e2b",
+    "blood/standalone/schema.blood": "b79d677da3a8c56afcca2d7d98cad0b1ee12a23a750fab522a4eabfdde4b6309",
+    "blood/standalone/session_activity.blood": "e8a6ee6bc2aee627c31338c169f2e29608aad59d912ebde5ddff4997600c26a2",
+    "blood/standalone/session_report.blood": "d89ecf4ff01416bde7f729596731e12d70e7404c44de4a680b00ba5507453d39",
+    "blood/standalone/session_summary.blood": "985051d26729b3254cc87e64a6cc4fec9837c6055acc0b212f440e9d62ff57b6",
+    "blood/standalone/span.blood": "dd1e68a43906750412a1ab06f996bc601806b379cf5e0350643aa46c5afe561f",
+    "blood/standalone/surrogates.blood": "ce95f3caa522877de8c8d6fdb9415fa50375a9c97a830c2eb97a39cd1f6a17b0",
+    "blood/standalone_build.py": "49512f9d945bf11cec9ebd8c6c3f972757d9b4a1fa34e1552afd9aa79eb3e426",
+    "blood/standalone_cases.py": "b53ca08e736f95ec070edbe6abd1c0bf9541758d99490cf1eb5d28f93f2f2810",
+    "blood/state_cases.py": "2c0cc282a727eddd0eb900d349d1ecddb24f223e40228d1522cfa4262da09949",
+    "blood/verify_evidence.py": "13c098bbe0277ca26af3c061405e83e5db6f3a971fc7eb10c4451961f01d64b2",
+    "blood/workflows.py": "a145f96c449aaf8de2fcc56aeb544ba32930b9218bcc8dd08e3efd56ae7a3ece",
+    "blood/wrapper_bench.py": "7ad761c5d4d8d06d202c4e49690130854b4354a0c9f8b8e8e0758c6b645178ee",
+    "blood/wrapper_control.py": "dfb24477fd85b85f5220b7cbc5f41e0e9a3f887f53f74b21c0a97993dddefaa8",
+    "conductor_orca/glue.py": "dcf476dc7da569bac6896749e03ea684f94af795dd2654c2b9bfd11fae5ec602",
+    "config/routing-rules.json": "ef6336f0b39d7f31527406f070ff45124bf8613721d09792710aaec3a54e750b",
+    "ops/observability/omp-telemetry-on.yml": "21f987a6ece163f89c2215f496e52d2f7c6f935e7d35ae166a0e2c03da229b0f",
+    "schemas/aliases.schema.json": "8b40b3af0186c552dc1c66d086faddc60d5fcc09a46d4c80fcbe306d9a48509c",
+    "schemas/install-manifest.schema.json": "d0f452df479c312ab68f1a107ef0948f1826a066b4e6e60a4699d00d6f247749",
+    "schemas/judge-log-line.schema.json": "0081abc0dceada6d36f55caf862c523a26266f803f2335354a97f9182fdc1a71",
+    "schemas/ledger-line.schema.json": "8fae6b845f5a8a04210225fed5e79c2d40f2f75d52c0bc1607d6eff0395f88ac",
+    "schemas/profile.schema.json": "139c4a28398ee5cff428ba9df5f9141bc33a1d031a1471bd1a4eb736d9cf64db",
+    "schemas/providers.schema.json": "c028b0f3f375eaa7588661d6bb7ce36abed15f6a37c6d0af6ea68fdcdeddf28b",
+    "schemas/task-spec.schema.json": "77b92e9cb81fa37a89a721bfced7260b14553b795a308ac1b34ed10d5088dca0",
+    "schemas/worker-report.schema.json": "9ba39f8e99ceb6012c0d7daf0f30671cf7ea5f4f0d70c14582b29c7caa0f751e",
+    "tests/compatibility/baseline.json": "0874738b8cb98cd7e1cbed9f077ca127b7067455115caa0f648739fc9fd99d0f",
+    "tests/compatibility/expected.json": "e58e96c5766f3eac0caa2c838cc0bad907a627bdf3f3731f8f062488bfe85714",
+    "tests/compatibility/run.py": "8c877e941099a2396317cf77fd4772b4cea4f24f539eba749747bd340931d027",
+    "tests/compatibility/stub.py": "cdab227e5bc239472b11574993adb278a5d9f95f1a462f04cf7e9fb8a725ac61",
+    "tests/compatibility/surface.py": "c9123b24112334a792bbd3fdac7729a6bbd2212df3467477f265dad50be6f7c6",
+    "tests/compatibility/usage.txt": "e4cc36c793b9974b6ed856de92898f69615024cf6aec044c3f197eb818b26c91"
+  }
+}

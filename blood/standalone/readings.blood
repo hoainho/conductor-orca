@@ -17,7 +17,7 @@ fn unique_sorted(list: Vec<str>) -> Vec<str> {
 }
 struct Account {
     name: str, id: str, identity: str, email: str, anon: bool, left: f64, used: Option<f64>,
-    label: str = ""
+    label: str = "", reset:Option<f64> = .None, week:Option<f64> = .None, balance:Option<f64> = .None
 }
 struct Pool {
     rows: Vec<Account>, left: f64, ambiguous: bool
@@ -32,6 +32,8 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
         if cfg.get_view(p).is_none() || field(val(cfg,p),"bucket_of") != "" { continue }
         let weekly: Option<f64> = .None
         let special: Option<f64> = .None
+        let reset:Option<f64> = .None
+        let special_reset:Option<f64> = .None
         let used: Option<f64> = .None
         let limits = val(report,"limits")
         for j in 0..limits.len() {
@@ -42,8 +44,10 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
             if window == "" { window = field(val(limit,"scope"),"windowId") }
             if window == "5h" { used = .Some(1.0-left) }
             else if window == "7d" || window == "1w" {
-                if field(val(limit,"scope"),"tier") == "fable" || field(limit,"id").ends_with(":fable") { special = .Some(left) }
-                else if weekly.is_none() || left < (weekly ?? 0.0) { weekly = .Some(left) }
+                let ts=val(val(limit,"window"),"resetsAt")
+                let end:Option<f64>=if ts.is_number() { .Some(num(ts)/1000.0) } else { .None }
+                if field(val(limit,"scope"),"tier") == "fable" || field(limit,"id").ends_with(":fable") { special = .Some(left); special_reset=end }
+                else if weekly.is_none() || left < (weekly ?? 0.0) { weekly = .Some(left); reset=end }
             }
         }
         let meta = val(report,"metadata")
@@ -63,12 +67,12 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
         }
         let id = token12("$p|$identity")
         let left = if stopped { 0.0 } else { std.f64.clamp(weekly ?? 0.0,0.0,1.0) }
-        result.push(Account { name:p.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,left,used })
+        result.push(Account { name:p.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,left,used,reset,week:weekly })
         if special is .Some(x) {
             for other in keys(cfg) {
                 if field(val(cfg,other),"bucket_of") == p {
                     result.push(Account { name:other.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,
-                                          left:std.f64.clamp(x,0.0,1.0),used })
+                                          left:std.f64.clamp(x,0.0,1.0),used,reset:special_reset })
                 }
             }
         }
@@ -90,6 +94,7 @@ fn labels(all: Vec<Account>, cfg: std.json.Value, name: str) -> Pool {
     let size: f64 = 0.0
     let hidden: f64 = 0.0
     let hidden_count: f64 = 0.0
+    let hidden_reset:Option<f64> = .None
     let all_short = true
     let min_used: f64 = 0.0
     for a in all {
@@ -98,6 +103,7 @@ fn labels(all: Vec<Account>, cfg: std.json.Value, name: str) -> Pool {
         size += 1.0
         if ambiguous && a.anon {
             hidden += a.left
+            if a.reset is .Some(r) && (hidden_reset.is_none() || r>(hidden_reset ?? 0.0)) { hidden_reset=.Some(r) }
             if a.used is .Some(x) {
                 if hidden_count == 0.0 || x < min_used { min_used = x }
             } else { all_short = false }
@@ -131,7 +137,7 @@ fn labels(all: Vec<Account>, cfg: std.json.Value, name: str) -> Pool {
     }
     if hidden_count > 0.0 {
         rows.push(Account { name:name.clone(),id:token12("$source|aggregate"),identity:"",email:"",anon:true,label:"?",
-                            left:hidden/hidden_count,used:if all_short { .Some(min_used) } else { .None } })
+                            reset:hidden_reset,left:hidden/hidden_count,used:if all_short { .Some(min_used) } else { .None } })
     }
     Pool { rows, left:if size == 0.0 { 0.0 } else { total/size }, ambiguous }
 }

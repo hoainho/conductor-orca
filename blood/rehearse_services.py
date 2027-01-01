@@ -26,7 +26,7 @@ def main():
         filename=out/label
         script=ROOT/name if "/" in name else HERE/(name+".py")
         with filename.open("wb") as log,(out/(label+".stderr")).open("wb") as err:
-            r=subprocess.run([*(OFFLINE if offline else []),*PY,script,*args],cwd=ROOT,env=env,stdout=log,stderr=err)
+            r=subprocess.run([*(OFFLINE if offline else []),*PY,script,*args],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT if name=="regression" else err)
         if not permit_failure:r.check_returncode()
         print(label,r.returncode,flush=True)
         return filename
@@ -37,7 +37,9 @@ def main():
     for tool in ["public_cases","routes_cases","claude_cases","glue_cases"]:
         test(tool+".txt",tool,work,kit)
     test("route.txt","route_cases",work)
-    for tool in ["diagnostic_cases","external_cases","guard_integration","installer_service_cases","run_cases"]:
+    test("flags.txt","flag_cases",work)
+    test("receipts.json","receipt_cases",work)
+    for tool in ["diagnostic_cases","external_cases","installed_external","no_provider_cases","guard_integration","installer_service_cases","run_cases"]:
         test(tool+".json",tool,work,kit)
     if a.meter:test("meter.json","run_cases",work,kit,"--slow")
     for directory in ["bin","native-bin"]:

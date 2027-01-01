@@ -30,7 +30,7 @@ def isolated_build(work,base,name):
                  BLOOD_OFFLINE="1",PATH="/usr/bin:/bin:/usr/sbin:/sbin")
         (runner.bin/name).unlink()
         subprocess.run([work/"compiler/blood","build","conductor.main","--release","--offline","-o",runner.bin/name],
-                       env=env,cwd=d,check=True)
+                       env=env,cwd=d,check=True,stdout=sys.stderr)
     return runner
 
 def run(work):

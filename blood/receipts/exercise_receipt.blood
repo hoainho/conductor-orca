@@ -1,0 +1,28 @@
+namespace conductor
+
+// Harness-only entrypoint. No CLI accepts a receipt without verifying its
+// approval. This driver only works on the synthetic working directory.
+fn exercise_receipt(args:Vec<str>) -> Reply needs { std.os.Libc,std.sys.Clock,std.sys.Random,Codec } {
+    try {
+        let dir=std.os.DirFd.open_dir(".")?
+        defer std.os.DirFd.close_quiet(move dir)
+        let op=args[0].clone()
+        let id=receipt_id(args[1])?
+        let raw=args[2].clone()
+        let record=parse_json(raw)?
+        let out=""
+        if op=="claim" { reserve_event(dir,7,"synthetic","owner event",id)? }
+        else if op=="publish" { publish_receipt(dir,id,raw)? }
+        else if op=="read" { out=receipt_read(dir,"$id.json")? }
+        else if op=="race" { receipt_consume(dir,record,false)? }
+        else {
+            let lock=receipt_launch_lock(dir,record)?
+            defer std.os.close_quiet(move lock)
+            receipt_consume(dir,record,op=="preview")?
+        }
+        Reply { code:0,out }
+    } catch {
+        std.os.Errno { code }=>Reply { code:2,err:"errno $code" },
+        Problem { message }=>Reply { code:2,err:message }
+    }
+}

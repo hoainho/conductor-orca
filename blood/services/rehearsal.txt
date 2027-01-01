@@ -1,0 +1,32 @@
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/validation-qo590yhd
+paths 0
+manifest.json 0
+standalone_cases.txt 0
+patch_cases.txt 0
+export_cases.txt 0
+session_cases.txt 0
+observer_cases.txt 0
+public_cases.txt 0
+routes_cases.txt 0
+claude_cases.txt 0
+glue_cases.txt 0
+route.txt 0
+flags.txt 0
+diagnostic_cases.json 0
+external_cases.json 0
+guard_integration.json 0
+installer_service_cases.json 0
+run_cases.json 0
+compat-bin.txt 0
+compat-native-bin.txt 0
+entrypoints.txt 0
+workflows.txt 0
+git_cases.txt 0
+differential.txt 0
+health.txt 0
+fault_cases.txt 0
+state_cases.txt 0
+launcher_cases.txt 0
+wrapper_control.txt 0
+original.txt 1
+Review the original wrapper failure and both regression outcome maps before drawing conclusions.

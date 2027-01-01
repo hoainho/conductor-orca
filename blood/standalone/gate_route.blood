@@ -1,0 +1,134 @@
+namespace conductor
+
+struct Sweep { account:str="",min:Map<str,f64>,margin:f64=0.0 }
+fn gate_sweep(mut g:Gate,req:GateRequest) -> Sweep {
+    let cfg=val(g.cfg,"devin_sweep")
+    let floor=num(val(cfg,"floor_left"))
+    let minimum=if req.admission { std.f64.max(floor,val(cfg,"entry_margin").as_f64() ?? 0.01) } else { floor }
+    let result=Sweep { min:Map.new<str,f64>(),margin:minimum }
+    if req.role=="chore" || !strings(val(cfg,"families")).contains(req.family) { return result }
+    let latch=std.json.Value.Null
+    let fallback=field(g.rules,"fallback_pool")
+    for a in gate_pool(g.r,fallback).rows {
+        let reset=a.reset ?? 0.0
+        if reset<=g.now || reset-g.now>num(val(cfg,"hours_before_reset"))*3600.0 || (a.balance ?? -1.0)!=0.0 { continue }
+        result.min.insert(a.id.clone(),minimum)
+        if (req.seat!="" && req.seat!=a.label) || a.left<=minimum+1e-9 ||
+            row_limit(a,num(val(g.cfg,"reserve")),floor,num(val(g.cfg,"window_5h_trigger")))!="" { continue }
+        let end=num(val(g.latch,"until"))
+        if result.account=="" || (field(g.latch,"key")==ga_key(a) && g.now<end && std.f64.abs(reset-end)<=3600.0) {
+            result.account=a.label.clone()
+            latch=parsed(object(["key",q(ga_key(a)),"until",gf(reset)]))
+        }
+    }
+    g.latch=latch
+    result
+}
+fn gate_stale(g:Gate,floor:f64) -> Vec<i64> {
+    let stale=Vec.new<i64>()
+    let depleted=Vec.new<i64>()
+    let usable=false
+    for key in g.r.active {
+        let id=parsed(key).as_i64() ?? 0
+        let .Some(w)=g.r.weeks.lookup(key) else { stale.push(id);continue }
+        if w.left==0.0 { depleted.push(id) }
+        if w.left>floor { usable=true }
+    }
+    if usable { for id in depleted { stale.push(id) } }
+    stale.sort()
+    stale
+}
+struct GateStatus { known:bool=true,hard:bool=false,reason:str="",account:str="" }
+fn gate_external(req:GateRequest,c:GChoice) -> str {
+    if req.weekly && req.failed=="" && c.devin { return "weekly_exhausted" }
+    if (req.limit && c.pool==provider(req.current)) ||
+        (req.model_error && c.selector.split(":")[0]==req.current.split(":")[0]) { return "rate_limit_429" }
+    ""
+}
+fn gate_status(g:Gate,req:GateRequest,c:GChoice,s:Sweep,floors:std.json.Value,only:str) -> GateStatus {
+    let blocked=gate_external(req,c)
+    if blocked!="" { return GateStatus { known:blocked=="rate_limit_429",reason:blocked,hard:true } }
+    let p=gate_pool(g.r,c.pool)
+    let strict= !c.devin && req.strict && c.model==req.key
+    if p.rows.is_empty() {
+        return GateStatus { known:false,hard:strict || c.devin,reason:if strict { "codex_quota_unknown" } else if c.devin { "devin_quota_unknown" } else { "" } }
+    }
+    let reserve=if strict { num(val(g.cfg,"reserve")) } else { gate_reserve(g) }
+    let first=""
+    let soft=""
+    for a in p.rows {
+        if only!="" && a.label!=only { continue }
+        let rows=gate_rows(g,c,a)
+        if rows.is_empty() { continue }
+        let why=if c.devin && a.left<=(s.min.lookup(a.id) ?? -1.0)+1e-9 { "weekly_reserve" }
+            else if strict && a.week.is_none() { "codex_quota_unknown" }
+            else { gate_hard(g,rows,reserve,floors) }
+        if why!="" { if first=="" { first=why.clone() };continue }
+        let spent=false
+        for row in rows {
+            if floors.get_view(row.name).is_some() && row.left<=reserve+1e-9 { continue }
+            let pace=val(g.acct,ga_key(row))
+            if val(pace,"budget").is_number() && val(pace,"consumed").is_number() &&
+                num(val(pace,"consumed"))>=num(val(pace,"budget"))-1e-9 { spent=true }
+        }
+        if !spent { return GateStatus { account:a.label.clone() } }
+        if soft=="" { soft=a.label.clone() }
+    }
+    if soft!="" { return GateStatus { reason:"daily_threshold",account:soft } }
+    GateStatus { hard:true,reason:if first=="" { "weekly_reserve" } else { first } }
+}
+struct GateRoute { selected:GChoice,reason:str="none",flags:Vec<str>,account:str="",funded:bool=false }
+fn choose_gate(c:GChoice,reason:str,flags:Vec<str>,account:str,funded:bool) -> GateRoute {
+    GateRoute { selected:c.clone(),reason:if reason=="" { "none" } else { reason.clone() },flags:flags.clone(),account:account.clone(),funded }
+}
+fn gate_route(g:Gate,req:GateRequest,s:Sweep,floors:std.json.Value) -> GateRoute {
+    let empty=GChoice {}
+    let model=val(val(g.rules,"models"),req.key)
+    let flags=Vec.new<str>()
+    let native=Vec.new<GChoice>()
+    let statuses=Vec.new<GateStatus>()
+    let match_key=false
+    let dev=GChoice {}
+    for c in req.candidates {
+        if c.devin { dev=c.clone(); continue }
+        if c.model==req.key { match_key=true }
+        native.push(c.clone())
+        statuses.push(gate_status(g,req,c,s,floors,""))
+    }
+    if field(model,"devin")!="" && !dev.devin { flags.push("context_over_devin_limit") }
+    if !match_key { flags.push("context_over_model_limit");flags.push("needs_split") }
+    let n=native.len()
+    let best=n
+    let soft=n
+    for i in 0..n {
+        if soft==n && !statuses[i].hard { soft=i }
+        if statuses[i].reason=="" && (best==n || (!statuses[best].known && statuses[i].known)) { best=i }
+    }
+    let cause=if n==0 { "" } else { statuses[0].reason.clone() }
+    if best<n && !statuses[best].known { flags.push("native_quota_unknown") }
+    if req.stopped && best<n && statuses[best].known {
+        return choose_gate(native[best],"weekly_exhausted",flags,statuses[best].account,true)
+    }
+    if s.account!="" && dev.devin && (req.boundary || req.devin) && gate_external(req,dev)=="" {
+        return choose_gate(dev,"devin_sweep",flags,s.account,gate_status(g,req,dev,s,floors,s.account).reason=="")
+    }
+    let ds=if dev.devin { gate_status(g,req,dev,s,floors,req.seat) } else { GateStatus { known:false } }
+    if req.devin && !req.boundary {
+        if !dev.devin { flags.push("needs_split");return choose_gate(empty,"none",flags,"",false) }
+        if ds.hard || !ds.known || ds.reason!="" { return choose_gate(empty,ds.reason,flags,"",false) }
+        return choose_gate(dev,"none",flags,ds.account,true)
+    }
+    if best<n {
+        if req.share && req.boundary && (req.family=="gpt" || req.family=="claude") && !g.low && dev.devin &&
+            dev.model==req.key && statuses[best].known && ds.known && ds.reason=="" && gate_stale(g,gate_reserve(g)).is_empty() {
+            if gate_headroom(g,native[best]) is .Some(x) && gate_headroom(g,dev) is .Some(y) && y>x+1e-9 {
+                return choose_gate(dev,"devin_share",flags,ds.account,true)
+            }
+        }
+        return choose_gate(native[best],if best==0 { "none" } else { cause.clone() },flags,statuses[best].account,statuses[best].known)
+    }
+    if n==0 { return choose_gate(empty,"none",flags,"",false) }
+    if dev.devin && ds.known && ds.reason=="" { return choose_gate(dev,cause,flags,ds.account,true) }
+    if soft<n && !dev.devin && !req.pin && !req.strict { return choose_gate(native[soft],cause,flags,statuses[soft].account,false) }
+    choose_gate(empty,cause,flags,"",false)
+}

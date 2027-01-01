@@ -1,0 +1,206 @@
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+reference 21 observations incl settings, raw backup, modes and rollback
+binary 21 observations incl settings, raw backup, modes and rollback
+public 21 observations incl settings, raw backup, modes and rollback
+
+----------------------------------------------------------------------
+Ran 81 tests in 25.392s
+
+OK
+
+--- routes_cases ---
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 45 checks, HTTP calls in scored pack 14
+blood 45 checks, HTTP calls in scored pack 14
+All seven installed routes and both context-pack paths matched
+
+--- session_cases ---
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+{'reports': 20, 'v9_ledger_setup': 2}
+test_child_cwd_within_foreign_worktree_is_not_billed_to_parent (tests.test_session_report.SessionReportTest.test_child_cwd_within_foreign_worktree_is_not_billed_to_parent) ... ok
+test_claude_deduplicates_fragments_and_includes_subagents_without_pricing (tests.test_session_report.SessionReportTest.test_claude_deduplicates_fragments_and_includes_subagents_without_pricing) ... ok
+test_human_outcome_on_harness_row_counts_in_report (tests.test_session_report.SessionReportTest.test_human_outcome_on_harness_row_counts_in_report) ... ok
+test_later_reuse_outside_match_window_does_not_bill_first_run (tests.test_session_report.SessionReportTest.test_later_reuse_outside_match_window_does_not_bill_first_run) ... ok
+test_missing_ambiguous_reused_company_collision_and_profile (tests.test_session_report.SessionReportTest.test_missing_ambiguous_reused_company_collision_and_profile) ... ok
+test_omp_metrics_include_agent_sessions_aux_requests_and_tool_starts (tests.test_session_report.SessionReportTest.test_omp_metrics_include_agent_sessions_aux_requests_and_tool_starts) ... ok
+test_only_activity_inside_orca_dispatch_counts_even_if_journal_continues (tests.test_session_report.SessionReportTest.test_only_activity_inside_orca_dispatch_counts_even_if_journal_continues) ... ok
+test_overdue_excludes_handoff_predecessor_but_not_unresolved_retry (tests.test_session_report.SessionReportTest.test_overdue_excludes_handoff_predecessor_but_not_unresolved_retry) ... ok
+test_overdue_unknown_counts_only_launches_older_than_one_day (tests.test_session_report.SessionReportTest.test_overdue_unknown_counts_only_launches_older_than_one_day) ... ok
+test_report_skips_bad_utf8_json_and_non_object_lines (tests.test_session_report.SessionReportTest.test_report_skips_bad_utf8_json_and_non_object_lines) ... ok
+test_report_skips_incomplete_dispatch_rows (tests.test_session_report.SessionReportTest.test_report_skips_incomplete_dispatch_rows) ... ok
+test_report_uses_replacement_as_final_outcome (tests.test_session_report.SessionReportTest.test_report_uses_replacement_as_final_outcome) ... ok
+test_review_and_test_rows_do_not_propose_outcomes (tests.test_session_report.SessionReportTest.test_review_and_test_rows_do_not_propose_outcomes) ... ok
+test_terminal_status_without_end_time_excludes_usage_and_time (tests.test_session_report.SessionReportTest.test_terminal_status_without_end_time_excludes_usage_and_time) ... ok
+test_unknown_orca_status_excludes_usage_and_counts_overdue_unknown (tests.test_session_report.SessionReportTest.test_unknown_orca_status_excludes_usage_and_counts_overdue_unknown) ... ok
+test_unpriced_omp_call_stays_na (tests.test_session_report.SessionReportTest.test_unpriced_omp_call_stays_na) ... ok
+test_writer_success_uses_only_final_writers_and_review_counts_conclusions (tests.test_session_report.SessionReportTest.test_writer_success_uses_only_final_writers_and_review_counts_conclusions) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 3.267s
+
+OK
+
+--- observer ---
+ok: built conductor.main -> /private/tmp/tmp8jfwhth0/bin/observer-check
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+empty 0 1 {"by_bot": {}, "devin_stale_credentials": [], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": false, "legacy_ledger_traces": 0, "until": "2027-01-01T04:32:01.082777+00:00"}
+missing 2 1 observer-check: cannot measure coverage: 'data'
+loop 2 2 observer-check: cannot measure coverage: Phoenix cursor did not advance
+traces 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+stale 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [1, 3], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+recovered 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+history 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [1, 2], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+blocked 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [2], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+newer 0 3 {"by_bot": {"agent": {"ledgered": 1, "native_traced": 1, "seen": 1, "traced": 1, "unwrapped_sessions": 0}}, "devin_stale_credentials": [], "from": "2026-12-31T04:32:01.082777+00:00", "journal_present": true, "legacy_ledger_traces": 1, "until": "2027-01-01T04:32:01.082777+00:00"}
+
+--- patch_cases ---
+ok: built conductor.main -> /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/rebuild-vf466crx/source/.scratch/standalone-2zlao0qs/patch-24f3ghfb/patches
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+matched 2000 seeded patches
+
+--- export_cases ---
+ok: built conductor.main -> /private/tmp/tmpop_btt4m/bin/ledger-span
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 23 rejected, 20 accepted but unsaved, 23 recovered, 23 skipped
+blood 23 rejected, 20 accepted but unsaved, 23 recovered, 23 skipped
+66 ordered payloads, checkpoints, file modes, drop logs and CLI matched in transport fixture
+
+--- compat-bin ---
+{
+  "passed": 42,
+  "groups": 7,
+  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/rebuild-vf466crx/source/.scratch/candidate-2bfqmhyp/toolkit/bin",
+  "python": "3.12.0",
+  "os": "Darwin",
+  "kernel": "27.2.0",
+  "machine": "arm64",
+  "cpus": 15
+}
+
+--- compat-native-bin ---
+{
+  "passed": 42,
+  "groups": 7,
+  "target": "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/.scratch/rebuild-vf466crx/source/.scratch/candidate-2bfqmhyp/toolkit/native-bin",
+  "python": "3.12.0",
+  "os": "Darwin",
+  "kernel": "27.2.0",
+  "machine": "arm64",
+  "cpus": 15
+}
+
+--- entrypoints ---
+help/error compatibility and native [38, 24, 38, 24]
+
+--- workflows ---
+compatibility 48 matched
+bin 48 matched
+native-bin 48 matched
+invalid argument refusals 24
+alias-guard exit 3 calls 0 state paths 0
+context-pack exit 2 calls 0 state paths 0
+disk-gc exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+dispatch exit 2 calls 0 state paths 0
+install-pre-push exit 3 calls 1 state paths 0
+install-claude-hooks exit 2 calls 0 state paths 0
+observer-run exit 2 calls 0 state paths 0
+route-decision exit 2 calls 0 state paths 0
+conductor-install exit 2 calls 0 state paths 0
+jev-ask exit 2 calls 0 state paths 0
+ledger-span exit 0 calls 0 state paths 2
+model-route exit 2 calls 0 state paths 2
+report-glue exit 0 calls 0 state paths 2
+reserve-override exit 0 calls 0 state paths 2
+observer-check exit 2 calls 0 state paths 2
+session-report exit 2 calls 0 state paths 2
+observer-scan exit 0 calls 0 state paths 2
+session-report exit 0 calls 0 state paths 2
+new-profile exit 2 calls 0 state paths 2
+new-profile exit 0 calls 0 state paths 2
+new-profile exit 0 calls 0 state paths 5
+new-profile exit 2 calls 0 state paths 5
+
+--- git_cases ---
+matched 2000 seeded patches
+clean 0
+missing base 2
+unknown revision 2
+missing worktree 2
+missing file 3
+malformed report 3
+schema precedence 2
+abbreviated flags 0
+unknown option 2
+missing option value 2
+tracked and untracked 2
+ordered findings ['test_moved_out_of_tests', 'skip_or_only_added', 'assertions_removed', 'skip_or_only_added', 'test_file_deleted', 'skip_or_only_added']
+staged 2
+committed 2
+whole-file fallback 2
+matched 14 CLI cases and index contents
+
+--- differential ---
+scope 61383 pairs plus 256 threaded calls
+report criteria 192
+hard limit and alert 1200 each
+routing 192
+ranking 1000
+policy 32
+ledger result preconditions 24
+JSON depth and session gaps 1000 each
+pack rendering 100
+observer aggregate 20
+malformed ABI refusals 7
+binary Git status 3000
+profile names 1000
+installer modes 128 plan checks 192
+SSH host parsing 10000
+dispatch route and error streams 399
+OTLP byte payloads 500
+
+--- health ---
+missing {'lines': 0, 'accepted': 0, 'first_pass_acceptance': None}
+launch {'lines': 1, 'accepted': 0, 'first_pass_acceptance': None}
+accepted {'lines': 2, 'accepted': 1, 'first_pass_acceptance': 1.0}
+send_back replacement {'lines': 3, 'accepted': 1, 'first_pass_acceptance': 0.5}
+mixed {'lines': 4, 'accepted': 1, 'first_pass_acceptance': 0.333}
+Jev agreement {'pairs': 1, 'agreement': 1.0} bad duration exit 2
+
+--- fault_cases ---
+complete paths 12 injected failures 113
+Git batch codec cases 7
+
+--- state_cases ---
+compatibility 11 ledger transitions matched
+bin 11 ledger transitions matched
+native-bin 11 ledger transitions matched
+
+--- launcher_cases ---
+relocated direct, symlink and runpy help matched without writes 24
+
+--- wrapper_control ---
+bin 9 installer, wrapper and recovery observations matched
+native-bin 9 installer, wrapper and recovery observations matched
+Verified exact native wrapper template and manifest digest ['alias-guard', 'context-pack', 'jev-ask', 'ledger-append', 'pick', 'policy-check', 'report-check']
+
+--- psdiag ---
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
+test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... ok
+test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... ok
+test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.205s
+
+OK
+test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ok
+test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... ok
+test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... ok
+test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 3.419s
+
+OK

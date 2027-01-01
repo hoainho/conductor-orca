@@ -1,0 +1,137 @@
+namespace conductor
+
+struct GChoice { selector:str="",pool:str="",model:str="",extra:str="",devin:bool=false }
+struct GateRequest {
+    key:str,role:str,family:str,current:str,task:str,boundary:bool,strict:bool,pin:bool,
+    limit:bool,model_error:bool,weekly:bool,failed:str,running:str,share:bool,devin:bool,
+    candidates:Vec<GChoice>,stopped:bool=false,seat:str="",admission:bool=false
+}
+fn gate_model(current:str,models:std.json.Value,family:str) -> str {
+    let part=model_part(current)
+    if models.get_view(part).is_some() && (family=="" || field(val(models,part),"family")==family) { return part }
+    let lanes:Vec<str>=if provider(current)=="devin" { ["devin","native"] } else { ["native","devin"] }
+    let fallback=""
+    for lane in lanes {
+        for key in keys(models) {
+            let m=val(models,key)
+            if field(m,lane)=="" || model_part(field(m,lane))!=part { continue }
+            if family=="" || field(m,"family")==family { return key.clone() }
+            if fallback=="" { fallback=key.clone() }
+        }
+    }
+    fallback
+}
+fn gate_request(c:Cli,rules:std.json.Value) -> GateRequest fails { Problem } {
+    let role=opt(c,"--role")
+    let family=opt(c,"--family")
+    let current=opt(c,"--current")
+    let name=provider(current)
+    let pin=c.opts.contains("--pin-current")
+    if (family=="minimax" || name=="minimax-code") && role!="chore" {
+        fail Problem { message:"MiniMax serves only chore, not $role (family $family, current $current)" }
+    }
+    let families=unique_sorted(keys(val(rules,"native_pool")))
+    if !families.contains(family) { fail Problem { message:"unknown family ${repr(family)} (expected one of ${std.text.join(families,", ")})" } }
+    let models=val(rules,"models")
+    let key=gate_model(current,models,family)
+    if key=="" { fail Problem { message:"current selector ${repr(current)} is not in the routing model table" } }
+    let m=val(models,key)
+    if field(m,"family")!=family { fail Problem { message:"current selector ${repr(current)} is family ${field(m,"family")}, not family $family" } }
+    let special=pin && role=="implement" && current=="openai-codex/gpt-6.3-astra:high"
+    let roles=strings(val(m,"roles"))
+    if m.get_view("roles").is_some() && !roles.contains(role) && !special { fail Problem { message:"$key serves only ${std.text.join(roles,", ")}, not $role" } }
+    let served=if name==provider(field(m,"native")) { field(m,"native") } else { field(m,"devin") }
+    if served=="" || name!=provider(served) || model_part(current)!=model_part(served) {
+        fail Problem { message:"current selector ${repr(current)} is not served by a known pool for $key" }
+    }
+    let fresh=val(m,"require_fresh_quota")
+    let strict=yes(fresh) || strings(fresh).contains(role) || (pin && route_truth(fresh))
+    let running=opt(c,"--running-credential")
+    let failed=opt(c,"--credential-id")
+    let weekly=c.opts.contains("--weekly-exhausted")
+    let limited=c.opts.contains("--rate-limited")
+    if running!="" && (num(parsed(running))<=0.0 || num(parsed(running))>=9007199254740992.0 || name!="devin" || (weekly && running!=failed) || limited) {
+        fail Problem { message:"running credential requires a Devin selector and must match any recorded weekly stop" }
+    }
+    if weekly && (name!="devin" || limited) { fail Problem { message:"weekly_exhausted requires a Devin selector, not a provider-wide rate limit" } }
+    let head=current.split(",")[0].clone()
+    let level=if head.contains(":") { after(head,locate(head,":")+1) } else { "" }
+    if level=="" { level=field(rules,"default_level"); if level=="" { level="high" } }
+    let tokens=val(parsed(object(["n",if opt(c,"--context-tokens")=="" { "0" } else { opt(c,"--context-tokens") }])),"n").as_i64() ?? 0
+    let choices=Vec.new<GChoice>()
+    for sel in model_chain(key,rules,level,tokens) {
+        let devin=provider(sel)=="devin"
+        if (pin && sel!=current) || (devin && c.opts.contains("--native-only")) { continue }
+        let k=gate_model(sel,models,"")
+        choices.push(GChoice { selector:sel.clone(),pool:provider(sel),model:k.clone(),devin,extra:if devin { "" } else { field(val(models,k),"bucket") } })
+    }
+    GateRequest { role,family,current,key,task:opt(c,"--task"),boundary:c.opts.contains("--boundary"),pin,strict,limit:limited,
+        model_error:c.opts.contains("--model-error"),weekly,failed,running,devin:name==field(rules,"fallback_pool"),
+        share:yes(val(rules,"devin_share")) && !c.opts.contains("--no-devin-share"),candidates:choices }
+}
+fn gate_rows(g:Gate,c:GChoice,a:Account) -> Vec<Account> {
+    if c.extra=="" { return [a.clone()] }
+    for row in gate_pool(g.r,c.extra).rows { if row.id==a.id { return [a.clone(),row.clone()] } }
+    []
+}
+fn row_limit(a:Account,reserve:f64,floor:f64,trigger:f64) -> str {
+    if a.used is .Some(v) && v>=trigger-1e-9 { return "window_5h" }
+    if a.left<=1e-9 || (if floor<reserve { a.left<=floor+1e-9 } else if a.name=="devin" { a.left<=reserve+1e-9 } else { a.left<reserve-1e-9 }) { return "weekly_reserve" }
+    ""
+}
+fn gate_hard(g:Gate,rows:Vec<Account>,reserve:f64,floors:std.json.Value) -> str {
+    let trigger=num(val(g.cfg,"window_5h_trigger"))
+    let shared=Vec.new<str>()
+    for a in rows {
+        let floor=val(floors,a.name).as_f64() ?? reserve
+        if a.label!="?" {
+            let reason=row_limit(a,reserve,floor,trigger)
+            if reason!="" { return reason }
+            continue
+        }
+        let usable=Vec.new<str>()
+        let why="weekly_reserve"
+        for member in g.r.source {
+            if !member.anon || member.name!=a.name { continue }
+            let problem=row_limit(member,reserve,floor,trigger)
+            if problem=="" { usable.push(member.id.clone()) }
+            if problem=="window_5h" { why="window_5h" }
+        }
+        if usable.is_empty() { return why }
+        if !shared.is_empty() && !intersects(shared,usable) { return "weekly_reserve" }
+        shared=usable
+    }
+    ""
+}
+fn gate_rotation(g:Gate,req:GateRequest) -> bool {
+    if req.candidates.is_empty() { return false }
+    for c in req.candidates {
+        for n in [c.pool.clone(),c.extra.clone()] {
+            if n=="" { continue }
+            let p=gate_pool(g.r,n)
+            if !gate_complete(g,p,false) { return false }
+            for a in p.rows {
+                let row=val(g.acct,ga_key(a))
+                if val(row,"budget").is_null() { return false }
+                if a.left<gate_reserve(g)-1e-9 || a.left<=1e-9 { continue }
+                if val(row,"consumed").is_null() || num(val(row,"consumed"))<num(val(row,"budget"))-1e-9 { return false }
+            }
+        }
+    }
+    true
+}
+fn gate_headroom(g:Gate,c:GChoice) -> Option<f64> {
+    let total:f64=0.0
+    for a in gate_pool(g.r,c.pool).rows {
+        let rows=gate_rows(g,c,a)
+        if rows.is_empty() || gate_hard(g,rows,gate_reserve(g),.Null)!="" { continue }
+        let left:f64=1e30
+        for row in rows {
+            let pace=val(g.acct,ga_key(row))
+            if val(pace,"budget").is_null() || val(pace,"consumed").is_null() { return .None }
+            left=std.f64.min(left,num(val(pace,"budget"))-num(val(pace,"consumed")))
+        }
+        total+=std.f64.max(0.0,left)
+    }
+    .Some(total)
+}

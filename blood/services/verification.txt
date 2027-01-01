@@ -1,0 +1,48 @@
+Both clean builds match for all 24 commands and launcher digests
+Native commands 20 hybrid commands ['disk-gc', 'dispatch', 'quota-gate', 'route-decision']
+pick 114.21 to 64.69 (-49.52 ms, -43.4%) 136.28 to 80.04 (-56.24 ms, -41.3%)
+alert-stub 66.05 to 24.05 (-42.00 ms, -63.6%) 80.39 to 31.40 (-48.99 ms, -60.9%)
+report 36.04 to 5.46 (-30.57 ms, -84.8%) 38.29 to 6.20 (-32.09 ms, -83.8%)
+report-git 342.89 to 53.64 (-289.25 ms, -84.4%) 354.56 to 59.09 (-295.46 ms, -83.3%)
+paired alert-stub 65.25 to 24.12 (-41.12 ms, -63.0%) 68.00 to 26.77 (-41.22 ms, -60.6%)
+paired alert-file 44.43 to 5.74 (-38.69 ms, -87.1%) 46.08 to 6.34 (-39.74 ms, -86.2%)
+paired gate-preview 55.39 to 43.86 (-11.53 ms, -20.8%) 56.76 to 46.24 (-10.52 ms, -18.5%)
+paired pick 105.77 to 60.53 (-45.24 ms, -42.8%) 108.25 to 61.67 (-46.57 ms, -43.0%)
+paired report 36.41 to 5.83 (-30.59 ms, -84.0%) 38.47 to 6.71 (-31.77 ms, -82.6%)
+paired report-wide 37.97 to 5.84 (-32.12 ms, -84.6%) 42.69 to 6.03 (-36.66 ms, -85.9%)
+paired report-many 89.32 to 6.04 (-83.28 ms, -93.2%) 90.36 to 6.52 (-83.85 ms, -92.8%)
+paths install-claude-hooks trial --remove 44.73 to 14.96 (-29.77 ms, -66.6%) 59.96 to 25.57 (-34.39 ms, -57.4%)
+paths observer-check --bot-root bad 61.51 to 5.49 (-56.02 ms, -91.1%) 64.23 to 6.46 (-57.77 ms, -89.9%)
+paths session-report --ledger empty.jsonl --omp-sessions empty --claude-projects empty --as-of 2026-11-24T00:00:00Z 39.90 to 5.46 (-34.44 ms, -86.3%) 41.22 to 6.44 (-34.77 ms, -84.4%)
+paths context-pack personal missing --task task.yaml 36.82 to 5.37 (-31.45 ms, -85.4%) 38.54 to 5.92 (-32.62 ms, -84.6%)
+paths policy-check --json 38.13 to 5.61 (-32.52 ms, -85.3%) 41.97 to 6.63 (-35.34 ms, -84.2%)
+paths observer-scan --seen absent --ledger absent --omp-sessions empty --claude-projects empty 60.12 to 5.43 (-54.69 ms, -91.0%) 62.25 to 6.48 (-55.76 ms, -89.6%)
+paths new-profile trial --bot Example --root ./other 26.35 to 5.14 (-21.21 ms, -80.5%) 26.76 to 5.48 (-21.28 ms, -79.5%)
+paths alias-guard absent trial 28.23 to 5.21 (-23.02 ms, -81.5%) 29.86 to 5.93 (-23.93 ms, -80.1%)
+paths install-pre-push trial --profile example 36.67 to 12.96 (-23.71 ms, -64.7%) 38.10 to 13.35 (-24.75 ms, -65.0%)
+paths ledger-append record.json 55.52 to 26.74 (-28.78 ms, -51.8%) 58.52 to 28.68 (-29.84 ms, -51.0%)
+paths reserve-override list 54.10 to 5.33 (-48.77 ms, -90.2%) 57.26 to 6.20 (-51.05 ms, -89.2%)
+paths ledger-span --ledger absent --results absent --state export.json --endpoint invalid 44.07 to 8.85 (-35.21 ms, -79.9%) 45.91 to 10.94 (-34.96 ms, -76.2%)
+paths jev-ask --questions missing 39.41 to 5.37 (-34.04 ms, -86.4%) 40.92 to 6.22 (-34.71 ms, -84.8%)
+installed report-check --help 39.01 to 9.98 (-29.04 ms, -74.4%) 39.93 to 10.39 (-29.54 ms, -74.0%)
+installed report-check worker-report.json task-spec.yaml 45.05 to 10.06 (-35.00 ms, -77.7%) 48.44 to 11.16 (-37.28 ms, -77.0%)
+installed policy-check --json 45.56 to 10.41 (-35.15 ms, -77.1%) 47.47 to 11.09 (-36.38 ms, -76.6%)
+installed pick personal implement --json 83.45 to 21.25 (-62.21 ms, -74.5%) 88.45 to 23.02 (-65.43 ms, -74.0%)
+installed ledger-append ledger-record.json 54.73 to 21.69 (-33.04 ms, -60.4%) 58.02 to 23.00 (-35.03 ms, -60.4%)
+installed jev-ask --questions {} 66.01 to 17.00 (-49.01 ms, -74.2%) 69.12 to 17.78 (-51.33 ms, -74.3%)
+installed context-pack recall unit --task spec --item 42 90.00 to 24.98 (-65.02 ms, -72.2%) 94.86 to 26.04 (-68.83 ms, -72.6%)
+service-cost report-glue 30.64 to 5.74 (-24.90 ms, -81.3%) 31.41 to 6.88 (-24.52 ms, -78.1%)
+service-cost observer-run 77.86 to 21.69 (-56.17 ms, -72.1%) 81.30 to 23.00 (-58.31 ms, -71.7%)
+service-cost conductor-install 88.66 to 38.32 (-50.34 ms, -56.8%) 95.54 to 44.61 (-50.93 ms, -53.3%)
+service-cost model-route 67.29 to 14.72 (-52.58 ms, -78.1%) 69.46 to 15.08 (-54.38 ms, -78.3%)
+default {'v9': 6, 'candidate': 6}
+foreground {'v9': 6, 'candidate': 6}
+disabled {'v9': 6, 'candidate': 6}
+release v9 {'ok': 1550, 'skipped': 1, 'FAIL': 3, 'ERROR': 1} candidate {'ok': 1214, 'skipped': 1, 'FAIL': 337, 'ERROR': 3} distinct changes 336
+account v9 {'ok': 1550, 'skipped': 1, 'FAIL': 3, 'ERROR': 1} candidate {'ok': 1550, 'skipped': 1, 'FAIL': 3, 'ERROR': 1} distinct changes 0
+Storage-only receipt checks 16 with three six-way races
+Installed trusted Python integrations 10 help paths per side without any shim 20
+Original raw edge differences ['collision', 'literal_backslash', 'unfinished_list', 'wrong_closer', 'unfinished_map', 'tab']
+direct exact YAML stderr 0 / 12, exact path order 0 / 16
+public exact YAML stderr 0 / 12, exact path order 0 / 16
+Checked hashes, stored outcomes, nearest-rank percentiles and counts. This does not replay commands.

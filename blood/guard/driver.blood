@@ -1,0 +1,14 @@
+namespace conductor
+// Test-only entrypoint. Never wired into the installed guard.
+fn flag_test(args:Vec<str>) -> Reply needs { std.sys.Env,std.sys.Fs,std.os.Libc,std.sys.Random,std.sys.Clock,Codec } {
+    try {
+        let v=parse_json(args[0])?
+        let op=field(v,"op")
+        let row=if op=="append" { append_flag(val(v,"row"))? }
+                 else { seen_action(op,field(v,"session"),strings(val(v,"keys")))? }
+        Reply { code:0, out:row.encode() }
+    } catch {
+        Problem { message }=>Reply { code:2,err:message },
+        std.os.Errno { code }=>Reply { code:2,err:"errno $code" }
+    }
+}
