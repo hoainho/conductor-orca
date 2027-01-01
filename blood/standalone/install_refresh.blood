@@ -51,9 +51,10 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     let work=index_discover(mark)?
     let query=Vec.filled<f64>(512,0.0)
     let model=index_model(term,mut query)?
+    let proof=source_receipt(mark,dir,ws,model,work)?
     index_provider_check(port,ws,model)?
     index_server_model(port,ws,model)?
-    let report=parsed(index_run(dir,work,port,ws,model,true,query,true,true)?)
+    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true)?)
     let hit=val(report,"nearest")
     if field(report,"recall_status")!="matched" || hit.is_null() { return .Null }
     parsed(object(["source",q(field(hit,"source")),"text",q(field(hit,"summary"))]))
