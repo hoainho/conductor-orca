@@ -1,0 +1,1267 @@
+{
+  "cases": {
+    "main-bytes-16777216-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.549,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777216,
+      "unchanged": true
+    },
+    "main-bytes-16777217-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.506,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777217,
+      "unchanged": true
+    },
+    "main-dense-512-lf": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.794,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220135,
+      "unchanged": true
+    },
+    "main-dense-512-tail": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.602,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 511,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220134,
+      "unchanged": true
+    },
+    "main-dense-513-lf": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.63,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 513,
+      "logical_lines": 513,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220565,
+      "unchanged": true
+    },
+    "main-dense-513-tail": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.6,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 513,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220564,
+      "unchanged": true
+    },
+    "main-dense-8192-lf": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 1.109,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529727,
+      "unchanged": true
+    },
+    "main-dense-8192-tail": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 1.083,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529726,
+      "unchanged": true
+    },
+    "main-dense-8193-lf": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 1.029,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530158,
+      "unchanged": true
+    },
+    "main-dense-8193-tail": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.979,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530157,
+      "unchanged": true
+    },
+    "main-dense-8194-lf": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.521,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530589,
+      "unchanged": true
+    },
+    "main-dense-8194-tail": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.515,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530588,
+      "unchanged": true
+    },
+    "main-foreign-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.737,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4111146,
+      "unchanged": true
+    },
+    "main-foreign-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.722,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4111145,
+      "unchanged": true
+    },
+    "main-foreign-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.751,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4111648,
+      "unchanged": true
+    },
+    "main-foreign-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.692,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4111647,
+      "unchanged": true
+    },
+    "main-foreign-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.512,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4112150,
+      "unchanged": true
+    },
+    "main-foreign-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.516,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4112149,
+      "unchanged": true
+    },
+    "main-repeat-8193-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.949,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3572216,
+      "unchanged": true
+    },
+    "main-repeat-8194-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.516,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3572652,
+      "unchanged": true
+    },
+    "main-sparse-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.567,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9558,
+      "unchanged": true
+    },
+    "main-sparse-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.539,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9557,
+      "unchanged": true
+    },
+    "main-sparse-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.492,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9559,
+      "unchanged": true
+    },
+    "main-sparse-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.521,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9558,
+      "unchanged": true
+    },
+    "main-sparse-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.516,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9560,
+      "unchanged": true
+    },
+    "main-sparse-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.483,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9559,
+      "unchanged": true
+    },
+    "v9-bytes-16777216-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.582,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777216,
+      "unchanged": true
+    },
+    "v9-bytes-16777217-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.531,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777217,
+      "unchanged": true
+    },
+    "v9-dense-512-lf": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.57,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220218,
+      "unchanged": true
+    },
+    "v9-dense-512-tail": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.585,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 511,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220217,
+      "unchanged": true
+    },
+    "v9-dense-513-lf": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.564,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 513,
+      "logical_lines": 513,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220648,
+      "unchanged": true
+    },
+    "v9-dense-513-tail": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.525,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 513,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220647,
+      "unchanged": true
+    },
+    "v9-dense-8192-lf": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.925,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529810,
+      "unchanged": true
+    },
+    "v9-dense-8192-tail": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.942,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529809,
+      "unchanged": true
+    },
+    "v9-dense-8193-lf": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.927,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530241,
+      "unchanged": true
+    },
+    "v9-dense-8193-tail": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.989,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530240,
+      "unchanged": true
+    },
+    "v9-dense-8194-lf": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.479,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530672,
+      "unchanged": true
+    },
+    "v9-dense-8194-tail": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.555,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530671,
+      "unchanged": true
+    },
+    "v9-foreign-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.669,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4094851,
+      "unchanged": true
+    },
+    "v9-foreign-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.648,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4094850,
+      "unchanged": true
+    },
+    "v9-foreign-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.706,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4095351,
+      "unchanged": true
+    },
+    "v9-foreign-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.688,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4095350,
+      "unchanged": true
+    },
+    "v9-foreign-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.545,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4095851,
+      "unchanged": true
+    },
+    "v9-foreign-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.587,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4095850,
+      "unchanged": true
+    },
+    "v9-repeat-8193-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.941,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3572299,
+      "unchanged": true
+    },
+    "v9-repeat-8194-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.501,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3572735,
+      "unchanged": true
+    },
+    "v9-sparse-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.488,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9641,
+      "unchanged": true
+    },
+    "v9-sparse-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.507,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9640,
+      "unchanged": true
+    },
+    "v9-sparse-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.534,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9642,
+      "unchanged": true
+    },
+    "v9-sparse-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.528,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9641,
+      "unchanged": true
+    },
+    "v9-sparse-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.518,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9643,
+      "unchanged": true
+    },
+    "v9-sparse-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.538,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9642,
+      "unchanged": true
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "network": "denied",
+  "old_writers": {
+    "main": {
+      "exact_output_suffix": true,
+      "invalid_lines": 1,
+      "lf_inserted": false,
+      "lines": 2,
+      "original_prefix": true,
+      "rc": 0
+    },
+    "v9": {
+      "exact_output_suffix": true,
+      "invalid_lines": 0,
+      "lf_inserted": true,
+      "lines": 3,
+      "original_prefix": true,
+      "rc": 0
+    }
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "f31f9a90d3adcfb2e8f15a79aecd9422094cd0e04b459df5b51969b869e31f4c",
+    "base_commit": "3098341a59d2b6a2170088ad27839026aba8deac",
+    "git_tree": "2133add669a9f1e54aa43879b2722523a1aa98ec",
+    "guide_sha256": "0140d8f060f0aadc1131bf24d281a54b87306ff712c42f86446aa9dcff06de4f",
+    "installer_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "948c1cdf76647764791af745f781a6850a997a48d1812021c5a030f4568707ca",
+    "provider_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+    "release_record_sha256": "deef1994f09ceac9c8183588006aa2e23688d8f91d4552b8f3341d2c17065b08",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "schema": {
+    "main": {
+      "authentic_rows_per_bank": 2,
+      "banks": [
+        "dense",
+        "foreign"
+      ],
+      "distinct_valid_per_bank": 8194,
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "source_unchanged": true
+    },
+    "v9": {
+      "authentic_rows_per_bank": 2,
+      "banks": [
+        "dense",
+        "foreign"
+      ],
+      "distinct_valid_per_bank": 8194,
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "source_unchanged": true
+    }
+  },
+  "verified": {
+    "bundle_archive_sha256": "f31f9a90d3adcfb2e8f15a79aecd9422094cd0e04b459df5b51969b869e31f4c",
+    "bundle_entries": 312,
+    "bundle_manifest_sha256": "948c1cdf76647764791af745f781a6850a997a48d1812021c5a030f4568707ca"
+  }
+}

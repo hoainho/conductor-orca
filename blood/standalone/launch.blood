@@ -74,12 +74,8 @@ fn installed(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sy
     if private_state { let _=Codec.mask(63) }
     let rest=args.slice(2,args.len())
     let project=try { parent_dir(std.sys.Fs.resolve(here)?) } catch { std.sys.IoError { .. }=>return Reply { code:3,err:"conductor-orca: cannot resolve installed project\n" } }
-    if tool=="context-pack" {
-        try { overlay=overlay.set("CONDUCTOR_INSTALLED_PROJECT",project)? }
-        catch { std.Malformed { .. }=>return Reply { code:3,err:"invalid installed project\n" } }
-    }
     let result=provide { std.sys.Env.Overlay(move overlay) } {
-        execute(tool,rest)
+        if tool=="context-pack" { pack_cli(rest,project) } else { execute(tool,rest) }
     }
     result
 }

@@ -89,7 +89,7 @@ fn valid_ledger_row(v: std.json.Value) -> bool needs { Codec } {
     true
 }
 struct History { current:std.json.Value = .Null, launch:std.json.Value = .Null, line:u64 = 0, duplicate:bool = false, skipped:u64 = 0 }
-fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool) -> History needs { Codec } {
+fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool, ordinary:bool=false) -> History needs { Codec } {
     let history = History {}
     let at = 0u64
     let number = 0u64
@@ -103,6 +103,9 @@ fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool) -> History needs { Cod
         if audit && !valid_ledger_row(row) { history.skipped += 1; continue }
         if !row.is_object() { continue }
         if run != "" && field(row,"run_id") == run && event_kind(row) == event_kind(v) {
+            // Historical main allowed multiple distinct notes for a run.
+            // Only identical stamped events are replays for these extensions.
+            if ordinary && canonical_json(row)!=canonical_json(v) { continue }
             history.duplicate = true
             if marker(v) != "result" { break }
         }
@@ -129,21 +132,28 @@ fn same_result(h: History, v: std.json.Value) -> bool fails { Problem } {
     if same { fail Problem { message:"replacing a final outcome requires new evidence" } }
     false
 }
-fn append_line(path: str, v: std.json.Value,project:str="") -> std.json.Value needs { std.sys.Fs, Codec, std.sys.Process } fails { std.sys.IoError, Problem } {
+fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) -> std.json.Value needs { std.sys.Fs, Codec, std.sys.Process } fails { std.sys.IoError, Problem } {
     std.sys.Fs.make_dir_all(parent_dir(absolute(path)))?
     let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.ReadWriteCreate,438)?
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.lock(fd,.Exclusive)?
     let buffer = std.bytes.Bytes.new()
-    while std.sys.Fs.read_some(fd,mut buffer)? != 0 {}
+    while std.sys.Fs.read_some(fd,mut buffer)? != 0 {
+        if project!="" && buffer.len()>16777216 { fail Problem { message:history_cap() } }
+    }
     let run = field(v,"run_id")
     if run != "" {
-        let h = scan_ledger(buffer,v,false)
+        let h = scan_ledger(buffer,v,false,ordinary)
         if marker(v) == "result" && same_result(h,v)? { return h.current.clone() }
         if h.duplicate { fail Problem { message:"duplicate, kept existing ${event_kind(v)} event for run $run" } }
     }
     let newline = if buffer.len() != 0 && buffer.byte(buffer.len()-1) != 10 { "\n" } else { "" }
-    std.sys.Fs.write_all(fd,"$newline${canonical_json(v)}\n")?
+    let entry="$newline${canonical_json(v)}\n"
+    if project!="" {
+        if buffer.len()+entry.len()>16777216 { fail Problem { message:history_cap() } }
+        let _=history_rows(buffer,true)?
+    }
+    std.sys.Fs.write_all(fd,entry)?
     std.sys.Fs.sync(fd,.Stable)?
     if project!="" { let _=index_kick(project) }
     v.clone()
@@ -154,7 +164,8 @@ fn append_record(path: str, record: std.json.Value) -> std.json.Value needs { Co
 }
 fn append_checked(path: str, record: std.json.Value,require:bool,legacy:bool=false) -> std.json.Value needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem,std.sys.IoError } {
     let v = parsed(update_json(record,["schema_version",default_value(record,"schema_version","1")]))
-    let errors = if legacy && history_plain(v) { validate(v,main_ledger_schema()) } else { validate(v,ledger_line_schema()) }
+    let ordinary=legacy && history_plain(v)
+    let errors = if ordinary { validate(v,main_ledger_schema()) } else { validate(v,ledger_line_schema()) }
     if marker(v) == "result" && (!valid_ledger_row(v) || field(v,"result_evidence") == "") {
         errors.push("result requires a dispatch, terminal run status, final outcome, and evidence reference")
     }
@@ -167,7 +178,7 @@ fn append_checked(path: str, record: std.json.Value,require:bool,legacy:bool=fal
             parsed(update_json(v,["policy_commit","null","playbook_version","null","model_roles_hash","null","flags",std.json.encode(flags)]))
         }
     }
-    append_line(path,stamped,history_project(path))?
+    append_line(path,stamped,history_project(path),ordinary && event_kind(v)!="run")?
 }
 fn iso_time(raw: str) -> str needs { Codec } {
     let s = raw.replace(" ","T")

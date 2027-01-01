@@ -1,0 +1,322 @@
+{
+  "before": "4a2777422a0c512a79ba81843d34bc1765f1bc29f8a096eb582abb8a81f36c57",
+  "after": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+  "scores": {
+    "original-five": {
+      "raw": {
+        "correct": 3,
+        "wrong": 2
+      },
+      "old": {
+        "correct": 3,
+        "wrong": 2
+      },
+      "new": {
+        "correct": 1,
+        "abstained": 4
+      }
+    },
+    "positive": {
+      "raw": {
+        "correct": 4,
+        "wrong": 2
+      },
+      "old": {
+        "correct": 4,
+        "wrong": 2
+      },
+      "new": {
+        "correct": 2,
+        "abstained": 4
+      }
+    },
+    "negative": {
+      "raw": {
+        "candidate_only": 3
+      },
+      "old": {
+        "wrong": 3
+      },
+      "new": {
+        "abstained": 3
+      }
+    },
+    "ambiguous": {
+      "raw": {
+        "candidate_only": 1
+      },
+      "old": {
+        "abstained": 1
+      },
+      "new": {
+        "abstained": 1
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": 0,
+      "query": "hoàn phí",
+      "want": 1,
+      "kind": "positive",
+      "raw": [
+        [
+          1,
+          0.6923578164596208
+        ],
+        [
+          2,
+          0.3981157753845266
+        ]
+      ],
+      "old": {
+        "cli": 1,
+        "pack": 1,
+        "status": "matched"
+      },
+      "new": {
+        "cli": 1,
+        "pack": 1,
+        "status": "matched"
+      }
+    },
+    {
+      "group": 0,
+      "query": "phục hồi dữ liệu",
+      "want": 2,
+      "kind": "positive",
+      "raw": [
+        [
+          1,
+          0.5576208249279293
+        ],
+        [
+          2,
+          0.48728351874100184
+        ]
+      ],
+      "old": {
+        "cli": 1,
+        "pack": 1,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 1,
+      "query": "appliance repair",
+      "want": 1,
+      "kind": "positive",
+      "raw": [
+        [
+          2,
+          0.39387509734425197
+        ],
+        [
+          3,
+          0.35951941277859545
+        ],
+        [
+          1,
+          0.2836472014662976
+        ]
+      ],
+      "old": {
+        "cli": 2,
+        "pack": 2,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 1,
+      "query": "rail travel",
+      "want": 2,
+      "kind": "positive",
+      "raw": [
+        [
+          2,
+          0.6122275920896342
+        ],
+        [
+          3,
+          0.44289209031350874
+        ],
+        [
+          1,
+          0.24120531969200298
+        ]
+      ],
+      "old": {
+        "cli": 2,
+        "pack": 2,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 1,
+      "query": "drinking quality",
+      "want": 3,
+      "kind": "positive",
+      "raw": [
+        [
+          3,
+          0.6420329681115569
+        ],
+        [
+          1,
+          0.38644552414904754
+        ],
+        [
+          2,
+          0.2731290915835487
+        ]
+      ],
+      "old": {
+        "cli": 3,
+        "pack": 3,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 2,
+      "query": "marigold velvet",
+      "want": null,
+      "kind": "negative",
+      "raw": [
+        [
+          1,
+          0.4320162176128547
+        ]
+      ],
+      "old": {
+        "cli": 1,
+        "pack": 1,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 2,
+      "query": "ocean navigation",
+      "want": null,
+      "kind": "negative",
+      "raw": [
+        [
+          1,
+          0.4385816465562026
+        ]
+      ],
+      "old": {
+        "cli": 1,
+        "pack": 1,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 3,
+      "query": "marigold velvet",
+      "want": null,
+      "kind": "negative",
+      "raw": [
+        [
+          2,
+          0.4320162176128547
+        ],
+        [
+          1,
+          0.02580359464039328
+        ]
+      ],
+      "old": {
+        "cli": 2,
+        "pack": 2,
+        "status": "matched"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "no_informative_match"
+      }
+    },
+    {
+      "group": 3,
+      "query": "repair cracked pottery",
+      "want": 2,
+      "kind": "positive",
+      "raw": [
+        [
+          2,
+          0.952830730390953
+        ],
+        [
+          1,
+          0.1616181152278292
+        ]
+      ],
+      "old": {
+        "cli": 2,
+        "pack": 2,
+        "status": "matched"
+      },
+      "new": {
+        "cli": 2,
+        "pack": 2,
+        "status": "matched"
+      }
+    },
+    {
+      "group": 3,
+      "query": "accepted task",
+      "want": null,
+      "kind": "ambiguous",
+      "raw": [
+        [
+          1,
+          0.5956494824278128
+        ],
+        [
+          2,
+          0.1735928917965368
+        ]
+      ],
+      "old": {
+        "cli": null,
+        "pack": null,
+        "status": "ambiguous"
+      },
+      "new": {
+        "cli": null,
+        "pack": null,
+        "status": "ambiguous"
+      }
+    }
+  ]
+}

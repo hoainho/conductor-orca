@@ -1,0 +1,1267 @@
+{
+  "cases": {
+    "main-bytes-16777216-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.58,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777216,
+      "unchanged": true
+    },
+    "main-bytes-16777217-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.525,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777217,
+      "unchanged": true
+    },
+    "main-dense-512-lf": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.83,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220135,
+      "unchanged": true
+    },
+    "main-dense-512-tail": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.418,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 511,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220134,
+      "unchanged": true
+    },
+    "main-dense-513-lf": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.434,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 513,
+      "logical_lines": 513,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220565,
+      "unchanged": true
+    },
+    "main-dense-513-tail": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.423,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 512,
+      "logical_lines": 513,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220564,
+      "unchanged": true
+    },
+    "main-dense-8192-lf": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.431,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529727,
+      "unchanged": true
+    },
+    "main-dense-8192-tail": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.433,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529726,
+      "unchanged": true
+    },
+    "main-dense-8193-lf": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.433,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530158,
+      "unchanged": true
+    },
+    "main-dense-8193-tail": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.439,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530157,
+      "unchanged": true
+    },
+    "main-dense-8194-lf": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.413,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530589,
+      "unchanged": true
+    },
+    "main-dense-8194-tail": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.411,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530588,
+      "unchanged": true
+    },
+    "main-foreign-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.449,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4111146,
+      "unchanged": true
+    },
+    "main-foreign-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.442,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4111145,
+      "unchanged": true
+    },
+    "main-foreign-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.416,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4111648,
+      "unchanged": true
+    },
+    "main-foreign-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.442,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4111647,
+      "unchanged": true
+    },
+    "main-foreign-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.403,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4112150,
+      "unchanged": true
+    },
+    "main-foreign-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.432,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4112149,
+      "unchanged": true
+    },
+    "main-repeat-8193-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.814,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3572216,
+      "unchanged": true
+    },
+    "main-repeat-8194-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.574,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3572652,
+      "unchanged": true
+    },
+    "main-sparse-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.417,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9558,
+      "unchanged": true
+    },
+    "main-sparse-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.388,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9557,
+      "unchanged": true
+    },
+    "main-sparse-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.407,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9559,
+      "unchanged": true
+    },
+    "main-sparse-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.416,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9558,
+      "unchanged": true
+    },
+    "main-sparse-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.403,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9560,
+      "unchanged": true
+    },
+    "main-sparse-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.412,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9559,
+      "unchanged": true
+    },
+    "v9-bytes-16777216-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.699,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777216,
+      "unchanged": true
+    },
+    "v9-bytes-16777217-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.69,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 2,
+      "logical_lines": 3,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 16777217,
+      "unchanged": true
+    },
+    "v9-dense-512-lf": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.587,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 512,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220218,
+      "unchanged": true
+    },
+    "v9-dense-512-tail": {
+      "distinct_in_scope": 512,
+      "elapsed_s": 0.583,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 511,
+      "logical_lines": 512,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 512,
+      "result": "pass",
+      "size": 220217,
+      "unchanged": true
+    },
+    "v9-dense-513-lf": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.593,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 513,
+      "logical_lines": 513,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220648,
+      "unchanged": true
+    },
+    "v9-dense-513-tail": {
+      "distinct_in_scope": 513,
+      "elapsed_s": 0.57,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 512,
+      "logical_lines": 513,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 513,
+      "result": "pass",
+      "size": 220647,
+      "unchanged": true
+    },
+    "v9-dense-8192-lf": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.59,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529810,
+      "unchanged": true
+    },
+    "v9-dense-8192-tail": {
+      "distinct_in_scope": 8192,
+      "elapsed_s": 0.58,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 3529809,
+      "unchanged": true
+    },
+    "v9-dense-8193-lf": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.595,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530241,
+      "unchanged": true
+    },
+    "v9-dense-8193-tail": {
+      "distinct_in_scope": 8193,
+      "elapsed_s": 0.584,
+      "expected": "eligible_limit",
+      "install": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "more than 512 eligible summaries; leave installation unchanged and request a larger batch migration",
+        "observation": "eligible_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3530240,
+      "unchanged": true
+    },
+    "v9-dense-8194-lf": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.554,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530672,
+      "unchanged": true
+    },
+    "v9-dense-8194-tail": {
+      "distinct_in_scope": 8194,
+      "elapsed_s": 0.601,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3530671,
+      "unchanged": true
+    },
+    "v9-foreign-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.598,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4094851,
+      "unchanged": true
+    },
+    "v9-foreign-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.582,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8192,
+      "result": "pass",
+      "size": 4094850,
+      "unchanged": true
+    },
+    "v9-foreign-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.57,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4095351,
+      "unchanged": true
+    },
+    "v9-foreign-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.551,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 4095350,
+      "unchanged": true
+    },
+    "v9-foreign-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.658,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4095851,
+      "unchanged": true
+    },
+    "v9-foreign-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.649,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 4095850,
+      "unchanged": true
+    },
+    "v9-repeat-8193-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 1.11,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 8193,
+      "result": "pass",
+      "size": 3572299,
+      "unchanged": true
+    },
+    "v9-repeat-8194-tail": {
+      "distinct_in_scope": 2,
+      "elapsed_s": 0.63,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 8194,
+      "result": "pass",
+      "size": 3572735,
+      "unchanged": true
+    },
+    "v9-sparse-8192-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.549,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9641,
+      "unchanged": true
+    },
+    "v9-sparse-8192-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.532,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8191,
+      "logical_lines": 8192,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9640,
+      "unchanged": true
+    },
+    "v9-sparse-8193-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.513,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9642,
+      "unchanged": true
+    },
+    "v9-sparse-8193-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.531,
+      "expected": "requires_service",
+      "install": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "lf": 8192,
+      "logical_lines": 8193,
+      "plan": {
+        "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+        "observation": "requires_service",
+        "rc": 3,
+        "verdict": "missing_prerequisite"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9641,
+      "unchanged": true
+    },
+    "v9-sparse-8194-lf": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.576,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8194,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9643,
+      "unchanged": true
+    },
+    "v9-sparse-8194-tail": {
+      "distinct_in_scope": 3,
+      "elapsed_s": 0.608,
+      "expected": "reader_limit",
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "lf": 8193,
+      "logical_lines": 8194,
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "observation": "reader_limit",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "records": 3,
+      "result": "pass",
+      "size": 9642,
+      "unchanged": true
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "network": "denied",
+  "old_writers": {
+    "main": {
+      "exact_output_suffix": true,
+      "invalid_lines": 1,
+      "lf_inserted": false,
+      "lines": 2,
+      "original_prefix": true,
+      "rc": 0
+    },
+    "v9": {
+      "exact_output_suffix": true,
+      "invalid_lines": 0,
+      "lf_inserted": true,
+      "lines": 3,
+      "original_prefix": true,
+      "rc": 0
+    }
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "base_commit": "4ccf502dd8efea161ee434bd1cf34797230ec6c5",
+    "git_tree": "08fb45fc3d0f540fd851b2b74aec29594a14ea90",
+    "guide_sha256": "088f96ba010cf2d0935df27a82cc15f7e1cdb3e0ae2242076f270530898d0404",
+    "installer_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18",
+    "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "release_record_sha256": "0bb9eafad3705c1ab5a782b693c5c465f3609663650b2f9e708a860267bde3f2",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "schema": {
+    "main": {
+      "authentic_rows_per_bank": 2,
+      "banks": [
+        "dense",
+        "foreign"
+      ],
+      "distinct_valid_per_bank": 8194,
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "source_unchanged": true
+    },
+    "v9": {
+      "authentic_rows_per_bank": 2,
+      "banks": [
+        "dense",
+        "foreign"
+      ],
+      "distinct_valid_per_bank": 8194,
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "source_unchanged": true
+    }
+  },
+  "verified": {
+    "bundle_archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "bundle_entries": 305,
+    "bundle_manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18"
+  }
+}

@@ -1,0 +1,2084 @@
+{
+  "cases": {
+    "main-8191-lf": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "ready",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "0e2b8edc1829bce059800f245d1e1b76e2e779522d696c3354534a311f24a792",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8191,
+      "lines": 8191,
+      "lines_after": 8192,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "main-8191-no-lf": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "ready",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "0e2b8edc1829bce059800f245d1e1b76e2e779522d696c3354534a311f24a792",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8190,
+      "lines": 8191,
+      "lines_after": 8192,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "main-8192-lf": {
+      "after_append": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "over",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "e26a0a1c80ac374986b3c512a1901be06ee9daae9a7ddb32b23814828181fed4",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8192,
+      "lines": 8192,
+      "lines_after": 8193,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ],
+        "after_restart": [
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "main-8192-no-lf": {
+      "after_append": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "over",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "e26a0a1c80ac374986b3c512a1901be06ee9daae9a7ddb32b23814828181fed4",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8191,
+      "lines": 8192,
+      "lines_after": 8193,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ],
+        "after_restart": [
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "main-8193-lf": {
+      "historical_records": 3,
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8193,
+      "lines": 8193,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "main-8193-no-lf": {
+      "errors": [
+        {
+          "error": "accepted over 8192 logical lines",
+          "line": 32
+        }
+      ],
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8192,
+      "lines": 8193,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "fail",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "umask": "0o77"
+    },
+    "main-offline-writer": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 3,
+          "error": null,
+          "failed": 0,
+          "indexed": 3,
+          "pending": 1,
+          "pending_task_records": 1,
+          "rc": 1,
+          "server_check": "vsearch",
+          "verdict": "attention"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 3,
+          "error": null,
+          "failed": 0,
+          "indexed": 3,
+          "pending": 1,
+          "pending_task_records": 1,
+          "rc": 1,
+          "server_check": "vsearch",
+          "verdict": "attention"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "pending",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "96edd284c965f041a15fa0010a6386b62d6f9153aa3322fb1a43a6d4a4e27592",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 3,
+      "lines": 3,
+      "lines_after": 4,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "v9-8191-lf": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "ready",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "5cb90442c18f93b9f0e570ab3b9c8060742f2f6beb84eb9060e77891544941ee",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8191,
+      "lines": 8191,
+      "lines_after": 8192,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "v9-8191-no-lf": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 4,
+          "error": null,
+          "failed": 0,
+          "indexed": 4,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "server_check": "vsearch",
+          "verdict": "ready"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {},
+          "rc": 0,
+          "verdict": "pass"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "ready",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "5cb90442c18f93b9f0e570ab3b9c8060742f2f6beb84eb9060e77891544941ee",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8190,
+      "lines": 8191,
+      "lines_after": 8192,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "v9-8192-lf": {
+      "after_append": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "over",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "78776986b6cf389c6dd327969e69d2d921c0932f0ff67311973554e6852cf1ac",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8192,
+      "lines": 8192,
+      "lines_after": 8193,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ],
+        "after_restart": [
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "v9-8192-no-lf": {
+      "after_append": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "over",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "78776986b6cf389c6dd327969e69d2d921c0932f0ff67311973554e6852cf1ac",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8191,
+      "lines": 8192,
+      "lines_after": 8193,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ],
+        "after_restart": [
+          {
+            "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+            "rc": 2,
+            "verdict": "refused"
+          }
+        ]
+      },
+      "umask": "0o77"
+    },
+    "v9-8193-lf": {
+      "historical_records": 3,
+      "install": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8193,
+      "lines": 8193,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "v9-8193-no-lf": {
+      "errors": [
+        {
+          "error": "accepted over 8192 logical lines",
+          "line": 32
+        }
+      ],
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 8192,
+      "lines": 8193,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "fail",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "umask": "0o77"
+    },
+    "v9-offline-writer": {
+      "after_append": {
+        "status": {
+          "eligible": 4,
+          "embedded": 3,
+          "error": null,
+          "failed": 0,
+          "indexed": 3,
+          "pending": 1,
+          "pending_task_records": 1,
+          "rc": 1,
+          "server_check": "vsearch",
+          "verdict": "attention"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "after_restart": {
+        "status": {
+          "eligible": 4,
+          "embedded": 3,
+          "error": null,
+          "failed": 0,
+          "indexed": 3,
+          "pending": 1,
+          "pending_task_records": 1,
+          "rc": 1,
+          "server_check": "vsearch",
+          "verdict": "attention"
+        },
+        "verify": {
+          "error": null,
+          "failed_checks": {
+            "nano_brain": "Check conductor-install plan --status and rerun install to resume local indexing"
+          },
+          "rc": 1,
+          "verdict": "fail"
+        }
+      },
+      "append_rc": 0,
+      "backup_links": 7,
+      "bytes_retained": true,
+      "exact_last_write_after_rollback": true,
+      "exact_rollback": true,
+      "expected_health": "pending",
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "historical_records": 3,
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        }
+      ],
+      "install": {
+        "eligible": 3,
+        "embedded": 3,
+        "error": null,
+        "failed": 0,
+        "indexed": 3,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "vsearch",
+        "verdict": "installed"
+      },
+      "last_write_sha256": "c180c8b797787fba4deac865fc480bb7d97a129160c9dde92ea4b47ae4448325",
+      "legacy_rows_without_memory_summary": 2,
+      "lf": 3,
+      "lines": 3,
+      "lines_after": 4,
+      "native_launcher_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "eligible": 3,
+        "embedded": 0,
+        "error": null,
+        "failed": 0,
+        "indexed": 0,
+        "pending": 3,
+        "pending_task_records": 1,
+        "rc": 0,
+        "server_check": "unverified",
+        "verdict": "planned"
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "rollback": {
+        "error": null,
+        "rc": 0,
+        "verdict": "rolled_back"
+      },
+      "rollback_plan": {
+        "error": null,
+        "rc": 0,
+        "verdict": "planned"
+      },
+      "status_reads": {
+        "after_append": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          }
+        ],
+        "after_restart": [
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          },
+          {
+            "eligible": 4,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 1,
+            "pending_task_records": 1,
+            "rc": 1,
+            "server_check": "vsearch",
+            "verdict": "attention"
+          }
+        ]
+      },
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "base_commit": "4ccf502dd8efea161ee434bd1cf34797230ec6c5",
+    "git_tree": "08fb45fc3d0f540fd851b2b74aec29594a14ea90",
+    "guide_sha256": "088f96ba010cf2d0935df27a82cc15f7e1cdb3e0ae2242076f270530898d0404",
+    "installer_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18",
+    "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+    "release_record_sha256": "0bb9eafad3705c1ab5a782b693c5c465f3609663650b2f9e708a860267bde3f2",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "services": {
+    "main": {
+      "active_provider": "ollama",
+      "distinct_ports": true,
+      "mode": "queue",
+      "nanobrain": "v2026.12.1504",
+      "pg_status": "healthy",
+      "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "queue_capacity": 10000,
+      "restart_stopped": true,
+      "stopped": true
+    },
+    "v9": {
+      "active_provider": "ollama",
+      "distinct_ports": true,
+      "mode": "queue",
+      "nanobrain": "v2026.12.1504",
+      "pg_status": "healthy",
+      "provider_sha256": "9c68556ed78620fedac798b9a37480b1ca4296e4077a7e17de80d22b5c7decbb",
+      "queue_capacity": 10000,
+      "restart_stopped": true,
+      "stopped": true
+    }
+  },
+  "verified": {
+    "bundle_archive_sha256": "45610d02d1ab50f2a02eb34fa09f5cca85f3b54a930f2f5b0b7bc73a2400362a",
+    "bundle_entries": 305,
+    "bundle_manifest_sha256": "c2f383a1868e1e5f460631ece7b9d617255f5d85330fddaeef25d182f8222f18"
+  }
+}

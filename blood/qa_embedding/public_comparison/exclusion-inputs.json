@@ -1,0 +1,21 @@
+[
+  {
+    "tasks": [
+      "Organize a large summer exhibition for local artists without sculpture",
+      "Organize a large summer exhibition for local artists without photography"
+    ],
+    "queries": ["summer exhibition without photography", "summer exhibition without sculpture"]
+  },
+  {
+    "tasks": ["Organize a large summer exhibition for local artists without photography"],
+    "queries": ["summer exhibition without photography", "summer without photography"]
+  },
+  {
+    "tasks": ["Organize a large summer exhibition for local artists without sculpture"],
+    "queries": ["summer exhibition without photography", "summer exhibition without sculpture"]
+  },
+  {
+    "tasks": ["Organize a summer exhibition without sculpture", "Organize a summer exhibition without photography"],
+    "queries": ["summer exhibition without photography", "summer exhibition without sculpture"]
+  }
+]

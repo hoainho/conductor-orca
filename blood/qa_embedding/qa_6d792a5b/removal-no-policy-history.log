@@ -1,0 +1,23 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.caAtCfy8/nano-brain: OK
+verified_payload_files 311
+private_ports 50726 50727
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_6d792a5b/run.py", line 57, in <module>
+    runpy.run_path(str(directory/(suite+'.py')),run_name='__main__')
+  File "<frozen runpy>", line 286, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_6d792a5b/removal.py", line 94, in <module>
+    main(run)
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_1f1ed3a0/helpers.py", line 43, in main
+    data=run(fx)
+         ^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_6d792a5b/removal.py", line 38, in run
+    p.append(row(1))
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/cases.py", line 58, in append
+    self.lab.command(self.base / 'bin/ledger-append', self.path / 'input.json',
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 82, in command
+    raise RuntimeError(str(args[0]), proc.returncode, proc.stderr[:600], proc.stdout[:300])
+RuntimeError: ('/private/tmp/cbnb.caAtCfy8/removal-main/.conductor-orca/bin/ledger-append', 2, 'ledger-append: cannot resolve policy git commit: fatal: not a git repository (or any of the parent directories): .git\n', '')

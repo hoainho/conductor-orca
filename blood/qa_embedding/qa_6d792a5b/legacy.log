@@ -1,0 +1,11 @@
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.O4H1EbgZ/nano-brain: OK
+verified_payload_files 311
+private_ports 56812 56813
+prior_install 0
+plan 2
+upgrade 2
+repeat 2
+verify 1
+dedup 2

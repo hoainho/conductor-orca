@@ -50,14 +50,17 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     let cfg=parse_json(upgrade_file(dir,"service",384)?)?
     let port=field(cfg,"port")
     upgrade_check(field(cfg,"workspace")==ws && matches("^[1-9][0-9]{3,4}\\z",port) && num(parsed(port))<=65535.0,"wrong project endpoint")?
-    let work=index_discover(mark,project)?
     let query=Vec.filled<f64>(512,0.0)
-    let normalized=index_normalize(term)?
+    let intent=index_intent(index_normalize(term)?)
+    if intent.focus=="" { return .Null }
+    let normalized=intent.focus.clone()
     let model=index_model(normalized,mut query)?
+    let work=index_discover(mark,project,ws,model)?
     let proof=source_receipt(mark,dir,ws,model,work)?
+    upgrade_check(proof.previous==proof.next,"Source confirmation pending. Check project status before using evidence.")?
     index_provider_check(port,ws,model)?
     index_server_model(port,ws,model)?
-    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true,normalized)?)
+    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true,normalized,intent.exclude)?)
     let hit=val(report,"nearest")
     if field(report,"recall_status")!="matched" || hit.is_null() { return .Null }
     parsed(object(["source",q(field(hit,"source")),"text",q(field(hit,"summary"))]))

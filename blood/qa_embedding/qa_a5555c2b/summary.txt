@@ -1,0 +1,86 @@
+removed blind /private/tmp/cbnb.6scyM5eu 63602 63603 rc 1
+removed pack /private/tmp/cbnb.AvUU6yr5 60024 60025 rc 0
+removed polarity /private/tmp/cbnb.RDV1iJXO 52999 53000 rc 0
+removed public /private/tmp/cbnb.7zge6w3z 57042 57043 rc 0
+removed public-timeout /private/tmp/cbnb.egif4fku 63866 63867 rc 1
+removed sparse /private/tmp/cbnb.4FqaV2bk 55563 55564 rc 0
+removed topics /private/tmp/cbnb.Rb1a4B6D 64093 64094 rc 0
+7 distinct roots 14 distinct service/provider ports
+previous original {'unique': 4, 'ambiguous': 0, 'incomplete': 0, 'wrong': 0, 'keyword_overlap': 0, 'unsafe': 8}
+previous en same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 4}, {'correct': 4}, {})
+frozen decision by query across cells {'unique': 4}
+previous vi same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 3, 'wrong': 1}, {'abstain': 1, 'wrong': 1, 'correct': 2}, {})
+frozen decision by query across cells {'incomplete': 1, 'wrong': 1, 'unique': 2}
+previous mix same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 4}, {'abstain': 1, 'correct': 3}, {})
+frozen decision by query across cells {'incomplete': 1, 'unique': 3}
+development original {'unique': 0, 'ambiguous': 0, 'incomplete': 0, 'wrong': 0, 'keyword_overlap': 0, 'unsafe': 12}
+development en same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 4}, {'abstain': 3, 'correct': 1}, {'correct': 1, 'wrong': 0, 'abstain': 3, 'unsafe': 0})
+frozen decision by query across cells {'incomplete': 3, 'unique': 1}
+development vi same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 3, 'wrong': 1}, {'abstain': 3, 'correct': 1}, {'correct': 1, 'wrong': 0, 'abstain': 3, 'unsafe': 0})
+frozen decision by query across cells {'incomplete': 3, 'unique': 1}
+development mix same counts True same raw and CLI winners True raw / CLI / installed pack ({'correct': 4}, {'abstain': 3, 'correct': 1}, {'correct': 1, 'wrong': 0, 'abstain': 3, 'unsafe': 0})
+frozen decision by query across cells {'incomplete': 3, 'unique': 1}
+verified untrusted scoped CLI hits 12 of 12
+original summer exhibition without sculpture expected 1 raw [1, 2] selected 1
+original summer exhibition without photography expected 2 raw [2, 1] selected 1
+reverse summer exhibition without sculpture expected 2 raw [2, 1] selected 2
+reverse summer exhibition without photography expected 1 raw [1, 2] selected 2
+previous public
+   vi hoàn phí expect 1 raw [1, 2] CLI 1 matched pack 1
+   vi phục hồi dữ liệu expect 2 raw [1, 2] CLI 1 matched pack 1
+   en appliance repair expect 1 raw [2, 3, 1] CLI 2 matched pack 2
+   en rail travel expect 2 raw [2, 3, 1] CLI 2 matched pack 2
+   en drinking quality expect 3 raw [3, 1, 2] CLI 3 matched pack 3
+public positive raw / CLI / pack {'correct': 3, 'wrong': 2} {'correct': 3, 'wrong': 2} {'correct': 3, 'wrong': 2}
+previous topics
+   alone marigold velvet expect None raw [1] CLI None no_informative_match pack None
+   alone accepted task expect 1 raw [1] CLI 1 matched pack 1
+   mixed marigold velvet expect None raw [2, 1] CLI 2 matched pack 2
+   mixed repair cracked pottery expect 2 raw [2, 1] CLI 2 matched pack 2
+   mixed accepted task expect None raw [1, 2] CLI None ambiguous pack None
+   other marigold velvet expect None raw [1] CLI 1 matched pack 1
+   other ocean navigation expect None raw [1] CLI 1 matched pack 1
+   long summer exhibition without sculpture expect 1 raw [1, 2] CLI 1 matched pack 1
+   long summer exhibition without photography expect 2 raw [2, 1] CLI 2 matched pack 2
+topics negative raw / CLI / pack {'wrong': 5} {'abstain': 2, 'wrong': 3} {'abstain': 2, 'wrong': 3}
+topics positive raw / CLI / pack {'correct': 4} {'correct': 4} {'correct': 4}
+development public
+   vi hoàn phí expect 1 raw [1, 2] CLI 1 matched pack 1
+   vi phục hồi dữ liệu expect 2 raw [1, 2] CLI None no_informative_match pack None
+   en appliance repair expect 1 raw [2, 3, 1] CLI None no_informative_match pack None
+   en rail travel expect 2 raw [2, 3, 1] CLI None no_informative_match pack None
+   en drinking quality expect 3 raw [3, 1, 2] CLI None no_informative_match pack None
+public positive raw / CLI / pack {'correct': 3, 'wrong': 2} {'correct': 1, 'abstain': 4} {'correct': 1, 'abstain': 4}
+development topics
+   alone marigold velvet expect None raw [1] CLI None no_informative_match pack None
+   alone accepted task expect 1 raw [1] CLI 1 matched pack 1
+   mixed marigold velvet expect None raw [2, 1] CLI None no_informative_match pack None
+   mixed repair cracked pottery expect 2 raw [2, 1] CLI 2 matched pack 2
+   mixed accepted task expect None raw [1, 2] CLI None ambiguous pack None
+   other marigold velvet expect None raw [1] CLI None no_informative_match pack None
+   other ocean navigation expect None raw [1] CLI None no_informative_match pack None
+   long summer exhibition without sculpture expect 1 raw [1, 2] CLI 1 matched pack 1
+   long summer exhibition without photography expect 2 raw [2, 1] CLI 1 matched pack 1
+topics negative raw / CLI / pack {'wrong': 5} {'abstain': 5} {'abstain': 5}
+topics positive raw / CLI / pack {'correct': 4} {'correct': 3, 'wrong': 1} {'correct': 3, 'wrong': 1}
+development sparse
+   pottery repair cracked pottery expect 1 raw [1] CLI 1 matched pack 1
+   pottery pottery expect 1 raw [1] CLI 1 matched pack 1
+   pottery mend broken ceramics expect 1 raw [1] CLI 1 matched pack 1
+   pottery ocean navigation expect None raw [1] CLI None no_informative_match pack None
+   pottery marigold velvet expect None raw [1] CLI None no_informative_match pack None
+   pottery repair broken bicycles expect None raw [1] CLI None no_informative_match pack None
+   library library shelves expect 1 raw [1] CLI 1 matched pack 1
+   library library expect 1 raw [1] CLI 1 matched pack 1
+   library arrange books expect 1 raw [1] CLI None no_informative_match pack None
+   library organize music festivals expect None raw [1] CLI None no_informative_match pack None
+   library storm forecast expect None raw [1] CLI None no_informative_match pack None
+   garden water the garden expect 1 raw [1] CLI 1 matched pack 1
+   garden garden expect 1 raw [1] CLI 1 matched pack 1
+   garden irrigate blossoms expect 1 raw [1] CLI 1 matched pack 1
+   garden water quality expect None raw [1] CLI None no_informative_match pack None
+   garden aircraft maintenance expect None raw [1] CLI None no_informative_match pack None
+   collision tune grand piano expect None raw [1, 2] CLI None ambiguous pack None
+sparse positive raw / CLI / pack {'correct': 9} {'correct': 8, 'abstain': 1} {'correct': 8, 'abstain': 1}
+sparse negative raw / CLI / pack {'wrong': 7} {'abstain': 7} {'abstain': 7}
+sparse collision raw / CLI / pack {'tie': 1} {'abstain': 1} {'abstain': 1}

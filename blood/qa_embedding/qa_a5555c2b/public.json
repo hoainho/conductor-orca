@@ -1,0 +1,408 @@
+{
+  "binary": "a5555c2b4db00ee32830352205ab520a5894eff7ac851a7ded976e88ab2b9d40",
+  "vi": {
+    "titles": [
+      "Hoàn tiền giao dịch",
+      "Khôi phục bản sao lưu"
+    ],
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            0.6923578164596208,
+            0.3981157753845266
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            0.5576208249279293,
+            0.48728351874100184
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "hoàn phí": {
+          "expected": 1,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.6923578164596208,
+            0.3981157753845266
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Chủ đề v2 (EN) · refund, transaction. Công việc đã được chấp nhận."
+        },
+        "phục hồi dữ liệu": {
+          "expected": 2,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.5576208249279293,
+            0.48728351874100184
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            0.6923578164596208,
+            0.3981157753845266
+          ],
+          "rc": 0,
+          "status": "matched",
+          "returned": 1,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [
+            1
+          ],
+          "private_in_output": false
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            1,
+            2
+          ],
+          "scores": [
+            0.5576208249279293,
+            0.48728351874100184
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "hoàn phí": {
+          "expected": 1,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.6923578164596208,
+            0.3981157753845266
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": 1,
+          "conductor_text": "Chủ đề v2 (EN) · refund, transaction. Công việc đã được chấp nhận."
+        },
+        "phục hồi dữ liệu": {
+          "expected": 2,
+          "raw_vector_order": [
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.5576208249279293,
+            0.48728351874100184
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  },
+  "en": {
+    "titles": [
+      "Diagnose noisy refrigerator fan",
+      "Book a train for vacation",
+      "Check water purity"
+    ],
+    "before": {
+      "cli_and_pack": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            2,
+            3,
+            1
+          ],
+          "scores": [
+            0.39387509734425197,
+            0.35951941277859545,
+            0.2836472014662976
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            2,
+            3,
+            1
+          ],
+          "scores": [
+            0.6122275920896342,
+            0.44289209031350874,
+            0.24120531969200298
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            3,
+            1,
+            2
+          ],
+          "scores": [
+            0.6420329681115569,
+            0.38644552414904754,
+            0.2731290915835487
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "appliance repair": {
+          "expected": 1,
+          "raw_vector_order": [
+            2,
+            3,
+            1
+          ],
+          "raw_scores": [
+            0.39387509734425197,
+            0.35951941277859545,
+            0.2836472014662976
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "rail travel": {
+          "expected": 2,
+          "raw_vector_order": [
+            2,
+            3,
+            1
+          ],
+          "raw_scores": [
+            0.6122275920896342,
+            0.44289209031350874,
+            0.24120531969200298
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "drinking quality": {
+          "expected": 3,
+          "raw_vector_order": [
+            3,
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.6420329681115569,
+            0.38644552414904754,
+            0.2731290915835487
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    },
+    "after": {
+      "cli_and_pack": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            2,
+            3,
+            1
+          ],
+          "scores": [
+            0.39387509734425197,
+            0.35951941277859545,
+            0.2836472014662976
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            2,
+            3,
+            1
+          ],
+          "scores": [
+            0.6122275920896342,
+            0.44289209031350874,
+            0.24120531969200298
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            3,
+            1,
+            2
+          ],
+          "scores": [
+            0.6420329681115569,
+            0.38644552414904754,
+            0.2731290915835487
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "returned": null,
+          "scoped": true,
+          "match": null,
+          "pack_ids": [],
+          "private_in_output": false
+        }
+      ],
+      "vector_and_keyword": {
+        "appliance repair": {
+          "expected": 1,
+          "raw_vector_order": [
+            2,
+            3,
+            1
+          ],
+          "raw_scores": [
+            0.39387509734425197,
+            0.35951941277859545,
+            0.2836472014662976
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "rail travel": {
+          "expected": 2,
+          "raw_vector_order": [
+            2,
+            3,
+            1
+          ],
+          "raw_scores": [
+            0.6122275920896342,
+            0.44289209031350874,
+            0.24120531969200298
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        },
+        "drinking quality": {
+          "expected": 3,
+          "raw_vector_order": [
+            3,
+            1,
+            2
+          ],
+          "raw_scores": [
+            0.6420329681115569,
+            0.38644552414904754,
+            0.2731290915835487
+          ],
+          "raw_keyword_order": [],
+          "conductor_rc": 0,
+          "conductor": null,
+          "conductor_text": null
+        }
+      }
+    }
+  }
+}
