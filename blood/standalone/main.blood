@@ -17,6 +17,7 @@ pub fn main() {
 
 fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Random,std.sys.Net,std.os.Libc,std.sys.Stdio } {
     match program {
+        "dispatch" => dispatch_cli(args),
         "conductor-guard" => guard_cli(args),
         "report-check" => report(args),
         "policy-check" => policy_cli(args),

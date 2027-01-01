@@ -1,0 +1,63 @@
+namespace conductor
+fn dispatch_context(d:Dispatch) -> str {
+    if d.scope=="" { "" } else { "; Claude hook context ${field(d.row,"hook_context_id")} unmapped" }
+}
+fn dispatch_record(mut d:Dispatch,mut id:str,r:Reply,native:bool,delegate:bool,guarded:bool) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let env=dispatch_envelope(r,true,mut d.warning)?
+    let receipt=val(env,"result")
+    let out=r.out.clone()
+    if d.row.get_view("standing_repair_approval").is_some() {
+        dispatch_copy(mut receipt,d.row,["standing_repair_approval"])
+        out="${json_line(assigned(env,"result",receipt.encode()))}\n"
+    }
+    if !guarded { dispatch_echo(out)? }
+    let launch=field(receipt,"dispatchId")
+    let task=field(receipt,"taskId")
+    let state=field(receipt,"state")
+    if !hook_list(["ready","starting","outcome_unknown"]).contains(state) || launch=="" || task=="" || (delegate && (!yes(val(env,"ok")) || launch.trim()=="" || task.trim()=="")) {
+        if guarded { dispatch_echo(out)? }
+        fail DispatchError { code:7,message:"Orca did not confirm a worker start; inspect its receipt before retrying" }
+    }
+    let (agent,model)=dispatch_harness(d.selected)?
+    let raw=val(receipt,"launch")
+    let effective=val(raw,"effective")
+    let a=val(effective,"agent")
+    let m=val(effective,"model")
+    let valid=!delegate || ((raw.is_null() || raw.is_object()) && (effective.is_null() || effective.is_object()))
+    let confirmed=d.exact!="" || (valid && (if native { (a.is_null() || text(a)==agent) && (m.is_null() || text(m)==model || text(m)==model.split(":")[0]) } else { text(a)==agent && text(m)==model }))
+    if id=="" && confirmed {
+        let effects=val(receipt,"effects")
+        for i in 0..effects.len() {
+            let e=elem(effects,i)
+            if field(e,"kind")=="worktree" && hook_list(["created_child","created_top_level"]).contains(field(e,"action")) { id=field(e,"id");break }
+        }
+    }
+    if id.contains("::/") && !id.starts_with("::") {
+        set_field(mut d.row,"worktree_path",q(after(id,locate(id,"::")+2)))
+        set_field(mut d.row,"worktree_created",if d.existing.is_null() { "true" } else { "false" })
+    }
+    let row=parsed(update_json(d.row,["run_id",q(run_uuid("",false)),"event_type",q("update"),"dispatch",q(launch),"task",q(task),"provider",q(provider(d.selected)),
+        "selected",q(d.selected),"ts",q(observed_at(std.time.wall_ns())),"model_launched",if confirmed { q(d.selected) } else { "null" },"model_actual",q("unknown"),"outcome",q("pending")]))
+    let why=try { let _=append_checked(d.ledger,row,true)?;"" } catch {
+        Problem { message }=>message,std.sys.IoError { kind,path }=>run_io_message(kind,path)
+    }
+    if guarded {
+        try { dispatch_echo(out)? } catch { DispatchError { message,.. } if why==""=>fail DispatchError { code:7,accepted:true,message:"Orca accepted $launch; its receipt could not be printed: $message; do not start it again" },_=>? }
+    }
+    if why!="" {
+        let note=if delegate { "Orca accepted $launch" } else { "worker start accepted" }
+        fail DispatchError { accepted:true,code:7,message:"$note; ledger write failed: $why${dispatch_context(d)}; do not retry blindly" }
+    }
+    if !confirmed { fail DispatchError { accepted:true,code:7,message:"Orca did not confirm the selected launch model for $launch; inspect the dispatch" } }
+    if state!="ready" { fail DispatchError { accepted:true,code:7,message:"Orca recorded $launch ($state); inspect it, do not start it again" } }
+}
+fn dispatch_request(mut d:Dispatch,mut id:str,cmd:Vec<str>,native:bool,delegate:bool,run:bool) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let why=try {
+        let reply=dispatch_run(cmd,d.spec,d.retry.is_empty(),[])?
+        dispatch_record(mut d,mut id,reply,native,delegate,run || delegate)?
+        return
+    } catch {
+        DispatchError { message,accepted:false,.. }=>message,std.sys.IoError { kind,path }=>run_io_message(kind,path),_=>?
+    }
+    fail DispatchError { code:7,message:"$why${dispatch_context(d)}; inspect Orca before retrying" }
+}

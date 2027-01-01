@@ -1,0 +1,131 @@
+namespace conductor
+fn dispatch_claim_check(dir:std.os.DirFd,item:i64,event:str,id:str,label:str) needs { std.os.Libc } fails { Problem,DecisionError,std.os.Errno } {
+    let claimed=try { receipt_read(dir,receipt_claim(item,event))? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:"$label claim missing; record a new decision" },_=>?
+    }
+    if claimed!=id { fail DecisionError { message:"$label claim does not match this decision" } }
+}
+fn dispatch_approval(d:Dispatch,raw:str) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let id=receipt_id(opt(d.c,"--decision"))?
+    let folder="${d.root}/route-decisions"
+    let dir=try { std.os.DirFd.open_dir_nofollow(folder)? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:"route decision not found" },_=>?
+    }
+    defer std.os.DirFd.close_quiet(move dir)
+    let bytes=try { receipt_read(dir,"$id.json")? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:"route decision not found" },_=>?
+    }
+    let r=parse_json(bytes)?
+    let schema=val(r,"schema").encode()
+    if field(r,"id")!=id || (schema!="1" && schema!="2") { fail DecisionError { message:"invalid route decision record" } }
+    if schema=="1" {
+        receipt_available(dir,id,val(r,"expires_at"))?
+        fail DecisionError { message:"schema 1 lacks a verified worktree binding; record with a new owner comment" }
+    }
+    let hash=try { receipt_read(dir,"$id.sha256")? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:"route decision integrity index missing; record a new decision" },_=>?
+    }
+    if hash!=receipt_digest(bytes) { fail DecisionError { message:"route decision integrity hash does not match" } }
+    receipt_available(dir,id,val(r,"expires_at"))?
+    let item=parsed(d.item).as_i64() ?? 0
+    let sel=field(r,"selector")
+    let owner=field(r,"owner_ref")
+    let delegate=field(r,"approver")=="delegate"
+    if !delegate { reserved_event(d.company,item,owner,true)? }
+    let implement=field(d.task,"role")=="implement" && sel=="openai-codex/gpt-6.3-astra:high"
+    let review=decision_review(d.task,sel,d.rules)?
+    let lane=if implement { "implement-astra63-owner" } else if review { "review-astra63-owner" } else { "" }
+    if field(r,"route_lane")!=lane { fail DecisionError { message:"route decision mismatch: route_lane" } }
+    if implement { decision_implement(d.task,sel,d.worktree,d.rules)? }
+    let binding=parsed(object(["task_sha256",q(receipt_digest(raw)),"spec_sha256",q(receipt_digest(d.spec)),"profile",q(d.profile),"item",d.item.clone(),"repo",q(opt(d.c,"--repo")),"worktree",q(d.worktree)]))
+    if lane!="" { binding=parsed(update_json(binding,["route_lane",q(lane),"role",val(d.task,"role").encode(),"task",val(d.task,"id").encode()])) }
+    if d.c.opts.contains("--selector") { set_field(mut binding,"selector",q(opt(d.c,"--selector"))) }
+    for k in keys(binding) {
+        if val(r,k)!=val(binding,k) || type_name(val(r,k))!=type_name(val(binding,k)) { fail DecisionError { message:"route decision mismatch: $k" } }
+    }
+    let flags=strings(val(r,"risk_flags"))
+    if delegate {
+        let grant=delegate_grant(folder,d.company)?
+        if canonical_json(val(r,"delegated_approval"))!=canonical_json(grant) { fail DecisionError { message:"delegated_approval changed; record a new decision" } }
+        let ttl=num(val(r,"expires_at"))-num(val(r,"issued_at"))
+        if ttl<=0.0 || ttl>7200.0 { fail DecisionError { message:"delegated approval TTL cannot exceed 2 hours" } }
+        let audit=decision_audit(d.root,d.task,d.profile,item)?
+        delegate_route(d.task,binding,sel,d.rules,audit)?
+        let question=field(r,"question_ref")
+        let ref=field(r,"approval_ref")
+        let gitem=val(grant,"item").as_i64() ?? 0
+        reserved_event(d.company,item,question,false)?
+        reserved_event(d.company,gitem,ref,false)?
+        dispatch_claim_check(dir,item,question,id,"question event")?
+        dispatch_claim_check(dir,gitem,ref,id,"delegate approval event")?
+        let expected=delegate_message(d.task,binding,sel,val(r,"question_ref"))
+        let proof=try { parsed(object(delegate_evidence(grant,item,ref,question,expected)?)) } catch {
+            DecisionError { message }=>fail DecisionError { message:"$message; expected comment: $expected" }
+        }
+        for k in keys(proof) { if canonical_json(val(proof,k))!=canonical_json(val(r,k)) { fail DecisionError { message:"delegated approval evidence changed; record a new decision" } } }
+        for flag in audit.flags { if !flags.contains(flag) { fail DecisionError { message:"new risk flags require another decision" } } }
+        return r
+    }
+    if field(r,"approver")!="owner" { fail DecisionError { message:"invalid approver" } }
+    if !matches("^\\S+\\z",owner) {
+        let label=if flags.contains("high_risk") { "high_risk" } else { "owner approval" }
+        fail DecisionError { message:"$label requires --approver owner with --owner-ref (item event ID)" }
+    }
+    if implement {
+        if item==487 && owner=="e14954" { fail DecisionError { message:"e14954 approves the Astra implement gate, not a worker launch; get a fresh owner event" } }
+        let prior=val(d.company,"standing_review_approval")
+        if val(prior,"item").as_i64()==.Some(item) && field(prior,"event")==owner { fail DecisionError { message:"this owner event is the profile's standing_review_approval; a receipt needs its own comment" } }
+    }
+    let exact=decision_exact(d.task,binding,sel,owner)?
+    let audit=decision_audit(d.root,d.task,d.profile,item)?
+    let override=field(r,"override_by")=="owner"
+    let copied=flags.contains("waive_review") && !strings(val(d.task,"tags")).contains("waive_review")
+    if override==audit.escalated && (override || !copied) { fail DecisionError { message:"Jev route status changed; record a new decision" } }
+    dispatch_claim_check(dir,item,owner,id,"owner event")?
+    let event=decision_owner(item,owner)?
+    let body=field(val(event,"data"),"text")
+    if body!=field(r,"owner_event_text") || receipt_digest(body)!=field(r,"owner_event_sha256") {
+        fail DecisionError { message:"owner event text changed since the decision was recorded" }
+    }
+    if exact!="" && body.trim()!=exact { fail DecisionError { message:"owner launch comment must be exactly: $exact" } }
+    if exact=="" && body.trim().starts_with("approve-exact-dispatch ") { fail DecisionError { message:"an exact launch comment cannot authorize an ordinary route" } }
+    let repair=decision_repair(d.root,binding,d.task,sel,d.rules,body,val(event,"at"))?
+    for k in keys(repair) {
+        if val(repair,k)!=val(r,k) || type_name(val(repair,k))!=type_name(val(r,k)) { fail DecisionError { message:"repair approval binding changed; record a fresh owner decision" } }
+    }
+    let added=Vec.new<str>()
+    for flag in audit.flags { if !flags.contains(flag) { added.push(flag.clone()) } }
+    if !added.is_empty() { fail DecisionError { message:"new risk flags require another decision: ${std.text.join(unique_sorted(added),", ")}" } }
+    r
+}
+fn dispatch_approved(mut d:Dispatch,raw:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    d.decision=dispatch_approval(d,raw)?
+    let sel=field(d.decision,"selector")
+    let role=text(dispatch_need(d.task,"role")?)
+    let _=dispatch_harness(sel)?
+    let lane=field(d.decision,"route_lane")
+    let implement=lane=="implement-astra63-owner"
+    let review=lane=="review-astra63-owner"
+    let independent=strings(val(d.rules,"independent_roles")).contains(role)
+    let route=parsed(object(["task",d.task.encode(),"role",q(role),"selector",q(sel)]))
+    if exact_lane(role,sel) && !implement {
+        if independent { fail DecisionError { message:"exact override cannot waive writer independence" } }
+        if task_count(d.task,"context_tokens")?>(val(val(val(d.rules,"pools"),"openai-codex"),"context_limit").as_i64() ?? 0) {
+            fail DecisionError { message:"exact override exceeds the native pool context limit" }
+        }
+        d.route=assigned(route,"exact_override","true")
+        return
+    }
+    let key=decision_served(sel,d.rules)?
+    let models=val(d.rules,"models")
+    let family=field(val(models,key),"family")
+    let waived=false
+    if review || independent {
+        let writer=route_family(field(d.task,"writer_model"),models)
+        waived=!review && writer==family && role=="review" && strings(val(d.task,"tags")).contains("waive_review")
+        if writer=="" || (writer==family && !waived) { fail DecisionError { message:"$role requires another model family than the writer" } }
+    }
+    let role_rules=dispatch_need(val(d.rules,"roles"),role)?
+    if !review && !implement && val(role_rules,"options").get_view(key).is_none() { fail DecisionError { message:"selector is not a routing-table option for $role" } }
+    d.route=parsed(update_json(route,["choice",q(key),"independence_waived_quota","$waived"]))
+}

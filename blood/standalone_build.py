@@ -14,12 +14,14 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","conductor-install","quota-gate","route-decision","disk-gc","context-pack")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","conductor-install","quota-gate","route-decision","disk-gc","dispatch","context-pack")
 
 
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
+    for file in (HERE/"dispatch").glob("*.blood"):
+        shutil.copyfile(file,src/file.name)
     for file in (HERE/"guard").glob("*.blood"):
         if file.name!="driver.blood":
             shutil.copyfile(file,src/file.name)

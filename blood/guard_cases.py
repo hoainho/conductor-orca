@@ -88,15 +88,18 @@ def run(work,candidate):
             return row["code"],row["out"],row["err"]
         module.Sandbox.run=execute
         fixtures=module._load_cases()
+        if len(sys.argv)>3:
+            fixtures={"post_threshold_lowered_by_shell":fixtures["post_threshold_lowered_by_shell"]}
         for label,case in fixtures.items():
+          for rep in range(int(sys.argv[3]) if len(sys.argv)>3 else 1):
             calls=[]
             result=unittest.TestResult()
             module.FixtureRuleTest("test_fixture_"+label).run(result)
-            matrix[label]=dict(calls=calls,original_assertions=result.wasSuccessful())
+            matrix[label+"-"+str(rep) if len(sys.argv)>3 else label]=dict(calls=calls,original_assertions=result.wasSuccessful())
             for path in temp.glob("claude-hooks-*"):shutil.rmtree(path)
         install("--remove")
         assert settings.read_text()==original
         print(json.dumps(dict(binary=hashlib.sha256(native.read_bytes()).hexdigest(),external="explicit python3 -I, exit 2, mode 0600, retained",cases=len(matrix),
              matched=sum(not any(call["mismatches"] for call in row["calls"]) for row in matrix.values()),assertions=sum(row["original_assertions"] for row in matrix.values()),matrix=matrix),indent=2).replace(name,"<fixture>"))
 
-if __name__=="__main__":run(*map(Path,sys.argv[1:]))
+if __name__=="__main__":run(*map(Path,sys.argv[1:3]))

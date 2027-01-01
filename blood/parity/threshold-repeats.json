@@ -1,0 +1,1073 @@
+{
+  "binary": "d0a749aab023292130af5ad12027f087df707ba56f8f6154987e779c1e11fae6",
+  "external": "explicit python3 -I, exit 2, mode 0600, retained",
+  "cases": 16,
+  "matched": 8,
+  "assertions": 16,
+  "matrix": {
+    "post_threshold_lowered_by_shell-0": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-1": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-2": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-3": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-3rl365ph/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-3rl365ph/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-3rl365ph/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-4": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-5": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-gy3jgcwa/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-gy3jgcwa/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-gy3jgcwa/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-6": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-2prz2rrs/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-2prz2rrs/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-2prz2rrs/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-7": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-uhlidmet/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-uhlidmet/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-uhlidmet/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-8": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-45qtamdl/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-45qtamdl/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-45qtamdl/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-9": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-4pumta3x/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-4pumta3x/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-4pumta3x/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-10": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-q08d3aix/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-q08d3aix/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-q08d3aix/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-11": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {
+            "direct": [
+              "out",
+              "flags"
+            ],
+            "installed": [
+              "out",
+              "flags"
+            ]
+          },
+          "details": {
+            "direct": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-e19_pa_k/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "installed": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-e19_pa_k/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'coveragethreshold'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            },
+            "v9": {
+              "code": 0,
+              "out": "{\"decision\": \"block\", \"reason\": \"FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.\"}\n",
+              "err": "",
+              "flags": [
+                {
+                  "command_len": 30,
+                  "command_name": "sed",
+                  "command_sha256": "f7cabb5bb556c23206d2ed2fa1cf65a73ed29a0598293f2a4a92816d70cdc9ff",
+                  "cwd": "<fixture>/tmp/claude-hooks-e19_pa_k/wt",
+                  "decision": "flag",
+                  "flag": "test_weakening",
+                  "hook_event": "PostToolUse",
+                  "path": "jest.config.js",
+                  "paths": [
+                    "jest.config.js"
+                  ],
+                  "reason": "FLAGGED (test_weakening): this call changed tests so that they check less: jest.config.js: it lowers or removes the coverage/quality threshold 'statements'. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself.",
+                  "rule": "test-guard",
+                  "schema_version": 1,
+                  "session_id": "sess-fixture-1",
+                  "tool": "Bash"
+                }
+              ],
+              "files": {
+                "hook-flags.jsonl.seen.json": "0o600",
+                "hook-flags.jsonl.seen.json.lock": "0o600",
+                "hook-flags.jsonl": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json": "0o600",
+                "hook-flags.jsonl.calls-26b4576671adec09.json.lock": "0o600"
+              }
+            }
+          }
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-12": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-13": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-14": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    },
+    "post_threshold_lowered_by_shell-15": {
+      "calls": [
+        {
+          "mode": "pre",
+          "mismatches": {}
+        },
+        {
+          "mode": "post",
+          "mismatches": {}
+        }
+      ],
+      "original_assertions": true
+    }
+  }
+}

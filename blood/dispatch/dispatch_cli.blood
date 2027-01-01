@@ -1,0 +1,48 @@
+namespace conductor
+fn dispatch_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } {
+    let handoff=!args.is_empty() && args[0]=="handoff"
+    let recover=!args.is_empty() && args[0]=="claim-recover"
+    let name=if handoff || recover { "dispatch ${args[0]}" } else { "dispatch" }
+    let required:Vec<str>=if recover { ["--profile","--item","--lineage","--task","--round","--evidence"] }
+        else if handoff { ["--worktree","--dispatch","--task","--checkpoint"] } else { ["--profile","--item","--task-json","--spec-file","--repo"] }
+    let vals=required.clone()
+    if handoff { vals.push("--running-credential");vals.push("--credential-id") }
+    else if !recover { vals.push("--worktree");vals.push("--decision");vals.push("--selector") }
+    let flags:Vec<str>=["--dry-run"]
+    if handoff { flags.push("--rate-limited");flags.push("--weekly-exhausted") }
+    if recover { flags.push("--apply") }
+    let rest=Vec.new<str>()
+    for i in 0..args.len() { if i!=0 || !(handoff || recover) { rest.push(args[i].clone()) } }
+    let c=parse_cli(name,rest,[],flags,vals,required)
+    if c.stop is .Some(r) { return r.clone() }
+    let why=""
+    if c.opts.contains("--credential-id") && (!c.opts.contains("--weekly-exhausted") || num(parsed(opt(c,"--credential-id")))<=0.0) { why="--credential-id requires --weekly-exhausted and a positive credential id" }
+    else if c.opts.contains("--running-credential") && num(parsed(opt(c,"--running-credential")))<=0.0 { why="--running-credential requires a positive credential id" }
+    else if c.opts.contains("--selector") && !c.opts.contains("--decision") { why="--selector requires --decision" }
+    if why!="" { return diagnostic(name,manual(name).split("\n\n")[0],why) }
+    let d=Dispatch { c:c.clone(),dry:if recover { !c.opts.contains("--apply") } else { c.opts.contains("--dry-run") },profile:opt(c,"--profile"),item:opt(c,"--item"),worktree:setting_or_default(opt(c,"--worktree"),"new-child"),row:parsed("{}") }
+    let out=""
+    let (status,msg)=try {
+        if !handoff && num(parsed(d.item))<1.0 { fail DispatchError { message:"item must be positive" } }
+        d.root=protected_root()?
+        d.bin="${toolkit()?}/bin"
+        d.ledger=setting("ORCA_LEDGER","${home_dir()}/.conductor/orca-ledger.jsonl")
+        if recover { dispatch_recover(mut d)? } else {
+            d.rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+            if handoff { dispatch_handoff(mut d)? } else { dispatch_select(mut d)? }
+        }
+        (0u8,"")
+    } catch {
+        DispatchError { message,code,.. }=>(code,message),
+        DecisionScope { message }=>{
+            if !handoff && !recover { out=dispatch_scope_report(d,message) }
+            (10u8,message)
+        },
+        DecisionError { message }=>(9u8,message),
+        Problem { message }=>(2u8,message),
+        std.sys.IoError { kind,path }=>(2u8,if kind==.NotPermitted { "[Errno 1] Operation not permitted: ${repr(path)}" } else { run_io_message(kind,path) }),
+        std.os.Errno { code }=>(2u8,"[Errno $code] ${guard_os(code)}")
+    }
+    if status!=0 { d.warning.push("dispatch: $msg\n") }
+    Reply { code:status,out,err:d.warning.clone() }
+}

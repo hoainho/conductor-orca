@@ -260,3 +260,11 @@ void conductor_sha1_finish(uint64_t h,uint8_t *dst,size_t n) {
     free((void *)(uintptr_t)h);
 }
 #pragma clang diagnostic pop
+
+int32_t conductor_arm64_darwin(void) {
+#if defined(__APPLE__) && defined(__arm64__)
+    return 1;
+#else
+    return 0;
+#endif
+}

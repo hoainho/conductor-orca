@@ -1,0 +1,114 @@
+namespace conductor
+fn dispatch_current(grant:std.json.Value) -> bool needs { Codec,std.sys.Process,std.sys.Env,std.sys.Clock } {
+    let event=try { decision_owner(val(grant,"item").as_i64() ?? 0,field(grant,"event"))? } catch { DecisionError { .. }=>return false }
+    if grant.get_view("round").is_some() {
+        let at=val(event,"at").as_i64() ?? 0
+        let span=sweep_stamp(val(grant,"until"))/1000-at
+        if type_name(val(event,"at"))!="int" || at<=0 || at>std.time.wall_ns()/1000000 || span<=0 || span>1209600000 { return false }
+    }
+    receipt_digest(field(val(event,"data"),"text"))==field(grant,"text_sha256")
+}
+fn dispatch_standing(d:Dispatch,key:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock,std.os.Libc } fails { DecisionError,std.os.Errno,std.sys.IoError,Problem } {
+    let route=d.route.clone()
+    let grant=val(d.company,key)
+    let event=field(grant,"event")
+    let digest=field(grant,"text_sha256")
+    let item=val(grant,"item").as_i64() ?? 0
+    if !grant.is_object() || type_name(val(grant,"item"))!="int" || item<=0 || !matches("^e[0-9]+\\z",event) || !matches("^[0-9a-fA-F]{64}\\z",digest) { return .Null }
+    let role=field(route,"role")
+    let sel=field(route,"selector")
+    let task=val(route,"task")
+    let reasons=strings(val(route,"escalation_reasons"))
+    let repair=key=="standing_repair_approval"
+    if field(route,"escalate_to")!="owner" || route_truth(val(route,"refusal_reasons")) || !val(route,"escalation_reasons").is_array() || !task.is_object() { return .Null }
+    let valid=reasons.contains("high_risk") || (repair && reasons.contains("repair_rounds_exhausted"))
+    for reason in reasons {
+        if !(repair && reason=="repair_rounds_exhausted") && !hook_list(["high_risk","context_over_pool_limit","deviates_from_table","low_confidence","sent_back_twice"]).contains(reason) { return .Null }
+    }
+    if !valid { return .Null }
+    let binding=parsed(object(["item","$item","event",q(event),"text_sha256",q(digest.lower())]))
+    if key=="standing_review_approval" {
+        if grant.len()!=3 || role!="review" || !dispatch_plan("plan",sel) { return .Null }
+        let writer=field(task,"writer_model")
+        let models=val(d.rules,"models")
+        let model=gate_model(writer,models,"")
+        let m=val(models,model)
+        let bare=writer.split(":")[0].clone()
+        if model=="" || (bare!=model && bare!=field(m,"native") && bare!=field(m,"devin")) || (writer.contains(":") && !ordinary_effort(writer)) ||
+            field(m,"family")=="" || field(m,"family")=="gpt" { return .Null }
+        if dispatch_current(binding) { return binding }
+        return .Null
+    }
+    if "$item"!=d.item || d.repo!=field(grant,"repo") || exact_lane(role,sel) { return .Null }
+    let until=field(grant,"until")
+    let end=sweep_stamp(val(grant,"until"))
+    if !matches("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d[+-]\\d\\d:[0-5]\\d\\z",until) || end<=std.time.wall_ns()/1000 { return .Null }
+    set_field(mut binding,"until",q(until))
+    if repair {
+        let lineages=strings(val(grant,"lineages"))
+        let n=repair_count(task)?
+        let limit=val(grant,"max_round").as_i64() ?? 0
+        if grant.len()!=7 || role!="implement" || route_truth(val(task,"budget_exceeded")) || type_name(val(grant,"max_round"))!="int" ||
+            (limit!=4 && limit!=5) || !val(grant,"lineages").is_array() || lineages.len()>20 || unique(lineages).len()!=lineages.len() ||
+            n<1 || n>limit || !lineages.contains(route_lineage(task)?) || (n>3 && field(task,"id").trim()=="") { return .Null }
+        for tag in lineages { if tag.trim()=="" { return .Null } }
+        let default_route=table_route(task,d.rules)?
+        if sel!=default_route.selector || field(route,"choice")!=default_route.key || !default_route.chain.contains(sel) { return .Null }
+        set_field(mut binding,"round","$n")
+    } else {
+        let roles=strings(val(grant,"roles"))
+        if grant.len()!=6 || !val(grant,"roles").is_array() || !roles.contains(role) { return .Null }
+        for tag in roles { if !hook_list(["plan","implement","review","verify"]).contains(tag) { return .Null } }
+    }
+    let h=audit_routes("${d.root}/route-decisions.jsonl",task,parsed(q(d.profile)),parsed(q(d.item)))?
+    if h.unreadable_tags { return .Null }
+    delegated_scope(task,d.rules,role,sel,h.tags)?
+    let folder="${d.root}/route-decisions"
+    try {
+        let dir=std.os.DirFd.open_dir_nofollow(folder)?
+        defer std.os.DirFd.close_quiet(move dir)
+        if receipt_read(dir,receipt_claim(item,event))?!="standing_run_approval\n" { return .Null }
+    } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>decision_unclaimed(folder,EventClaim { item,event:event.clone(),label:"owner event" })?,_=>?
+    }
+    if !dispatch_current(binding) || end<=std.time.wall_ns()/1000 { return .Null }
+    binding
+}
+fn dispatch_grant(row:std.json.Value) -> std.json.Value {
+    if row.get_view("standing_run_approval").is_some() { val(row,"standing_run_approval") } else { val(row,"standing_repair_approval") }
+}
+fn dispatch_margin(grant:std.json.Value,start:bool) needs { Codec,std.sys.Clock } fails { DispatchError } {
+    if grant.is_null() { return }
+    let margin=if start { 120000000i64 } else { 0i64 }
+    if sweep_stamp(val(grant,"until"))-std.time.wall_ns()/1000>margin { return }
+    let kind=if grant.get_view("round").is_some() { "repair" } else { "run" }
+    let detail=if start { "ends at ${field(grant,"until")}" } else { "ended during preparation" }
+    fail DispatchError { code:if start { 4u8 } else { 2u8 },message:"no worker started; the standing $kind approval $detail" }
+}
+fn dispatch_attempt(d:Dispatch,event:str,outcome:str,reason:str) needs { Codec,std.sys.Clock,std.sys.Random,std.sys.Fs,std.sys.Env,std.sys.Process } fails { Problem,std.sys.IoError } {
+    let row=parsed(update_json(d.row,["run_id",q(run_uuid("",false)),"event_type",q("update"),"dispatch","null","dispatch_event",q(event),
+        "provider",q(provider(d.selected)),"ts",q(observed_at(std.time.wall_ns())),"model_actual",q("unknown"),"outcome",q(outcome)]))
+    if reason!="" { set_field(mut row,"reason",q(reason)) }
+    let _=append_checked(d.ledger,row,true)?
+}
+fn dispatch_reserve(d:Dispatch,grant:std.json.Value) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if !dispatch_current(grant) {
+        let label=if grant.get_view("round").is_some() { "repair" } else { "run" }
+        fail DispatchError { code:4,message:"no worker started; the owner's standing $label comment could not be confirmed again" }
+    }
+    dispatch_margin(grant,true)?
+    let path="${d.root}/route-decisions"
+    disk_mkdir(path)?
+    let dir=std.os.DirFd.open_dir_nofollow(path)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let claim=receipt_claim(val(grant,"item").as_i64() ?? 0,field(grant,"event"))
+    try { receipt_publish(dir,claim,"standing_run_approval\n")? } catch {
+        std.os.Errno { code } if code==std.os.EEXIST=>{
+            if receipt_read(dir,claim)?!="standing_run_approval\n" {
+                if grant.get_view("round").is_some() { fail DispatchError { code:4,message:"no worker started; owner event already claimed by a route decision" } }
+                fail DecisionError { message:"owner event already claimed by a route decision" }
+            }
+        },_=>?
+    }
+    dispatch_attempt(d,"dispatch_attempt","pending","")?
+}

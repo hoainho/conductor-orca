@@ -31,6 +31,10 @@ def adapt(work,base,repo):
         if decision.exists():
             assert decision.read_text().count('protected_root()?')==1
             decision.write_text(decision.read_text().replace('protected_root()?','fixture_root()?'))
+        dispatch=source/"dispatch_cli.blood"
+        if dispatch.exists():
+            assert dispatch.read_text().count("protected_root()?")==1
+            dispatch.write_text(dispatch.read_text().replace("protected_root()?","fixture_root()?"))
         exe=repo/"native-bin/model-route"
         exe.unlink()
         env=dict(HOME=str(base/"home"),TMPDIR=str(base/"tmp"),CLANG_MODULE_CACHE_PATH=str(source/"clang"),
@@ -42,8 +46,12 @@ def adapt(work,base,repo):
             target=repo/"native-bin/route-decision"
             target.unlink()
             shutil.copy2(exe,target)
+        if dispatch.exists():
+            target=repo/"native-bin/dispatch"
+            target.unlink()
+            shutil.copy2(exe,target)
     fixture=repo/"tests/route_cli_fixture.py"
     s=fixture.read_text()
     mark="    pwd.getpwuid = lambda _: SimpleNamespace(pw_dir=home)"
     assert s.count(mark)==1
-    fixture.write_text(s.replace(mark,mark+'\n    if command in ("model-route","route-decision"): os.environ["TEST_ROUTE_HOME"]=home'))
+    fixture.write_text(s.replace(mark,mark+'\n    if command in ("model-route","route-decision","dispatch"): os.environ["TEST_ROUTE_HOME"]=home'))

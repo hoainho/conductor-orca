@@ -1,0 +1,131 @@
+namespace conductor
+fn dispatch_scope(task:std.json.Value) -> str fails { DispatchError } {
+    let values=val(task,"scope")
+    if task.get_view("scope").is_none() && !hook_list(["implement","debug","mechanical","chore"]).contains(field(task,"role")) { values=parsed("[]") }
+    else if !values.is_array() || values.len()==0 { fail DispatchError { message:"Claude dispatch requires a nonempty 'scope' list in task.json (the spec's files_in_scope)" } }
+    for name in strings(values) {
+        if name.trim()=="" || name.contains("\x00") || name=="." || name==".." || name.starts_with("/") || name.starts_with("../") || name!=std.path.normalize(name) {
+            fail DispatchError { message:"task.json 'scope' must contain canonical repo-relative file paths" }
+        }
+    }
+    let payload="${ascii_state(parsed(object(["schema_version","1","files_in_scope",values.encode()])))}\n"
+    if payload.len()>262144 { fail DispatchError { message:"task.json 'scope' exceeds the Claude hook's 256 KiB limit" } }
+    payload
+}
+fn dispatch_checkpoint(d:Dispatch) -> str needs { std.sys.Fs } fails { Problem } {
+    let path=disk_resolve(absolute(d.ledger),0)?
+    "${parent_dir(path)}/checkpoints/${field(d.row,"checkpoint_id")}.md"
+}
+fn dispatch_scratch(d:Dispatch) -> str needs { std.sys.Fs } fails { Problem } {
+    let id=field(d.row,"checkpoint_id")
+    if id=="" || id.contains("/") || id=="." || id==".." || id.contains("\x00") { fail Problem { message:"invalid checkpoint ID" } }
+    "${disk_resolve(d.root,0)?}/claude-dispatch/$id/scratch"
+}
+fn dispatch_prepare_scratch(d:Dispatch,preflight:bool) needs { Codec,std.sys.Fs,std.sys.Stdio,std.os.Libc } fails { Problem,DispatchError,std.os.Errno,std.sys.IoError } {
+    let scratch=dispatch_scratch(d)?
+    let reuse=route_truth(val(d.row,"retry_of"))
+    if d.dry {
+        if !preflight { dispatch_echo("mkdir ${if reuse { "-p " } else { "" }}${quoted(scratch)} (0700)\n")? }
+        return
+    }
+    let parent=parent_dir(scratch)
+    let root=parent_dir(parent)
+    if !preflight { disk_mkdir(parent_dir(root))? }
+    let uid=std.os.current_euid()
+    for path in [root.clone(),parent.clone(),scratch.clone()] {
+        let dir=try { std.os.DirFd.open_dir_nofollow(parent_dir(path))? } catch {
+            std.os.Errno { code } if code==std.os.ENOENT && preflight=>return,_=>?
+        }
+        defer std.os.DirFd.close_quiet(move dir)
+        let name=sweep_leaf(path)
+        if !preflight {
+            let _=try { dir.mkdir_at_bytes(name,448)?;true } catch {
+                std.os.Errno { code } if code==std.os.EEXIST && (path==root || reuse)=>false,
+                std.os.Errno { code } if code==std.os.EEXIST=>fail DispatchError { message:"[Errno 17] File exists: ${repr(path)}" },_=>?
+            }
+        }
+        let st=try { dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)? } catch { std.os.Errno { code } if code==std.os.ENOENT && preflight=>return,_=>? }
+        let mode=std.sys.stat_mode(st)
+        if (mode&61440)==40960 { fail DispatchError { message:"dispatch scratch directory must not be a symlink: $path" } }
+        if (mode&61440)!=16384 || uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) {
+            fail DispatchError { message:"dispatch scratch directory must be a directory owned by the current user: $path" }
+        }
+        if path!=root && (mode&4095)!=448 {
+            if !reuse { fail DispatchError { message:"dispatch scratch directory must have mode 0700: $path" } }
+            let fd=std.os.DirFd.open_dir_nofollow(path)?
+            defer std.os.DirFd.close_quiet(move fd)
+            std.os.fchmod(fd.raw_fd(),448)?
+        }
+    }
+}
+fn dispatch_claude(mut d:Dispatch,path:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let id=field(d.row,"checkpoint_id")
+    let scratch=dispatch_scratch(d)?
+    let base=parent_dir(scratch)
+    let wt=disk_resolve(absolute(path),0)?
+    if inside(base,wt) { fail DispatchError { message:"Claude scope and scratch must be outside the worker worktree" } }
+    let cp=dispatch_checkpoint(d)?
+    if inside(disk_resolve(cp,0)?,wt) { fail DispatchError { message:"the checkpoint must be outside the worker worktree; point ORCA_LEDGER elsewhere" } }
+    let flags="${home_dir()}/.conductor/hook-flags.jsonl"
+    let env=object(["CONDUCTOR_SCRATCH_DIR",q(scratch),"CONDUCTOR_TASK_ID",val(d.row,"quota_task").encode(),"CONDUCTOR_DISPATCH_ID",q(id),
+        "CONDUCTOR_SCOPE_MODE",q("exact"),"CONDUCTOR_SCOPE_REQUIRED",q("1"),"CONDUCTOR_RUN_FILE",q("$base/run.json")])
+    let cmd:Vec<str>=["${d.bin}/install-claude-hooks",path.clone(),"--apply","--scope-file","$base/scope.json","--flags-path",flags,"--launch-env",ascii_wire(env)]
+    dispatch_print(cmd)?
+    if d.dry { dispatch_echo("write ${quoted("$base/scope.json")} and ${quoted("$base/run.json")} (0600)\n")? }
+    else if dispatch_run(cmd,"",false,[])?.code!=0 { fail DispatchError { message:"install-claude-hooks failed; no Claude worker started" } }
+    dispatch_prepare_scratch(d,false)?
+    if d.dry { return }
+    let run=ascii_state(parsed(object(["schema_version","1","dispatch_id",q(id),"checkpoint",q(cp)])))
+    hook_replace(base,"$base/scope.json",d.scope,384)?
+    hook_replace(base,"$base/run.json","$run\n",384)?
+    set_field(mut d.row,"hook_context_id",q(id))
+}
+fn dispatch_flags(old:std.json.Value) -> std.json.Value needs { Codec,std.os.Libc,std.sys.Env } fails { std.os.Errno,Problem } {
+    let dir=std.os.DirFd.open_dir_nofollow("${home_dir()}/.conductor")?
+    defer std.os.DirFd.close_quiet(move dir)
+    let uid=std.os.current_euid()
+    let st=dir.fstatat(".",0)?
+    if uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) || (std.sys.stat_mode(st)&18)!=0 { fail Problem { message:"untrusted hook-flags directory" } }
+    let fd=dir.open_at_bytes("hook-flags.jsonl",std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move fd)
+    st=fd.fstat()?
+    if (std.sys.stat_mode(st)&61440)!=32768 || std.sys.stat_nlink(st)!=1 || std.sys.stat_uid(st)!=(uid ?? 0) || (std.sys.stat_mode(st)&18)!=0 { fail Problem { message:"untrusted hook-flags file" } }
+    let dev="${std.sys.stat_dev(st)}"
+    let ino="${std.sys.stat_ino(st)}"
+    let size=std.sys.stat_size(st)
+    if old.is_null() { return parsed(array([dev,ino,"$size"])) }
+    let start=val(old,"hook_flags_start")
+    let id=field(old,"hook_context_id")
+    if id=="" || (start.is_null() && (old.get_view("hook_flags_start").is_some() || (num(val(old,"attempt"))!=1.0 && id==field(old,"checkpoint_id")))) { return parsed("[]") }
+    let offset=0i64
+    if route_truth(start) {
+        offset=elem(start,2).as_i64() ?? -1
+        if elem(start,0).encode()!=dev || elem(start,1).encode()!=ino || offset<0 || offset>size { fail Problem { message:"hook log was replaced or truncated" } }
+    }
+    let buf=Vec.filled<u8>(16384,0)
+    let raw=std.bytes.Bytes.new()
+    loop {
+        let n=std.os.read(fd,mut buf)?
+        if n==0 { break }
+        let skip=std.num.min<u64>(offset.to_u64(),n)
+        offset-=skip.to_i64()
+        raw.push_bytes(buf[skip..n])
+    }
+    let found=Vec.new<str>()
+    for line in std.text.from_utf8_lossy(raw.view_of()).lines() {
+        let v=parsed(line)
+        if val(v,"schema_version").encode()=="1" && field(v,"dispatch")==id && field(v,"task")==field(old,"quota_task") && matches("^[a-z][a-z_]{0,63}\\z",field(v,"flag")) { found.push(field(v,"flag")) }
+    }
+    parsed(std.json.encode(unique_sorted(found)))
+}
+fn dispatch_mark(old:std.json.Value,mut warning:str) -> std.json.Value needs { Codec,std.os.Libc,std.sys.Env } {
+    if !old.is_null() && field(old,"hook_context_id")=="" { return parsed("[]") }
+    let why=try { return dispatch_flags(old)? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>return parsed("[]"),
+        std.os.Errno { code }=>"[Errno $code] ${guard_os(code)}",Problem { message }=>message
+    }
+    if old.is_null() { warning.push("dispatch: could not mark start of Claude hook flags: $why\n");return .Null }
+    if why=="hook log was replaced or truncated" { warning.push("dispatch: could not read predecessor's Claude hook flags: $why\n") }
+    else { warning.push("dispatch: could not read Claude hook flags: $why\n") }
+    parsed("[]")
+}

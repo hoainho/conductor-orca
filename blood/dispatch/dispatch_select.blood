@@ -1,0 +1,179 @@
+namespace conductor
+fn dispatch_copy(mut dst:std.json.Value,src:std.json.Value,fields:Vec<str>) {
+    for k in fields { if src.get_view(k).is_some() { set_field(mut dst,k,val(src,k).encode()) } }
+}
+fn dispatch_repeated(n:i64) -> DispatchError {
+    DispatchError { code:7,message:"repair round $n already claimed; inspect its dispatch, do not start it again" }
+}
+fn dispatch_route_read(mut d:Dispatch,raw:str) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    if d.c.opts.contains("--decision") {
+        try { dispatch_approved(mut d,raw)? } catch {
+            Problem { message } | DispatchError { message,.. }=>fail DecisionError { message },_=>?
+        }
+        dispatch_predecessor(mut d)?
+        return Reply { code:0 }
+    }
+    if !d.task.is_object() { fail Problem { message:"task must be a JSON object" } }
+    dispatch_predecessor(mut d)?
+    if exact_task(d.task,parsed(object(["profile",q(d.profile),"item",d.item.clone()]))) {
+        fail DecisionError { message:"this task requires an exact owner receipt for openai-codex/gpt-6.3-astra:xhigh" }
+    }
+    let r=if d.dry { dispatch_preview(d,d.rules)? } else {
+        dispatch_run(["${d.bin}/model-route","--profile",d.profile.clone(),"--item",d.item.clone(),"--task","-"],raw,true,[])?
+    }
+    d.warning.push(r.err)
+    d.route=try { parse_json(r.out)? } catch { Problem { .. }=>.Null }
+    if r.code==4 {
+        for key in ["standing_review_approval","standing_run_approval","standing_repair_approval"] {
+            let grant=try { dispatch_standing(d,key)? } catch { DecisionError { .. } | std.os.Errno { .. } | std.sys.IoError { .. } | Problem { .. }=>std.json.Value.Null }
+            if !grant.is_null() { set_field(mut d.row,key,grant.encode());return Reply { code:0 } }
+        }
+    }
+    let task=val(d.route,"task")
+    let family=field(val(val(d.rules,"models"),field(d.route,"choice")),"family")
+    if r.code==11 && task.is_object() && family=="gpt" && !dispatch_flip(task,d.rules)?.is_null() { return r }
+    dispatch_accept(r,d.route)?
+    Reply { code:0 }
+}
+fn dispatch_select(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    dispatch_preflight(mut d)?
+    d.spec=read(opt(d.c,"--spec-file"))?
+    let raw=read(opt(d.c,"--task-json"))?
+    d.task=parse_json(raw)?
+    d.policy=try { read_json("${policy_dir()}/providers.json")? } catch { Problem { .. }=>.Null }
+    let split=dispatch_route_read(mut d,raw)?
+    let task=dispatch_need(d.route,"task")?
+    let role=field(d.route,"role")
+    let requested=text(dispatch_need(d.route,"selector")?)
+    let (agent,_)=dispatch_harness(requested)?
+    let plan=dispatch_plan(role,requested)
+    let decision=!d.decision.is_null()
+    let delegate=field(d.decision,"approver")=="delegate"
+    let lane=field(d.decision,"route_lane")
+    let owner=lane=="review-astra63-owner" || lane=="implement-astra63-owner"
+    let review=lane=="review-astra63-owner" || !val(d.row,"standing_review_approval").is_null()
+    let grant=dispatch_grant(d.row)
+    let run=!grant.is_null()
+    let repair=grant.get_view("round").is_some()
+    let pinned=owner || review || run || delegate
+    let wt=d.existing.clone()
+    let path=field(wt,"path")
+    let local=field(wt,"hostId")=="local"
+    let valid=local && field(wt,"id")=="${field(wt,"repoId")}::$path"
+    if lane=="implement-astra63-owner" && (!valid || !(try { std.sys.Fs.stat(path)?.kind==.Dir } catch { std.sys.IoError { .. }=>false })) {
+        fail DecisionError { message:"owner-pinned Astra implement requires an existing local worktree matching the receipt" }
+    }
+    if !wt.is_null() && !local {
+        let label=if plan { "native plan" } else if review { "owner-pinned review" } else if run && agent=="omp" { "a standing run" } else if delegate && agent=="omp" { "delegated OMP run" } else { "" }
+        if label!="" { fail DecisionScope { message:"$label requires a local worktree" } }
+    }
+    d.policy=read_json("${policy_dir()}/providers.json")?
+    if split.code==0 { dispatch_require(d,role,requested)? }
+    let checkpoint=run_uuid("",false)
+    let key=setting_or_default(field(task,"id"),checkpoint)
+    let lineage=setting_or_default(route_lineage(task)?,key)
+    let n=repair_count(task)?
+    if n>0 {
+        d.repair=decision_repair_name(parsed(object(["profile",q(d.profile),"item",d.item.clone()])),lineage,n)
+        if sweep_lexists("${d.root}/repair-rounds/${d.repair}")? { fail dispatch_repeated(n) }
+    }
+    let exact=exact_lane(role,requested) && !owner
+    let extra=parsed("{}")
+    let reason="exact_selector_quota"
+    d.selected=requested.clone()
+    if exact {
+        if !decision || !yes(val(d.route,"exact_override")) { fail DecisionError { message:"exact override requires a fresh owner receipt, not a normal route" } }
+        if !valid { fail DecisionScope { message:"exact override requires a confirmed local worktree matching the receipt" } }
+        d.exact=dispatch_exact(d,path)?
+    } else {
+        let models=val(d.rules,"models")
+        let family=field(val(models,field(d.route,"choice")),"family")
+        let devin=dispatch_provider(d,role,"devin")==""
+        let req=DispatchQuota { role:role.clone(),family:family.clone(),current:requested.clone(),task:key.clone(),context:val(task,"context_tokens"),
+            boundary:true,dry:d.dry || split.code!=0,share:!decision && !pinned && devin,pin:pinned,native:plan && !devin }
+        let choice=try {
+            let result=dispatch_quota(d.bin,req,mut d.warning)?
+            if split.code!=0 { dispatch_accept(split,d.route)? }
+            result
+        } catch {
+            DispatchError { message,code,gpt,.. } if code!=11=>{
+                let rules=if route_truth(gpt) && !decision && !pinned { dispatch_flip(task,d.rules)? } else { std.json.Value.Null }
+                if rules.is_null() {
+                    if split.code!=0 { dispatch_accept(split,d.route)? }
+                    if (plan || owner || repair) && (code==3 || code==6) { fail DispatchError { code:5,message:"quota wait: $message; no alternate for $requested" } }
+                    fail DispatchError { code,message }
+                }
+                d.task=task.clone()
+                let r=dispatch_preview(d,rules)?
+                d.warning.push(r.err)
+                d.route=parse_json(r.out)?
+                dispatch_accept(r,d.route)?
+                extra=parsed(object(["auto_family_flip","true","flipped_from",q(requested),"quota_evidence",gpt.encode()]))
+                requested=field(d.route,"selector")
+                family=field(val(models,field(d.route,"choice")),"family")
+                dispatch_require(d,role,requested)?
+                d.warning.push("dispatch: GPT is out for the week; $role runs on $requested (auto_family_flip)\n")
+                req.current=requested.clone(); req.family=family.clone(); req.dry=d.dry
+                dispatch_quota(d.bin,req,mut d.warning)?
+            },_=>?
+        }
+        reason=choice.reason.clone()
+        d.selected=choice.selector.clone()
+        dispatch_copy(mut extra,choice.extra,keys(choice.extra))
+        if d.selected!=requested {
+            if !repair && (review && !owner || run) { dispatch_accept(Reply { code:4,out:"${pretty(d.route.encode(),1)}\n" },d.route)? }
+            if repair || owner || delegate { fail DispatchError { code:5,message:"quota wait: no alternate for $requested" } }
+            dispatch_allowed_fallback(role,d.selected,family,d.route,d.rules,decision)?
+            dispatch_require(d,role,d.selected)?
+        }
+    }
+    let (actual,_)=dispatch_harness(d.selected)?
+    let row=parsed(object(["dispatch_event",q("dispatch"),"company",q(d.profile),"item",d.item.clone(),"task",q(key),"bot",val(d.company,"bot").encode(),"role",q(role),
+        "model_requested",q(requested),"quota_task",q(key),"lineage",q(lineage),"context_tokens",val(task,"context_tokens").encode(),"checkpoint_id",q(checkpoint),"attempt","1","reason",q(reason)]))
+    dispatch_copy(mut row,extra,keys(extra))
+    if actual=="claude" {
+        d.scope=dispatch_scope(d.task)?
+        if !wt.is_null() && !local { fail DispatchError { message:"Claude hooks can only be installed in a local worktree" } }
+        set_field(mut row,"claude_handoff_scope",val(parsed(d.scope),"files_in_scope").encode())
+    } else if requested.starts_with("anthropic/") && (route_truth(val(d.task,"scope")) || !hook_list(["implement","mechanical","chore"]).contains(role)) {
+        set_field(mut row,"claude_handoff_scope",val(parsed(dispatch_scope(d.task)?),"files_in_scope").encode())
+    }
+    if n>0 { set_field(mut row,"repair_round","$n") }
+    if decision {
+        set_field(mut row,"decision_id",val(d.decision,"id").encode())
+        dispatch_copy(mut row,d.decision,["approver","risk_flags","override_by","owner_ref","delegated_approval","question_ref","approval_ref"])
+        if yes(val(d.route,"independence_waived_quota")) { set_field(mut row,"independence_waived_quota","true") }
+    } else { dispatch_copy(mut row,d.route,["auto_default","auto_default_reasons","jev_choice","risk_flags"]) }
+    dispatch_copy(mut row,d.row,keys(d.row))
+    let native=dispatch_plan(role,d.selected)
+    if native { set_field(mut row,"route_lane",q("plan-astra63")) }
+    else if owner || review { set_field(mut row,"route_lane",q(setting_or_default(lane,"review-astra63-owner"))) }
+    else if run && agent=="omp" { set_field(mut row,"route_lane",q("standing-run")) }
+    d.row=row
+    dispatch_brief(mut d,review)?
+    try { dispatch_start(mut d)? } catch {
+        DispatchError { message,code,accepted,.. }=>{
+            if (native || pinned) && !d.dry && !(accepted && (run || delegate)) {
+                let label=message.split(":")[0].clone()
+                dispatch_attempt(d,"dispatch_refused","failed",if hook_list(["catalog_unavailable","model_missing","fallback_unproven"]).contains(label) { label } else { "launch_unconfirmed" })?
+            }
+            fail DispatchError { message,code,accepted }
+        },_=>?
+    }
+    if !d.dry { return }
+    if run {
+        let k=if repair { "standing_repair_approval" } else { "standing_run_approval" }
+        let note=if repair { " round $n" } else { "" }
+        d.warning.push("dispatch: $k=${val(grant,"item").encode()}/${field(grant,"event")}$note until ${field(grant,"until")}; ${d.selected}, no alternate\n")
+    } else if delegate {
+        let proof=parsed("{}")
+        dispatch_copy(mut proof,d.row,["approver","delegated_approval","question_ref","approval_ref"])
+        d.warning.push("${ascii_state(parsed(canonical_json(proof)))}\n")
+    }
+    if native { d.warning.push("dispatch: ${d.selected} reason=scoped_${setting_or_default(field(task,"tier"),"M").upper()}_plan; quota=$reason; no in-run fallback\n") }
+    else if owner || review {
+        let grant=val(d.row,"standing_review_approval")
+        let note=if grant.is_null() { "" } else { "; standing_review_approval=${val(grant,"item").encode()}/${field(grant,"event")}" }
+        d.warning.push("dispatch: ${d.selected} route_lane=${field(d.row,"route_lane")}; quota=$reason; no alternate$note\n")
+    }
+}
