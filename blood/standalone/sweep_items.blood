@@ -1,0 +1,110 @@
+namespace conductor
+struct ItemPath { value:str,wild:bool }
+fn item_num(value:std.json.Value) -> i64 needs { Codec } {
+    if value.as_i64() is .Some(n) && n>0 { return n }
+    let raw=text(value)
+    if matches("^#?[1-9][0-9]{0,15}\\z",raw) { return parsed(raw.replace("#","")).as_i64() ?? 0 }
+    0
+}
+fn sweep_collect(data:std.json.Value,s:Storage,state:str,mut out:Vec<ItemPath>) needs { Codec } fails { Problem } {
+    if data.is_array() { for i in 0..data.len() { sweep_collect(elem(data,i),s,state,mut out)? };return }
+    if data.is_object() { for k in keys(data) { sweep_collect(val(data,k),s,state,mut out)? };return }
+    if !data.is_str() { return }
+    let msg=disk_unquote(text(data)).replace("file://localhost/","/").replace("file:///","/")
+    let pref="(?<!\\w)_+(?=(?:~|\\$$\\{?HOME\\}?)?/)"
+    let h=Codec.compile(pref)
+    if h==0 { fail Problem { message:"cannot parse item references" } }
+    defer Codec.close_re(h)
+    let pos=0u64
+    let cleaned=""
+    while pos<msg.len() {
+        let a=0u64
+        let b=0u64
+        let code=Codec.search(h,msg,pos,mut a,mut b)
+        if code== -1 { break }
+        if code<0 || b<=pos { fail Problem { message:"cannot parse item references" } }
+        cleaned.push(piece(msg,pos,a));cleaned.push(" ");pos=b
+    }
+    cleaned.push(after(msg,pos))
+    let key=disk_key(state)?
+    for entry in disk_match(disk_pattern(),cleaned)? {
+        let quoted="'\"\x60".contains(piece(entry,0,1))
+        let raw=if quoted { piece(entry,1,entry.len()-1) } else { entry.clone() }
+        if raw.ends_with("**") && cleaned.contains("**$raw") { raw=piece(raw,0,raw.len()-2) }
+        raw=disk_rstrip(raw.replace("\\ "," "),".!?")
+        for token in ["~","$$HOME","$${HOME}"] { if raw.starts_with("$token/") { raw="${s.home}${after(raw,token.len())}";break } }
+        let literal=raw.split("*")[0].clone()
+        for value in disk_bounded(disk_rstrip(literal,"_"),1)? {
+            let path=disk_key(std.path.normalize(value))?
+            if !path.starts_with("$key/") || path=="$key/scratch" || path=="$key/checkpoints" || path=="$key/claude-dispatch" { continue }
+            let wild=raw.contains("*") && value==literal
+            out.push(ItemPath { value:if wild && value.ends_with("/") { "$path/" } else { path.clone() },wild })
+        }
+    }
+}
+fn sweep_mentions(refs:Vec<ItemPath>,key:str) -> bool {
+    for entry in refs { if (entry.wild && key.starts_with(entry.value)) || inside(key,entry.value) || inside(entry.value,key) { return true } }
+    false
+}
+fn item_closed(row:std.json.Value) -> bool {
+    let states:Vec<str>=["done","canceled","cancelled"]
+    states.contains(field(row,"status"))
+}
+fn sweep_items(s:Storage,state:str) -> Vec<ItemPath> needs { Codec,std.sys.Process } fails { Problem } {
+    let bots=val(disk_orca(s,"bot","list",[])?,"bots")
+    if !bots.is_array() { fail Problem { message:"local bot list unavailable" } }
+    let names=Vec.new<str>()
+    for i in 0..bots.len() {
+        let bot=elem(bots,i)
+        if !bot.is_object() { fail Problem { message:"local bot list unavailable" } }
+        if val(bot,"server").is_null() { names.push(field(bot,"id")) }
+    }
+    if names.is_empty() || names.contains("") { fail Problem { message:"invalid local bot ID" } }
+    let out=Vec.new<ItemPath>()
+    let numbers=Vec.new<i64>()
+    for bot in names {
+        let cursors=Vec.new<str>()
+        let cursor=""
+        loop {
+            let args:Vec<str>=["--bot",bot.clone(),"--limit","100"]
+            if cursor!="" { args.push("--cursor");args.push(cursor.clone()) }
+            let result=disk_orca(s,"bot","item",args)?
+            let items=val(result,"items")
+            if !items.is_array() { fail Problem { message:"open item list unavailable" } }
+            for i in 0..items.len() {
+                let row=elem(items,i)
+                let n=item_num(val(row,"number"))
+                if n<=0 || !val(row,"status").is_str() { fail Problem { message:"invalid open item" } }
+                if !item_closed(row) {
+                    if !numbers.contains(n) { numbers.push(n) }
+                    sweep_collect(row,s,state,mut out)?
+                }
+            }
+            if !route_truth(val(result,"nextCursor")) { break }
+            cursor=field(result,"nextCursor")
+            if cursor=="" || cursors.contains(cursor) || items.len()==0 { fail Problem { message:"open item list cursor invalid" } }
+            cursors.push(cursor.clone())
+        }
+    }
+    numbers.sort()
+    for n in numbers {
+        let cursor=""
+        let cursors=Vec.new<str>()
+        loop {
+            let args:Vec<str>=["$n"]
+            if cursor!="" { args.push("--after");args.push(cursor.clone()) }
+            let page=disk_orca(s,"bot","item",args)?
+            let item=val(page,"item")
+            let events=val(page,"events")
+            if item_num(val(item,"number"))!=n || !events.is_array() { fail Problem { message:"open item activity unavailable" } }
+            if item_closed(item) { break }
+            sweep_collect(item,s,state,mut out)?
+            sweep_collect(events,s,state,mut out)?
+            if !route_truth(val(page,"nextCursor")) { break }
+            cursor=field(page,"nextCursor")
+            if cursor=="" || cursors.contains(cursor) || events.len()==0 { fail Problem { message:"open item activity cursor invalid" } }
+            cursors.push(cursor.clone())
+        }
+    }
+    out
+}

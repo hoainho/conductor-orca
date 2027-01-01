@@ -28,14 +28,18 @@ fn disk_run(s:Storage,path:str,args:Vec<str>,cwd:str,seconds:u64) -> str needs {
         let code=match r.status { .Code(n)=>"$n",.Signal(n)=>"-$n",_=>"None" }
         fail Problem { message:"$name: exit $code" }
     }
+    if path=="lsof" && r.stderr.len()!=0 { fail Problem { message:"lsof: diagnostic on stderr" } }
     if r.truncated { fail Problem { message:"$name: truncated response" } }
     try { std.text.from_utf8_slice(r.stdout)? } catch { std.Malformed { .. }=>fail Problem { message:"$name: invalid UTF-8" } }
 }
 fn disk_orca(s:Storage,group:str,verb:str,args:Vec<str>) -> std.json.Value needs { std.sys.Process } fails { Problem } {
-    let flags:Vec<str>=[group.clone(),verb.clone(),"--environment","local"]
+    let flags:Vec<str>=[group.clone(),verb.clone()]
+    if group=="bot" && verb=="item" { flags.push(if args[0]=="--bot" { "list" } else { "show" }) }
+    flags.push("--environment")
+    flags.push("local")
     for arg in args { flags.push(arg.clone()) }
     flags.push("--json")
-    let raw=disk_run(s,s.orca,flags,"",if verb=="rm" { 300u64 } else { 60u64 })?
+    let raw=disk_run(s,s.orca,flags,"",if verb=="rm" { 300u64 } else if group=="bot" { 10u64 } else if verb=="worker-list" { 15u64 } else { 60u64 })?
     let reply=try { parse_json(raw)? } catch { Problem { .. }=>fail Problem { message:"Orca $group $verb: invalid JSON" } }
     let result=val(reply,"result")
     if val(reply,"ok")!=std.json.Value.Bool(true) || !result.is_object() { fail Problem { message:"Orca $group $verb: no confirmed result" } }

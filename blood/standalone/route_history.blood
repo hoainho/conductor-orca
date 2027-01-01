@@ -64,6 +64,7 @@ fn audit_routes(path:str,task:std.json.Value,profile:std.json.Value,item:std.jso
         if same_task || same_lineage || lineage=="" || prior=="" {
             let raw=val(audited,"tags")
             if route_truth(raw) && (!raw.is_array() || strings(raw).len()!=raw.len()) { history.unreadable_tags=true }
+            if raw.is_array() { for j in 0..raw.len() { if !elem(raw,j).is_str() { history.unreadable_tags=true } } }
             for tag in strings(val(audited,"tags")) { history.tags.push(tag.clone()) }
         }
         if same_task { for f in flags { if f!="waive_review" { history.all_flags.push(f.clone()) } } }

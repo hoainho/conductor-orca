@@ -1,0 +1,49 @@
+{
+  "v9": {
+    "selected": 11,
+    "modules": 1,
+    "totals": {
+      "ok": 11
+    },
+    "id_status_sha256": "1d8a73640e1edfe093b844d66296896f5f9126df3e6c4ba3f4db04a50940e386",
+    "nonpassing": {},
+    "by_module": {
+      "test_disk_gc": {
+        "ok": 11
+      }
+    }
+  },
+  "candidate": {
+    "selected": 11,
+    "modules": 1,
+    "totals": {
+      "ok": 11
+    },
+    "id_status_sha256": "1d8a73640e1edfe093b844d66296896f5f9126df3e6c4ba3f4db04a50940e386",
+    "nonpassing": {},
+    "by_module": {
+      "test_disk_gc": {
+        "ok": 11
+      }
+    }
+  },
+  "diagnostics": [
+    [
+      {
+        "shard": "storage-v9.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ],
+    [
+      {
+        "shard": "storage-release2.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ]
+  ],
+  "differences": {}
+}

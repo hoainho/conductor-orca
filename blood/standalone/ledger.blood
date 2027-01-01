@@ -145,6 +145,9 @@ fn append_line(path: str, v: std.json.Value) -> std.json.Value needs { std.sys.F
 }
 
 fn append_record(path: str, record: std.json.Value) -> std.json.Value needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem,std.sys.IoError } {
+    append_checked(path,record,true)?
+}
+fn append_checked(path: str, record: std.json.Value,require:bool) -> std.json.Value needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem,std.sys.IoError } {
     let v = parsed(update_json(record,["schema_version",default_value(record,"schema_version","1")]))
     let errors = validate(v,ledger_line_schema())
     if marker(v) == "result" && (!valid_ledger_row(v) || field(v,"result_evidence") == "") {
@@ -153,7 +156,7 @@ fn append_record(path: str, record: std.json.Value) -> std.json.Value needs { Co
     if !errors.is_empty() { fail Problem { message:"invalid ledger record: ${std.text.join(errors,"; ")}" } }
     let stamped = try { provenance(v)? } catch {
         Problem { message } => {
-            if v.get_view("harness").is_none() { fail Problem { message } }
+            if require && v.get_view("harness").is_none() { fail Problem { message } }
             let flags = strings(val(v,"flags"))
             flags.push("provenance_unavailable")
             parsed(update_json(v,["policy_commit","null","playbook_version","null","model_roles_hash","null","flags",std.json.encode(flags)]))

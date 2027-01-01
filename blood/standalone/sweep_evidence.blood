@@ -1,0 +1,135 @@
+namespace conductor
+fn sweep_gitdir(path:str,prefix:str) -> str needs { std.os.Libc } fails { Problem } {
+    let raw=disk_rstrip(sweep_read(path)?,"\n\r")
+    if !raw.starts_with(prefix) || raw.contains("\x00") || raw.len()==prefix.len() { fail Problem { message:"invalid Git worktree metadata" } }
+    let value=after(raw,prefix.len())
+    std.path.normalize(if value.starts_with("/") { value.clone() } else { "${parent_dir(path)}/$value" })
+}
+fn sweep_prove(s:Storage,root:str,admins:std.json.Value,durable:DurableStore,access:GitAccess) -> BackupProof needs { std.sys.Fs,std.sys.Process,Codec,std.os.Libc } fails { Problem } {
+    sweep_metadata(root,access,false)?
+    if sweep_lexists("$root/worktrees")? {
+        try {
+            let dir=std.os.DirFd.open_dir_nofollow("$root/worktrees")?
+            defer std.os.DirFd.close_quiet(move dir)
+            let rows=sweep_names(dir)?
+            if rows.len()!=admins.len() { fail Problem { message:"Git worktree linked outside unit" } }
+            for name in rows { if admins.get_view("$root/worktrees/$name").is_none() { fail Problem { message:"Git worktree linked outside unit" } } }
+        } catch { std.os.Errno { code }=>fail Problem { message:disk_errno(code,"$root/worktrees") },_=>? }
+    }
+    let stores:Vec<str>=[root.clone()]
+    for dir in keys(admins) {
+        sweep_metadata(dir,access,true)?
+        if sweep_gitdir("$dir/gitdir","")?!=field(admins,dir) || sweep_gitdir("$dir/commondir","")?!=root {
+            fail Problem { message:"invalid Git worktree back-reference" }
+        }
+        stores.push(dir.clone())
+    }
+    let refs=parsed("{}")
+    let extra=Vec.new<str>()
+    let staged=Vec.new<str>()
+    let modified=0i64
+    let untracked=0i64
+    let stash=sweep_lexists("$root/logs/refs/stash")?
+    for store in stores {
+        let found=sweep_refmap(s,store)?
+        if found.get_view("refs/stash").is_some() { stash=true }
+        for ref in keys(found) {
+            let oid=field(found,ref)
+            if refs.get_view(ref).is_none() { set_field(mut refs,ref,q(oid)) }
+            else if field(refs,ref)!=oid { extra.push(oid.clone()) }
+        }
+        extra.push(sweep_git(s,store,["rev-parse","--verify","HEAD"],"",true)?.trim())
+        for oid in sweep_git(s,store,["rev-list","--reflog","--not","--all"],"",true)?.split("\n") { if oid!="" { extra.push(oid.clone()) } }
+        if sweep_lexists("$store/FETCH_HEAD")? {
+            for line in sweep_read("$store/FETCH_HEAD")?.split("\n") { if line!="" { extra.push(line.split("\t")[0].clone()) } }
+        }
+        if store==root && sweep_leaf(root)!=".git" { continue }
+        let checkout=if store==root { parent_dir(root) } else { parent_dir(field(admins,store)) }
+        for line in sweep_git(s,store,["ls-files","--stage","-z"],"",true)?.split("\x00") {
+            if line=="" { continue }
+            let parts=line.split("\t")[0].split(" ")
+            if parts.len()!=3 || parts[0]=="160000" || parts[2]!="0" { fail Problem { message:"Git submodule or unmerged index" } }
+            staged.push(parts[1].clone())
+        }
+        let status=sweep_git(s,store,["--work-tree=$checkout","status","--porcelain=v1","-z","--untracked-files=all","--no-renames","--ignore-submodules=all"],"",true)?
+        for line in status.split("\x00") {
+            if line.starts_with("?? ") { untracked+=1 }
+            else if line!="" { modified+=1 }
+        }
+    }
+    for line in sweep_git(s,root,["fsck","--connectivity-only","--no-reflogs","--unreachable"],"",true)?.split("\n") {
+        if line.starts_with("unreachable commit ") { extra.push(after(line,19)) }
+    }
+    let tips=Vec.new<str>()
+    for ref in keys(refs) { tips.push(field(refs,ref)) }
+    for oid in unique_sorted(extra) {
+        if !matches("^(?:[a-f0-9]{40}|[a-f0-9]{64})\\z",oid) { fail Problem { message:"malformed Git HEAD, reflog or FETCH_HEAD" } }
+        if !tips.contains(oid) { set_field(mut refs,"refs/sweep-recovery/$oid",q(oid));tips.push(oid.clone()) }
+    }
+    let objects=Map.new<str,bool>()
+    let commits=Map.new<str,bool>()
+    let missing=Vec.new<str>()
+    let prereqs=Vec.new<str>()
+    for line in sweep_history(s,root,tips,true)? {
+        objects.insert(line.clone(),true)
+        if line.starts_with("commit ") {
+            let oid=after(line,7)
+            commits.insert(oid.clone(),true)
+            if durable.commits.contains(oid) { prereqs.push(oid) } else { missing.push(oid) }
+        }
+    }
+    for obj in staged { if !objects.contains(obj) { fail Problem { message:"Git index has uncommitted staged objects" } } }
+    let bundle= !missing.is_empty()
+    for oid in tips { if !commits.contains(oid) { bundle=true } }
+    let shallow=sweep_lexists("$root/shallow")?
+    let reason=if !missing.is_empty() && shallow && prereqs.is_empty() { "git-shallow-unpushed" } else if stash { "git-stash" } else { "" }
+    BackupProof { root:root.clone(),refs,missing,bundle,modified,untracked,reason,prereqs,shallow }
+}
+fn git_issue(mut row:std.json.Value,message:str) {
+    let old=field(row,"git_reason")
+    set_field(mut row,"git_reason",q(if old=="" { message.clone() } else { "$old; $message" }))
+}
+fn sweep_evidence(s:Storage,tree:SweepTree,mut row:std.json.Value,durable:DurableStore,access:GitAccess,metadata:bool) -> Vec<BackupProof> needs { std.sys.Fs,std.sys.Process,Codec,std.os.Libc } {
+    if !visible_git(tree,row) { return [] }
+    if metadata { sweep_reason(mut row,"git-not-inspected");return [] }
+    if !durable.unavailable.is_empty() && durable.stores.len()==0 {
+        set_field(mut row,"git_reason",q("durable Git unavailable"));sweep_reason(mut row,"git-unverified")
+        return []
+    }
+    let errors=Vec.new<str>()
+    let reasons=Vec.new<str>()
+    let admins=Map.new<str,std.json.Value>()
+    for marker in tree.markers {
+        try {
+            let admin=sweep_gitdir(marker,"gitdir: ")?
+            let root=parent_dir(parent_dir(admin))
+            let rows=admins.lookup(root) ?? parsed("{}")
+            if !tree.stores.contains(root) || parent_dir(admin)!="$root/worktrees" || rows.get_view(admin).is_some() {
+                fail Problem { message:"Git worktree linked outside unit" }
+            }
+            set_field(mut rows,admin,q(marker));admins.insert(root,rows)
+        } catch { Problem { message }=>errors.push(message.clone()) }
+    }
+    let modified=0i64
+    let untracked=0i64
+    let missing=Vec.new<str>()
+    let proofs=Vec.new<BackupProof>()
+    for root in tree.stores {
+        try {
+            let proof=sweep_prove(s,root,admins.lookup(root) ?? parsed("{}"),durable,access)?
+            if proof.reason!="" { reasons.push(proof.reason.clone()) }
+            for oid in proof.missing { missing.push(oid.clone()) }
+            modified+=proof.modified
+            untracked+=proof.untracked
+            proofs.push(proof)
+        } catch { Problem { message }=>errors.push(message.split("\n")[0].clone()) }
+    }
+    if !errors.is_empty() || !reasons.is_empty() {
+        let issues=unique_sorted(union_keys(errors,reasons))
+        let reason=if errors.is_empty() && issues.len()==1 && issues[0]=="git-shallow-unpushed" { "git-shallow-unpushed" } else { "git-unverified" }
+        git_issue(mut row,std.text.join(issues,"; "))
+        if !yes(val(row,"drop_git")) && !strings(val(row,"reasons")).contains(reason) { sweep_reason(mut row,reason) }
+    }
+    row=parsed(update_json(row,["unbacked_commits",if proofs.is_empty() { "null" } else { "${unique(missing).len()}" },"modified_files","$modified","untracked_files","$untracked"]))
+    proofs
+}

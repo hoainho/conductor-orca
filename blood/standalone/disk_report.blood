@@ -1,0 +1,154 @@
+namespace conductor
+
+fn disk_gb(n:i64) -> str { std.text.fmt_f64_fixed_ties_even(n.to_f64()/1000000000.0,3) }
+fn disk_summary(rows:Vec<std.json.Value>) -> std.json.Value {
+    let eligible=0u64
+    let removed=0u64
+    let pending=0u64
+    let files=0i64
+    let bytes=0i64
+    let reclaimed=0i64
+    let dropped=0i64
+    let counts=parsed("{}")
+    let sizes=parsed("{}")
+    for row in rows {
+        let n=val(row,"size_bytes").as_i64() ?? 0
+        if route_truth(val(row,"unresolved_by_count")) { pending+=1 }
+        if field(row,"reason")=="eligible" { eligible+=1;bytes+=n;files+=val(row,"files").as_i64() ?? 0 }
+        if yes(val(row,"removed")) {
+            removed+=1
+            dropped+=val(row,"removed_files").as_i64() ?? 0
+            reclaimed+=val(row,"removed_bytes").as_i64() ?? n
+        } else if field(row,"reason")!="eligible" {
+            let k=field(row,"reason").split(":")[0].clone()
+            let c=(val(counts,k).as_i64() ?? 0)+1
+            let b=(val(sizes,k).as_i64() ?? 0)+n
+            set_field(mut counts,k,"$c")
+            set_field(mut sizes,k,"$b")
+        }
+    }
+    parsed(object(["items","${rows.len()}","eligible","$eligible","removed","$removed","unresolved_references","$pending",
+        "files","$files","eligible_bytes","$bytes","removed_files","$dropped","removed_bytes","$reclaimed",
+        "skipped_by_reason",counts.encode(),"skipped_bytes_by_reason",sizes.encode()]))
+}
+fn disk_stamp() -> str needs { std.sys.Clock } {
+    let t=std.time.format_rfc3339(std.time.Timestamp { ns:std.time.wall_ns() })
+    let stamp=if t.len()>20 { "${piece(t,0,t.len()-1)}000000" } else { "${piece(t,0,19)}.000000" }
+    "${piece(stamp,0,26)}+00:00"
+}
+fn disk_log(path:str,mode:str,id:str,summary:std.json.Value,errors:Vec<str>) needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    let doc=parsed(object(["run_id",q(id),"event_type",q("update"),"maintenance_event",q("disk_gc"),"ts",q(disk_stamp()),
+        "company",q("local"),"item","273","dispatch","null","role",q("maintenance"),"model_requested",q("none"),
+        "model_actual",q("none"),"provider",q("local"),"attempt","1","outcome",q(if errors.is_empty() { "accepted" } else { "failed" }),
+        "mode",q(mode),"disk_gc",summary.encode(),"errors",std.json.encode(errors)]))
+    let _=append_checked(path,doc,false)?
+}
+fn disk_errno(code:i32,path:str) -> str {
+    let why=match code {
+        1=>"Operation not permitted",2=>"No such file or directory",9=>"Bad file descriptor",
+        13=>"Permission denied",17=>"File exists",20=>"Not a directory",21=>"Is a directory",
+        28=>"No space left on device",30=>"Read-only file system",35=>"Resource temporarily unavailable",
+        62=>"Too many levels of symbolic links",_=>"Input/output error"
+    }
+    if path=="" { "[Errno $code] $why" } else { "[Errno $code] $why: ${repr(path)}" }
+}
+fn disk_lock(parent:std.os.DirFd,apply:bool) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let flags=if apply { std.os.O_RDWR|std.os.O_CREAT } else { std.os.O_RDONLY }
+    let fd=parent.open_at_bytes("disk-gc.lock",flags|std.os.o_nofollow()|std.os.O_NONBLOCK,384)?
+    try {
+        if (std.sys.stat_mode(fd.fstat()?)&61440)!=32768 { fail Problem { message:"disk-gc.lock is not a regular file" } }
+        std.os.flock(fd,if apply { std.os.FlockMode.ExclusiveNonBlocking } else { std.os.FlockMode.SharedNonBlocking })?
+    } catch {
+        Problem { message }=>{ std.os.close_quiet(move fd);fail Problem { message } },
+        std.os.Errno { code }=>{ std.os.close_quiet(move fd);fail std.os.Errno { code } }
+    }
+    move fd
+}
+fn disk_mkdir(path:str) needs { Codec,std.sys.Fs } fails { std.sys.IoError } {
+    let mask=Codec.mask(63)
+    defer { let _=Codec.mask(mask) }
+    std.sys.Fs.make_dir_all(path)?
+}
+fn disk_ledger(s:Storage) -> str needs { Codec,std.sys.Env,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let path=setting("ORCA_LEDGER","${s.home}/.conductor/orca-ledger.jsonl")
+    disk_mkdir(parent_dir(absolute(path)))?
+    let fd=try { std.os.open(path,std.os.O_WRONLY|std.os.O_APPEND|std.os.O_CREAT|std.os.o_nofollow()|std.os.O_NONBLOCK,384)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,path) }
+    }
+    defer std.os.close_quiet(move fd)
+    if (std.sys.stat_mode(fd.fstat()?)&61440)!=32768 { fail Problem { message:"ledger is not a regular file" } }
+    path
+}
+fn disk_observe(s:Storage,apply:bool,mut report:DiskReport) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock } {
+    try { disk_scan(s,apply,mut report)? } catch {
+        Problem { message }=>report.errors.push(message.clone()),
+        std.sys.IoError { kind,path }=>report.errors.push(run_io_message(kind,path))
+    }
+}
+fn disk_apply(s:Storage,mut report:DiskReport) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let id=std.Uuid.v4()?.text()
+    let path="${s.home}/.conductor"
+    disk_mkdir(path)?
+    let dir=std.os.DirFd.open_dir_nofollow(path)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let lock=try { disk_lock(dir,true)? } catch {
+        std.os.Errno { code }=>fail Problem { message:disk_errno(code,if code==35 { "" } else { "disk-gc.lock" }) },_=>?
+    }
+    defer std.os.close_quiet(move lock)
+    let ledger=disk_ledger(s)?
+    disk_observe(s,true,mut report)
+    disk_log(ledger,"worktrees",id,disk_summary(report.items),report.errors)?
+    report.run=id
+}
+fn disk_worktrees(apply:bool) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.os.Libc } {
+    let s=disk_local()
+    let report=DiskReport {}
+    if apply {
+        try { disk_apply(s,mut report)? } catch {
+            Problem { message }=>report.errors.push("apply/ledger: $message"),
+            std.sys.IoError { kind,path }=>report.errors.push("apply/ledger: ${run_io_message(kind,path)}"),
+            std.os.Errno { code }=>report.errors.push("apply/ledger: [Errno $code] cannot acquire maintenance files")
+        }
+    } else { disk_observe(s,false,mut report) }
+    let rows=Vec.new<str>()
+    for row in report.items { rows.push(row.encode()) }
+    let fields:Vec<str>=["mode",q("worktrees"),"apply",std.json.encode(apply),"items",array(rows),"errors",std.json.encode(report.errors)]
+    if report.run!="" { add_pair(mut fields,"ledger_run_id",q(report.run)) }
+    let summary=disk_summary(report.items)
+    add_pair(mut fields,"summary",summary.encode())
+    let counts=val(summary,"skipped_by_reason")
+    let sizes=val(summary,"skipped_bytes_by_reason")
+    let parts=Vec.new<str>()
+    for k in unique_sorted(keys(counts)) {
+        parts.push("$k=${literal(val(counts,k))} (${disk_gb(val(sizes,k).as_i64() ?? 0)} GB)")
+    }
+    let skips=if parts.is_empty() { "không" } else { std.text.join(parts,", ") }
+    let err="worktrees: ${rows.len()} mục; đủ điều kiện ${literal(val(summary,"eligible"))} (${disk_gb(val(summary,"eligible_bytes").as_i64() ?? 0)} GB); đã dọn ${literal(val(summary,"removed"))} (${disk_gb(val(summary,"removed_bytes").as_i64() ?? 0)} GB); tệp ${literal(val(summary,"files"))}; bỏ qua: $skips; tham chiếu qua biến chưa giải: ${literal(val(summary,"unresolved_references"))}; lỗi: ${report.errors.len()}.\n"
+    Reply { code:if report.errors.is_empty() { 0u8 } else { 1u8 },out:"${ascii_state(parsed(object(fields)))}\n",err }
+}
+fn disk_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.os.Libc } {
+    let name="disk-gc"
+    let usage=manual(name).split("\n\n")[0].clone()
+    if args.is_empty() || (args[0]!="worktrees" && args[0]!="sweep") {
+        let top=parse_cli(name,args,["mode"],[],[],[])
+        if top.stop is .Some(r) { return r.clone() }
+        return diagnostic(name,usage,"argument mode: invalid choice: ${repr(top.pos[0])} (choose from 'worktrees', 'sweep')")
+    }
+    let tail=Vec.new<str>()
+    for i in 1u64..args.len() { tail.push(args[i].clone()) }
+    let sweep=args[0]=="sweep"
+    let flags:Vec<str>=["--apply"]
+    let values=Vec.new<str>()
+    if sweep { flags.push("--metadata-only");values=["--retention","--report","--approve-file","--approved-ref"] }
+    let c=parse_cli("disk-gc ${args[0]}",tail,[],flags,values,[])
+    if c.stop is .Some(r) { return r.clone() }
+    let apply=c.opts.contains("--apply")
+    if !sweep { return disk_worktrees(apply) }
+    if apply && (c.opts.contains("--report") || c.opts.contains("--retention") || c.opts.contains("--metadata-only")) {
+        return diagnostic(name,usage,"--retention, --report and --metadata-only are dry-run only")
+    }
+    if c.opts.contains("--approve-file")!=(opt(c,"--approved-ref").trim()!="") {
+        return diagnostic(name,usage,"--approve-file and --approved-ref must be supplied together")
+    }
+    sweep_start(c)
+}

@@ -59,6 +59,7 @@ fn delegate_route(task:std.json.Value,b:std.json.Value,sel:str,rules:std.json.Va
     let flags=union_keys(audit.flags,strings(val(audit.latest,"risk_flags")))
     let tags=strings(val(task,"tags"))
     if task.get_view("tags").is_some() && (!val(task,"tags").is_array() || tags.len()!=val(task,"tags").len()) { fail Problem { message:"tags must be an array of strings" } }
+    for i in 0..tags.len() { if !elem(val(task,"tags"),i).is_str() { fail Problem { message:"tags must be an array of strings" } } }
     let allowed:Vec<str>=["high_risk","context_over_pool_limit","deviates_from_table","low_confidence","sent_back_twice"]
     let reasons=strings(val(audit.latest,"escalation_reasons"))
     let ok=reasons.contains("high_risk") && reasons.len()==val(audit.latest,"escalation_reasons").len()

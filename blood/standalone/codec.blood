@@ -1,6 +1,12 @@
 namespace conductor
 
 extern service Codec {
+    fn renameatx(src:i32,old:[u8],dst:i32,name:[u8],flags:u32) -> i32 = "conductor_renameatx"
+    fn dir_start(fd:i32) -> u64 = "conductor_dir_start"
+    fn dir_next(handle:u64,mut name:[u8]) -> i32 = "conductor_dir_next"
+    fn dir_end(handle:u64) = "conductor_dir_end"
+    fn pid() -> i32 = "conductor_pid"
+    fn space(fd:i32,mut available:u64,mut size:u64) -> i32 = "conductor_space"
     fn unicode(op:u32,src:[u16],mut dst:[u16]) -> i32 = "conductor_unicode"
     fn spawn(args:[u8],env:[u8],mut error:[u8]) -> i32 = "conductor_spawn"
     fn wait_child(pid:i32,blocking:i32,mut status:i32) -> i32 = "conductor_wait"

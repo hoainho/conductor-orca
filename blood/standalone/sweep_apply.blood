@@ -1,0 +1,110 @@
+namespace conductor
+
+struct Authority { policy:Retention,approved:Map<str,Drop>,units:Vec<str>,access:GitAccess }
+fn sweep_authorize(r:SweepReport,auth:Authority) needs { Codec,std.os.Libc } fails { Problem } {
+    if retention(r.config)?!=auth.policy { fail Problem { message:"retention or approval changed during sweep" } }
+    let current=sweep_approvals(r.approval,auth.units)?
+    if current.len()!=auth.approved.len() { fail Problem { message:"retention or approval changed during sweep" } }
+    for unit in auth.units {
+        if current.lookup(unit)!=auth.approved.lookup(unit) { fail Problem { message:"retention or approval changed during sweep" } }
+    }
+}
+fn sweep_after_stage(s:Storage,stage:std.os.DirFd,parent:std.os.DirFd,folder:str,tree:SweepTree,auth:Authority,row:std.json.Value,mut r:SweepReport)
+    -> Vec<str> needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let path=field(row,"path")
+    let hook=parent_dir(path)==r.state
+    let obs=sweep_observe(s,mut r)
+    let final=sweep_plan(path,tree,auth.policy,obs,r,auth.approved,std.time.wall_ns())?
+    let after=sweep_inventory(stage,"payload","$folder/payload",auth.policy,true,hook)?
+    let reasons=strings(val(final,"reasons"))
+    if !r.refused.is_empty() || field(final,"kind")!=field(row,"kind") { reasons.push("protection-changed-after-stage") }
+    if obs.ps.valid && sweep_touches(obs.ps,disk_key(folder)?) { reasons.push("process-active-after-stage") }
+    let changed=tree.signature!=after.signature || sweep_present(parent,sweep_leaf(path))?
+    for why in after.unsafe_reasons { if !tree.unsafe_reasons.contains(why) { changed=true } }
+    if changed { reasons.push("changed-after-stage") }
+    if reasons.is_empty() && yes(val(row,"drop_git")) {
+        let ledger=setting("ORCA_LEDGER","${r.state}/orca-ledger.jsonl")
+        let _=append_line(ledger,parsed(object(["event_type",q("disk_gc_sweep"),"ts",q(disk_stamp()),"drop_git","true","path",q(path),
+            "fingerprint",val(row,"fingerprint").encode(),"git_reason",val(row,"git_reason").encode(),"approved_ref",r.approved_ref.clone()])))?
+    }
+    reasons
+}
+fn sweep_transaction(s:Storage,parent:std.os.DirFd,stage:std.os.DirFd,folder:str,tree:SweepTree,auth:Authority,proofs:Vec<BackupProof>,durable:DurableStore,
+    obs:SweepObservation,mut row:std.json.Value,mut r:SweepReport) -> Vec<str>
+    needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Random } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let path=field(row,"path")
+    let rel=after(path,r.state.len()+1)
+    let name=sweep_leaf(path)
+    sweep_publish(s,proofs,durable,r.state,folder,path,mut row)?
+    let current=sweep_inventory(parent,name,path,auth.policy,true,parent_dir(path)==r.state)?
+    if current.signature!=tree.signature || current.newest!=tree.newest { return ["changed-before-stage"] }
+    for why in current.unsafe_reasons { if !tree.unsafe_reasons.contains(why) { return ["changed-before-stage"] } }
+    let check=sweep_parent(path)?
+    defer std.os.DirFd.close_quiet(move check)
+    if sweep_inode(check.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?)!=sweep_inode(parent.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?) { return ["changed-before-stage"] }
+    sweep_authorize(r,auth)?
+    r.keep=sweep_keep("${r.state}/keep.tsv")?
+    let verify=sweep_plan(path,tree,auth.policy,obs,r,auth.approved,std.time.wall_ns())?
+    if val(verify,"reasons").len()>0 { return strings(val(verify,"reasons")) }
+    sweep_intent(parent,name,rel,tree,stage)?
+    let reasons=try { sweep_after_stage(s,stage,parent,folder,tree,auth,row,mut r)? } catch {
+        Problem { message }=>{ sweep_move(stage,"payload",parent,name)?;fail Problem { message } },
+        std.os.Errno { code }=>{ sweep_move(stage,"payload",parent,name)?;fail std.os.Errno { code } },
+        std.sys.IoError { kind,path }=>{ sweep_move(stage,"payload",parent,name)?;fail std.sys.IoError { kind,path } }
+    }
+    if !reasons.is_empty() { sweep_move(stage,"payload",parent,name)?;return reasons }
+    sweep_move(stage,"intent",stage,"delete")?
+    sweep_wipe(stage,"payload")?
+    set_field(mut row,"removed","true")
+    []
+}
+fn sweep_close_stage(stage:std.os.DirFd,dir:std.os.DirFd,id:str) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    if !sweep_present(dir,"payload")? { sweep_wipe(stage,id)?;stage.sync()? }
+}
+fn sweep_apply_unit(s:Storage,root:std.os.DirFd,orig:SweepTree,auth:Authority,mut row:std.json.Value,mut r:SweepReport) -> Vec<str>
+    needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Random } fails { Problem,std.os.Errno,std.sys.IoError } {
+    sweep_authorize(r,auth)?
+    let obs=sweep_observe(s,mut r)
+    if !r.refused.is_empty() { return ["required-observation-changed"] }
+    let path=field(row,"path")
+    if !path.starts_with("${r.state}/") || !sweep_scope(after(path,r.state.len()+1)) { fail Problem { message:"invalid unit path" } }
+    let name=sweep_leaf(path)
+    let hook=parent_dir(path)==r.state
+    let parent=sweep_parent(path)?
+    defer std.os.DirFd.close_quiet(move parent)
+    // Keep a valid descriptor alive across the transaction, taking the hook
+    // lock only for state files. Other units already hold the global lock.
+    let lock=if hook { sweep_hook_lock(parent,name,true)? } else { parent.open_at_bytes(".",std.os.O_RDONLY|std.os.o_directory(),0)? }
+    defer std.os.close_quiet(move lock)
+    let tree=sweep_inventory(parent,name,path,auth.policy,true,hook)?
+    let fresh=sweep_plan(path,tree,auth.policy,obs,r,auth.approved,std.time.wall_ns())?
+    let reasons=strings(val(fresh,"reasons"))
+    if tree.signature!=orig.signature || tree.newest!=orig.newest { reasons.push("changed-before-stage");return reasons }
+    if !reasons.is_empty() { return reasons }
+    if field(fresh,"kind")!=field(row,"kind") { return ["source-changed"] }
+    let proofs=Vec.new<BackupProof>()
+    let durable=empty_durable()
+    if visible_git(tree,fresh) {
+        durable=sweep_durable(s,auth.access)
+        r.unavailable=unique_sorted(union_keys(r.unavailable,durable.unavailable))
+        proofs=sweep_evidence(s,tree,mut fresh,durable,auth.access,false)
+        for k in ["git_reason","unbacked_commits","modified_files","untracked_files"] { set_field(mut row,k,val(fresh,k).encode()) }
+        if val(fresh,"reasons").len()!=0 { return strings(val(fresh,"reasons")) }
+    }
+    if !sweep_present(root,".sweep-stage")? { root.mkdir_at_bytes(".sweep-stage",448)?;root.sync()? }
+    let stage=sweep_private_dir(root,".sweep-stage")?
+    defer std.os.DirFd.close_quiet(move stage)
+    let id=std.Uuid.v4()?.text().replace("-","")
+    stage.mkdir_at_bytes(id,448)?
+    stage.sync()?
+    let dir=sweep_private_dir(stage,id)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let folder="${r.state}/.sweep-stage/$id"
+    let result=try { sweep_transaction(s,parent,dir,folder,tree,auth,proofs,durable,obs,mut row,mut r)? } catch {
+        Problem { message }=>{ sweep_close_stage(stage,dir,id)?;fail Problem { message } },
+        std.os.Errno { code }=>{ sweep_close_stage(stage,dir,id)?;fail std.os.Errno { code } },
+        std.sys.IoError { kind,path }=>{ sweep_close_stage(stage,dir,id)?;fail std.sys.IoError { kind,path } }
+    }
+    sweep_close_stage(stage,dir,id)?
+    result
+}

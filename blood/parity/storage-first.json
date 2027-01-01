@@ -1,0 +1,4250 @@
+{
+  "count": 19,
+  "differences": [
+    "invalid-lock",
+    "ledger-link"
+  ],
+  "cases": {
+    "dry": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": false,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "eligible"
+            }
+          ],
+          "errors": [],
+          "summary": {
+            "items": 1,
+            "eligible": 1,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 13312,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 1 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": false,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "eligible"
+            }
+          ],
+          "errors": [],
+          "summary": {
+            "items": 1,
+            "eligible": 1,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 13312,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 1 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": false,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "eligible"
+            }
+          ],
+          "errors": [],
+          "summary": {
+            "items": 1,
+            "eligible": 1,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 13312,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 1 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      }
+    },
+    "apply": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "artifact": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "tool-artifacts-only",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --force --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "tool-artifacts-only",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --force --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "tool-artifacts-only",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 129"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --force --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "changes": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "real-changes",
+              "reason": "real-changes"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "real-changes": 1
+            },
+            "skipped_bytes_by_reason": {
+              "real-changes": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "real-changes": 1
+              },
+              "skipped_bytes_by_reason": {
+                "real-changes": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: real-changes=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "real-changes",
+              "reason": "real-changes"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "real-changes": 1
+            },
+            "skipped_bytes_by_reason": {
+              "real-changes": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "real-changes": 1
+              },
+              "skipped_bytes_by_reason": {
+                "real-changes": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: real-changes=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "real-changes",
+              "reason": "real-changes"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "real-changes": 1
+            },
+            "skipped_bytes_by_reason": {
+              "real-changes": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "real-changes": 1
+              },
+              "skipped_bytes_by_reason": {
+                "real-changes": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: real-changes=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "active": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "active",
+              "reason": "open-agent-terminal-or-unknown"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "open-agent-terminal-or-unknown": 1
+            },
+            "skipped_bytes_by_reason": {
+              "open-agent-terminal-or-unknown": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "open-agent-terminal-or-unknown": 1
+              },
+              "skipped_bytes_by_reason": {
+                "open-agent-terminal-or-unknown": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: open-agent-terminal-or-unknown=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "active",
+              "reason": "open-agent-terminal-or-unknown"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "open-agent-terminal-or-unknown": 1
+            },
+            "skipped_bytes_by_reason": {
+              "open-agent-terminal-or-unknown": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "open-agent-terminal-or-unknown": 1
+              },
+              "skipped_bytes_by_reason": {
+                "open-agent-terminal-or-unknown": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: open-agent-terminal-or-unknown=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "active",
+              "reason": "open-agent-terminal-or-unknown"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "open-agent-terminal-or-unknown": 1
+            },
+            "skipped_bytes_by_reason": {
+              "open-agent-terminal-or-unknown": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "open-agent-terminal-or-unknown": 1
+              },
+              "skipped_bytes_by_reason": {
+                "open-agent-terminal-or-unknown": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: open-agent-terminal-or-unknown=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "main": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "pinned-or-main",
+              "reason": "pinned-or-main"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "pinned-or-main": 1
+            },
+            "skipped_bytes_by_reason": {
+              "pinned-or-main": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "pinned-or-main": 1
+              },
+              "skipped_bytes_by_reason": {
+                "pinned-or-main": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: pinned-or-main=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "pinned-or-main",
+              "reason": "pinned-or-main"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "pinned-or-main": 1
+            },
+            "skipped_bytes_by_reason": {
+              "pinned-or-main": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "pinned-or-main": 1
+              },
+              "skipped_bytes_by_reason": {
+                "pinned-or-main": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: pinned-or-main=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "pinned-or-main",
+              "reason": "pinned-or-main"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "pinned-or-main": 1
+            },
+            "skipped_bytes_by_reason": {
+              "pinned-or-main": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "pinned-or-main": 1
+              },
+              "skipped_bytes_by_reason": {
+                "pinned-or-main": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: pinned-or-main=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "unknown": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "unresolved_by": [
+                "Orca automation one"
+              ],
+              "unresolved_by_count": 1,
+              "class": "protected",
+              "reason": "unresolved-reference"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 1,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "unresolved-reference": 1
+            },
+            "skipped_bytes_by_reason": {
+              "unresolved-reference": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "unresolved-reference": 1
+              },
+              "skipped_bytes_by_reason": {
+                "unresolved-reference": 13312
+              },
+              "unresolved_references": 1
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: unresolved-reference=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 1; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "unresolved_by": [
+                "Orca automation one"
+              ],
+              "unresolved_by_count": 1,
+              "class": "protected",
+              "reason": "unresolved-reference"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 1,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "unresolved-reference": 1
+            },
+            "skipped_bytes_by_reason": {
+              "unresolved-reference": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "unresolved-reference": 1
+              },
+              "skipped_bytes_by_reason": {
+                "unresolved-reference": 13312
+              },
+              "unresolved_references": 1
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: unresolved-reference=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 1; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "unresolved_by": [
+                "Orca automation one"
+              ],
+              "unresolved_by_count": 1,
+              "class": "protected",
+              "reason": "unresolved-reference"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 1,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "unresolved-reference": 1
+            },
+            "skipped_bytes_by_reason": {
+              "unresolved-reference": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "unresolved-reference": 1
+              },
+              "skipped_bytes_by_reason": {
+                "unresolved-reference": 13312
+              },
+              "unresolved_references": 1
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: unresolved-reference=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 1; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "unicode": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "referenced",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1,
+              "class": "protected",
+              "reason": "referenced"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1,
+              "class": "protected",
+              "reason": "referenced"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "blocked": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "referenced",
+              "protected_by": [
+                "<fixture>/.conductor/protected-worktrees.txt"
+              ],
+              "protected_by_count": 1
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "protected_by": [
+                "<fixture>/.conductor/protected-worktrees.txt"
+              ],
+              "protected_by_count": 1,
+              "class": "protected",
+              "reason": "referenced"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "protected_by": [
+                "<fixture>/.conductor/protected-worktrees.txt"
+              ],
+              "protected_by_count": 1,
+              "class": "protected",
+              "reason": "referenced"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "truncated": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [
+            "Orca worktree inventory incomplete"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Orca worktree inventory incomplete"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [
+            "Orca worktree inventory incomplete"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Orca worktree inventory incomplete"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [
+            "Orca worktree inventory incomplete"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Orca worktree inventory incomplete"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "late": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "referenced",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "referenced",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "referenced",
+              "protected_by": [
+                "Orca automation one"
+              ],
+              "protected_by_count": 1
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "referenced": 1
+            },
+            "skipped_bytes_by_reason": {
+              "referenced": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "referenced": 1
+              },
+              "skipped_bytes_by_reason": {
+                "referenced": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: referenced=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "ambiguous": {
+      "v9": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": null,
+              "worktree_id": null,
+              "class": "not-in-Orca",
+              "reason": "no-unique-local-git-workspace"
+            }
+          ],
+          "errors": [],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "no-unique-local-git-workspace": 1
+            },
+            "skipped_bytes_by_reason": {
+              "no-unique-local-git-workspace": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "no-unique-local-git-workspace": 1
+              },
+              "skipped_bytes_by_reason": {
+                "no-unique-local-git-workspace": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "accepted",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: no-unique-local-git-workspace=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 0.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "unconfirmed": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: Orca did not remove the checkout"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "failed": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-unconfirmed"
+            }
+          ],
+          "errors": [
+            "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-unconfirmed": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-unconfirmed": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-unconfirmed": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-unconfirmed": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/orca/workspaces/repo/fixture: orca: exit 8"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-unconfirmed=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\nworktree rm --environment local --worktree id:repo::<fixture>/orca/workspaces/repo/fixture --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "unavailable": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "protection-sources-unverified"
+            }
+          ],
+          "errors": [
+            "Docker mounts: Unverified: docker: exit 1"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "protection-sources-unverified": 1
+            },
+            "skipped_bytes_by_reason": {
+              "protection-sources-unverified": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "protection-sources-unverified": 1
+              },
+              "skipped_bytes_by_reason": {
+                "protection-sources-unverified": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Docker mounts: Unverified: docker: exit 1"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: protection-sources-unverified=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "protection-sources-unverified"
+            }
+          ],
+          "errors": [
+            "Docker mounts: Unverified: docker: exit 1"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "protection-sources-unverified": 1
+            },
+            "skipped_bytes_by_reason": {
+              "protection-sources-unverified": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "protection-sources-unverified": 1
+              },
+              "skipped_bytes_by_reason": {
+                "protection-sources-unverified": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Docker mounts: Unverified: docker: exit 1"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: protection-sources-unverified=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "protected",
+              "reason": "protection-sources-unverified"
+            }
+          ],
+          "errors": [
+            "Docker mounts: Unverified: docker: exit 1"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "protection-sources-unverified": 1
+            },
+            "skipped_bytes_by_reason": {
+              "protection-sources-unverified": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "protection-sources-unverified": 1
+              },
+              "skipped_bytes_by_reason": {
+                "protection-sources-unverified": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "Docker mounts: Unverified: docker: exit 1"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: protection-sources-unverified=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "unresolved": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-halted"
+            }
+          ],
+          "errors": [
+            "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-halted": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-halted": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-halted": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-halted": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-halted=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-halted"
+            }
+          ],
+          "errors": [
+            "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-halted": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-halted": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-halted": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-halted": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-halted=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [
+            {
+              "path": "<fixture>/orca/workspaces/repo/fixture",
+              "size_bytes": 13312,
+              "removed": false,
+              "bot": "fixture",
+              "worktree_id": "repo::<fixture>/orca/workspaces/repo/fixture",
+              "class": "clean-unpushed",
+              "reason": "apply-halted"
+            }
+          ],
+          "errors": [
+            "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+          ],
+          "ledger_run_id": "<verified>",
+          "summary": {
+            "items": 1,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {
+              "apply-halted": 1
+            },
+            "skipped_bytes_by_reason": {
+              "apply-halted": 13312
+            }
+          },
+          "verified_row": {
+            "attempt": 1,
+            "company": "local",
+            "disk_gc": {
+              "eligible": 0,
+              "eligible_bytes": 0,
+              "files": 0,
+              "items": 1,
+              "removed": 0,
+              "removed_bytes": 0,
+              "removed_files": 0,
+              "skipped_by_reason": {
+                "apply-halted": 1
+              },
+              "skipped_bytes_by_reason": {
+                "apply-halted": 13312
+              },
+              "unresolved_references": 0
+            },
+            "dispatch": null,
+            "errors": [
+              "<fixture>/.conductor/protected-worktrees.txt: reference-path-unresolved (ValueError)"
+            ],
+            "event_type": "update",
+            "flags": [
+              "provenance_unavailable"
+            ],
+            "item": 273,
+            "maintenance_event": "disk_gc",
+            "mode": "worktrees",
+            "model_actual": "none",
+            "model_requested": "none",
+            "model_roles_hash": null,
+            "outcome": "failed",
+            "playbook_version": null,
+            "policy_commit": null,
+            "provider": "local",
+            "role": "maintenance",
+            "schema_version": 1
+          }
+        },
+        "err": "worktrees: 1 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: apply-halted=1 (0.000 GB); tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "worktree ps --environment local --limit 10000 --json\nautomations list --environment local --json\n",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o600"
+        }
+      }
+    },
+    "invalid-lock": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 21] Is a directory: 'disk-gc.lock'"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o700",
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 21] cannot acquire maintenance files"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o700",
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 21] cannot acquire maintenance files"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o700",
+          "protected-worktrees.txt": "0o600"
+        }
+      }
+    },
+    "ledger-link": {
+      "v9": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 62] Too many levels of symbolic links: '<fixture>/.conductor/orca-ledger.jsonl'"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o700"
+        }
+      },
+      "direct": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 62] cannot acquire maintenance files"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o700"
+        }
+      },
+      "public": {
+        "code": 1,
+        "out": {
+          "mode": "worktrees",
+          "apply": true,
+          "items": [],
+          "errors": [
+            "apply/ledger: [Errno 62] cannot acquire maintenance files"
+          ],
+          "summary": {
+            "items": 0,
+            "eligible": 0,
+            "removed": 0,
+            "unresolved_references": 0,
+            "files": 0,
+            "eligible_bytes": 0,
+            "removed_files": 0,
+            "removed_bytes": 0,
+            "skipped_by_reason": {},
+            "skipped_bytes_by_reason": {}
+          }
+        },
+        "err": "worktrees: 0 m\u1ee5c; \u0111\u1ee7 \u0111i\u1ec1u ki\u1ec7n 0 (0.000 GB); \u0111\u00e3 d\u1ecdn 0 (0.000 GB); t\u1ec7p 0; b\u1ecf qua: kh\u00f4ng; tham chi\u1ebfu qua bi\u1ebfn ch\u01b0a gi\u1ea3i: 0; l\u1ed7i: 1.\n",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "disk-gc.lock": "0o600",
+          "protected-worktrees.txt": "0o600",
+          "orca-ledger.jsonl": "0o700"
+        }
+      }
+    },
+    "help": {
+      "v9": {
+        "code": 0,
+        "out": "usage: disk-gc worktrees [-h] [--apply]\n\noptions:\n  -h, --help  show this help message and exit\n  --apply     actually remove data; owner approval required\n",
+        "err": "",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": "usage: disk-gc worktrees [-h] [--apply]\n\noptions:\n  -h, --help  show this help message and exit\n  --apply     actually remove data; owner approval required\n",
+        "err": "",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": "usage: disk-gc worktrees [-h] [--apply]\n\noptions:\n  -h, --help  show this help message and exit\n  --apply     actually remove data; owner approval required\n",
+        "err": "",
+        "calls": "",
+        "kept": true,
+        "branch": 0,
+        "state": {
+          "protected-worktrees.txt": "0o600"
+        }
+      }
+    }
+  }
+}

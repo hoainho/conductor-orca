@@ -94,7 +94,7 @@ fn disk_text(mut refs:Protections,s:Storage,raw:str,source:str) needs { Codec,st
     for v in disk_match("(['\"])(~|\\$$\\{?[A-Za-z_]\\w*\\}?)\\1/",msg)? {
         msg=msg.replace(v,"${piece(v,1,v.len()-2)}/")
     }
-    for v in disk_match("(?P<quote>['\\\"`])(?P<path>(?:~|\\$$HOME|\\$$\\{HOME\\})?/[^'\\\"`\\r\\n]*)(?P=quote)|(?<![\\w./-])(?:~|\\$$HOME|\\$$\\{HOME\\})?/(?:\\\\ |[^\\s'\\\"`,;:\\[\\]{}()<>|&\\\\])+",msg)? {
+    for v in disk_match(disk_pattern(),msg)? {
         let quoted="'\"\x60".contains(piece(v,0,1))
         let path=(if quoted { piece(v,1,v.len()-1) } else { disk_rstrip(v,".!?") }).replace("\\ "," ")
         if path=="" || (!quoted && path.starts_with("//")) { continue }
@@ -119,3 +119,5 @@ fn disk_data(mut refs:Protections,s:Storage,data:std.json.Value,source:str) need
         for k in keys(data) { disk_text(mut refs,s,k,source)?;disk_data(mut refs,s,val(data,k),source)? }
     } else if data.is_array() { for i in 0..data.len() { disk_data(mut refs,s,elem(data,i),source)? } }
 }
+
+fn disk_pattern() -> str { "(?P<quote>['\\\"`])(?P<path>(?:~|\\$$HOME|\\$$\\{HOME\\})?/[^'\\\"`\\r\\n]*)(?P=quote)|(?<![\\w./-])(?:~|\\$$HOME|\\$$\\{HOME\\})?/(?:\\\\ |[^\\s'\\\"`,;:\\[\\]{}()<>|&\\\\])+" }

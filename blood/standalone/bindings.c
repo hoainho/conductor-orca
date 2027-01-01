@@ -199,3 +199,38 @@ int32_t conductor_unicode(uint32_t op,const uint16_t *src,size_t n,uint16_t *dst
                        : u_strFoldCase(dst,cap,src,n,0,&status);
     return status>0 ? -1 : size;
 }
+
+// Directory and filesystem ABI absent from the lossless descriptor interface.
+// Return names as bytes, including dot entries. Blood validates and filters.
+#include <dirent.h>
+#include <sys/statvfs.h>
+#include <fcntl.h>
+#include <unistd.h>
+uint64_t conductor_dir_start(int32_t fd) {
+    int copy=openat(fd,".",O_DIRECTORY|O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (copy<0) return 0;
+    DIR *d=fdopendir(copy);
+    if (!d) close(copy);
+    return (uintptr_t)d;
+}
+int32_t conductor_dir_next(uint64_t handle,uint8_t *buf,size_t cap) {
+    errno=0;
+    struct dirent *e=readdir((DIR *)(uintptr_t)handle);
+    if (!e) return -errno;
+    if (e->d_namlen>cap) return -ENAMETOOLONG;
+    memcpy(buf,e->d_name,e->d_namlen);
+    return e->d_namlen;
+}
+void conductor_dir_end(uint64_t handle) { closedir((DIR *)(uintptr_t)handle); }
+int32_t conductor_pid(void) { return getpid(); }
+int32_t conductor_space(int32_t fd,uint64_t *available,uint64_t *size) {
+    struct statvfs stat;
+    if (fstatvfs(fd,&stat)<0) return errno;
+    *available=stat.f_bavail;
+    *size=stat.f_frsize;
+    return 0;
+}
+int32_t conductor_renameatx(int32_t src,const uint8_t *old,size_t n,int32_t dst,const uint8_t *new,size_t m,uint32_t flags) {
+    if(n==0 || m==0 || old[n-1] || new[m-1] || memchr(old,0,n-1) || memchr(new,0,m-1)) return EINVAL;
+    return renameatx_np(src,(const char *)old,dst,(const char *)new,flags)==0 ? 0 : errno;
+}

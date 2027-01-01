@@ -1,0 +1,370 @@
+{
+  "clock": "test-only plus 10 days",
+  "differences": [],
+  "cases": {
+    "ordinary": {
+      "v9": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "slot": {
+      "v9": {
+        "code": 0,
+        "reasons": [],
+        "kind": "slot",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [],
+        "kind": "slot",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [],
+        "kind": "slot",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "git": {
+      "v9": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "git-staged": {
+      "v9": {
+        "code": 0,
+        "reasons": [
+          "git-unverified"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": "Git index has uncommitted staged objects",
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [
+          "git-unverified"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": "Git index has uncommitted staged objects",
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [
+          "git-unverified"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": "Git index has uncommitted staged objects",
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "git-shared": {
+      "v9": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-e474725114d96f3db0d830bc5019f8490d77bb4671c5104c9dc2693598e6346d.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-e474725114d96f3db0d830bc5019f8490d77bb4671c5104c9dc2693598e6346d.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [
+          "sweep-e474725114d96f3db0d830bc5019f8490d77bb4671c5104c9dc2693598e6346d.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "private": {
+      "v9": {
+        "code": 0,
+        "reasons": [
+          "report-only-company"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [
+          "report-only-company"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [
+          "report-only-company"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "dirty": {
+      "v9": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 1,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 1,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [],
+        "kind": "approval",
+        "modified": 1,
+        "git": null,
+        "bundles": [
+          "sweep-41114f4075a299aba2734137afa0da0cb45a5c5125514bea83ef2953f73b0412.bundle"
+        ],
+        "kept": false,
+        "removed": true,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    },
+    "corrupt-approval": {
+      "v9": {
+        "code": 0,
+        "reasons": [
+          "approval-changed"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "direct": {
+        "code": 0,
+        "reasons": [
+          "approval-changed"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      },
+      "public": {
+        "code": 0,
+        "reasons": [
+          "approval-changed"
+        ],
+        "kind": "approval",
+        "modified": 0,
+        "git": null,
+        "bundles": [],
+        "kept": true,
+        "removed": false,
+        "errors": [],
+        "refused": [],
+        "leftovers": []
+      }
+    }
+  }
+}
