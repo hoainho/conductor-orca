@@ -81,8 +81,5 @@ fn installed(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sy
     let result=provide { std.sys.Env.Overlay(move overlay) } {
         execute(tool,rest)
     }
-    if private_state && tool=="ledger-append" && result.code==0 && project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) {
-        let _=index_kick(project)
-    }
     result
 }

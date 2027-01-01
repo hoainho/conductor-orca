@@ -3,25 +3,36 @@ namespace conductor
 // Local, project-owned vector side index. No opaque strings from a ledger,
 // task, document or tool can enter a request. The provenance key is a digest.
 struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,outcome:str="" }
-struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
-fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fails { Problem,Missing,std.os.Errno } {
+struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,foreign:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
+fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool) needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
     let seen=Map.new<str,str>()
+    let trees:Vec<str>=[project.clone()]
+    let checked=false
     for n in sweep_names(d)? {
         if !sources.contains(n) { work.private_files+=1;continue }
-        let _=upgrade_stat(d,n,32768)?
-        let raw=sweep_read_at(d,n)?
+        let raw=if n=="orca-ledger.jsonl" { history_read(d)? } else {
+            let _=upgrade_stat(d,n,32768)?
+            sweep_read_at(d,n)?
+        }
         if raw.trim()!="" { work.files.push("file-$n") }
         for line in raw.split("\n") {
             if line.trim()=="" { continue }
-            let v=try { parse_json(line)? } catch { Problem { .. }=>parsed("{}") }
+            let v=try { parse_json(line)? } catch {
+                Problem { .. }=>{ if n=="orca-ledger.jsonl" { fail Problem { message:source_warning() } };parsed("{}") }
+            }
             let summary=""
             let identity=""
             if n=="orca-ledger.jsonl" {
+                if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
+                    let tree=field(v,"worktree_path")
+                    if tree!=project && !checked { trees=history_trees(project);checked=true }
+                    if !trees.contains(tree) { work.foreign+=1;work.excluded+=1;continue }
+                }
                 let main_row=validate(v,main_ledger_schema()).is_empty() &&
                     (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
                     !v.get_view("event_type").is_some() && !v.get_view("harness").is_some()
-                if (main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v) {
+                if ((main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v)) || (main_pin && history_plain(v)) {
                     let outcome=field(v,"outcome")
                     if outcome=="pending" { work.pending_tasks+=1 }
                     summary=index_domain(v)?
@@ -50,13 +61,13 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fai
         }
     }
 }
-fn index_discover(mark:std.os.DirFd) -> IndexWork needs { Codec,std.os.Libc } fails { Problem,Missing,std.os.Errno } {
+fn index_discover(mark:std.os.DirFd,project:str) -> IndexWork needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let work=IndexWork {}
     if sweep_present(mark,"state")? {
         let _=upgrade_stat(mark,"state",16384)?
         let state=mark.open_dir_at_nofollow("state")?
         defer std.os.DirFd.close_quiet(move state)
-        index_read(state,mut work)?
+        index_read(state,mut work,project,history_main(mark,project,false)?)?
     }
     work
 }
@@ -249,7 +260,7 @@ fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Lib
 fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vectors:u64,hit:str) -> str {
     let n=work.rows.len()
     object(["model",q(model),"preprocessing",q(index_profile()),"supported_language",q("en, vi via installed translation"),"stored_model_label",q("unverified"),"model_evidence",q("Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels."),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
-        "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
+        "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded-work.foreign}","different_project","${work.foreign}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
 
@@ -273,7 +284,7 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
         let _=upgrade_stat(parent,".conductor-orca",16384)?
         let m=parent.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move m)
-        work=index_discover(m)?
+        work=index_discover(m,site.target)?
         known=sweep_present(m,".blood-index")?
         upgrade_check(known || !sweep_present(m,".blood-sources")?,source_warning())?
         if known {

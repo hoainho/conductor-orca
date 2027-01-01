@@ -1,0 +1,103 @@
+namespace conductor
+
+// Read only the project ledger through its pinned directory. Other managed
+// sources and installer metadata retain their independent 1 MiB limit.
+fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let n="orca-ledger.jsonl"
+    let before=d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?
+    let mode=std.sys.stat_mode(before)
+    let uid=std.os.current_euid()
+    upgrade_check(uid.is_some() && std.sys.stat_uid(before)==(uid ?? 0) && (mode&61440)==32768 &&
+        (mode&3602)==0 && std.sys.stat_nlink(before)==1,"unsafe ledger owner, type, links or permissions; preserve the original and inspect a private backup")?
+    let cap="Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate."
+    upgrade_check(std.sys.stat_size(before)<=16777216,cap)?
+    let f=d.open_at_bytes(n,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move f)
+    let stamp=sweep_stamp_key(before)
+    let busy="Ledger changed during import. Pause writers and repeat the read-only plan."
+    upgrade_check(sweep_stamp_key(f.fstat()?)==stamp,busy)?
+    let bytes=std.bytes.Bytes.new()
+    let block=Vec.filled<u8>(65536,0)
+    let lines=0u64
+    loop {
+        let count=std.os.read(f,mut block)?
+        if count==0 { break }
+        upgrade_check(bytes.len()+count<=16777216,cap)?
+        for i in 0..count { if block[i]==10 { lines+=1 } }
+        upgrade_check(lines<=8192,cap)?
+        bytes.push_bytes(block[..count])
+    }
+    upgrade_check(sweep_stamp_key(f.fstat()?)==stamp && sweep_stamp_key(d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?)==stamp,busy)?
+    try { bytes.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:source_warning() } }
+}
+
+// Ask Git for the registered worktrees once, never probe a path supplied in
+// an event or a different repository. Fail closed if registration is absent.
+fn history_trees(project:str) -> Vec<str> needs { std.sys.Process } {
+    let trees:Vec<str>=[project.clone()]
+    let cmd=std.sys.command("/usr/bin/git")
+    cmd.cwd=project.clone()
+    cmd.env=.Some(["PATH=/usr/bin:/bin","GIT_OPTIONAL_LOCKS=0","GIT_CONFIG_NOSYSTEM=1","GIT_CONFIG_GLOBAL=/dev/null","GIT_ALLOW_PROTOCOL=none"])
+    cmd.args=["worktree","list","--porcelain","-z"]
+    std.sys.timeout(mut cmd,2000000000)
+    let output=try { std.sys.run_bytes(cmd,1048576)? } catch { std.sys.IoError { .. }=>return trees }
+    if output.status!=std.sys.Exit.Code(0) || output.truncated { return trees }
+    let data=try { std.text.from_utf8_slice(output.stdout)? } catch { std.Malformed { .. }=>return trees }
+    for part in data.split("\x00\x00") {
+        let first=part.split("\x00")[0].clone()
+        if first.starts_with("worktree /") && !part.contains("\x00prunable") { trees.push(after(first,9)) }
+    }
+    trees
+}
+
+// Permit only ordinary main-schema extensions. The v9 protocol for runs,
+// harnesses, updates, dispatch and terminal results stays strict.
+fn history_plain(v:std.json.Value) -> bool needs { Codec } {
+    for k in ["harness","dispatch_event","result_evidence","replaces_line","run_status","dispatch_status","hook_context_id","start_ns","end_ns","credential_id"] {
+        if v.get_view(k).is_some() { return false }
+    }
+    if v.get_view("run_id").is_some() && !matches("^[A-Za-z0-9._:-]{1,160}\\z",field(v,"run_id")) { return false }
+    if v.get_view("event_type").is_some() {
+        let kind=field(v,"event_type")
+        if !matches("^[a-zA-Z][a-zA-Z0-9_-]{0,63}\\z",kind) || kind=="verdict" || kind=="update" { return false }
+    }
+    validate(v,main_ledger_schema()).is_empty()
+}
+fn history_main(mark:std.os.DirFd,project:str,active:bool) -> bool needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    if !sweep_present(mark,"manifest.json")? { return false }
+    let current=upgrade_file(mark,"manifest.json",384)?
+    let before=current.clone()
+    if sweep_present(mark,".blood-v1")? {
+        let alt=sweep_private_dir(mark,".blood-v1")?
+        defer std.os.DirFd.close_quiet(move alt)
+        before=upgrade_file(alt,"original",384)?
+        if active {
+            let config=upgrade_file(mark,"config.json",493)?
+            if upgrade_file(alt,"seal",384)?!=install_hash("$before\n$config\n$current") { return false }
+        }
+    } else if active { return false }
+    let manifest=parsed(before)
+    field(manifest,"target")==project && field(manifest,"status")=="complete" &&
+        field(val(manifest,"toolkit"),"commit")=="844e5a0427026e605097df9c1ef7f3b1f6049fee"
+}
+fn history_project(path:str) -> str needs { Codec,std.sys.Fs } {
+    let suffix="/.conductor-orca/state/orca-ledger.jsonl"
+    if !path.ends_with("/orca-ledger.jsonl") { return "" }
+    let normalized=absolute(path)
+    if !normalized.ends_with(suffix) { return "" }
+    let project=piece(normalized,0,normalized.len()-suffix.len())
+    let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return "" }
+    let mark="$project/.conductor-orca"
+    if project=="" || install_real(normalized)!=normalized || !kind_of("$mark/.blood-index",.Dir) ||
+        install_real("$mark/toolkit")!=root { return "" }
+    project
+}
+fn history_main_writer(path:str) -> bool needs { Codec,std.sys.Fs,std.os.Libc } {
+    let project=history_project(path)
+    if project=="" { return false }
+    try {
+        let mark=std.os.DirFd.open_dir_nofollow("$project/.conductor-orca")?
+        defer std.os.DirFd.close_quiet(move mark)
+        history_main(mark,project,true)?
+    } catch { Problem { .. } | std.os.Errno { .. }=>false }
+}
