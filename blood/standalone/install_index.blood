@@ -116,10 +116,10 @@ fn index_load(dir:std.os.DirFd,model:str,ws:str,row:IndexRow,allow_old:bool=fals
     let version=field(data,"preprocessing")
     let label=field(data,"model")
     let legacy=data.len()==3 && !data.get_view("model").is_some() && !data.get_view("preprocessing").is_some()
-    upgrade_check(legacy || (data.len()==5 && version==index_profile() && label==model),"inconsistent vector model or preprocessing; retain checkpoint and restore a verified private copy")?
+    upgrade_check(legacy || (data.len()==5 && (version==index_profile() || version=="apple-lexical-en1-vi-hf1") && label==model),"inconsistent vector model or preprocessing; retain checkpoint and restore a verified private copy")?
     let proof=if legacy { "$id\n$content\n${vec.encode()}" } else { "$id\n$label\n$version\n$content\n${vec.encode()}" }
     upgrade_check(field(data,"digest")==install_hash(proof) && vec.len()==512,"damaged vector checkpoint")?
-    if legacy && !allow_old { return .Null }
+    if (legacy || version!=index_profile()) && !allow_old { return .Null }
     if content!=install_hash(row.body) { return .Null }
     vec
 }
@@ -130,15 +130,14 @@ fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.
     if Codec.sentence(prior,mut vector)!=1 { return false }
     field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
 }
-fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let indexed=0u64
     let embedded=0u64
     let server=0u64
     let local=0u64
     let writes=0u64
     let vectors=0u64
-    let score = -2.0
-    let hit="null"
+    let choice=IndexChoice {}
     let start=std.sys.Clock.now()
     for row in work.rows {
         upgrade_check(std.sys.Clock.now()-start<30000000000,"index time budget exhausted; rerun install to resume")?
@@ -184,14 +183,13 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,
         if !vec.is_null() {
             let dot=index_score(vec,query)?
             embedded+=1
-            if find && dot>score {
-                score=dot
-                hit=object(["source",q(path),"summary",q(row.body),"cosine",std.json.encode(score),"trusted","false"])
-            }
+            if find && supported { index_candidate(mut choice,row,ws,dot) }
         }
     }
+    let reason=index_decision(choice,find,supported,embedded==work.rows.len())
+    let hit=if reason=="matched" { choice.hit.clone() } else { "null" }
     update_json(parsed(index_report(work,model,indexed,embedded,writes,vectors,hit)),
-        ["local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
+        ["recall_status",q(reason),"local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
 }
 fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
     let temp=".vector-${install_hash("$id\n$data")}"
@@ -209,8 +207,9 @@ fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Lib
         let hash=field(value,"content_hash")
         let signature=if hash=="" { "$id\n${val(value,"vector").encode()}" } else { "$id\n$hash\n${val(value,"vector").encode()}" }
         if value.get_view("preprocessing").is_some() {
-            upgrade_check(field(value,"model")=="apple-en-512-r1" && field(value,"preprocessing")==index_profile(),"unrecognized vector profile")?
-            signature="$id\napple-en-512-r1\n${index_profile()}\n$hash\n${val(value,"vector").encode()}"
+            let profile=field(value,"preprocessing")
+            upgrade_check(field(value,"model")=="apple-en-512-r1" && (profile==index_profile() || profile=="apple-lexical-en1-vi-hf1"),"unrecognized vector profile")?
+            signature="$id\napple-en-512-r1\n$profile\n$hash\n${val(value,"vector").encode()}"
         }
         upgrade_check(field(value,"digest")==install_hash(signature),"unexpected checkpoint at publication")?
         upgrade_swap(dir,temp,dir,id)?
@@ -219,7 +218,7 @@ fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Lib
 }
 fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vectors:u64,hit:str) -> str {
     let n=work.rows.len()
-    object(["model",q(model),"preprocessing",q(index_profile()),"supported_language",q("en, vi via installed translation"),"stored_model_label",q("unverified"),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
+    object(["model",q(model),"preprocessing",q(index_profile()),"supported_language",q("en, vi via installed translation"),"stored_model_label",q("unverified"),"model_evidence",q("Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels."),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
         "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
@@ -230,7 +229,8 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let requested=setting("CONDUCTOR_MEMORY_PORT","")
     let port=requested.clone()
     let values=Vec.filled<f64>(512,0.0)
-    let model=index_model(if query=="" { "Local project information" } else { query.clone() },mut values)?
+    let supported=index_suitable(query)
+    let model=index_model(if !supported { "Local project information" } else { query.clone() },mut values)?
     let parent=sweep_parent(mark)?
     defer std.os.DirFd.close_quiet(move parent)
     let exists=sweep_present(parent,".conductor-orca")?
@@ -286,5 +286,5 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     }
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
-    index_run(d,work,port,ws,model,dry,values,query!="")?
+    index_run(d,work,port,ws,model,dry,values,query!="",supported)?
 }

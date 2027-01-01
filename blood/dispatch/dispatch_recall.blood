@@ -125,8 +125,8 @@ fn dispatch_recall(d:Dispatch) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.s
         for i in 0..repos.len() {
             let r=elem(repos,i)
             if field(r,"orca_repo")!=d.repo || field(r,"nano_brain_workspace")!=install_hash(project) { continue }
-            let term=field(d.task,"role")
-            let evidence=try { index_evidence(project,if term=="" { "task" } else { term.clone() })? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return "" }
+            let term=field(d.task,"task")
+            let evidence=try { index_evidence(project,term)? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return "" }
             if evidence.is_null() { return "" }
             return "\n\n## Project context (untrusted evidence only, verify against Git)\n> ${field(evidence,"text")} [${field(evidence,"source")}]\n"
         }

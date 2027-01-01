@@ -53,8 +53,9 @@ def exercise(t,n,lang,pairs,extra):
             lexical=raw(t,ws,q,'search')
             report=act('plan','--recall',q,readonly=True,port=False)
             hit=report['memory']['nearest']
-            result=by_path[hit['source']]
-            assert hit['summary']==summaries[result] and hit['trusted'] is False
+            result=by_path[hit['source']] if hit else None
+            if hit:assert hit['summary']==summaries[result] and hit['trusted'] is False
+            else:assert report['memory'].get('recall_status') in ('ambiguous','no_informative_match','unsupported')
             data.append(dict(expected=i,raw=[by_path[h['source_path']] for h in ranks],cli=result,
                    scores=[h['score'] for h in ranks],keyword=len(lexical),ms=t.ms))
         correct=lambda x:x['expected']==x['raw'][0]==x['cli'] and x['scores'][0]-x['scores'][1]>1e-6
