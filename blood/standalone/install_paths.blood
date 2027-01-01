@@ -1,6 +1,6 @@
 namespace conductor
 
-struct Installation { root:str,target:str,inputs:std.json.Value }
+struct Installation { root:str,target:str,inputs:std.json.Value,missing_ledger_lf:bool=false }
 struct Missing { reason:str }
 fn install_real(path:str) -> str needs { std.sys.Fs } {
     let p=absolute(path)

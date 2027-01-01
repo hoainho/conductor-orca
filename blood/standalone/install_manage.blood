@@ -60,7 +60,7 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
     report.out="${pretty(update_json(parsed(report.out),["memory",memory]),2)}\n"
     report
 }
-fn manage_locks(site:Installation,c:Cli,sub:str,state:std.os.DirFd,idx:u64) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn manage_locks(site:Installation,c:Cli,sub:str,state:std.os.DirFd,idx:u64) -> Reply needs { Codec,std.sys.Stdio,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let files:Vec<str>=["orca-ledger.jsonl","judge.log","otel.log","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
     if idx==files.len() { return manage_operation(site,c,sub)? }
     let n=files[idx].clone()
@@ -72,9 +72,22 @@ fn manage_locks(site:Installation,c:Cli,sub:str,state:std.os.DirFd,idx:u64) -> R
     let locked=sweep_stamp_key(f.fstat()?)
     upgrade_check(locked==sweep_stamp_key(before) && locked==sweep_stamp_key(upgrade_metadata(state,n,32768)?),
         "state file changed while locking: $n")?
+    // Observe just the locked final byte. A failed advisory read must never
+    // prevent recovery, even for a ledger outside the import limits.
+    let size=std.sys.stat_size(before)
+    if n=="orca-ledger.jsonl" && size>0 && c.opts.contains("--rollback-to") && std.sys.Stdio.is_tty(2) {
+        let last=Vec.filled<u8>(1,0)
+        let missing=try { f.pread(mut last,(size-1).to_u64())?==1 && last[0]!=10 }
+            catch { std.os.Errno { .. }=>false }
+        if missing {
+            let checked=site.clone()
+            checked.missing_ledger_lf=true
+            return manage_locks(checked,c,sub,state,idx+1)?
+        }
+    }
     manage_locks(site,c,sub,state,idx+1)?
 }
-fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Stdio,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let project=sweep_parent("${site.target}/.conductor-orca")?
     defer std.os.DirFd.close_quiet(move project)
     let lock=project.open_at_bytes(".",std.os.O_RDONLY|std.os.o_directory(),0)?

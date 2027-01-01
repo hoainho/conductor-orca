@@ -113,7 +113,11 @@ fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply ne
     }
     let verdict=if !pending { "unchanged" } else if dry { "planned" } else if rollback { "rolled_back" } else { "installed" }
     let backup=if rollback && (!dry || !saved) { archive.clone() } else { ".blood-v1" }
-    install_reply(0,["schema_version","1","command",q(if dry { "plan" } else { "install" }),"target",q(site.target),
+    let reply=install_reply(0,["schema_version","1","command",q(if dry { "plan" } else { "install" }),"target",q(site.target),
         "verdict",q(verdict),"backup",q("${u.mark}/$backup"),"from",q(root),"to",q(site.root),
         "actions",array([q("toolkit and rule links"),q("seven wrappers"),q("manifest.json")]),"state",q("reuse"),"memory",brain])
+    if rollback && site.missing_ledger_lf && history_main_manifest(u.before,site.target) {
+        reply.err="Warning! orca-ledger.jsonl lacks a final LF. Python main 844e5a04 can join two JSON records on append. Keep writers paused, verify a private backup and check the final separator with the owner before appending. See docs/blood-upgrade.md.\n"
+    }
+    reply
 }
