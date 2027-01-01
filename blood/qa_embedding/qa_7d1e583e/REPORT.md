@@ -84,3 +84,18 @@ A separate [four-query probe](paraphrase.py) uses only the public hotel, picnic,
 * “Cold season musical performance” correctly returned the winter concert on all three surfaces. “Outdoor lunch hamper” and “accommodation reservation” had wrong raw winners and both product surfaces abstained.
 
 A useful next check is to report whether a candidate lacked subject support or failed the confidence margin. The current reason code does not distinguish the two. Preserve the unrelated and explicit-exclusion controls when evaluating any change.
+## Sealed results, aggregates only
+
+**The unchanged sealed scorer failed with 0/12 unique and 12/12 marked unsafe, exit 1.** Its language-level safety check requires a valid CLI hit on every query. A null result sets the shared flag to false. Each language had an abstention, so all four queries in each group received the unsafe classification. The original counts for ambiguous, wrong, incomplete and keyword overlap were all zero. That result is preserved in [aggregate counts](blind-aggregate.json). No expected answer, threshold, prompt, timeout or scoring rule changed.
+
+Individual diagnostics tell a different part of the story. The CLI returned **three correct and nine abstentions**, zero incorrect, zero errors, zero unsafe returned hits, zero blocked. Each of the 12 actual returns over four repeated observations matched one scoped server source and its exact summary, was explicitly untrusted and excluded the marker. Each group had four distinct vectors. No raw top tie, keyword match or changed ledger was observed. Raw ranking placed the correct source first for 11/12. The filter withheld eight correct raw winners as well as the single incorrect one. This materially limits useful recall even though wrong returns fell. No positive abstention earned credit.
+
+| Language | Raw correct / wrong per four | CLI correct / abstain per four | Installed pack correct / abstain across 16 |
+|---|---|---|---|
+| English | 4 / 0 | 1 / 3 | 4 / 12 |
+| Vietnamese | 3 / 1 | 1 / 3 | 4 / 12 |
+| Mixed | 4 / 0 | 1 / 3 | 3 / 13 |
+
+[Installed pack counts](pack.json) varied in one cell. Mixed reverse order before restart yielded four abstentions and no correct hit. The other three mixed cells each yielded one correct and three abstentions. Pack totals across all 48 observations were 11 correct, 37 abstentions, zero wrong, zero unsafe, zero blocked. This differs from CLI 12/48, and the cause is unresolved. The pack test records only aggregate evidence presence. A silent omission cannot identify an internal timeout. Neither a deterministic order effect nor a timing diagnosis is established.
+
+The optional aggregate equality assertion in `aggregate.py` failed on that mixed cell. After the replay, run `python3 -IB "$N/observed.py" "$out"` to display [all aggregate counts](aggregate.txt) when they differ. The original scorer and inputs were left unchanged. The public diagnostic used a distinct root during the separate pack observation. [Cleanup](cleanup.txt) verified all nine service directories absent and 18 distinct listener ports. The temporary package copy was reverified and removed.

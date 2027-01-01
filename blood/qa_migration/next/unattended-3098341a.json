@@ -1,0 +1,826 @@
+{
+  "cases": {
+    "v9": {
+      "after_manual_retry": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "eba1a09769b242bbf2c6d5f8fb99d069e38d2816b53e3dc1c125e373ad4ee32e",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "after_restart_and_retry": {
+        "active_rows": 514,
+        "chunk_ids": 514,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 3,
+        "distinct_paths": 514,
+        "document_ids": 514,
+        "duplicates": 0,
+        "eligible": 514,
+        "mapping_ids": 514,
+        "minimum_cosine": 0.9999999766288136,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 3,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 3,
+        "sorted_mappings_sha256": "3465d08415250de74ca9d4338a22c892a2e0bef0a38e409b409626fdc30742b2",
+        "sorted_values_sha256": "5190b17f7c3acfa0c48036abb42eae3224f3452cb19faf2ed117945244354bb3",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 2,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "backup_links": 7,
+      "before_restart": {
+        "chunks": 514,
+        "documents": 514,
+        "embedded": 514,
+        "local": 514,
+        "mapping_sha256": "fc9542e676ba0c18e7f883dd32e058387d8cef30c31ce100550bd4d8cbcb5cea",
+        "mappings": 514,
+        "matched_paths_and_content": 514,
+        "paths": 514,
+        "pg_bytes": 11746327,
+        "rows": 514,
+        "vector_blobs": 3
+      },
+      "eligible": 513,
+      "end_inventory": {
+        "chunks": 514,
+        "documents": 514,
+        "embedded": 514,
+        "local": 514,
+        "mappings": 514,
+        "paths": 514,
+        "pg_bytes": 12164119,
+        "rows": 514,
+        "vector_blobs": 3
+      },
+      "exact_rollback": true,
+      "final_hash": "585dd55bc72ee60822ebba7898b35c9bfa93d405229a419f5b55a548cc591dd1",
+      "final_queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "first_batch": {
+        "chunks": 512,
+        "documents": 512,
+        "embedded": 512,
+        "local": 512,
+        "mappings": 512,
+        "paths": 512,
+        "pg_bytes": 10886167,
+        "rows": 512,
+        "vector_blobs": 2
+      },
+      "idle_after_append": [
+        {
+          "active_rows": 513,
+          "chunk_ids": 513,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 513,
+          "document_ids": 513,
+          "duplicates": 0,
+          "elapsed": 0.079,
+          "eligible": 514,
+          "local": 513,
+          "mapping_ids": 513,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": true,
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "eba1a09769b242bbf2c6d5f8fb99d069e38d2816b53e3dc1c125e373ad4ee32e",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "toolkit": "other",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 514,
+          "chunk_ids": 514,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 3,
+          "distinct_paths": 514,
+          "document_ids": 514,
+          "duplicates": 0,
+          "elapsed": 5.087,
+          "eligible": 514,
+          "local": 514,
+          "mapping_ids": 514,
+          "minimum_cosine": 0.9999999766288136,
+          "missing_identities": 0,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 3,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": true,
+          "server_blob_ids": 3,
+          "sorted_mappings_sha256": "3465d08415250de74ca9d4338a22c892a2e0bef0a38e409b409626fdc30742b2",
+          "sorted_values_sha256": "5190b17f7c3acfa0c48036abb42eae3224f3452cb19faf2ed117945244354bb3",
+          "toolkit": "other",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 2,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 514,
+          "chunk_ids": 514,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 3,
+          "distinct_paths": 514,
+          "document_ids": 514,
+          "duplicates": 0,
+          "elapsed": 15.083,
+          "eligible": 514,
+          "local": 514,
+          "mapping_ids": 514,
+          "minimum_cosine": 0.9999999766288136,
+          "missing_identities": 0,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 3,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": true,
+          "server_blob_ids": 3,
+          "sorted_mappings_sha256": "3465d08415250de74ca9d4338a22c892a2e0bef0a38e409b409626fdc30742b2",
+          "sorted_values_sha256": "5190b17f7c3acfa0c48036abb42eae3224f3452cb19faf2ed117945244354bb3",
+          "toolkit": "other",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 2,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 514,
+          "chunk_ids": 514,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 3,
+          "distinct_paths": 514,
+          "document_ids": 514,
+          "duplicates": 0,
+          "elapsed": 30.091,
+          "eligible": 514,
+          "local": 514,
+          "mapping_ids": 514,
+          "minimum_cosine": 0.9999999766288136,
+          "missing_identities": 0,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 3,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": true,
+          "server_blob_ids": 3,
+          "sorted_mappings_sha256": "3465d08415250de74ca9d4338a22c892a2e0bef0a38e409b409626fdc30742b2",
+          "sorted_values_sha256": "5190b17f7c3acfa0c48036abb42eae3224f3452cb19faf2ed117945244354bb3",
+          "toolkit": "other",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 2,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        }
+      ],
+      "idle_after_first_install": [
+        {
+          "active_rows": 512,
+          "chunk_ids": 512,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 512,
+          "document_ids": 512,
+          "duplicates": 0,
+          "elapsed": 0.088,
+          "eligible": 513,
+          "local": 512,
+          "mapping_ids": 512,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": false,
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "0c129d3cdf29b3156a7336644dc7b8be429f9d3a2e556af4777bfaee9e3fc3f9",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "toolkit": "legacy",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "511": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 512,
+          "chunk_ids": 512,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 512,
+          "document_ids": 512,
+          "duplicates": 0,
+          "elapsed": 10.102,
+          "eligible": 513,
+          "local": 512,
+          "mapping_ids": 512,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": false,
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "0c129d3cdf29b3156a7336644dc7b8be429f9d3a2e556af4777bfaee9e3fc3f9",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "toolkit": "legacy",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "511": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 512,
+          "chunk_ids": 512,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 512,
+          "document_ids": 512,
+          "duplicates": 0,
+          "elapsed": 30.103,
+          "eligible": 513,
+          "local": 512,
+          "mapping_ids": 512,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": false,
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "0c129d3cdf29b3156a7336644dc7b8be429f9d3a2e556af4777bfaee9e3fc3f9",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "toolkit": "legacy",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "511": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 512,
+          "chunk_ids": 512,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 512,
+          "document_ids": 512,
+          "duplicates": 0,
+          "elapsed": 60.093,
+          "eligible": 513,
+          "local": 512,
+          "mapping_ids": 512,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "receipt_present": false,
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "0c129d3cdf29b3156a7336644dc7b8be429f9d3a2e556af4777bfaee9e3fc3f9",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "toolkit": "legacy",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "511": 1
+          },
+          "zero_padding_verified": true
+        }
+      ],
+      "initial_bytes": 220648,
+      "initial_hash": "6f743f367a8616c247ab1f2b692ebd9f1e4186b9a07ddbc145f832b282e2cf3b",
+      "legacy_rows_without_memory_summary": 2,
+      "native_launcher_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "operations": [
+        {
+          "command": "plan --upgrade-from",
+          "eligible": 513,
+          "embedded": 0,
+          "error": null,
+          "failed": 0,
+          "indexed": 0,
+          "local_vectors": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 513,
+          "pending_task_records": 1,
+          "rc": 0,
+          "rss_bytes": 38060032,
+          "sec": 0.398,
+          "server_check": "unverified",
+          "server_embedded": null,
+          "verdict": "planned"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 1,
+          "eligible": 513,
+          "embedded": 512,
+          "error": "Bounded indexing batch saved. The ledger is intact and coverage is incomplete. Keep writers paused, check the local embedding queue and repeat the same install command to resume. Do not truncate history.",
+          "failed": 0,
+          "indexed": 512,
+          "inventory": {
+            "chunks": 512,
+            "documents": 512,
+            "embedded": 512,
+            "local": 512,
+            "mappings": 512,
+            "paths": 512,
+            "pg_bytes": 10886167,
+            "rows": 512,
+            "vector_blobs": 2
+          },
+          "local_vectors": 512,
+          "new_documents": 512,
+          "new_vectors": 512,
+          "pending": 1,
+          "pending_task_records": 1,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rc": 3,
+          "recall_status": "not_requested",
+          "rss_bytes": 55443456,
+          "sec": 12.665,
+          "server_check": "vsearch",
+          "server_embedded": 512,
+          "verdict": "missing_prerequisite"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "inventory": {
+            "chunks": 513,
+            "documents": 513,
+            "embedded": 513,
+            "local": 513,
+            "mappings": 513,
+            "paths": 513,
+            "pg_bytes": 11320343,
+            "rows": 513,
+            "vector_blobs": 2
+          },
+          "local_vectors": 513,
+          "new_documents": 1,
+          "new_vectors": 1,
+          "pending": 0,
+          "pending_task_records": 1,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 42631168,
+          "sec": 3.424,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "installed"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 37830656,
+          "sec": 3.717,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 37781504,
+          "sec": 3.772,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 514,
+          "embedded": 514,
+          "error": null,
+          "failed": 0,
+          "indexed": 514,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 37896192,
+          "sec": 2.801,
+          "server_check": "vsearch",
+          "server_embedded": 514,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 37765120,
+          "sec": 2.848,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --recall pending task",
+          "eligible": 514,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 37257216,
+          "sec": 0.121,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall records accepted",
+          "eligible": 514,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "ambiguous",
+          "rss_bytes": 37371904,
+          "sec": 0.108,
+          "selected_verified": false,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall failed task",
+          "eligible": 514,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 37208064,
+          "sec": 0.119,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 514,
+          "embedded": 514,
+          "error": null,
+          "failed": 0,
+          "indexed": 514,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38158336,
+          "sec": 2.942,
+          "server_check": "vsearch",
+          "server_embedded": 514,
+          "verdict": "unchanged"
+        },
+        {
+          "command": "plan --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 11960320,
+          "sec": 0.206,
+          "verdict": "planned"
+        },
+        {
+          "command": "install --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 12025856,
+          "sec": 0.277,
+          "verdict": "rolled_back"
+        }
+      ],
+      "origin_present": false,
+      "planned_exclusions": {
+        "different_project": 0,
+        "duplicates": 0,
+        "private_or_unknown_files": 3,
+        "unsafe_or_invalid": 0
+      },
+      "preserved_bytes": 221072,
+      "provider": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+      "receipts": [
+        {
+          "actual_hash": "62e5d1c291afb871fd2cf7fc731013799cc2a7310a97c98d35ef843367eb6949",
+          "bytes": 33500,
+          "expected_hash": "62e5d1c291afb871fd2cf7fc731013799cc2a7310a97c98d35ef843367eb6949",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "100de9adb418c2950333bd9722c13b0a6bbae53957343f90ad29956df8a6b39b",
+          "bytes": 33565,
+          "expected_hash": "100de9adb418c2950333bd9722c13b0a6bbae53957343f90ad29956df8a6b39b",
+          "file_markers": 1,
+          "parts": 518,
+          "vectors": 514,
+          "verified": true,
+          "witnesses": 2
+        },
+        {
+          "actual_hash": "100de9adb418c2950333bd9722c13b0a6bbae53957343f90ad29956df8a6b39b",
+          "bytes": 33565,
+          "expected_hash": "100de9adb418c2950333bd9722c13b0a6bbae53957343f90ad29956df8a6b39b",
+          "file_markers": 1,
+          "parts": 518,
+          "vectors": 514,
+          "verified": true,
+          "witnesses": 2
+        }
+      ],
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "records": 513,
+      "restart": {
+        "chunks": 514,
+        "documents": 514,
+        "embedded": 514,
+        "local": 514,
+        "mappings": 514,
+        "paths": 514,
+        "pg_bytes": 11746327,
+        "rows": 514,
+        "vector_blobs": 3
+      },
+      "retired_native_verified": true,
+      "retry_server": {
+        "chunks": 514,
+        "documents": 514,
+        "embedded": 514,
+        "local": 514,
+        "mapping_sha256": "fc9542e676ba0c18e7f883dd32e058387d8cef30c31ce100550bd4d8cbcb5cea",
+        "mappings": 514,
+        "matched_paths_and_content": 514,
+        "paths": 514,
+        "pg_bytes": 12164119,
+        "rows": 514,
+        "vector_blobs": 3
+      },
+      "server": {
+        "chunks": 514,
+        "documents": 514,
+        "embedded": 514,
+        "local": 514,
+        "mapping_sha256": "fc9542e676ba0c18e7f883dd32e058387d8cef30c31ce100550bd4d8cbcb5cea",
+        "mappings": 514,
+        "matched_paths_and_content": 514,
+        "paths": 514,
+        "pg_bytes": 12033047,
+        "rows": 514,
+        "vector_blobs": 3
+      },
+      "stopped_before_rollback": true,
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "elapsed_s": 129.53,
+  "free_end": 40254959616,
+  "free_start": 40655851520,
+  "phase": "unattended",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "f31f9a90d3adcfb2e8f15a79aecd9422094cd0e04b459df5b51969b869e31f4c",
+    "base_commit": "3098341a59d2b6a2170088ad27839026aba8deac",
+    "git_tree": "2133add669a9f1e54aa43879b2722523a1aa98ec",
+    "guide_sha256": "0140d8f060f0aadc1131bf24d281a54b87306ff712c42f86446aa9dcff06de4f",
+    "installer_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "948c1cdf76647764791af745f781a6850a997a48d1812021c5a030f4568707ca",
+    "provider_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+    "release_record_sha256": "deef1994f09ceac9c8183588006aa2e23688d8f91d4552b8f3341d2c17065b08",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "pass",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "verified": {
+    "bundle_archive_sha256": "f31f9a90d3adcfb2e8f15a79aecd9422094cd0e04b459df5b51969b869e31f4c",
+    "bundle_entries": 312,
+    "bundle_manifest_sha256": "948c1cdf76647764791af745f781a6850a997a48d1812021c5a030f4568707ca"
+  }
+}

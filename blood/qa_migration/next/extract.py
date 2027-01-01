@@ -17,7 +17,9 @@ try:
         tar.extractall(root,filter="data")
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         kit,r=verified(Path(tmp),root/"toolkit",trusted,deps)
-        check(r["verified"]["bundle_entries"]==312,"entries")
+        count={"3098341a59d2b6a2170088ad27839026aba8deac":312,
+               "9d712b80add528def0fa15ec51761e6c4a6ab5fb":316}[pins["base_commit"]]
+        check(r["verified"]["bundle_entries"]==count,"entries")
         parent=git(Path(tmp),"-C",kit,"show","-s","--format=%P","HEAD")
         check(parent==pins["parent"],"parent")
         r["parent"]=parent

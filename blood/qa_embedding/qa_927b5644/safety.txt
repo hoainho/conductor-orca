@@ -1,0 +1,42 @@
+PASS binding healthy
+PASS binding second
+PASS binding nested
+PASS binding outside
+PASS binding other_cwd
+PASS binding wrong_profile
+PASS binding index_missing
+PASS binding wrong_binding
+PASS binding proof_missing
+PASS binding restored
+PASS binding restarted
+PASS binding mapping_missing
+PASS missing mapping recovery
+PASS original
+PASS confirmed
+PASS confirmed_old
+PASS confirmed_restarted
+PASS pending_new
+PASS pending_old
+PASS stale_new
+PASS stale_old
+PASS stale_restarted
+PASS confirmed both mappings
+PASS worktree active
+PASS worktree retired
+PASS worktree still_linked
+PASS worktree still_original
+PASS worktree recovered
+PASS confirmed retired worktree
+PASS reuse excluded
+PASS retired changed
+PASS retired omitted
+PASS identical evidence only_foreign
+PASS identical evidence foreign_control
+PASS identical evidence unconfirmed
+PASS identical evidence stale_local
+PASS identical evidence stale_local_restart
+PASS identical evidence foreign_control_restart
+PASS identical evidence confirmed_local
+PASS identical evidence confirmed_local_restart
+PASS identical evidence confirmed_foreign_restart
+Safety 41 passed 0 failed

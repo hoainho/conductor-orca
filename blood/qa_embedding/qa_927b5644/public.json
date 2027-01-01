@@ -1,0 +1,1409 @@
+{
+  "binary": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+  "results": {
+    "forward0": {
+      "order": [
+        1,
+        2
+      ],
+      "before": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6923578164596208
+            ],
+            [
+              2,
+              0.3981157753845266
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5576208249279293
+            ],
+            [
+              2,
+              0.48728351874100184
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6923578164596208
+            ],
+            [
+              2,
+              0.3981157753845266
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5576208249279293
+            ],
+            [
+              2,
+              0.48728351874100184
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "forward1": {
+      "order": [
+        1,
+        2,
+        3
+      ],
+      "before": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            [
+              2,
+              0.39387509734425197
+            ],
+            [
+              3,
+              0.35951941277859545
+            ],
+            [
+              1,
+              0.2836472014662976
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6122275920896342
+            ],
+            [
+              3,
+              0.44289209031350874
+            ],
+            [
+              1,
+              0.24120531969200298
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6420329681115569
+            ],
+            [
+              1,
+              0.38644552414904754
+            ],
+            [
+              2,
+              0.2731290915835487
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        }
+      ],
+      "after": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            [
+              2,
+              0.39387509734425197
+            ],
+            [
+              3,
+              0.35951941277859545
+            ],
+            [
+              1,
+              0.2836472014662976
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6122275920896342
+            ],
+            [
+              3,
+              0.44289209031350874
+            ],
+            [
+              1,
+              0.24120531969200298
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6420329681115569
+            ],
+            [
+              1,
+              0.38644552414904754
+            ],
+            [
+              2,
+              0.2731290915835487
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        }
+      ]
+    },
+    "forward2": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4320162176128547
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4385816465562026
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4320162176128547
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4385816465562026
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "forward3": {
+      "order": [
+        1,
+        2
+      ],
+      "before": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              2,
+              0.4320162176128547
+            ],
+            [
+              1,
+              0.02580359464039328
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "repair cracked pottery",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.952830730390953
+            ],
+            [
+              1,
+              0.1616181152278292
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "accepted task",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.5956494824278128
+            ],
+            [
+              2,
+              0.1735928917965368
+            ]
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              2,
+              0.4320162176128547
+            ],
+            [
+              1,
+              0.02580359464039328
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "repair cracked pottery",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.952830730390953
+            ],
+            [
+              1,
+              0.1616181152278292
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "accepted task",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.5956494824278128
+            ],
+            [
+              2,
+              0.1735928917965368
+            ]
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "forward4": {
+      "order": [
+        1,
+        2
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6667915499590387
+            ],
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ],
+            [
+              2,
+              0.6002017064052105
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6667915499590387
+            ],
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ],
+            [
+              2,
+              0.6002017064052105
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "forward5": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6667915499590387
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "summer without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.643139990831117
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6667915499590387
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "summer without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.643139990831117
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "forward6": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "forward7": {
+      "order": [
+        1,
+        2
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.7759385607728196
+            ],
+            [
+              1,
+              0.7588321823854413
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.7852020957405741
+            ],
+            [
+              2,
+              0.6967510232665276
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.7759385607728196
+            ],
+            [
+              1,
+              0.7588321823854413
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.7852020957405741
+            ],
+            [
+              2,
+              0.6967510232665276
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "reverse0": {
+      "order": [
+        2,
+        1
+      ],
+      "before": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6923578164596208
+            ],
+            [
+              2,
+              0.3981157753845266
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5576208249279293
+            ],
+            [
+              2,
+              0.48728351874100184
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "hoàn phí",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6923578164596208
+            ],
+            [
+              2,
+              0.3981157753845266
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "phục hồi dữ liệu",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5576208249279293
+            ],
+            [
+              2,
+              0.48728351874100184
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "reverse1": {
+      "order": [
+        3,
+        2,
+        1
+      ],
+      "before": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            [
+              2,
+              0.39387509734425197
+            ],
+            [
+              3,
+              0.35951941277859545
+            ],
+            [
+              1,
+              0.2836472014662976
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6122275920896342
+            ],
+            [
+              3,
+              0.44289209031350874
+            ],
+            [
+              1,
+              0.24120531969200298
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6420329681115569
+            ],
+            [
+              1,
+              0.38644552414904754
+            ],
+            [
+              2,
+              0.2731290915835487
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        }
+      ],
+      "after": [
+        {
+          "query": "appliance repair",
+          "want": 1,
+          "raw": [
+            [
+              2,
+              0.39387509734425197
+            ],
+            [
+              3,
+              0.35951941277859545
+            ],
+            [
+              1,
+              0.2836472014662976
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "rail travel",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6122275920896342
+            ],
+            [
+              3,
+              0.44289209031350874
+            ],
+            [
+              1,
+              0.24120531969200298
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "drinking quality",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6420329681115569
+            ],
+            [
+              1,
+              0.38644552414904754
+            ],
+            [
+              2,
+              0.2731290915835487
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        }
+      ]
+    },
+    "reverse2": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4320162176128547
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4385816465562026
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4320162176128547
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "ocean navigation",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.4385816465562026
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "reverse3": {
+      "order": [
+        2,
+        1
+      ],
+      "before": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              2,
+              0.4320162176128547
+            ],
+            [
+              1,
+              0.02580359464039328
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "repair cracked pottery",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.952830730390953
+            ],
+            [
+              1,
+              0.1616181152278292
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "accepted task",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.5956494824278128
+            ],
+            [
+              2,
+              0.1735928917965368
+            ]
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "marigold velvet",
+          "want": null,
+          "raw": [
+            [
+              2,
+              0.4320162176128547
+            ],
+            [
+              1,
+              0.02580359464039328
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "repair cracked pottery",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.952830730390953
+            ],
+            [
+              1,
+              0.1616181152278292
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "accepted task",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.5956494824278128
+            ],
+            [
+              2,
+              0.1735928917965368
+            ]
+          ],
+          "rc": 0,
+          "status": "ambiguous",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "reverse4": {
+      "order": [
+        2,
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6667915499590387
+            ],
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ],
+            [
+              2,
+              0.6002017064052105
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.6667915499590387
+            ],
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ],
+            [
+              2,
+              0.6002017064052105
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "reverse5": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6667915499590387
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "summer without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.643139990831117
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6667915499590387
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        },
+        {
+          "query": "summer without photography",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.643139990831117
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "reverse6": {
+      "order": [
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": null,
+          "raw": [
+            [
+              1,
+              0.6499275003732103
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.6742401192862983
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    },
+    "reverse7": {
+      "order": [
+        2,
+        1
+      ],
+      "before": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.7759385607728196
+            ],
+            [
+              1,
+              0.7588321823854413
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.7852020957405741
+            ],
+            [
+              2,
+              0.6967510232665276
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ],
+      "after": [
+        {
+          "query": "summer exhibition without photography",
+          "want": 2,
+          "raw": [
+            [
+              2,
+              0.7759385607728196
+            ],
+            [
+              1,
+              0.7588321823854413
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 2,
+          "pack": 2
+        },
+        {
+          "query": "summer exhibition without sculpture",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.7852020957405741
+            ],
+            [
+              2,
+              0.6967510232665276
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 1,
+          "pack": 1
+        }
+      ]
+    }
+  }
+}

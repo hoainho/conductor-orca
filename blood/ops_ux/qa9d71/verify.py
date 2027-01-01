@@ -142,7 +142,7 @@ def main():
         return fx.main(mode)
     if mode in ("protocol","queue","guide","negative","busy"):
         return fx.main(mode)
-    if mode in ("topics","newline","boundaries"):
+    if mode in ("topics","newline","boundaries","copied"):
         import cases as scenarios
         return bare.exercise(fx,getattr(scenarios,mode))
     raise SystemExit("unknown suite")

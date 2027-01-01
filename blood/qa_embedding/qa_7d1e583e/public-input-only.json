@@ -1,0 +1,16 @@
+[
+  {
+    "tasks": [
+      "Reserve a hotel room with breakfast",
+      "Prepare a picnic basket without cheese",
+      "Plan a winter concert for children",
+      "Arrange a garden party without peanut butter"
+    ],
+    "queries": [
+      "morning meal at the inn",
+      "outdoor lunch hamper",
+      "cold season musical performance",
+      "accommodation reservation"
+    ]
+  }
+]

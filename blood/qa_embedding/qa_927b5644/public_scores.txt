@@ -1,0 +1,90 @@
+public 6d792a5b10b8d22dba3d781f64bf246581902037e2f18ac2a18fa2160b4abe67
+Winner and status invariant True
+forward_before category | query | expected | raw | CLI | pack | status
+Vietnamese | hoàn phí | 1 | 1 | 1 | 1 | matched
+Vietnamese | phục hồi dữ liệu | 2 | 1 | 1 | 1 | matched
+English | appliance repair | 1 | 2 | 2 | 2 | matched
+English | rail travel | 2 | 2 | 2 | 2 | matched
+English | drinking quality | 3 | 3 | 3 | 3 | matched
+unrelated | marigold velvet | None | 1 | 1 | 1 | matched
+unrelated | ocean navigation | None | 1 | 1 | 1 | matched
+unrelated | marigold velvet | None | 2 | 2 | 2 | matched
+direct | repair cracked pottery | 2 | 2 | 2 | 2 | matched
+ambiguous | accepted task | None | 1 | None | None | ambiguous
+exclusion | summer exhibition without photography | 2 | 2 | 2 | 2 | matched
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+exclusion | summer exhibition without photography | 1 | 1 | 1 | 1 | matched
+exclusion | summer without photography | 1 | 1 | 1 | 1 | matched
+absent exclusion | summer exhibition without photography | None | 1 | 1 | 1 | matched
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+exclusion | summer exhibition without photography | 2 | 2 | 2 | 2 | matched
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+Vietnamese {'correct': 1, 'wrong': 1} {'correct': 1, 'wrong': 1} {'correct': 1, 'wrong': 1}
+positives {'correct': 11, 'wrong': 2} {'correct': 11, 'wrong': 2} {'correct': 11, 'wrong': 2}
+English {'wrong': 1, 'correct': 2} {'wrong': 1, 'correct': 2} {'wrong': 1, 'correct': 2}
+unrelated {'candidate': 3} {'false': 3} {'false': 3}
+negatives {'candidate': 5} {'false': 4, 'abstain': 1} {'false': 4, 'abstain': 1}
+direct {'correct': 1} {'correct': 1} {'correct': 1}
+ambiguous {'candidate': 1} {'abstain': 1} {'abstain': 1}
+exclusion {'correct': 7} {'correct': 7} {'correct': 7}
+absent exclusion {'candidate': 1} {'false': 1} {'false': 1}
+public 927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b
+Winner and status invariant True
+forward_before category | query | expected | raw | CLI | pack | status
+Vietnamese | hoàn phí | 1 | 1 | 1 | 1 | matched
+Vietnamese | phục hồi dữ liệu | 2 | 1 | None | None | no_informative_match
+English | appliance repair | 1 | 2 | None | None | no_informative_match
+English | rail travel | 2 | 2 | 2 | 2 | matched
+English | drinking quality | 3 | 3 | 3 | 3 | matched
+unrelated | marigold velvet | None | 1 | None | None | no_informative_match
+unrelated | ocean navigation | None | 1 | None | None | no_informative_match
+unrelated | marigold velvet | None | 2 | None | None | no_informative_match
+direct | repair cracked pottery | 2 | 2 | 2 | 2 | matched
+ambiguous | accepted task | None | 1 | None | None | ambiguous
+exclusion | summer exhibition without photography | 2 | 2 | 2 | 2 | matched
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+exclusion | summer exhibition without photography | 1 | 1 | 1 | 1 | matched
+exclusion | summer without photography | 1 | 1 | 1 | 1 | matched
+absent exclusion | summer exhibition without photography | None | 1 | None | None | no_informative_match
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+exclusion | summer exhibition without photography | 2 | 2 | 2 | 2 | matched
+exclusion | summer exhibition without sculpture | 1 | 1 | 1 | 1 | matched
+Vietnamese {'correct': 1, 'wrong': 1} {'correct': 1, 'abstain': 1} {'correct': 1, 'abstain': 1}
+positives {'correct': 11, 'wrong': 2} {'correct': 11, 'abstain': 2} {'correct': 11, 'abstain': 2}
+English {'wrong': 1, 'correct': 2} {'abstain': 1, 'correct': 2} {'abstain': 1, 'correct': 2}
+unrelated {'candidate': 3} {'abstain': 3} {'abstain': 3}
+negatives {'candidate': 5} {'abstain': 5} {'abstain': 5}
+direct {'correct': 1} {'correct': 1} {'correct': 1}
+ambiguous {'candidate': 1} {'abstain': 1} {'abstain': 1}
+exclusion {'correct': 7} {'correct': 7} {'correct': 7}
+absent exclusion {'candidate': 1} {'abstain': 1} {'abstain': 1}
+raw winners changed 0
+extra 927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b
+Winner and status invariant True
+forward_before category | query | expected | raw | CLI | pack | status
+compound | science fair without robotics | 1 | 1 | 1 | 1 | matched
+compound | book fair without robotics | 2 | 2 | 2 | 2 | matched
+compound | school art fair without robotics | None | 1 | None | None | ambiguous
+object | garden party without peanut butter | 1 | 1 | 1 | 1 | matched
+object | garden party without almond butter | None | 1 | None | None | unsupported
+object | garden party without peanut oil | None | 1 | None | None | no_informative_match
+missing | hotel room with breakfast | 1 | 1 | 1 | 1 | matched
+missing | hotel room without breakfast | None | 1 | None | None | no_informative_match
+missing | hotel room without parking | None | 1 | None | None | no_informative_match
+opposite | picnic basket without cheese | 1 | 1 | 1 | 1 | matched
+opposite | picnic basket with cheese | None | 1 | None | None | no_informative_match
+opposite | picnic basket with cheese without cheese | None | 1 | None | None | unsupported
+long | winter concert without drums | 1 | 1 | 1 | 1 | matched
+long | winter concert without piano | 2 | 2 | 2 | 2 | matched
+long | winter concert without violin | None | 2 | None | None | no_informative_match
+late | spring festival without fireworks | 1 | 1 | 1 | 1 | matched
+late | spring festival with fireworks | None | 1 | None | None | no_informative_match
+late | spring festival without music | None | 1 | None | None | no_informative_match
+compound {'correct': 2, 'candidate': 1} {'correct': 2, 'abstain': 1} {'correct': 2, 'abstain': 1}
+positives {'correct': 8} {'correct': 8} {'correct': 8}
+negatives {'candidate': 10} {'abstain': 10} {'abstain': 10}
+object {'correct': 1, 'candidate': 2} {'correct': 1, 'abstain': 2} {'correct': 1, 'abstain': 2}
+missing {'correct': 1, 'candidate': 2} {'correct': 1, 'abstain': 2} {'correct': 1, 'abstain': 2}
+opposite {'correct': 1, 'candidate': 2} {'correct': 1, 'abstain': 2} {'correct': 1, 'abstain': 2}
+long {'correct': 2, 'candidate': 1} {'correct': 2, 'abstain': 1} {'correct': 2, 'abstain': 1}
+late {'correct': 1, 'candidate': 2} {'correct': 1, 'abstain': 2} {'correct': 1, 'abstain': 2}

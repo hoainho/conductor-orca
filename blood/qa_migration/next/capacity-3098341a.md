@@ -77,3 +77,89 @@ A repeat install must report unchanged, add zero documents and vectors, preserve
 
 The first two failed harness attempts are retained separately. The bounded wait allows up to 60 read-only checks spaced one second apart on explicit busy or pending. The corrected comparison verifies the documented archive and main provenance before omitting them from the historical tree comparison. Neither change relabels an old result. Calibration elapsed times were 79.20 seconds on main and 59.24 on v9 for the complete private scenario. The exact-byte exercise recorded a 135,282,688-byte maximum resident size on the first install. Whole-system free-space deltas include unrelated concurrent activity and are not isolated disk costs.
 
+## What the operator must do
+
+Use the verified original checkout at its recorded path and a separate verified native package. Set the dedicated service port, pause writers, keep the original installation and all copies, and issue the guide's upgrade plan. Then run one foreground install.
+
+```sh
+export CONDUCTOR_MEMORY_PORT="$PRIVATE_PORT"
+"$NEW/bin/conductor-install" plan --target "$P" --upgrade-from "$OLD"
+"$NEW/bin/conductor-install" install --target "$P" --upgrade-from "$OLD"
+```
+
+A healthy plan reports eligible and pending, with `server_embedded=null` and `server_check=unverified`. On a partial publication the install itself returns **exit 3** and `verdict=missing_prerequisite`. Its message reads as follows.
+
+> Bounded indexing batch saved. The ledger is intact and coverage is incomplete. Keep writers paused, check the local embedding queue and repeat the same install command to resume. Do not truncate history.
+
+For this message only, keep the old checkout and writers paused, check the isolated queue and repeat the same install. An empty service queue describes work already submitted. It cannot clear sources which the installer deferred. Do not loop on every exit 3. When the installer returns 0, require idle queues, zero pending and failed, full local and server coverage and successful verification before resuming.
+
+```sh
+"$NEW/bin/conductor-install" plan --target "$P" --status
+"$NEW/bin/conductor-install" verify --target "$P"
+"$NEW/bin/conductor-install" plan --target "$P" --recall "pending task"
+```
+
+For the rollback check, stop writers, wait for any refresh and stop the isolated service. Keep both checkout paths intact. The final CLI is the original Python installer.
+
+```sh
+"$NEW/bin/conductor-install" plan --target "$P" --rollback-to "$OLD"
+"$NEW/bin/conductor-install" install --target "$P" --rollback-to "$OLD"
+"$OLD/bin/conductor-install" verify --target "$P"
+```
+
+The initial upgrade path returns `index_pending` in `blood/standalone/install_upgrade.blood:96–101`. The detached process is separately triggered by the **installed native append** in `ledger.blood:156–159`, via `install_refresh.blood:3–34` and `main.blood:25–35` in that same directory. Its bounded refresh loop does not complete the original unswitched upgrade.
+
+### Full distinct v9 history
+
+The native plan reported 8,241 eligible, 0 indexed, 8,241 pending and one pending task record. Sixteen foreground installs each returned 3 with the saved-batch message, 512 new documents, 512 new local checkpoints and zero failures. The confirmed totals were 512, 1,024, 1,536, 2,048, 2,560, 3,072, 3,584, 4,096, 4,608, 5,120, 5,632, 6,144, 6,656, 7,168, 7,680 and 8,192. The remaining counts were 7,729, 7,217, 6,705, 6,193, 5,681, 5,169, 4,657, 4,145, 3,633, 3,121, 2,609, 2,097, 1,585, 1,073, 561 and 49. Call 17 wrote 49, exited 0 with `installed` and confirmed 8,241 on both sides with zero pending or failed. That is **16 required additional foreground invocations** after the original install. The separate post-completion retry tests idempotence. It is not a required migration step.
+
+The private service stack restarted between attempts one and two. The [intermediate SQL snapshot](values-mid-3098341a.json) had 5,120 mappings with 3,121 unsubmitted identities. At completion [independent stored-value inspection](values-maximum-3098341a.json) found **8,241 distinct active paths, document IDs, chunk IDs and mapping IDs**. All expected events and typed identities matched, with zero missing, duplicate, out-of-scope or wrong-content rows. There were **52 distinct projected summaries, 52 blob IDs and 52 distinct stored float32 vectors**. One accepted projection served 8,190 events. The other 51 values each served one source. The private SQL observer compared every local checkpoint to its stored vector, checked 512 finite nonzero dimensions against the server's first 512 coordinates, verified 256 trailing zeros and measured minimum cosine 0.9999999748645542. It hashed the packed float32 values independently of the mapping IDs. The observed data exercises maximal distinct provenance with deliberately repeated projected text. It does not prove throughput for 8,241 different prose embeddings.
+
+[Full raw run](maximum-3098341a.json) passed. The receipt had 8,249 parts and 535,905 bytes, five file markers, 8,241 active IDs and one separate verified witness. Full status and verify returned 0 before and after rejection of the 8,194th event. Unique pending, failed and abandoned queries identified events near the beginning, middle and end of the ledger with `selected_verified=true`. The 8,190 accepted events correctly produced `ambiguous` with no selected hit. A further install returned `unchanged` with zero writes, an identical target and the same ordered mapping hash `d5759c5351dcd85a2b9313fa04218b10987e29369e2ccdc23d36f334f9a07d0c`. Offline rollback restored the exact historical installation and all 3,530,240 ledger bytes, SHA-256 `8c12d00c11f7d73affde2462605601cd920b0992016175d5c9cb5bfa0ddbf307`.
+
+The 17 publishing commands consumed 1,091.47 seconds combined. The complete exercise took 1,454.43 seconds including startup, setup, restart, confirmation, rollback and checks. The maximum foreground command RSS from `/usr/bin/time -l` was 104,136,704 bytes. These figures exclude aggregate service RSS. Private PostgreSQL reported 48,389,143 database bytes immediately after the last publishing call. The test started with 53,364,785,152 available bytes, checked at least 4 GiB before calibration-gated scaling and 2 GiB before each installer call, and used a 480-second per-command timeout plus a 5,400-second overall command budget. These are safety bounds and one concurrent-host observation. No throughput claim is made.
+
+A user-visible ambiguity remains. The same exit 2 text for the record and byte append refusals says coverage cannot be confirmed, although the native writer refused before changing anything and full status and verify still succeeded. It does not distinguish which cap would be crossed. The guide should distinguish a rejected proposed write from an already oversized external file and advise checking status before assuming a previously sound index is incomplete.
+
+## Reproduction
+
+macOS arm64, Python 3.12 with the historical dependencies, system Git and sandbox-exec, the offline English embedding asset and the hashed private dependencies above are required. Use the existing QA tree at repository root and a read-only historical object source containing both pins. Use separate output paths. The script creates a new results directory under /private/tmp and removes its own extracted kit on exit. The 3098341a controls require no external acquisition.
+
+```sh
+export QA_MIGRATION_HISTORY="$PWD"
+N=blood/qa_migration/next
+python3 -IB "$N/check.py"
+(cd "$N" && shasum -a 256 -c limits-baseline.sha256)
+python3 -IB "$N/capacity_check.py"
+sh "$N/reproduce-3098341a.sh" --controls
+# For one authorized full run, use this instead of --controls
+sh "$N/reproduce-3098341a.sh" --include-maximum
+```
+
+The first three commands check saved evidence. The reproduction wrapper composes the following commands from the run. The original rollout ran pilot and sample first, retained their first results, checked the updated calibration receipts, then ran maximum before the added scheduling and final-append controls. The repeatable driver uses the final bounded wait and explicit archive validation. The earlier failures remain preserved.
+
+```sh
+Q=blood/qa_migration
+N="$Q/next"
+B=/private/tmp/cbnb.Dm4ClOLZ
+T="$N/pins-3098341a.json"
+F=/private/tmp/cbuninstall.SgDvDvmf/frozen
+python3 -IB "$N/limits.py" /private/tmp/cbrecovery.jztygdql/corrected/frozen/toolkit "$B" "$Q/provenance-4ccf502d.json"
+python3 -IB "$N/extract.py" "$F" "$B" "$T"
+# K is toolkit under the new private path printed to stderr
+K="$X/toolkit"
+python3 -IB "$N/limits.py" "$K" "$B" "$T"
+for trial in pilot sample tail bytes; do python3 -IB "$N/publication.py" "$K" "$B" "$T" "$trial"; done
+df -h /private/tmp
+python3 -IB "$N/publication.py" "$K" "$B" "$T" maximum "$N/pilot-archive-3098341a.json" "$N/sample-archive-3098341a.json"
+for trial in unattended edge-main-lf edge-main-tail edge-v9-lf edge-v9-tail; do python3 -IB "$N/publication.py" "$K" "$B" "$T" "$trial"; done
+```
+
+The foreground maximum run had already begun when stored-value counts were requested. The additional read-only observer was invoked as `python3 -IB "$N/values.py" /private/tmp/qamig-0jk0osc4 /private/tmp/cbnb.mYcG6JEC "$B"` on that run's own paths during publication and again once its 8,249-part receipt appeared. Those paths were disposed of. A repeat uses the same inspection inside the runner against its newly created isolated database. The runner only passes checksums, aggregate counts and outcomes to saved reports.
+
+### Uninterrupted 513 control
+
+[The healthy v9 control](unattended-3098341a.json) used 513 distinct ledger events, no typed rows and no restart, second Conductor command or mutation during the first observation period. The first install returned 3 after 12.665 seconds, with 512 eligible sources confirmed out of 513, one deferred, one pending and zero failed. At 0.088, 10.102, 30.103 and 60.093 seconds after the first batch checks, the independent observer saw 512 active mappings, 512 local checkpoints, two distinct vector values, one missing identity, no receipt, an idle queue and the old Python link. The target was unchanged throughout the observation window. **One further foreground install** was required. It returned 0 after 3.424 seconds with one new document and vector. Status and verify passed with 513.
+
+After a single native append, with no other Conductor command, the first observer read at 0.079 seconds showed 513 and the next at 5.087 seconds showed 514. The 15- and 30-second reads confirmed the additional mapping persisted. There were three distinct vector values for 514 mappings, zero missing identities, healthy verification after a real restart and exact offline rollback. This separates automatic detached maintenance after installation from initial manual resumptions. It does not measure an exact transition timestamp between observations.
+

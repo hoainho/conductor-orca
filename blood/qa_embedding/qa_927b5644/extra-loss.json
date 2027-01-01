@@ -1,0 +1,175 @@
+{
+  "binary": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+  "refusals": [
+    {
+      "action": "plan",
+      "flags": [
+        "--status"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "verify",
+      "flags": [],
+      "rc": 1,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "plan",
+      "flags": [],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "install",
+      "flags": [],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "install",
+      "flags": [],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "plan",
+      "flags": [
+        "--status"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "verify",
+      "flags": [],
+      "rc": 1,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "plan",
+      "flags": [
+        "--recall"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "install",
+      "flags": [
+        "--upgrade-from"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "install",
+      "flags": [
+        "--upgrade-from"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "plan",
+      "flags": [
+        "--status"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "verify",
+      "flags": [],
+      "rc": 1,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    },
+    {
+      "action": "plan",
+      "flags": [
+        "--recall"
+      ],
+      "rc": 2,
+      "entries": 62,
+      "rows": 2,
+      "files": true,
+      "timestamps": true,
+      "server": true,
+      "versions": true,
+      "counts": 2
+    }
+  ]
+}

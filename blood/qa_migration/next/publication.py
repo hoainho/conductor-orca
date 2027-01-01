@@ -21,6 +21,8 @@ from run import PINS, UP, DOWN, check, checkout, git, sha, tree, same, mode
 
 MODEL="apple-en-512-r1"
 BUILD="3098341a59d2b6a2170088ad27839026aba8deac"
+BUILDS={BUILD:("8e93b16ec3e8738db0c1bc6f26a0081738dfcb43",312),
+        "9d712b80add528def0fa15ec51761e6c4a6ab5fb":("55d2f6a3206b2f5c8d9d42f8770c726e143c83a7",316)}
 MIB=2**20
 EDGES={f"edge-{pin}-{ending}":pin for pin in PINS for ending in ("lf","tail")}
 
@@ -152,6 +154,8 @@ class Trial(Observed):
         rss=re.search(rb"(\d+)\s+maximum resident set size",err)
         if rss:
             item["rss_bytes"]=int(rss[1])
+        if DOWN in flags:
+            item["warnings"]=[x for x in err.decode(errors="replace").splitlines() if x.startswith("Warning!")]
         result=json.loads(out)
         mem=result.get("memory") or {}
         item.update(verdict=result.get("verdict"),error=result.get("error"))
@@ -440,8 +444,9 @@ def scenario(c,scope,n):
 
 def run(base,kit,deps,trusted,scope,gate):
     private,report=verified(base,kit,trusted,deps)
-    check(report["release"]["base_commit"]==BUILD and
-          git(base,"-C",private,"rev-parse","HEAD^")=="8e93b16ec3e8738db0c1bc6f26a0081738dfcb43","target")
+    parent,entries=BUILDS[report["release"]["base_commit"]]
+    check(report["verified"]["bundle_entries"]==entries and
+          git(base,"-C",private,"show","-s","--format=%P","HEAD")==parent,"target")
     count=8192 if scope in EDGES else {"pilot":512,"sample":465,"maximum":8193,"tail":8193,"bytes":3,"unattended":513}[scope]
     name=EDGES.get(scope,"main" if scope in ("pilot","tail","bytes") else "v9")
     free=shutil.disk_usage(base).free

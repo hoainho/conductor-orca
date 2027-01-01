@@ -1,0 +1,11 @@
+{
+  "commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+  "tree": "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b",
+  "checked": {
+    "AGENTS.md": "b359cec26d4c5eebc4d235afa968524f438e88f9",
+    "bin/conductor-install": "525e21112ab6b2446295841c1cb42c9698540b67",
+    "conductor_orca/install.py": "43498ba85ae30a267ca22a60ce9862e10107ff6b",
+    "conductor_orca/launch.py": "fd442504670c79d37d582f1637a5bdea780e1620"
+  },
+  "mode": "anonymous HTTPS no checkout"
+}

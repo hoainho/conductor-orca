@@ -1,0 +1,104 @@
+{
+  "binary": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+  "results": {
+    "only_foreign": {
+      "rc": 0,
+      "status": "no_informative_match",
+      "cli_ok": true,
+      "hit": false,
+      "raw_size": 1,
+      "top_exact": false,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "foreign_control": {
+      "rc": 0,
+      "status": "matched",
+      "cli_ok": true,
+      "hit": true,
+      "raw_size": 1,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "unconfirmed": {
+      "rc": 1,
+      "status": "incomplete",
+      "cli_ok": true,
+      "hit": false,
+      "raw_size": 1,
+      "top_exact": false,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "stale_local": {
+      "rc": 2,
+      "status": null,
+      "cli_ok": true,
+      "hit": false,
+      "raw_size": 2,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "stale_local_restart": {
+      "rc": 2,
+      "status": null,
+      "cli_ok": true,
+      "hit": false,
+      "raw_size": 2,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "foreign_control_restart": {
+      "rc": 0,
+      "status": "matched",
+      "cli_ok": true,
+      "hit": true,
+      "raw_size": 1,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "confirmed_local": {
+      "rc": 0,
+      "status": "matched",
+      "cli_ok": true,
+      "hit": true,
+      "raw_size": 2,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "confirmed_local_restart": {
+      "rc": 0,
+      "status": "matched",
+      "cli_ok": true,
+      "hit": true,
+      "raw_size": 2,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    },
+    "confirmed_foreign_restart": {
+      "rc": 0,
+      "status": "matched",
+      "cli_ok": true,
+      "hit": true,
+      "raw_size": 1,
+      "top_exact": true,
+      "direct": true,
+      "installed": true,
+      "unchanged": true
+    }
+  }
+}

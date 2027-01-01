@@ -1,0 +1,270 @@
+{
+  "cases": {
+    "guide/main": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "guide/v9": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "negative/main/missing_service": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "negative/main/queue_required": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "negative/v9/missing_service": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "negative/v9/queue_required": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "public/different_path": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "public/missing": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "public/original": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "public/substituted_v9": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/conflicts": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/historical_id": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/historical_id/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/in_place": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/in_place/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/missing_service": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/normal": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/normal/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/resume": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/reverse": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/rollback_conflicts": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/rules": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/main/rules/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/conflicts": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/historical_id": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/historical_id/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/in_place": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/in_place/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/missing_service": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/normal": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/normal/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/resume": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/reverse": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/rollback_conflicts": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/rules": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "queue/v9/rules/verify_no_python": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "reinstall/main/fresh": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "reinstall/main/legacy": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "reinstall/v9/fresh": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "reinstall/v9/legacy": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/broken_git": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/different_clean_pin": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/incomplete_manifest": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/malformed_manifest": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/missing": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/missing_launcher": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/moved": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/tracked_edit": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/main/untracked_file": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/broken_git": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/different_clean_pin": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/incomplete_manifest": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/malformed_manifest": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/missing": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/missing_launcher": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/moved": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/tracked_edit": {
+      "reason": "not executed",
+      "result": "blocked"
+    },
+    "sources/v9/untracked_file": {
+      "reason": "not executed",
+      "result": "blocked"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "group": "preflight",
+  "parent": "55d2f6a3206b2f5c8d9d42f8770c726e143c83a7",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "preflight_only": true,
+  "release": {
+    "archive_sha256": "bc377c2c4da59db6fba746a2320b0fbf0aa2ced6e1d0cab5c8c6da99c9fc5a2a",
+    "base_commit": "9d712b80add528def0fa15ec51761e6c4a6ab5fb",
+    "git_tree": "4340e99d9fa72405fc4bf10424d97b528fff9273",
+    "guide_sha256": "cdb0c4c66d1ec8016ef45c5fa9106c25994c94385b70d545dece32f4b301758e",
+    "installer_sha256": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "1454e1377ba2a90efb718053dc6e1a851f37b4a8063a1ddc982c39b90867b7f0",
+    "provider_sha256": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+    "release_record_sha256": "7ebc74d8078b3fd4402abdc0d3a06e6d5192e21a2f910db597d7d0d81b11e68d",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "summary": {
+    "blocked": 58,
+    "fail": 0,
+    "pass": 0
+  },
+  "verified": {
+    "bundle_archive_sha256": "bc377c2c4da59db6fba746a2320b0fbf0aa2ced6e1d0cab5c8c6da99c9fc5a2a",
+    "bundle_entries": 316,
+    "bundle_manifest_sha256": "1454e1377ba2a90efb718053dc6e1a851f37b4a8063a1ddc982c39b90867b7f0"
+  }
+}
