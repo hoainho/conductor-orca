@@ -156,8 +156,8 @@ fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.
     field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
 }
 struct IndexPlan { doc:std.json.Value,checkpoint:str="",deferred:bool=false }
-fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,term:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
-    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,term)? }
+fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool,supported:bool,term:str,excluded:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    if dry && find && work.rows.len()>8 { return index_selected(dir,work,proof,port,ws,model,query,supported,term,excluded)? }
     let filter=index_constraint(term)
     let indexed=0u64
     let embedded=0u64
@@ -255,7 +255,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
             if find && supported { index_candidate(mut choice,row,ws,dot,filter) }
         }
     }
-    let reason=index_grounded(mut choice,term,find,supported,embedded==work.rows.len())
+    let reason=index_grounded(mut choice,term,find,supported,embedded==work.rows.len(),excluded)
     let hit=if reason=="matched" { choice.hit.clone() } else { "null" }
     update_json(parsed(index_report(work,model,indexed,embedded,writes,vectors,hit)),
         ["deferred","$deferred","recall_status",q(reason),"local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
@@ -298,8 +298,9 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let requested=setting("CONDUCTOR_MEMORY_PORT","")
     let port=requested.clone()
     let values=Vec.filled<f64>(512,0.0)
-    let supported=index_suitable(query)
-    let normalized=if supported { index_normalize(query)? } else { "Local project information" }
+    let intent=if index_suitable(query) { index_intent(index_normalize(query)?) } else { IndexIntent {} }
+    let supported=intent.focus!=""
+    let normalized=if supported { intent.focus.clone() } else { "Local project information" }
     let model=index_model(normalized,mut values)?
     let parent=sweep_parent(mark)?
     defer std.os.DirFd.close_quiet(move parent)
@@ -367,7 +368,7 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
     if !known { proof=source_receipt(base,d,ws,model,work)? }
-    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,normalized)?
+    let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,normalized,intent.exclude)?
     if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {
         if !dry { source_publish(base,d,ws,proof)? }
         else if require && proof.previous!=proof.next {
