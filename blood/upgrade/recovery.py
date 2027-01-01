@@ -259,15 +259,49 @@ class Recovery(Trial):
         assert tree(self.project) == saved
         self.rollback(pin)
 
+    def removal_check(self, failure=None):
+        before = tree(self.project)
+        for op, args in [('plan', []), ('plan', ['--status']), ('install', []), ('uninstall', [])]:
+            if failure and op == 'uninstall':
+                continue
+            result = self.action(op, *args, code=2)
+            assert set(result) == {'schema_version', 'command', 'verdict', 'error'}
+            assert result['verdict'] == 'refused' and result['schema_version'] == 1
+            advice = result['error']
+            assert 'fresh install' not in advice and tree(self.project) == before
+            if failure:
+                assert 'uninstall --target' in advice and 'same checkout' in advice
+                assert 'missing' in advice and failure['error'].endswith(advice)
+            else:
+                assert 'verified private backup' in advice and 'retry uninstall' not in advice
+
+    def empty_removal(self, pin):
+        self.project = self.tmp / (pin.name + ' empty removal')
+        self.mark = self.project/'.conductor-orca'
+        self.old_install(pin, self.project)
+        assert not (self.mark/'state').exists()
+        assert self.action('install', '--upgrade-from', pin, online=True)['memory']['embedded'] == 0
+        manifest = self.mark/'manifest.json'
+        failure = self.action('uninstall', code=2, deny=f'(deny file-write-unlink (literal "{manifest}"))')
+        self.removal_check(failure)
+        assert self.action('uninstall')['verdict'] == 'uninstalled'
+        assert self.action('uninstall')['verdict'] == 'not_installed'
+        assert not (self.mark/'state/orca-ledger.jsonl').exists()
+
     def removal(self, pin):
         self.setup_project(pin, 'interrupted removal')
         alt = self.mark/'.blood-v1'
         saved = tree(alt)
         saved_state = tree(self.state)
+        index = tree(self.mark/'.blood-index')
         user = self.mark/'bin/user'
         user.write_bytes(b'preserve')
         identity = fingerprint(user)
         manifest = self.mark/'manifest.json'
+        saved[Path('removed-manifest')] = fingerprint(manifest)
+        # APFS includes each additional file in its directory link count.
+        dev, ino, links, *rest = saved[Path('.')]
+        saved[Path('.')] = (dev, ino, links + 1, *rest)
         entries = json.loads(manifest.read_bytes())['entries']
         files = [self.project/e['path'] for e in reversed(entries) if e['kind']!='dir']
         retired = self.mark/f'.blood-retired-{alt.stat().st_ino}'
@@ -280,14 +314,14 @@ class Recovery(Trial):
         for pos, path in enumerate(files + [manifest]):
             failure = self.action('uninstall', code=2, deny=f'(deny file-write-unlink (literal "{path}"))')
             assert failure['verdict'] == 'refused' and str(path) in failure['error']
-            if path != manifest:
+            if pos == 0 or path == manifest:
+                self.removal_check(failure)
+            else:
                 before = tree(self.project)
                 status = self.action('plan', '--status', code=2)
                 assert 'uninstall --target' in status['error'] and 'same checkout' in status['error']
                 assert 'missing' in status['error'] and failure['error'].endswith(status['error'])
                 assert tree(self.project) == before
-            else:
-                assert 'retry uninstall' not in failure['error']
             assert os.path.lexists(path)
             assert all(not os.path.lexists(p) for p in files[:pos])
             assert tree(self.state) == saved_state
@@ -309,6 +343,37 @@ class Recovery(Trial):
                 wrapper.write_bytes(b'edit')
                 self.refused()
                 wrapper.write_bytes(original)
+        journal = self.mark/'.blood-removing'
+        # Older builds exposed a retired archive and no active intent.
+        journal.rename(retired)
+        self.removal_check()
+        retired.rename(journal)
+        # Losing either the live seal or the parked manifest cannot authorize a retry.
+        for path in (manifest, journal/'seal'):
+            data = path.read_bytes()
+            path.write_bytes(data + b' ')
+            self.removal_check()
+            path.write_bytes(data)
+        failure = self.action('uninstall', code=2, deny=f'(deny file-write-create (literal "{retired}"))')
+        parked = journal/'removed-manifest'
+        assert not manifest.exists() and fingerprint(parked) == saved[Path('removed-manifest')]
+        self.removal_check(failure)
+        parked.rename(self.project/'saved-manifest')
+        self.removal_check()
+        (self.project/'saved-manifest').rename(parked)
+        manifest.write_bytes(parked.read_bytes())
+        self.removal_check()
+        manifest.unlink()
+        config = self.mark/'config.json'
+        config.write_bytes((journal/'config.copy').read_bytes())
+        config.chmod(0o755)
+        self.removal_check()
+        config.unlink()
+        data = parked.read_bytes()
+        parked.write_bytes(data + b' ')
+        self.removal_check()
+        parked.write_bytes(data)
+        assert tree(self.mark/'.blood-index') == index and tree(self.state) == saved_state
         assert self.action('uninstall')['verdict'] == 'uninstalled'
         assert self.action('uninstall')['verdict'] == 'not_installed'
         assert fingerprint(user) == identity and tree(retired) == saved
@@ -363,6 +428,8 @@ if __name__ == '__main__':
                     print(pin.name, name, 'removal' if remove else 'rollback', 'passed', flush=True)
             t.retry(pin)
             print(pin.name, 'switch retry passed', flush=True)
+            t.empty_removal(pin)
+            print(pin.name, 'empty removal retry passed', flush=True)
             t.removal(pin)
             print(pin.name, 'removal retry passed', flush=True)
             t.ambiguous(pin)

@@ -27,7 +27,7 @@ fn index_normalize(s:str) -> str needs { Codec } fails { Missing } {
 fn index_sensitive(s:str) -> bool needs { Codec } {
     matches("(?i)(passw|passphrase|private|secret|credential|token|bearer|cookie|api.?key|access.?key|confidential|personal|medical record|social security|mnemonic|attachment|transcript|log output|source code|bảo mật cá nhân|mật khẩu|bí mật|khóa riêng|khóa truy cập|đăng nhập|tệp đính kèm)",s)
 }
-fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
+fn index_domain(v:std.json.Value,mut scope:IndexIntent) -> str needs { Codec } fails { Missing } {
     let raw=field(v,"task").trim()
     let fallback=index_task(v,false)
     // Ignore identifiers, addresses, paths, commands, multiline text and
@@ -64,6 +64,16 @@ fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
         let reduced=words.slice(0,3)
         for i in words.len()-(limit-3)..words.len() { reduced.push(words[i].clone()) }
         words=reduced
+    }
+    // In-memory relation only, recomputed from this verified source.
+    // Do not attach any term that was omitted by the privacy or size filter.
+    if negated {
+        let clause=index_intent(text)
+        if clause.condition!="" {
+            let kept=true
+            for word in clause.condition.split(" ") { if !words.contains(word) { kept=false } }
+            if kept { scope.condition=clause.condition.clone() }
+        }
     }
     let list=std.text.join(words,", ")
     if negated { list="not, $list" }

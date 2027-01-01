@@ -2,7 +2,7 @@ namespace conductor
 
 // Scores are cosine similarities, never probabilities. Abstain on ties,
 // including separate events with indistinguishable approved projections.
-struct IndexChoice { first:f64= -2.0,second:f64= -2.0,hit:str="null" }
+struct IndexChoice { first:f64= -2.0,second:f64= -2.0,third:f64= -2.0,hit:str="null",alternate:str="null" }
 
 fn index_suitable(query:str) -> bool needs { Codec } {
     query.len()<=512 && !index_sensitive(query) &&
@@ -27,7 +27,8 @@ fn index_negative(term:str) -> bool needs { Codec } {
     matches("(?i)(?:\\b(?:no|not|never|without|cannot|neither|nor)\\b|n['’]t\\b)",term)
 }
 fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str="") {
-    let exact=filter!="" && filter!="negative"
+    let required=filter.starts_with("omit-")
+    let exact=filter!="" && filter!="negative" && !required
     if exact {
         if filter=="generic" || row.outcome!=filter { return }
         choice.second=choice.first
@@ -35,15 +36,27 @@ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str
         choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false","match",q("ledger_outcome")])
         return
     }
-    if row.negative!=(filter=="negative") { return }
+    if required {
+        if !row.negative || row.condition=="" || filter!="omit-${row.condition}" { return }
+    } else if row.negative!=(filter=="negative") { return }
     // Metadata-only ledger records still count toward indexing coverage.
     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
+    if dot<=choice.second {
+        if dot>choice.third { choice.third=dot }
+        return
+    }
+    let hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false"])
+    choice.third=choice.second
     if dot>choice.first {
         choice.second=choice.first
+        choice.alternate=choice.hit.clone()
         choice.first=dot
-        choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false"])
-    } else if dot>choice.second { choice.second=dot }
+        choice.hit=hit
+    } else {
+        choice.second=dot
+        choice.alternate=hit
+    }
 }
 fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) -> str {
     if !asked { return "not_requested" }
@@ -52,6 +65,204 @@ fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) ->
     if choice.first<0.30 { return "no_informative_match" }
     if choice.first-choice.second<=0.01 { return "ambiguous" }
     "matched"
+}
+
+// A request for a negative instruction differs from excluding one subject
+// while asking for another. Resolve contrast *before* ranking, and never
+// search the excluded phrase on its own. Unknown clause scope abstains.
+struct IndexIntent { focus:str="",exclude:str="",condition:str="" }
+// A request *without* a feature requires a documented exclusion. Omitting
+// that word from a summary is not evidence for the requested condition.
+// Restrict both sides to short, fully recognized approved lemma sequences.
+fn index_condition(raw:str) -> Vec<str> needs { Codec } {
+    let text=raw.lower().trim()
+    if text.ends_with(".") { text=piece(text,0,text.len()-1) }
+    if !matches("^[a-z]{3,20}(?: [a-z]{3,20}){0,3}\\z",text) { return [] }
+    let words=index_subjects(text).content
+    if words.len()!=text.split(" ").len() { return [] }
+    words
+}
+fn index_rule(term:str,condition:str) -> str needs { Codec } {
+    if condition!="" { return "omit-$condition" }
+    index_constraint(term)
+}
+fn index_intent(text:str) -> IndexIntent needs { Codec } {
+    let s=text.trim()
+    let h=Codec.compile("(?i)\\b(?:rather than|instead of|except(?: for)?|excluding|without|but not|and not|not|never|no|neither|nor)\\b")
+    defer Codec.close_re(h)
+    let a=0u64
+    let b=0u64
+    if Codec.search(h,s,0,mut a,mut b)<0 { return IndexIntent { focus:s.clone() } }
+    let required=piece(s,a,b).lower()=="without"
+    let before=piece(s,0,a).trim()
+    let tail=after(s,b).trim()
+    if tail=="" || has(h,tail) { return IndexIntent {} }
+    let focus=""
+    let excluded=""
+    if before=="" || before.lower()=="do" {
+        let split=Codec.compile("(?i)(?:,\\s*(?:but\\s+)?|\\s+but\\s+)")
+        defer Codec.close_re(split)
+        if Codec.search(split,tail,0,mut a,mut b)<0 {
+            if before.lower()=="do" || s.lower().starts_with("never ") { return IndexIntent { focus:s.clone() } }
+            return IndexIntent {}
+        }
+        excluded=piece(tail,0,a).trim()
+        focus=after(tail,b).trim()
+    } else {
+        if before.ends_with(",") { before=piece(before,0,before.len()-1).trim() }
+        focus=before.clone()
+        excluded=tail.clone()
+    }
+    if focus=="" || excluded=="" || focus.lower()==excluded.lower() || index_negative(focus) ||
+        index_constraint(focus)!="" || index_sensitive(focus) || index_sensitive(excluded) { return IndexIntent {} }
+    if required {
+        let words=index_condition(excluded)
+        if words.is_empty() { return IndexIntent {} }
+        let positive=index_subjects(focus)
+        for word in words { if positive.content.contains(word) { return IndexIntent {} } }
+        return IndexIntent { focus,condition:std.text.join(words," ") }
+    }
+    IndexIntent { focus,exclude:excluded }
+}
+
+
+// A sentence score can mostly reflect the action even when its object
+// differs. Check the subject against the projected content, excluding
+// generated role and outcome text. Never use raw titles for corroboration.
+struct IndexSubjects { content:Vec<str>=[],words:Vec<str>=[],compound:Vec<str>=[],modifiers:Vec<str>=[] }
+fn index_subjects(text:str) -> IndexSubjects needs { Codec } {
+    let buffer=Vec.filled<u8>(8192,0)
+    let n=Codec.tag_words(text,mut buffer)
+    let subjects=IndexSubjects {}
+    let previous=""
+    for line in std.text.from_utf8_lossy(buffer[..n]).split("\n") {
+        let parts=line.split(" ")
+        if parts.len()!=3 || parts[1]!="1" || !matches("^[a-z]{3,20}\\z",parts[2]) || index_sensitive(parts[2]) {
+            previous=""
+            continue
+        }
+        let word=parts[2]
+        if (parts[0]=="Noun" || parts[0]=="Adjective" || parts[0]=="Verb") && !subjects.content.contains(word) {
+            subjects.content.push(word.clone())
+        }
+        if parts[0]=="Noun" {
+            if !subjects.words.contains(word) { subjects.words.push(word.clone()) }
+            if previous!="" {
+                if !subjects.compound.contains(previous) { subjects.compound.push(previous.clone()) }
+                if !subjects.compound.contains(word) { subjects.compound.push(word.clone()) }
+            }
+            previous=word.clone()
+        } else {
+            if parts[0]=="Adjective" && !subjects.modifiers.contains(word) { subjects.modifiers.push(word.clone()) }
+            previous=""
+        }
+    }
+    subjects
+}
+fn index_distance(noun:str,terms:Vec<str>) -> f64 needs { Codec } {
+    if terms.contains(noun) { return 0.0 }
+    let distance=2.0
+    for word in terms {
+        if word=="not" { continue }
+        let d=Codec.lexical_distance(noun,word)
+        if d>=0.0 && d<distance { distance=d }
+    }
+    distance
+}
+// In a compound, a leading subject can be specific even if its head
+// describes a generic activity. Require two independent links to approved
+// terms in that case, never a lone shared word or an unsupported modifier.
+fn index_compound(subjects:IndexSubjects,terms:Vec<str>,weak:str) -> bool needs { Codec } {
+    if subjects.compound.len()!=2 || weak!=subjects.compound[1] { return false }
+    let links=0u64
+    for term in terms {
+        if term=="not" { continue }
+        let d=Codec.lexical_distance(subjects.compound[0],term)
+        if d>=0.0 && d<=0.95 { links+=1 }
+    }
+    links>=2
+}
+fn index_terms(hit:str) -> Vec<str> needs { Codec } {
+    let summary=field(parsed(hit),"summary")
+    let terms=Vec.new<str>()
+    for prefix in ["Keywords v2 · ","Chủ đề v2 (EN) · "] {
+        if summary.starts_with(prefix) { terms=after(summary,prefix.len()).split(". ")[0].split(", ") }
+    }
+    if terms.is_empty() { terms=index_subjects(summary.split(". ")[0]).words }
+    terms
+}
+fn index_anchor(hit:str,subjects:IndexSubjects,exact:bool) -> bool needs { Codec } {
+    let terms=index_terms(hit)
+    // Do not ground a compound noun on its generic head alone. Distances
+    // use only the installed revision-1 dictionary, never the server.
+    let best=2.0
+    for noun in subjects.words {
+        let d=index_distance(noun,terms)
+        if d>0.95 && subjects.compound.contains(noun) && !index_compound(subjects,terms,noun) { return false }
+        if d<best { best=d }
+    }
+    if exact { return best==0.0 }
+    if best<=0.95 { return true }
+    // A weak noun association needs independent corroboration from a
+    // closely related modifier. A shared verb or adjective alone cannot win.
+    if best<=1.05 {
+        for modifier in subjects.modifiers {
+            let d=index_distance(modifier,terms)
+            if d>0.0 && d<=0.90 { return true }
+        }
+    }
+    false
+}
+// For genuine paraphrases the strongest evidence may be distributed over
+// an entire phrase. Do not demand dictionary synonyms for every word, but
+// reject a fallback explained by a shared action or modifier alone.
+fn index_phrase(choice:IndexChoice,subjects:IndexSubjects) -> bool needs { Codec } {
+    if choice.first<0.55 || choice.first-choice.second<0.08 || subjects.content.len()<2 { return false }
+    let terms=index_terms(choice.hit)
+    if terms.len()<2 { return false }
+    // A specific literal object may survive a different verb and a
+    // compound expansion. An action alone can never justify this path.
+    for word in subjects.content {
+        if terms.contains(word) && (!subjects.words.contains(word) || choice.first<0.65) { return false }
+    }
+    true
+}
+fn index_grounded(mut choice:IndexChoice,intent:IndexIntent,asked:bool,supported:bool,complete:bool) -> str needs { Codec } {
+    let term=intent.focus.clone()
+    let excluded=intent.exclude.clone()
+    let decision=index_decision(choice,asked,supported,complete)
+    if decision!="matched" || field(parsed(choice.hit),"match")=="ledger_outcome" { return decision }
+    let subjects=index_subjects(term)
+    if subjects.content.is_empty() || subjects.content.len()>8 { return "no_informative_match" }
+    if intent.condition!="" {
+        // The approved, independently matched condition is a second anchor
+        // even if a compound was shortened. Require a separate positive
+        // subject and never rerank to a different condition or rely on a
+        // matching exclusion alone. A close tie still abstains above.
+        let terms=index_terms(choice.hit)
+        for noun in subjects.words { if terms.contains(noun) { return "matched" } }
+        return "no_informative_match"
+    }
+    if excluded!="" {
+        let omit=index_subjects(excluded)
+        if omit.words.is_empty() || subjects.words.is_empty() { return "no_informative_match" }
+        let terms=index_terms(choice.hit)
+        for word in omit.words {
+            if terms.contains(word) { return "ambiguous" }
+        }
+        // Exclusions are vetoes. Shared or synonymous requested and
+        // excluded objects do not identify a safe winner.
+        if index_anchor(choice.hit,omit,false) { return "ambiguous" }
+    }
+    if index_anchor(choice.hit,subjects,false) { return "matched" }
+    // Only a clearly separated runner-up with literal subject evidence
+    // may displace an unrelated top score. Never force a choice on a tie.
+    if excluded=="" && choice.second>=0.30 && choice.second-choice.third>0.01 && index_anchor(choice.alternate,subjects,true) {
+        choice.hit=choice.alternate.clone()
+        return "matched"
+    }
+    if excluded=="" && index_phrase(choice,subjects) { return "matched" }
+    "no_informative_match"
 }
 
 test "abstain on hidden material, close scores and incomplete coverage" {
@@ -74,7 +285,8 @@ test "abstain on hidden material, close scores and incomplete coverage" {
 
 // Query path only. Verify all local identities and rank before sending one
 // /get and one vsearch. No claim about unselected documents on the server.
-fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,filter:str) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
+fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,intent:IndexIntent) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
+    let filter=index_rule(intent.focus,intent.condition)
     let choice=IndexChoice {}
     let local=0u64
     for row in work.rows {
@@ -84,7 +296,7 @@ fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:
         if supported { index_candidate(mut choice,row,ws,index_score(vec,query)?,filter) }
     }
     let complete=local==work.rows.len() && proof.previous==proof.next
-    let status=index_decision(choice,true,supported,complete)
+    let status=index_grounded(mut choice,intent,true,supported,complete)
     let hit="null"
     let checked=false
     if status=="matched" {
