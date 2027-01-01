@@ -79,13 +79,13 @@ fn pack_project() -> str needs { std.sys.Process,std.sys.Fs } {
 // Extract a query without rewriting the spec or forwarding its body.
 // Never reinterpret malformed structured input as a title. A trailing
 // newline is formatting, not a signal that the file is a YAML mapping.
-fn pack_title(raw:str) -> str needs { Codec } {
+fn pack_title(raw:str) -> str needs { Codec } fails { Problem } {
     if raw.len()>65536 { return "" }
     let text=raw.trim().replace("\r\n","\n")
     if text=="" { return "" }
     if text.starts_with("{") || text.starts_with("[") || text.starts_with("---") ||
         matches("(?m)^[ \\t]*[A-Za-z_][A-Za-z_0-9-]*[ \\t]*:",text) {
-        return try { field(yaml_parse(raw)?,"task").trim() } catch { Problem { .. }=>"" }
+        return field(yaml_parse(raw)?,"task").trim()
     }
     let first=text.split("\n")[0].trim()
     let heading=matches("^#{1,6}[ \\t]+",first)
@@ -126,7 +126,7 @@ fn pack_build(c:Cli,limit:i64,installed:str) -> str needs { Codec,std.sys.Fs,std
     if name!=install_hash(project) { return "$header\nNo recalled context. Verify the exact project workspace in the profile.\n" }
     // The YAML body can contain paths, commands and private criteria.
     // A short title is the only supported on-device semantic query.
-    let title=pack_title(raw)
+    let title=try { pack_title(raw)? } catch { Problem { .. }=>return "$header\nNo relevant project context.\n" }
     let hit=try { index_evidence(project,title)? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return "$header\nNanoBrain unavailable. No recalled context.\n" }
     if hit.is_null() { return "$header\nNo relevant project context.\n" }
     let rows:Vec<Candidate>=[Candidate { category:"document",title:"Project evidence",summary:field(hit,"text"),ref:field(hit,"source") }]
