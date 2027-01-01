@@ -1,4 +1,26 @@
 namespace conductor
+
+// The caller holds the project and state locks until the install completes.
+// Only drain the next bounded batch when all work so far is confirmed.
+// Each pass rechecks the service, project, sources and prior checkpoints.
+fn install_backfill(site:Installation,dry:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let first=index_install(site,dry,false,"")?
+    if dry { return first }
+    let report=parsed(first)
+    let remaining=num(val(report,"eligible"))
+    let writes=0u64
+    let vectors=0u64
+    loop {
+        writes+=val(report,"new_documents").as_u64() ?? 0
+        vectors+=val(report,"new_vectors").as_u64() ?? 0
+        let pending=num(val(report,"pending"))
+        if pending==0.0 || pending!=num(val(report,"deferred")) || pending>=remaining { break }
+        remaining=pending
+        upgrade_check(sweep_free(site.target)?>=33554432,"less than 32 MiB free; leave the install in place, provide space and retry")?
+        report=parsed(index_install(site,false,true,"")?)
+    }
+    update_json(report,["new_documents","$writes","new_vectors","$vectors"])
+}
 fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let dry=sub=="plan"
     let path="${site.target}/.conductor-orca"
@@ -55,7 +77,7 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
     }
     prereq(active.inputs)?
     let preview=apply_install(active,c,true)?
-    let memory=index_install(active,dry,false,"")?
+    let memory=install_backfill(active,dry)?
     if !dry && num(val(parsed(memory),"pending"))>0.0 { return index_pending(memory) }
     let report=if dry { preview } else { apply_install(active,c,false)? }
     report.out="${pretty(update_json(parsed(report.out),["memory",memory]),2)}\n"
