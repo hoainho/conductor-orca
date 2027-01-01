@@ -27,7 +27,8 @@ fn index_negative(term:str) -> bool needs { Codec } {
     matches("(?i)(?:\\b(?:no|not|never|without|cannot|neither|nor)\\b|n['’]t\\b)",term)
 }
 fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str="") {
-    let exact=filter!="" && filter!="negative"
+    let required=filter.starts_with("omit-")
+    let exact=filter!="" && filter!="negative" && !required
     if exact {
         if filter=="generic" || row.outcome!=filter { return }
         choice.second=choice.first
@@ -35,7 +36,9 @@ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str
         choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false","match",q("ledger_outcome")])
         return
     }
-    if row.negative!=(filter=="negative") { return }
+    if required {
+        if !row.negative || row.condition=="" || filter!="omit-${row.condition}" { return }
+    } else if row.negative!=(filter=="negative") { return }
     // Metadata-only ledger records still count toward indexing coverage.
     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
@@ -67,7 +70,22 @@ fn index_decision(choice:IndexChoice,asked:bool,supported:bool,complete:bool) ->
 // A request for a negative instruction differs from excluding one subject
 // while asking for another. Resolve contrast *before* ranking, and never
 // search the excluded phrase on its own. Unknown clause scope abstains.
-struct IndexIntent { focus:str="",exclude:str="" }
+struct IndexIntent { focus:str="",exclude:str="",condition:str="" }
+// A request *without* a feature requires a documented exclusion. Omitting
+// that word from a summary is not evidence for the requested condition.
+// Restrict both sides to short, fully recognized approved lemma sequences.
+fn index_condition(raw:str) -> Vec<str> needs { Codec } {
+    let text=raw.lower().trim()
+    if text.ends_with(".") { text=piece(text,0,text.len()-1) }
+    if !matches("^[a-z]{3,20}(?: [a-z]{3,20}){0,3}\\z",text) { return [] }
+    let words=index_subjects(text).content
+    if words.len()!=text.split(" ").len() { return [] }
+    words
+}
+fn index_rule(term:str,condition:str) -> str needs { Codec } {
+    if condition!="" { return "omit-$condition" }
+    index_constraint(term)
+}
 fn index_intent(text:str) -> IndexIntent needs { Codec } {
     let s=text.trim()
     let h=Codec.compile("(?i)\\b(?:rather than|instead of|except(?: for)?|excluding|without|but not|and not|not|never|no|neither|nor)\\b")
@@ -75,6 +93,7 @@ fn index_intent(text:str) -> IndexIntent needs { Codec } {
     let a=0u64
     let b=0u64
     if Codec.search(h,s,0,mut a,mut b)<0 { return IndexIntent { focus:s.clone() } }
+    let required=piece(s,a,b).lower()=="without"
     let before=piece(s,0,a).trim()
     let tail=after(s,b).trim()
     if tail=="" || has(h,tail) { return IndexIntent {} }
@@ -96,6 +115,13 @@ fn index_intent(text:str) -> IndexIntent needs { Codec } {
     }
     if focus=="" || excluded=="" || focus.lower()==excluded.lower() || index_negative(focus) ||
         index_constraint(focus)!="" || index_sensitive(focus) || index_sensitive(excluded) { return IndexIntent {} }
+    if required {
+        let words=index_condition(excluded)
+        if words.is_empty() { return IndexIntent {} }
+        let positive=index_subjects(focus)
+        for word in words { if positive.content.contains(word) { return IndexIntent {} } }
+        return IndexIntent { focus,condition:std.text.join(words," ") }
+    }
     IndexIntent { focus,exclude:excluded }
 }
 
@@ -248,8 +274,8 @@ test "abstain on hidden material, close scores and incomplete coverage" {
 
 // Query path only. Verify all local identities and rank before sending one
 // /get and one vsearch. No claim about unselected documents on the server.
-fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,term:str,excluded:str) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
-    let filter=index_constraint(term)
+fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,intent:IndexIntent) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
+    let filter=index_rule(intent.focus,intent.condition)
     let choice=IndexChoice {}
     let local=0u64
     for row in work.rows {
@@ -259,7 +285,7 @@ fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:
         if supported { index_candidate(mut choice,row,ws,index_score(vec,query)?,filter) }
     }
     let complete=local==work.rows.len() && proof.previous==proof.next
-    let status=index_grounded(mut choice,term,true,supported,complete,excluded)
+    let status=index_grounded(mut choice,intent.focus,true,supported,complete,intent.exclude)
     let hit="null"
     let checked=false
     if status=="matched" {
