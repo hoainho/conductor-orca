@@ -1,0 +1,101 @@
+{
+  "v9": [
+    {
+      "label": "external",
+      "code": 2,
+      "out": "{\"decision\": \"block\", \"reason\": \"external guard\"}\n",
+      "err": ""
+    },
+    {
+      "label": "malformed",
+      "code": 2,
+      "out": "",
+      "err": "conductor guard (pre) internal error: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+    },
+    {
+      "label": "read",
+      "code": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "label": "wrong-scope",
+      "code": 0,
+      "out": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"BLOCKED (file_out_of_scope): foreign is not in this task's files_in_scope (allowed: [\\\"src/*\\\"]). Do not edit it. If the change is truly needed, ask your coordinator to widen the scope (name the file and why) and wait for the answer before editing it.\"}}\n",
+      "err": ""
+    },
+    {
+      "label": "audit",
+      "mode": "0o600",
+      "flags": [
+        "file_out_of_scope"
+      ]
+    }
+  ],
+  "direct": [
+    {
+      "label": "external",
+      "code": 2,
+      "out": "{\"decision\": \"block\", \"reason\": \"external guard\"}\n",
+      "err": ""
+    },
+    {
+      "label": "malformed",
+      "code": 2,
+      "out": "",
+      "err": "conductor guard (pre) internal error: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+    },
+    {
+      "label": "read",
+      "code": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "label": "wrong-scope",
+      "code": 0,
+      "out": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"BLOCKED (file_out_of_scope): foreign is not in this task's files_in_scope (allowed: [\\\"src/*\\\"]). Do not edit it. If the change is truly needed, ask your coordinator to widen the scope (name the file and why) and wait for the answer before editing it.\"}}\n",
+      "err": ""
+    },
+    {
+      "label": "audit",
+      "mode": "0o600",
+      "flags": [
+        "file_out_of_scope"
+      ]
+    }
+  ],
+  "public": [
+    {
+      "label": "external",
+      "code": 2,
+      "out": "{\"decision\": \"block\", \"reason\": \"external guard\"}\n",
+      "err": ""
+    },
+    {
+      "label": "malformed",
+      "code": 2,
+      "out": "",
+      "err": "conductor guard (pre) internal error: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+    },
+    {
+      "label": "read",
+      "code": 0,
+      "out": "",
+      "err": ""
+    },
+    {
+      "label": "wrong-scope",
+      "code": 0,
+      "out": "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"BLOCKED (file_out_of_scope): foreign is not in this task's files_in_scope (allowed: [\\\"src/*\\\"]). Do not edit it. If the change is truly needed, ask your coordinator to widen the scope (name the file and why) and wait for the answer before editing it.\"}}\n",
+      "err": ""
+    },
+    {
+      "label": "audit",
+      "mode": "0o600",
+      "flags": [
+        "file_out_of_scope"
+      ]
+    }
+  ]
+}

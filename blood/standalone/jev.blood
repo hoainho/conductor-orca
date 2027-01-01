@@ -83,6 +83,7 @@ fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,s
     }
     if pass_timeout { std.sys.arg(mut cmd,"--timeout"); std.sys.arg(mut cmd,floating(.Some(timeout))) }
     std.sys.timeout(mut cmd,std.f64.clamp((timeout*3.0+10.0)*1e9,1.0,9e18).to_u64())
+    let invocation=cmd.args.clone()
     let start = std.time.wall_ns()
     let failure = ""
     let answer = std.json.Value.Null
@@ -100,7 +101,13 @@ fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,s
             if failure == "" && !answer.is_object() { failure = "judge output is not a JSON object" }
         }
     } catch {
-        std.sys.IoError { kind:.TimedOut,.. } => failure = "judge call failed: timed out",
+        std.sys.IoError { kind:.TimedOut,.. } => {
+            let exe=std.sys.which("python3",.BinaryOnly) ?? "python3"
+            let names:Vec<str> = [repr(exe)]
+            for word in invocation { names.push(repr(word)) }
+            let limit=if pass_timeout { floating(.Some(timeout*3.0+10.0)) } else { "40" }
+            failure="judge call failed: Command '[${std.text.join(names,", ")}]' timed out after $limit seconds"
+        },
         std.sys.IoError { kind:.Denied,.. } => failure = "judge call failed: [Errno 13] Permission denied: 'python3'",
         std.sys.IoError { .. } => failure = "judge call failed: [Errno 2] No such file or directory: 'python3'"
     }

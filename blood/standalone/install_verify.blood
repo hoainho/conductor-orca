@@ -1,0 +1,92 @@
+namespace conductor
+
+fn count_rules(site:Installation,m:std.json.Value,list:std.json.Value,exact:bool) -> (u64,u64) needs { std.sys.Fs } {
+    let rules=Map.new<str,str>()
+    for i in 0..list.len() {
+        let row=elem(list,i)
+        rules.insert(field(row,"name"),field(row,"path"))
+    }
+    let n=0u64
+    let found=0u64
+    let entries=val(m,"entries")
+    for i in 0..entries.len() {
+        let rel=field(elem(entries,i),"path")
+        if !rel.starts_with(".omp/rules/") { continue }
+        n+=1
+        let name=after(rel,11)
+        if rules.lookup(piece(name,0,name.len()-3)) is .Some(path) {
+            if !exact || (path!="" && install_real(path)==install_real("${site.root}/rules/ttsr/$name")) { found+=1 }
+        }
+    }
+    (found,n)
+}
+fn verify_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Env,std.sys.Process,std.sys.Fs,std.os.Libc } fails { Missing,Problem,std.sys.IoError } {
+    let state=install_integrity(site)?
+    let checks=state.checks.clone()
+    let bin="${site.target}/.conductor-orca/bin"
+    let profile=opt(c,"--profile")
+    let deps=dependencies(site.root)
+    let trust=c.opts.contains("--trust-override")
+    let mode=dep_mode(deps,trust)
+    let task="not requested"
+    let ready=false
+    let rehearsed=false
+    let summary=Vec.new<str>()
+    for d in deps {
+        summary.push(d.name.clone())
+        summary.push(object(["path",nullable(d.path),"found",std.json.encode(d.path!=""),"overridden",std.json.encode(d.overridden),"fixture",std.json.encode(d.fixture)]))
+    }
+    if !state.trusted {
+        checks.push(checked("fixture:smoke",false,"not run: no complete install, or its files failed integrity; nothing was executed"))
+    } else {
+        for e in install_smoke(site)? { checks.push(e.clone()) }
+        if c.opts.contains("--live") {
+            let policy=probe_tool("$bin/policy-check",["--json"],"",[])
+            checks.push(checked("live:policy-check",policy.code=="0","exit ${policy.code} on ${field(site.inputs,"policy_dir")}"))
+            if profile!="" {
+                let alias=probe_tool("$bin/alias-guard",[profile.clone(),site.target.clone()],"",[])
+                checks.push(checked("live:alias-guard",alias.code=="0","exit ${alias.code} for ${site.target}"))
+            }
+        }
+        if c.opts.contains("--require-routing") {
+            let missing=false
+            for d in deps { checks.push(dep_check(d)); if d.path=="" { missing=true } }
+            let allow=c.opts.contains("--rehearsal")
+            if missing { task="skipped: dependencies missing" }
+            else {
+                if mode=="rehearsal" {
+                    checks.push(checked("routing:real-dependencies",allow,"a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"))
+                }
+                if mode=="rehearsal" && !allow { task="skipped: rehearsal not requested" }
+                else if profile=="" {
+                    checks.push(checked("routing:installed-pick",false,"needs --profile to run the benign routing task"))
+                    task="needs --profile"
+                } else {
+                    let r=test_route(bin,profile)
+                    ready=r.ok=="true" && mode!="rehearsal"
+                    rehearsed=r.ok=="true" && mode=="rehearsal"
+                    task="ran"
+                    checks.push(r)
+                }
+            }
+        }
+        if yes(val(val(state.manifest,"options"),"with_omp_rules")) && c.opts.contains("--omp") {
+            let omp=deps[2].clone()
+            let detail=dep_check(omp).detail
+            if omp.path=="" { checks.push(checked("omp:rules",false,"not run: $detail")) }
+            else if dep_mode([omp.clone()],trust)=="rehearsal" {
+                checks.push(checked("omp:rules",false,"not run: omp is a toolkit fixture or an unvouched override ($detail); --trust-override vouches for one outside tests/fixtures"))
+            } else {
+                let r=probe_tool(omp.path,["ttsr","list","--json"],site.target,[])
+                let (got,want)=count_rules(site,state.manifest,parsed(r.body),true)
+                checks.push(checked("omp:rules",r.code=="0" && got==want && want>0,"$got/$want project rules discovered by omp"))
+            }
+        }
+    }
+    let ok=checks_ok(checks)
+    let rows=Vec.new<str>()
+    for e in checks { rows.push(object(["name",q(e.name),"ok",e.ok.clone(),"detail",q(e.detail)])) }
+    let routing=object(["ready",std.json.encode(ready),"mode",q(mode),"task",q(task),"rehearsal_passed",std.json.encode(rehearsed),"dependencies",object(summary)])
+    install_reply(if ok { 0 } else { 1 },["schema_version","1","command",q("verify"),"target",q(site.target),"verdict",q(if ok { "pass" } else { "fail" }),
+        "routing",routing,"checks",array(rows)])
+}

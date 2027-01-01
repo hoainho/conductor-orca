@@ -1,0 +1,436 @@
+{
+  "v9": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1550,
+      "skipped": 1,
+      "FAIL": 3,
+      "ERROR": 1
+    },
+    "id_status_sha256": "bf6ff148f62cca356bfb98890b5d7dda51b6d62150f8d778bd085386400d3ff7",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "ok": 7,
+        "FAIL": 3
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ok": 81
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "candidate": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1528,
+      "skipped": 1,
+      "FAIL": 16,
+      "ERROR": 10
+    },
+    "id_status_sha256": "c9c869b6d972e6d1b612c577e9e8c42317818d02d5e474c8249f6ad0fd55e2ce",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR",
+      "tests.test_install.ClaimsTest.test_detect_levels_follow_evidence_and_require_gates_exit": "ERROR",
+      "tests.test_install.ClaimsTest.test_installed_routing_task_with_declared_dependencies": "FAIL",
+      "tests.test_install.ClaimsTest.test_verify_separates_fixture_gate_logic_from_real_routing_dependencies": "FAIL",
+      "tests.test_install.DefaultEnvironmentSideEffectsTest.test_install_verify_detect_never_write_bytecode_into_the_toolkit": "FAIL",
+      "tests.test_install.FinalRoundTest.test_install_still_refreshes_a_toolkit_link_left_by_a_moved_checkout": "FAIL",
+      "tests.test_install.InterruptionTest.test_interrupted_first_install_is_not_runnable_then_completes": "FAIL",
+      "tests.test_install.InterruptionTest.test_interrupted_install_is_completed_by_rerun": "FAIL",
+      "tests.test_install.InterruptionTest.test_interrupted_update_keeps_old_state_working_and_rerun_finishes": "FAIL",
+      "tests.test_install.LifecycleTest.test_plan_writes_nothing_install_is_idempotent_and_verifies": "FAIL",
+      "tests.test_install.ManifestAuthorityTest.test_unowned_or_unhashed_entries_are_refused_everywhere": "FAIL",
+      "tests.test_install.RereviewFindingsTest.test_detect_fixture_omp_is_never_usable_and_never_executed_beyond_version": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_detect_never_reports_usable_routing_or_orca_from_overrides": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_detect_orca_component_uses_the_same_resolution_as_routing": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_environment_override_outside_fixtures_is_flagged_and_not_ready_without_rehearsal": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_fixture_dependencies_are_marked_and_never_reported_ready": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_real_resolution_has_no_override_marker": "ERROR",
+      "tests.test_install.RereviewFindingsTest.test_rehearsal_flag_allows_fixture_run_but_stays_labelled_not_real": "FAIL",
+      "tests.test_install.ShellInjectionTest.test_paths_with_shell_syntax_and_spaces_are_literal": "FAIL",
+      "tests.test_install.TempWriteBoundaryTest.test_a_full_install_with_a_planted_link_in_bin_writes_nothing_outside": "FAIL",
+      "tests.test_install.ThirdReviewTest.test_a_fixture_executable_under_another_name_is_still_a_fixture": "ERROR",
+      "tests.test_install.ThirdReviewTest.test_install_made_by_the_previous_toolkit_without_directory_identity_still_verifies_and_uninstalls": "FAIL",
+      "tests.test_install.ThirdReviewTest.test_verify_omp_does_not_run_a_fixture_omp_or_substitute_another": "ERROR"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "ok": 7,
+        "FAIL": 3
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ERROR": 9,
+        "ok": 59,
+        "FAIL": 13
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "differences": {
+    "tests.test_install.ClaimsTest.test_detect_levels_follow_evidence_and_require_gates_exit": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.ClaimsTest.test_installed_routing_task_with_declared_dependencies": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.ClaimsTest.test_verify_separates_fixture_gate_logic_from_real_routing_dependencies": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.DefaultEnvironmentSideEffectsTest.test_install_verify_detect_never_write_bytecode_into_the_toolkit": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.FinalRoundTest.test_install_still_refreshes_a_toolkit_link_left_by_a_moved_checkout": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.InterruptionTest.test_interrupted_first_install_is_not_runnable_then_completes": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.InterruptionTest.test_interrupted_install_is_completed_by_rerun": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.InterruptionTest.test_interrupted_update_keeps_old_state_working_and_rerun_finishes": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.LifecycleTest.test_plan_writes_nothing_install_is_idempotent_and_verifies": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.ManifestAuthorityTest.test_unowned_or_unhashed_entries_are_refused_everywhere": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_detect_fixture_omp_is_never_usable_and_never_executed_beyond_version": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_detect_never_reports_usable_routing_or_orca_from_overrides": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_detect_orca_component_uses_the_same_resolution_as_routing": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_environment_override_outside_fixtures_is_flagged_and_not_ready_without_rehearsal": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_fixture_dependencies_are_marked_and_never_reported_ready": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_real_resolution_has_no_override_marker": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.RereviewFindingsTest.test_rehearsal_flag_allows_fixture_run_but_stays_labelled_not_real": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.ShellInjectionTest.test_paths_with_shell_syntax_and_spaces_are_literal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.TempWriteBoundaryTest.test_a_full_install_with_a_planted_link_in_bin_writes_nothing_outside": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.ThirdReviewTest.test_a_fixture_executable_under_another_name_is_still_a_fixture": [
+      "ok",
+      "ERROR"
+    ],
+    "tests.test_install.ThirdReviewTest.test_install_made_by_the_previous_toolkit_without_directory_identity_still_verifies_and_uninstalls": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_install.ThirdReviewTest.test_verify_omp_does_not_run_a_fixture_omp_or_substitute_another": [
+      "ok",
+      "ERROR"
+    ]
+  }
+}

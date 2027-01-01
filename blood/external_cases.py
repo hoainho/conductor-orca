@@ -57,10 +57,13 @@ def run(work,candidate):
         tools=[("pick",["pick","personal","implement","--json"]),("judge",["jev-ask","--questions",'{"value":"Tôi"}',
             "--profile","fixture","--item","4","--purpose","task","--state","{}","--model","unit","--timeout","2"])]
         for key,args in tools:
-            for case in ("success","refusal","invalid","missing"):
+            original=args
+            for case in (["timeout"] if key=="judge" else [])+["success","refusal","invalid","missing"]:
+                args=[*original[:-1],"-3"] if case=="timeout" else original
                 if case!="missing":
                     judge.write_text('''import sys,json,os
 with open("calls","a") as out: print(json.dumps([sys.executable,sys.argv,oct(os.stat(__file__).st_mode&511)]),file=out)
+if os.environ["CASE"]=="timeout": import time;time.sleep(2)
 if os.environ["CASE"]=="refusal": sys.exit("fixture error")
 if os.environ["CASE"]=="invalid": print("bad JSON");sys.exit()
 print(json.dumps({"running":[],"blocked":[]} if sys.argv[1]=="status" else {"answers":{"v":42},"_latency_s":0.1}))

@@ -1,0 +1,401 @@
+{
+  "v9": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1550,
+      "skipped": 1,
+      "FAIL": 3,
+      "ERROR": 1
+    },
+    "id_status_sha256": "bf6ff148f62cca356bfb98890b5d7dda51b6d62150f8d778bd085386400d3ff7",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "ok": 7,
+        "FAIL": 3
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ok": 81
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "candidate": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1550,
+      "skipped": 1,
+      "FAIL": 3,
+      "ERROR": 1
+    },
+    "id_status_sha256": "bf6ff148f62cca356bfb98890b5d7dda51b6d62150f8d778bd085386400d3ff7",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "ok": 7,
+        "FAIL": 3
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ok": 81
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "diagnostics": [
+    [
+      {
+        "shard": "ref-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "ref-1.log",
+        "events": 3,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... FAIL",
+          "test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... FAIL",
+          "test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ERROR"
+        ]
+      },
+      {
+        "shard": "ref-2.log",
+        "events": 1,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... FAIL"
+        ]
+      },
+      {
+        "shard": "ref-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "ref-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ],
+    [
+      {
+        "shard": "account-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "account-1.log",
+        "events": 3,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... FAIL",
+          "test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... FAIL",
+          "test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ERROR"
+        ]
+      },
+      {
+        "shard": "account-2.log",
+        "events": 1,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... FAIL"
+        ]
+      },
+      {
+        "shard": "account-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "account-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ]
+  ],
+  "differences": {}
+}

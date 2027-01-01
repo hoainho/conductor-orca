@@ -1,0 +1,5650 @@
+{
+  "verified": [
+    "alias-guard",
+    "context-pack",
+    "jev-ask",
+    "ledger-append",
+    "pick",
+    "policy-check",
+    "report-check"
+  ],
+  "rows": {
+    "v9": {
+      "absent": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "no .conductor-orca/manifest.json"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "none": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [],
+          "kept": [],
+          "verdict": "not_installed"
+        }
+      },
+      "home": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target is HOME or one of its ancestors: <fixture>/home"
+        }
+      },
+      "protected": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target overlaps the toolkit checkout <fixture>/tool kit"
+        }
+      },
+      "invalid-input": {
+        "code": 3,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "missing_prerequisite",
+          "error": "policy input missing: <fixture>/absent/providers.json (set --policy-dir or POLICY_DIR); policy input missing: <fixture>/absent/aliases.json (set --policy-dir or POLICY_DIR)"
+        }
+      },
+      "no-target": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": null,
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": false,
+                  "detail": "no --target",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:smoke",
+                  "ok": null,
+                  "detail": "skipped: no complete install, failed integrity, or prerequisites unmet; nothing executed",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "toolkit:usable: have available",
+            "missing:abc: unknown requirement"
+          ]
+        }
+      },
+      "preview": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "planned"
+        }
+      },
+      "install": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "idempotent": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": null,
+          "verdict": "unchanged"
+        }
+      },
+      "verify": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            }
+          ]
+        }
+      },
+      "missing-route": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "skipped: dependencies missing",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": false,
+              "detail": "conductor.py resolved to not found"
+            },
+            {
+              "name": "routing:orca",
+              "ok": false,
+              "detail": "orca resolved to not found"
+            },
+            {
+              "name": "routing:omp",
+              "ok": false,
+              "detail": "omp resolved to not found"
+            }
+          ]
+        }
+      },
+      "detect": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": []
+        }
+      },
+      "refuse": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "skipped: rehearsal not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": false,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            }
+          ]
+        }
+      },
+      "rehearse": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "ran",
+            "rehearsal_passed": true,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": true,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            },
+            {
+              "name": "routing:installed-pick",
+              "ok": true,
+              "detail": "installed pick personal implement: exit 0, verdict selected"
+            }
+          ]
+        }
+      },
+      "probe": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": true,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": true,
+                  "detail": "installed wrapper, exit 0 on <fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "alias-guard",
+                  "ok": false,
+                  "detail": "exit 3 for profile personal",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": true,
+                  "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": true,
+                  "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": true,
+                  "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": false,
+                  "detail": "mode=rehearsal; rehearsal dependencies never reach usable. Use `verify --require-routing --rehearsal` to rehearse",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"ok\": true, \"result\": {\"workers\": []}} [rehearsal binary: orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"reports\": [{\"provider\": \"devin\", \"metadata\": {\"allowed\": true}, \"limits\": [{\"a",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: omp is a rehearsal binary",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "routing:usable: have absent"
+          ]
+        }
+      },
+      "incomplete": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "status=pending"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "finish": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "path-refusal": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "verdict": "refused",
+          "error": "manifest lists a path or link target outside what this toolkit owns: '../escape'"
+        }
+      },
+      "tamper": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": false,
+              "detail": "19 recorded, bad: .conductor-orca/bin/pick"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "refuse-overwrite": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "verdict": "refused",
+          "error": ".conductor-orca/bin/pick is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it"
+        }
+      },
+      "keep": {
+        "code": 4,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/config.json",
+            ".omp/rules/test-guard.md",
+            ".omp/rules/scope-guard.md",
+            ".omp/rules/nanobrain-first.md",
+            ".omp/rules/evidence-guard.md",
+            ".omp/rules/danger-guard.md",
+            ".omp/rules/alias-guard.md",
+            ".conductor-orca/toolkit",
+            ".conductor-orca/bin/ledger-append",
+            ".conductor-orca/bin/jev-ask",
+            ".conductor-orca/bin/context-pack",
+            ".conductor-orca/bin/report-check",
+            ".conductor-orca/bin/alias-guard",
+            ".conductor-orca/bin/policy-check"
+          ],
+          "kept": [
+            {
+              "path": ".conductor-orca/bin/pick",
+              "reason": "not what this toolkit writes (modified or not ours); left in place"
+            },
+            {
+              "path": ".conductor-orca/bin/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "partial"
+        }
+      },
+      "recover": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/bin/pick (already absent)",
+            ".conductor-orca/bin/"
+          ],
+          "kept": [
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "uninstalled"
+        }
+      }
+    },
+    "direct": {
+      "absent": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "no .conductor-orca/manifest.json"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "none": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [],
+          "kept": [],
+          "verdict": "not_installed"
+        }
+      },
+      "home": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target is HOME or one of its ancestors: <fixture>/home"
+        }
+      },
+      "protected": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target overlaps the toolkit checkout <fixture>/tool kit"
+        }
+      },
+      "invalid-input": {
+        "code": 3,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "missing_prerequisite",
+          "error": "policy input missing: <fixture>/absent/providers.json (set --policy-dir or POLICY_DIR); policy input missing: <fixture>/absent/aliases.json (set --policy-dir or POLICY_DIR)"
+        }
+      },
+      "no-target": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": null,
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": false,
+                  "detail": "no --target",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:smoke",
+                  "ok": null,
+                  "detail": "skipped: no complete install, failed integrity, or prerequisites unmet; nothing executed",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "toolkit:usable: have available",
+            "missing:abc: unknown requirement"
+          ]
+        }
+      },
+      "preview": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "planned"
+        }
+      },
+      "install": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "idempotent": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": null,
+          "verdict": "unchanged"
+        }
+      },
+      "verify": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            }
+          ]
+        }
+      },
+      "missing-route": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "skipped: dependencies missing",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": false,
+              "detail": "conductor.py resolved to not found"
+            },
+            {
+              "name": "routing:orca",
+              "ok": false,
+              "detail": "orca resolved to not found"
+            },
+            {
+              "name": "routing:omp",
+              "ok": false,
+              "detail": "omp resolved to not found"
+            }
+          ]
+        }
+      },
+      "detect": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": []
+        }
+      },
+      "refuse": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "skipped: rehearsal not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": false,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            }
+          ]
+        }
+      },
+      "rehearse": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "ran",
+            "rehearsal_passed": true,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": true,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            },
+            {
+              "name": "routing:installed-pick",
+              "ok": true,
+              "detail": "installed pick personal implement: exit 0, verdict selected"
+            }
+          ]
+        }
+      },
+      "probe": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": true,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": true,
+                  "detail": "installed wrapper, exit 0 on <fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "alias-guard",
+                  "ok": false,
+                  "detail": "exit 3 for profile personal",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": true,
+                  "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": true,
+                  "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": true,
+                  "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": false,
+                  "detail": "mode=rehearsal; rehearsal dependencies never reach usable. Use `verify --require-routing --rehearsal` to rehearse",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"ok\": true, \"result\": {\"workers\": []}} [rehearsal binary: orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"reports\": [{\"provider\": \"devin\", \"metadata\": {\"allowed\": true}, \"limits\": [{\"a",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: omp is a rehearsal binary",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "routing:usable: have absent"
+          ]
+        }
+      },
+      "incomplete": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "status=pending"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "finish": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "path-refusal": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "verdict": "refused",
+          "error": "manifest lists a path or link target outside what this toolkit owns: '../escape'"
+        }
+      },
+      "tamper": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": false,
+              "detail": "19 recorded, bad: .conductor-orca/bin/pick"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "refuse-overwrite": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "verdict": "refused",
+          "error": ".conductor-orca/bin/pick is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it"
+        }
+      },
+      "keep": {
+        "code": 4,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/config.json",
+            ".omp/rules/test-guard.md",
+            ".omp/rules/scope-guard.md",
+            ".omp/rules/nanobrain-first.md",
+            ".omp/rules/evidence-guard.md",
+            ".omp/rules/danger-guard.md",
+            ".omp/rules/alias-guard.md",
+            ".conductor-orca/toolkit",
+            ".conductor-orca/bin/ledger-append",
+            ".conductor-orca/bin/jev-ask",
+            ".conductor-orca/bin/context-pack",
+            ".conductor-orca/bin/report-check",
+            ".conductor-orca/bin/alias-guard",
+            ".conductor-orca/bin/policy-check"
+          ],
+          "kept": [
+            {
+              "path": ".conductor-orca/bin/pick",
+              "reason": "not what this toolkit writes (modified or not ours); left in place"
+            },
+            {
+              "path": ".conductor-orca/bin/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "partial"
+        }
+      },
+      "recover": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/bin/pick (already absent)",
+            ".conductor-orca/bin/"
+          ],
+          "kept": [
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "uninstalled"
+        }
+      }
+    },
+    "public": {
+      "absent": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "no .conductor-orca/manifest.json"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "none": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [],
+          "kept": [],
+          "verdict": "not_installed"
+        }
+      },
+      "home": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target is HOME or one of its ancestors: <fixture>/home"
+        }
+      },
+      "protected": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "refused",
+          "error": "target overlaps the toolkit checkout <fixture>/tool kit"
+        }
+      },
+      "invalid-input": {
+        "code": 3,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "verdict": "missing_prerequisite",
+          "error": "policy input missing: <fixture>/absent/providers.json (set --policy-dir or POLICY_DIR); policy input missing: <fixture>/absent/aliases.json (set --policy-dir or POLICY_DIR)"
+        }
+      },
+      "no-target": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": null,
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": false,
+                  "detail": "no --target",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:smoke",
+                  "ok": null,
+                  "detail": "skipped: no complete install, failed integrity, or prerequisites unmet; nothing executed",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "toolkit:usable: have available",
+            "missing:abc: unknown requirement"
+          ]
+        }
+      },
+      "preview": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "plan",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "planned"
+        }
+      },
+      "install": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "create"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "create"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "idempotent": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": null,
+          "verdict": "unchanged"
+        }
+      },
+      "verify": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            }
+          ]
+        }
+      },
+      "missing-route": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "skipped: dependencies missing",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": false,
+              "detail": "conductor.py resolved to not found"
+            },
+            {
+              "name": "routing:orca",
+              "ok": false,
+              "detail": "orca resolved to not found"
+            },
+            {
+              "name": "routing:omp",
+              "ok": false,
+              "detail": "omp resolved to not found"
+            }
+          ]
+        }
+      },
+      "detect": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": false,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": false,
+                  "detail": "conductor.py resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": false,
+                  "detail": "orca resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": false,
+                  "detail": "omp resolved to not found",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": true,
+                  "detail": "mode=real",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "orca not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": false,
+                  "detail": "omp not on PATH",
+                  "info": false,
+                  "path": null,
+                  "override": false,
+                  "fixture": false,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": []
+        }
+      },
+      "refuse": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "skipped: rehearsal not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": false,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            }
+          ]
+        }
+      },
+      "rehearse": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "pass",
+          "routing": {
+            "ready": false,
+            "mode": "rehearsal",
+            "task": "ran",
+            "rehearsal_passed": true,
+            "dependencies": {
+              "conductor.py": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "orca": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              },
+              "omp": {
+                "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                "found": true,
+                "overridden": true,
+                "fixture": true
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:policy-check",
+              "ok": true,
+              "detail": "fixture policy validates (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "selects the best-quota allowed selector (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:pick",
+              "ok": true,
+              "detail": "fails closed without --against (exit 2, want 2)"
+            },
+            {
+              "name": "fixture:report-check",
+              "ok": true,
+              "detail": "fixture report passes the evidence gate (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-append",
+              "ok": true,
+              "detail": "stamps and appends to a temp ledger (exit 0, want 0)"
+            },
+            {
+              "name": "fixture:ledger-line",
+              "ok": true,
+              "detail": "temp ledger has 1 line(s)"
+            },
+            {
+              "name": "routing:conductor.py",
+              "ok": true,
+              "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]"
+            },
+            {
+              "name": "routing:orca",
+              "ok": true,
+              "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]"
+            },
+            {
+              "name": "routing:omp",
+              "ok": true,
+              "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]"
+            },
+            {
+              "name": "routing:real-dependencies",
+              "ok": true,
+              "detail": "a dependency is a toolkit fixture or an unvouched override (see routing.dependencies); pass --rehearsal to run it as a labelled rehearsal that never reports ready"
+            },
+            {
+              "name": "routing:installed-pick",
+              "ok": true,
+              "detail": "installed pick personal implement: exit 0, verdict selected"
+            }
+          ]
+        }
+      },
+      "probe": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "detect",
+          "target": "<fixture>/project",
+          "probe": true,
+          "components": {
+            "toolkit": {
+              "level": "usable",
+              "checks": [
+                {
+                  "check": "checkout",
+                  "ok": true,
+                  "detail": "39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "prerequisites",
+                  "ok": true,
+                  "detail": "<runtime>, git, policy and omp config inputs present",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "manifest",
+                  "ok": true,
+                  "detail": "status=complete",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries",
+                  "ok": true,
+                  "detail": "19 recorded, all intact",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "entries_canonical",
+                  "ok": true,
+                  "detail": "wrappers canonical, toolkit link and config.json valid",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "toolkit_commit",
+                  "ok": true,
+                  "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "fixture:policy-check",
+                  "ok": true,
+                  "detail": "fixture policy validates (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "selects the best-quota allowed selector (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:pick",
+                  "ok": true,
+                  "detail": "fails closed without --against (exit 2, want 2)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:report-check",
+                  "ok": true,
+                  "detail": "fixture report passes the evidence gate (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-append",
+                  "ok": true,
+                  "detail": "stamps and appends to a temp ledger (exit 0, want 0)",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "fixture:ledger-line",
+                  "ok": true,
+                  "detail": "temp ledger has 1 line(s)",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "policy": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "files",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "policy-check",
+                  "ok": true,
+                  "detail": "pass",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "installed-policy-check",
+                  "ok": true,
+                  "detail": "installed wrapper, exit 0 on <fixture>/tool kit/tests/fixtures/policy",
+                  "info": false,
+                  "level": "usable"
+                },
+                {
+                  "check": "alias-guard",
+                  "ok": false,
+                  "detail": "exit 3 for profile personal",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "routing": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "routing:conductor.py",
+                  "ok": true,
+                  "detail": "conductor.py resolved to <fixture>/tool kit/tests/fixtures/bin/fake-conductor [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-conductor",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:orca",
+                  "ok": true,
+                  "detail": "orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:omp",
+                  "ok": true,
+                  "detail": "omp resolved to <fixture>/tool kit/tests/fixtures/bin/fake-omp [fixture stand-in]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:mode",
+                  "ok": false,
+                  "detail": "mode=rehearsal; rehearsal dependencies never reach usable. Use `verify --require-routing --rehearsal` to rehearse",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "routing:installed-pick",
+                  "ok": null,
+                  "detail": "skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "orca": {
+              "level": "available",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"ok\": true, \"result\": {\"workers\": []}} [rehearsal binary: orca resolved to <fixture>/tool kit/tests/fixtures/bin/fake-orca [fixture stand-in]]",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-orca",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "inside_orca_env",
+                  "ok": false,
+                  "detail": "no",
+                  "info": true,
+                  "level": "available"
+                },
+                {
+                  "check": "runtime_reachable",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            },
+            "omp_adapter": {
+              "level": "configured",
+              "checks": [
+                {
+                  "check": "cli",
+                  "ok": true,
+                  "detail": "{\"reports\": [{\"provider\": \"devin\", \"metadata\": {\"allowed\": true}, \"limits\": [{\"a",
+                  "info": false,
+                  "path": "<fixture>/tool kit/tests/fixtures/bin/fake-omp",
+                  "override": true,
+                  "fixture": true,
+                  "level": "available"
+                },
+                {
+                  "check": "modelRoles",
+                  "ok": true,
+                  "detail": "implement role set",
+                  "info": false,
+                  "level": "configured"
+                },
+                {
+                  "check": "ttsr_list",
+                  "ok": null,
+                  "detail": "skipped: omp is a rehearsal binary",
+                  "info": false,
+                  "level": "usable"
+                }
+              ]
+            },
+            "phoenix": {
+              "level": "absent",
+              "checks": [
+                {
+                  "check": "docker",
+                  "ok": false,
+                  "detail": "docker not on PATH",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "compose_file",
+                  "ok": true,
+                  "detail": "<fixture>/tool kit/ops/observability/docker-compose.yml",
+                  "info": false,
+                  "level": "available"
+                },
+                {
+                  "check": "containers_running",
+                  "ok": null,
+                  "detail": "skipped: needs --probe",
+                  "info": false,
+                  "level": "configured"
+                }
+              ]
+            }
+          },
+          "requirements_unmet": [
+            "routing:usable: have absent"
+          ]
+        }
+      },
+      "incomplete": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": false,
+              "detail": "status=pending"
+            },
+            {
+              "name": "entries",
+              "ok": true,
+              "detail": "19 recorded, all intact"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "finish": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "target": "<fixture>/project",
+          "actions": [
+            {
+              "path": ".conductor-orca",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/policy-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/pick",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/alias-guard",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/report-check",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/context-pack",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/jev-ask",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/bin/ledger-append",
+              "kind": "file",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/toolkit",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules",
+              "kind": "dir",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/alias-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/danger-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/evidence-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/nanobrain-first.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/scope-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".omp/rules/test-guard.md",
+              "kind": "symlink",
+              "action": "ok"
+            },
+            {
+              "path": ".conductor-orca/config.json",
+              "kind": "file",
+              "action": "ok"
+            }
+          ],
+          "manifest": "<fixture>/project/.conductor-orca/manifest.json",
+          "manifest_write": ".conductor-orca/manifest.json",
+          "verdict": "installed"
+        }
+      },
+      "path-refusal": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "verdict": "refused",
+          "error": "manifest lists a path or link target outside what this toolkit owns: '../escape'"
+        }
+      },
+      "tamper": {
+        "code": 1,
+        "body": {
+          "schema_version": 1,
+          "command": "verify",
+          "target": "<fixture>/project",
+          "verdict": "fail",
+          "routing": {
+            "ready": false,
+            "mode": "real",
+            "task": "not requested",
+            "rehearsal_passed": false,
+            "dependencies": {
+              "conductor.py": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "orca": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              },
+              "omp": {
+                "path": null,
+                "found": false,
+                "overridden": false,
+                "fixture": false
+              }
+            }
+          },
+          "checks": [
+            {
+              "name": "manifest",
+              "ok": true,
+              "detail": "status=complete"
+            },
+            {
+              "name": "entries",
+              "ok": false,
+              "detail": "19 recorded, bad: .conductor-orca/bin/pick"
+            },
+            {
+              "name": "entries_canonical",
+              "ok": true,
+              "detail": "wrappers canonical, toolkit link and config.json valid"
+            },
+            {
+              "name": "toolkit_commit",
+              "ok": true,
+              "detail": "installed 39f3e3b432c0, checkout 39f3e3b432c0 (dirty)"
+            },
+            {
+              "name": "fixture:smoke",
+              "ok": false,
+              "detail": "not run: no complete install, or its files failed integrity; nothing was executed"
+            }
+          ]
+        }
+      },
+      "refuse-overwrite": {
+        "code": 2,
+        "body": {
+          "schema_version": 1,
+          "command": "install",
+          "verdict": "refused",
+          "error": ".conductor-orca/bin/pick is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it"
+        }
+      },
+      "keep": {
+        "code": 4,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/config.json",
+            ".omp/rules/test-guard.md",
+            ".omp/rules/scope-guard.md",
+            ".omp/rules/nanobrain-first.md",
+            ".omp/rules/evidence-guard.md",
+            ".omp/rules/danger-guard.md",
+            ".omp/rules/alias-guard.md",
+            ".conductor-orca/toolkit",
+            ".conductor-orca/bin/ledger-append",
+            ".conductor-orca/bin/jev-ask",
+            ".conductor-orca/bin/context-pack",
+            ".conductor-orca/bin/report-check",
+            ".conductor-orca/bin/alias-guard",
+            ".conductor-orca/bin/policy-check"
+          ],
+          "kept": [
+            {
+              "path": ".conductor-orca/bin/pick",
+              "reason": "not what this toolkit writes (modified or not ours); left in place"
+            },
+            {
+              "path": ".conductor-orca/bin/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "partial"
+        }
+      },
+      "recover": {
+        "code": 0,
+        "body": {
+          "schema_version": 1,
+          "command": "uninstall",
+          "target": "<fixture>/project",
+          "removed": [
+            ".conductor-orca/bin/pick (already absent)",
+            ".conductor-orca/bin/"
+          ],
+          "kept": [
+            {
+              "path": ".omp/rules/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            },
+            {
+              "path": ".conductor-orca/",
+              "reason": "not empty (user or state files)"
+            },
+            {
+              "path": ".omp/",
+              "reason": "shared with other tools; never removed automatically (rmdir it if empty)"
+            }
+          ],
+          "verdict": "uninstalled"
+        }
+      }
+    }
+  }
+}

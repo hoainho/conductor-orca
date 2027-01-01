@@ -26,6 +26,7 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
             let token = a.split("=")[0].clone()
             let found = Vec.new<str>()
             if token == "-h" { found.push("--help") }
+            else if all.contains(token) { found.push(token.clone()) }
             else if token.starts_with("--") {
                 for key in all { if key.starts_with(token) { found.push(key.clone()) } }
             }
@@ -74,6 +75,7 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
                     arg="$n"
                 }
             }
+            if key=="--require" && name=="conductor-install detect" { c.roots.push(arg.clone()) }
             if key=="--claude-projects" && name=="session-report" { c.roots.push(arg.clone()) }
             if key == "--bot-root" {
                 if !matches("^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}=/",arg) {

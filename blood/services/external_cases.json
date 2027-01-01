@@ -1,0 +1,536 @@
+{
+  "original": {
+    "lone_low": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udcff\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udcff\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": true
+    },
+    "lone_high": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud800 is outside files_in_scope\",\n      \"path\": \"outside/\\ud800\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud800 is outside files_in_scope\",\n      \"path\": \"outside/\\ud800\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": true
+    },
+    "pair": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud83d\\ude03 is outside files_in_scope\",\n      \"path\": \"outside/\\ud83d\\ude03\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud83d\\ude03 is outside files_in_scope\",\n      \"path\": \"outside/\\ud83d\\ude03\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": true
+    },
+    "collision": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ue000 is outside files_in_scope\",\n      \"path\": \"outside/\\ue000\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udb81\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udb81\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ufffd is outside files_in_scope\",\n      \"path\": \"outside/\\ufffd\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ufffd is outside files_in_scope\",\n      \"path\": \"outside/\\ufffd\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udb81\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udb81\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ue000 is outside files_in_scope\",\n      \"path\": \"outside/\\ue000\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "literal_backslash": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\\\\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\\\\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\\\udcff\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\\\udcff\"\n    },\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\\\\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\\\\\udcff\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "compound": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud83d\\ude03\\ud800\\ud800x\\udc01 is outside files_in_scope\",\n      \"path\": \"outside/\\ud83d\\ude03\\ud800\\ud800x\\udc01\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\ud83d\\ude03\\ud800\\ud800x\\udc01 is outside files_in_scope\",\n      \"path\": \"outside/\\ud83d\\ude03\\ud800\\ud800x\\udc01\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": true
+    },
+    "control": {
+      "v9": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\u6b63\\u5e38.txt is outside files_in_scope\",\n      \"path\": \"outside/\\u6b63\\u5e38.txt\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 2,
+        "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\u6b63\\u5e38.txt is outside files_in_scope\",\n      \"path\": \"outside/\\u6b63\\u5e38.txt\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+        "stderr": "",
+        "event": {},
+        "log_mode": null
+      },
+      "match": true
+    },
+    "unfinished_list": {
+      "v9": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/bin/report-check\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/report.py\", line 271, in main\n    result = check_report(load_json(args.report), load_yaml(args.spec), args.worktree, args.base)\n                                                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/common.py\", line 77, in load_yaml\n    return yaml.safe_load(f)\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 125, in safe_load\n    return load(stream, SafeLoader)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 81, in load\n    return loader.get_single_data()\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/constructor.py\", line 49, in get_single_data\n    node = self.get_single_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 36, in get_single_node\n    document = self.compose_document()\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 55, in compose_document\n    node = self.compose_node(None, None)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 133, in compose_mapping_node\n    item_value = self.compose_node(node, item_key)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 82, in compose_node\n    node = self.compose_sequence_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 110, in compose_sequence_node\n    while not self.check_event(SequenceEndEvent):\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 98, in check_event\n    self.current_event = self.state()\n                         ^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 474, in parse_flow_sequence_first_entry\n    return self.parse_flow_sequence_entry(first=True)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 495, in parse_flow_sequence_entry\n    return self.parse_flow_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 268, in parse_flow_node\n    return self.parse_node()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 369, in parse_node\n    raise ParserError(\"while parsing a %s node\" % node, start_mark,\nyaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "wrong_closer": {
+      "v9": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/bin/report-check\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/report.py\", line 271, in main\n    result = check_report(load_json(args.report), load_yaml(args.spec), args.worktree, args.base)\n                                                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/common.py\", line 77, in load_yaml\n    return yaml.safe_load(f)\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 125, in safe_load\n    return load(stream, SafeLoader)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 81, in load\n    return loader.get_single_data()\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/constructor.py\", line 49, in get_single_data\n    node = self.get_single_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 36, in get_single_node\n    document = self.compose_document()\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 55, in compose_document\n    node = self.compose_node(None, None)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 133, in compose_mapping_node\n    item_value = self.compose_node(node, item_key)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 82, in compose_node\n    node = self.compose_sequence_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 110, in compose_sequence_node\n    while not self.check_event(SequenceEndEvent):\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 98, in check_event\n    self.current_event = self.state()\n                         ^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 495, in parse_flow_sequence_entry\n    return self.parse_flow_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 268, in parse_flow_node\n    return self.parse_node()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 369, in parse_node\n    raise ParserError(\"while parsing a %s node\" % node, start_mark,\nyaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8\n",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8\n",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "unfinished_map": {
+      "v9": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/bin/report-check\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/report.py\", line 271, in main\n    result = check_report(load_json(args.report), load_yaml(args.spec), args.worktree, args.base)\n                                                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/common.py\", line 77, in load_yaml\n    return yaml.safe_load(f)\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 125, in safe_load\n    return load(stream, SafeLoader)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 81, in load\n    return loader.get_single_data()\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/constructor.py\", line 49, in get_single_data\n    node = self.get_single_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 36, in get_single_node\n    document = self.compose_document()\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 55, in compose_document\n    node = self.compose_node(None, None)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 133, in compose_mapping_node\n    item_value = self.compose_node(node, item_key)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 127, in compose_mapping_node\n    while not self.check_event(MappingEndEvent):\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 98, in check_event\n    self.current_event = self.state()\n                         ^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 549, in parse_flow_mapping_key\n    raise ParserError(\"while parsing a flow mapping\", self.marks[-1],\nyaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "yaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "tab": {
+      "v9": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/bin/report-check\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/report.py\", line 271, in main\n    result = check_report(load_json(args.report), load_yaml(args.spec), args.worktree, args.base)\n                                                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/common.py\", line 77, in load_yaml\n    return yaml.safe_load(f)\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 125, in safe_load\n    return load(stream, SafeLoader)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 81, in load\n    return loader.get_single_data()\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/constructor.py\", line 49, in get_single_data\n    node = self.get_single_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 36, in get_single_node\n    document = self.compose_document()\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 55, in compose_document\n    node = self.compose_node(None, None)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 133, in compose_mapping_node\n    item_value = self.compose_node(node, item_key)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 64, in compose_node\n    if self.check_event(AliasEvent):\n       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 98, in check_event\n    self.current_event = self.state()\n                         ^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 449, in parse_block_mapping_value\n    if not self.check_token(KeyToken, ValueToken, BlockEndToken):\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/scanner.py\", line 116, in check_token\n    self.fetch_more_tokens()\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/scanner.py\", line 258, in fetch_more_tokens\n    raise ScannerError(\"while scanning for the next token\", None,\nyaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "blood": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "yaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1\n",
+        "event": {},
+        "log_mode": null
+      },
+      "match": false
+    },
+    "nonexec_answer": {
+      "v9": {
+        "code": 0,
+        "stdout": "{\n  \"answers\": {},\n  \"_latency_s\": 0.1\n}\n",
+        "stderr": "",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": {},
+          "confidence": {},
+          "latency_s": 0.1,
+          "tokens": {
+            "input": null,
+            "output": null
+          }
+        },
+        "log_mode": "0o600"
+      },
+      "blood": {
+        "code": 0,
+        "stdout": "{\n  \"answers\": {},\n  \"_latency_s\": 0.1\n}\n",
+        "stderr": "",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": {},
+          "confidence": {},
+          "latency_s": 0.1,
+          "tokens": {
+            "input": null,
+            "output": null
+          }
+        },
+        "log_mode": "0o600"
+      },
+      "match": true
+    },
+    "nonexec_computed": {
+      "v9": {
+        "code": 0,
+        "stdout": "{\n  \"answers\": {\n    \"a\": 1\n  },\n  \"_latency_s\": 1\n}\n",
+        "stderr": "",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": {
+            "a": 1
+          },
+          "confidence": {},
+          "latency_s": 1,
+          "tokens": {
+            "input": null,
+            "output": null
+          }
+        },
+        "log_mode": "0o600"
+      },
+      "blood": {
+        "code": 0,
+        "stdout": "{\n  \"answers\": {\n    \"a\": 1\n  },\n  \"_latency_s\": 1\n}\n",
+        "stderr": "",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": {
+            "a": 1
+          },
+          "confidence": {},
+          "latency_s": 1,
+          "tokens": {
+            "input": null,
+            "output": null
+          }
+        },
+        "log_mode": "0o600"
+      },
+      "match": true
+    },
+    "nonexec_error": {
+      "v9": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "jev-ask: synthetic refusal\n",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": null,
+          "confidence": null,
+          "tokens": null,
+          "error": "synthetic refusal"
+        },
+        "log_mode": "0o600"
+      },
+      "blood": {
+        "code": 1,
+        "stdout": "",
+        "stderr": "jev-ask: synthetic refusal\n",
+        "event": {
+          "schema_version": 1,
+          "profile": null,
+          "item": null,
+          "purpose": null,
+          "questions": {
+            "a": 1
+          },
+          "answers": null,
+          "confidence": null,
+          "tokens": null,
+          "error": "synthetic refusal"
+        },
+        "log_mode": "0o600"
+      },
+      "match": true
+    }
+  },
+  "pick-success": {
+    "exit": 0,
+    "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.75,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.750 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+    "stderr": "",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "status",
+        "--json"
+      ],
+      "0o600"
+    ]
+  },
+  "pick-refusal": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: fixture error\",\n  \"exit\": 2\n}\n",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "status",
+        "--json"
+      ],
+      "0o600"
+    ]
+  },
+  "pick-invalid": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status returned invalid JSON: Expecting value: line 1 column 1 (char 0)\",\n  \"exit\": 2\n}\n",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "status",
+        "--json"
+      ],
+      "0o600"
+    ]
+  },
+  "pick-missing": {
+    "exit": 2,
+    "stdout": "",
+    "stderr": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted judge': [Errno 2] No such file or directory\",\n  \"exit\": 2\n}\n"
+  },
+  "judge-timeout": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "jev-ask: judge call failed: Command '['/Library/Frameworks/Python.framework/Versions/3.12/bin/python3', '<fixture>/home/trusted judge', 'judge', '--questions', '{\"value\":\"T\u00f4i\"}', '--state', '{}', '--model', 'unit', '--timeout', '-3.0']' timed out after 1.0 seconds\n",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "judge",
+        "--questions",
+        "{\"value\":\"T\u00f4i\"}",
+        "--state",
+        "{}",
+        "--model",
+        "unit",
+        "--timeout",
+        "-3.0"
+      ],
+      "0o600"
+    ],
+    "event": {
+      "schema_version": 1,
+      "profile": "fixture",
+      "item": "4",
+      "purpose": "task",
+      "questions": {
+        "value": "T\u00f4i"
+      },
+      "answers": null,
+      "confidence": null,
+      "tokens": null,
+      "error": "judge call failed: Command '['/Library/Frameworks/Python.framework/Versions/3.12/bin/python3', '<fixture>/home/trusted judge', 'judge', '--questions', '{\"value\":\"T\u00f4i\"}', '--state', '{}', '--model', 'unit', '--timeout', '-3.0']' timed out after 1.0 seconds"
+    }
+  },
+  "judge-success": {
+    "exit": 0,
+    "stdout": "{\n  \"answers\": {\n    \"v\": 42\n  },\n  \"_latency_s\": 0.1\n}\n",
+    "stderr": "",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "judge",
+        "--questions",
+        "{\"value\":\"T\u00f4i\"}",
+        "--state",
+        "{}",
+        "--model",
+        "unit",
+        "--timeout",
+        "2.0"
+      ],
+      "0o600"
+    ],
+    "event": {
+      "schema_version": 1,
+      "profile": "fixture",
+      "item": "4",
+      "purpose": "task",
+      "questions": {
+        "value": "T\u00f4i"
+      },
+      "answers": {
+        "v": 42
+      },
+      "confidence": {},
+      "latency_s": 0.1,
+      "tokens": {
+        "input": null,
+        "output": null
+      }
+    }
+  },
+  "judge-refusal": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "jev-ask: fixture error\n",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "judge",
+        "--questions",
+        "{\"value\":\"T\u00f4i\"}",
+        "--state",
+        "{}",
+        "--model",
+        "unit",
+        "--timeout",
+        "2.0"
+      ],
+      "0o600"
+    ],
+    "event": {
+      "schema_version": 1,
+      "profile": "fixture",
+      "item": "4",
+      "purpose": "task",
+      "questions": {
+        "value": "T\u00f4i"
+      },
+      "answers": null,
+      "confidence": null,
+      "tokens": null,
+      "error": "fixture error"
+    }
+  },
+  "judge-invalid": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "jev-ask: unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)\n",
+    "calls": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+      [
+        "<fixture>/home/trusted judge",
+        "judge",
+        "--questions",
+        "{\"value\":\"T\u00f4i\"}",
+        "--state",
+        "{}",
+        "--model",
+        "unit",
+        "--timeout",
+        "2.0"
+      ],
+      "0o600"
+    ],
+    "event": {
+      "schema_version": 1,
+      "profile": "fixture",
+      "item": "4",
+      "purpose": "task",
+      "questions": {
+        "value": "T\u00f4i"
+      },
+      "answers": null,
+      "confidence": null,
+      "tokens": null,
+      "error": "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+    }
+  },
+  "judge-missing": {
+    "exit": 1,
+    "stdout": "",
+    "stderr": "jev-ask: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted judge': [Errno 2] No such file or directory\n",
+    "event": {
+      "schema_version": 1,
+      "profile": "fixture",
+      "item": "4",
+      "purpose": "task",
+      "questions": {
+        "value": "T\u00f4i"
+      },
+      "answers": null,
+      "confidence": null,
+      "tokens": null,
+      "error": "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted judge': [Errno 2] No such file or directory"
+    }
+  }
+}

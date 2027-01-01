@@ -1,0 +1,123 @@
+namespace conductor
+
+fn collector_open() -> bool needs { std.sys.Net,std.os.Libc,std.sys.Clock } {
+    try {
+        let addr=std.sys.SocketAddr.parse("127.0.0.1:4318")?
+        let fd=std.sys.Net.connect(addr,.Some(std.os.Timespec { sec:1,nsec:0 }))?
+        std.sys.Net.close_quiet(move fd)
+        true
+    } catch { std.Malformed { .. }=>false,std.sys.IoError { .. }=>false }
+}
+fn detect_phoenix(site:Installation,probe:bool,profile:str) -> str needs { std.sys.Net,std.os.Libc,std.sys.Clock,std.sys.Fs,std.sys.Env,std.sys.Process } {
+    let compose="${site.root}/ops/observability/docker-compose.yml"
+    let dk=std.sys.which("docker",.BinaryOnly) ?? ""
+    let available:Vec<Check> = [checked("docker",dk!="",if dk=="" { "docker not on PATH" } else { dk.clone() }),checked("compose_file",kind_of(compose,.File),compose)]
+    let cfg=Vec.new<Check>()
+    let usable=Vec.new<Check>()
+    if probe && dk!="" {
+        let ps=probe_tool("docker",["compose","-f",compose.clone(),"ps","-q"],"",[])
+        let ids=ps.body.trim().replace("\n"," ").replace("\t"," ").split(" ")
+        let n=0u64
+        for id in ids { if id!="" { n+=1 } }
+        cfg.push(checked("containers_running",ps.code=="0" && n>=2,"docker compose ps (read-only)"))
+        let url="http://127.0.0.1:6006/healthz"
+        let ok=try { local_request(url,"",2)?.status==200 } catch { std.sys.IoError { .. }=>false,Problem { .. }=>false }
+        usable.push(checked("phoenix_healthz",ok,url))
+        usable.push(checked("collector_4318",collector_open(),"127.0.0.1:4318"))
+        let projects=try { local_request("http://127.0.0.1:6006/v1/projects","",2)? }
+            catch { std.sys.IoError { .. }=>HttpResult { status:0,body:"" },Problem { .. }=>HttpResult { status:0,body:"" } }
+        let rows=val(parsed(projects.body),"data")
+        let name=if profile=="" { "conductor-personal" } else { "conductor-$profile" }
+        let listed=false
+        for i in 0..rows.len() { if field(elem(rows,i),"name")==name { listed=true } }
+        usable.push(info_check(checked("project_listed",projects.status==200 && listed,"Phoenix lists a project named $name. A name is not evidence of who sent spans, that any exist, or how recent they are.")))
+    } else { cfg.push(skipped("containers_running","skipped: needs --probe")) }
+    component([available,cfg,usable])
+}
+fn level_index(s:str) -> u64 {
+    for i in 0..levels().len() { if levels()[i]==s { return i+1 } }
+    0
+}
+fn detect_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Net,std.os.Libc,std.sys.Clock } fails { Missing,Problem,std.sys.IoError } {
+    let state=install_integrity(site)?
+    let available=Vec.new<Check>()
+    try {
+        let tk=checkout_data(site.root)?
+        let dirty=if yes(val(tk,"dirty")) { " (dirty)" } else { "" }
+        available.push(checked("checkout",true,"${first_chars(field(tk,"commit"),12)}$dirty"))
+    } catch { Missing { reason }=>available.push(checked("checkout",false,reason)) }
+    try {
+        prereq(site.inputs)?
+        available.push(checked("prerequisites",true,"Blood, libyaml, git, policy and omp config inputs present"))
+    } catch { Missing { reason }=>available.push(checked("prerequisites",false,reason)) }
+    let use:Vec<Check> = if state.trusted && checks_ok(available) { install_smoke(site)? }
+        else { [skipped("fixture:smoke","skipped: no complete install, failed integrity, or prerequisites unmet; nothing executed")] }
+    let tk=component([available,state.checks.clone(),use])
+    let probe=c.opts.contains("--probe")
+    let profile=opt(c,"--profile")
+    let policy=detect_policy(site,probe,state.trusted,profile)
+    let deps=dependencies(site.root)
+    let routing=detect_routing(site,c,deps,state.trusted)
+    let proof=DispatchProof {}
+    let orca=detect_orca(site,c,deps[1],mut proof)
+    let omp=detect_omp(site,c,deps[2],proof,state)
+    let phx=detect_phoenix(site,probe,profile)
+    let comps=object(["toolkit",tk,"policy",policy,"routing",routing,"orca",orca,"omp_adapter",omp,"phoenix",phx])
+    let unmet=Vec.new<str>()
+    for item in c.roots {
+        let parts=item.split(":")
+        let have=field(val(parsed(comps),parts[0]),"level")
+        if parts.len()!=2 || have=="" || level_index(parts[1])==0 { unmet.push("$item: unknown requirement") }
+        else if level_index(have)<level_index(parts[1]) { unmet.push("$item: have $have") }
+    }
+    install_reply(if unmet.is_empty() { 0 } else { 1 },["schema_version","1","command",q("detect"),"target",nullable(site.target),"probe",std.json.encode(probe),
+        "components",comps,"requirements_unmet",std.json.encode(unmet)])
+}
+fn install_error(name:str,msg:str) -> Reply needs { std.sys.Env } {
+    let r=diagnostic(name,manual(name).split("\n\n")[0],msg)
+    r.code=64
+    r
+}
+fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Net,std.os.Libc,std.sys.Clock } {
+    let name="conductor-install"
+    let modes:Vec<str> = ["plan","install","uninstall","verify","detect"]
+    let sub=""
+    let rest=Vec.new<str>()
+    for a in args {
+        if sub=="" && (a=="-h" || a=="--help") { return Reply { code:0,out:manual(name) } }
+        if sub=="" && !a.starts_with("-") { sub=a.clone() } else { rest.push(a.clone()) }
+    }
+    if sub=="" { return install_error(name,"the following arguments are required: cmd") }
+    if !modes.contains(sub) { return install_error(name,"argument cmd: invalid choice: ${repr(sub)} (choose from 'plan', 'install', 'uninstall', 'verify', 'detect')") }
+    let flags:Vec<str> = match sub {
+        "plan"|"install"=>["--with-omp-rules"],"verify"=>["--live","--require-routing","--rehearsal","--trust-override","--omp"],
+        "detect"=>["--probe","--trust-override"],_=>[]
+    }
+    let opts:Vec<str> = ["--target","--policy-dir","--omp-config"]
+    if sub=="verify" || sub=="detect" { opts.push("--profile") }
+    if sub=="detect" { opts.push("--dispatch"); opts.push("--require") }
+    let c=parse_cli("$name $sub",rest,[],flags,opts,if sub=="detect" { [] } else { ["--target"] })
+    if c.stop is .Some(r) { let reply=r.clone(); if reply.code!=0 { reply.code=64 }; return reply }
+    let base:Vec<str> = ["schema_version","1","command",q(sub),"verdict"]
+    try {
+        let root=toolkit()?
+        let policy=opt(c,"--policy-dir")
+        let cfg=opt(c,"--omp-config")
+        let inputs=parsed(object(["policy_dir",q(absolute(if policy!="" { policy.clone() } else { policy_dir() })),
+            "omp_config",q(absolute(if cfg!="" { cfg.clone() } else { setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml") }))]))
+        if sub=="plan" || sub=="install" { prereq(inputs)? }
+        let raw=opt(c,"--target")
+        let target=if sub=="detect" { if raw=="" { "" } else { install_real(raw) } } else { safe_target(raw,root,inputs)? }
+        let site=Installation { root,target,inputs }
+        match sub {
+            "verify"=>verify_install(site,c)?,
+            "detect"=>detect_install(site,c)?,
+            "uninstall"=>remove_install(site)?,
+            _=>apply_install(site,c,sub=="plan")?
+        }
+    } catch {
+        Problem { message }=>{ base.push(q("refused"));base.push("error");base.push(q(message)); install_reply(2,base) },
+        Missing { reason }=>{ base.push(q("missing_prerequisite"));base.push("error");base.push(q(reason)); install_reply(3,base) },
+        std.sys.IoError { kind,path }=>{ base.push(q("refused"));base.push("error");base.push(q(run_io_message(kind,path))); install_reply(2,base) }
+    }
+}

@@ -14,7 +14,7 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","context-pack")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","conductor-install","context-pack")
 
 
 def prepare(work):
@@ -36,7 +36,7 @@ def prepare(work):
         print("namespace conductor",file=stream)
         from glue_data import export
         export(stream)
-        for name in ("worker-report","task-spec","profile","aliases","providers","ledger-line"):
+        for name in ("worker-report","task-spec","profile","aliases","providers","ledger-line","install-manifest"):
             path = ROOT / "schemas" / (name+".schema.json")
             text = path.read_text().replace("$","$$")
             print(f'fn {name.replace("-","_")}_schema() -> str {{ {json.dumps(text,ensure_ascii=False)} }}',file=stream)

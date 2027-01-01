@@ -1,0 +1,4 @@
+ok: built conductor.main -> /private/tmp/tmps787wg4p/bin/model-route
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 46 {0: 18, 4: 8, 2: 19, 11: 1} []
+blood 46 {0: 18, 4: 8, 2: 19, 11: 1} []

@@ -1,0 +1,1944 @@
+{
+  "v9": {
+    "ok": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "empty": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "uuid": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "<uuid>"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "<uuid>",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=<uuid>\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "weekly": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "weekly_exhausted",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "bad": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot read transcript metadata: UnicodeDecodeError\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "fail": {
+      "code": 35,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 35,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "missing": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: No such file or directory\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "permission": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: Permission denied\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "signal": {
+      "code": 143,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": -15,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "aborted",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "forward": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "duplicate": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ]
+    },
+    "again": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "seen-dir": {
+      "code": 2,
+      "out": "",
+      "err": "observer-run: cannot write run journal: [Errno 21] Is a directory: '<fixture>/case/seen'\n"
+    },
+    "ledger-dir": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: [Errno 21] Is a directory: '<fixture>/case/ledger'\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "no-command": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "resume": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: observer-run owns the new session ID and requires session persistence\n"
+    },
+    "claude": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "a",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "claude",
+          "item": "item",
+          "model_actual": "two",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "anthropic",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_write": 10,
+            "input": 9,
+            "output": 5
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/projects/repo\nx y\n--\n--resume\nCLAUDE_CODE_ENABLE_TELEMETRY=1\nCLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_LOG_ASSISTANT_RESPONSES=0\nOTEL_LOG_TOOL_CONTENT=0\nOTEL_LOG_TOOL_DETAILS=0\nOTEL_LOG_USER_PROMPTS=0\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "claude-fail": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a lowercase role\n"
+    },
+    "--run-id": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --run-id: invalid UUID value: 'bad'\n"
+    },
+    "--attempt": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --attempt: expected a positive integer\n"
+    },
+    "--virtual-day": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --virtual-day: invalid _positive value: 'x'\n"
+    },
+    "--bot": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --bot: expected one metadata token (max 64 characters)\n"
+    },
+    "--profile": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "--harness": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --harness: invalid choice: 'bad' (choose from 'omp', 'claude')\n"
+    }
+  },
+  "direct": {
+    "ok": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "empty": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "uuid": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "<uuid>"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "<uuid>",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=<uuid>\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "weekly": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "weekly_exhausted",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "bad": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot read transcript metadata: UnicodeDecodeError\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "fail": {
+      "code": 35,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 35,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "missing": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: No such file or directory\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "permission": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: Permission denied\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "signal": {
+      "code": 143,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": -15,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "aborted",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "forward": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "duplicate": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ]
+    },
+    "again": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "seen-dir": {
+      "code": 2,
+      "out": "",
+      "err": "observer-run: cannot write run journal: [Errno 21] Is a directory: '<fixture>/case/seen'\n"
+    },
+    "ledger-dir": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: [Errno 21] Is a directory: '<fixture>/case/ledger'\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "no-command": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "resume": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: observer-run owns the new session ID and requires session persistence\n"
+    },
+    "claude": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "a",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "claude",
+          "item": "item",
+          "model_actual": "two",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "anthropic",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_write": 10,
+            "input": 9,
+            "output": 5
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/projects/repo\nx y\n--\n--resume\nCLAUDE_CODE_ENABLE_TELEMETRY=1\nCLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_LOG_ASSISTANT_RESPONSES=0\nOTEL_LOG_TOOL_CONTENT=0\nOTEL_LOG_TOOL_DETAILS=0\nOTEL_LOG_USER_PROMPTS=0\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "claude-fail": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a lowercase role\n"
+    },
+    "--run-id": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --run-id: invalid UUID value: 'bad'\n"
+    },
+    "--attempt": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --attempt: expected a positive integer\n"
+    },
+    "--virtual-day": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --virtual-day: invalid _positive value: 'x'\n"
+    },
+    "--bot": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --bot: expected one metadata token (max 64 characters)\n"
+    },
+    "--profile": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "--harness": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --harness: invalid choice: 'bad' (choose from 'omp', 'claude')\n"
+    }
+  },
+  "public": {
+    "ok": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "empty": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "uuid": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "<uuid>"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "<uuid>",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=<uuid>\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "weekly": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "weekly_exhausted",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "bad": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot read transcript metadata: UnicodeDecodeError\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": null,
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 0,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": null,
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "fail": {
+      "code": 35,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 35,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "missing": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: No such file or directory\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "permission": {
+      "code": 127,
+      "out": "",
+      "err": "observer-run: could not launch omp: Permission denied\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 127,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ]
+    },
+    "signal": {
+      "code": 143,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": -15,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "aborted",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "forward": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "failed",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "duplicate": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ]
+    },
+    "again": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: duplicate, kept existing run event for run 5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "seen-dir": {
+      "code": 2,
+      "out": "",
+      "err": "observer-run: cannot write run journal: [Errno 21] Is a directory: '<fixture>/case/seen'\n"
+    },
+    "ledger-dir": {
+      "code": 2,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: cannot append run ledger: [Errno 21] Is a directory: '<fixture>/case/ledger'\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "no-command": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "resume": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: observer-run owns the new session ID and requires session persistence\n"
+    },
+    "claude": {
+      "code": 0,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "a",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "dispatch": "d",
+          "exit": 0,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "claude",
+          "item": "item",
+          "model_actual": "two",
+          "model_requested": "model",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "anthropic",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "succeeded",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_write": 10,
+            "input": 9,
+            "output": 5
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/projects/repo\nx y\n--\n--resume\nCLAUDE_CODE_ENABLE_TELEMETRY=1\nCLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_LOG_ASSISTANT_RESPONSES=0\nOTEL_LOG_TOOL_CONTENT=0\nOTEL_LOG_TOOL_DETAILS=0\nOTEL_LOG_USER_PROMPTS=0\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n"
+    },
+    "claude-fail": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a lowercase role\n"
+    },
+    "--run-id": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --run-id: invalid UUID value: 'bad'\n"
+    },
+    "--attempt": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --attempt: expected a positive integer\n"
+    },
+    "--virtual-day": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --virtual-day: invalid _positive value: 'x'\n"
+    },
+    "--bot": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --bot: expected one metadata token (max 64 characters)\n"
+    },
+    "--profile": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: expected a command, a lowercase profile, and a model selector\n"
+    },
+    "--harness": {
+      "code": 2,
+      "out": "",
+      "err": "usage: observer-run [-h] --bot BOT --item ITEM --task TASK --role ROLE\n                    --profile PROFILE --model-requested MODEL_REQUESTED\n                    [--dispatch DISPATCH] [--account ACCOUNT]\n                    [--retry-of RETRY_OF] [--virtual-day VIRTUAL_DAY]\n                    [--attempt ATTEMPT] --harness {omp,claude}\n                    [--run-id RUN_ID]\n                    ...\nobserver-run: error: argument --harness: invalid choice: 'bad' (choose from 'omp', 'claude')\n"
+    }
+  },
+  "differences": {
+    "direct": [],
+    "public": []
+  }
+}

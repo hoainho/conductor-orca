@@ -1,0 +1,240 @@
+{
+  "v9": {
+    "meter": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "devin/test",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "devin_seat_stopped",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n",
+      "usage-mode": "0o600",
+      "usage": "usage --json --provider devin --no-extensions\n",
+      ".conductor/quota-pacing.json-mode": "0o600",
+      ".conductor/quota-pacing.json": {
+        "accounts": {},
+        "anonymous_sets": {},
+        "day": null,
+        "devin_meter": {
+          "a5af59e9eaca": {
+            "at": 1829999999.0,
+            "balance": null,
+            "reset": 1830050000.0,
+            "stopped": true
+          }
+        },
+        "exhaustion_mode": false,
+        "notices": {},
+        "schema": 2,
+        "sweep": null,
+        "tasks": {},
+        "unmeasured": {},
+        "virtual_day": 0
+      }
+    }
+  },
+  "direct": {
+    "meter": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "devin/test",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "devin_seat_stopped",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n",
+      "usage-mode": "0o600",
+      "usage": "usage --json --provider devin --no-extensions\n",
+      ".conductor/quota-pacing.json-mode": "0o600",
+      ".conductor/quota-pacing.json": {
+        "accounts": {},
+        "anonymous_sets": {},
+        "day": null,
+        "devin_meter": {
+          "a5af59e9eaca": {
+            "at": 1829999999.0,
+            "balance": null,
+            "reset": 1830050000.0,
+            "stopped": true
+          }
+        },
+        "exhaustion_mode": false,
+        "notices": {},
+        "schema": 2,
+        "sweep": null,
+        "tasks": {},
+        "unmeasured": {},
+        "virtual_day": 0
+      }
+    }
+  },
+  "public": {
+    "meter": {
+      "code": 17,
+      "out": "child-out\n",
+      "err": "child-err\nobserver-run: OTLP send failed; run is in the ledger for replay\n",
+      "seen-mode": "0o600",
+      "seen": [
+        {
+          "bot": "bot",
+          "company": "test",
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1"
+        }
+      ],
+      "ledger-mode": "0o600",
+      "ledger": [
+        {
+          "account": "12",
+          "attempt": 2,
+          "bot": "bot",
+          "company": "test",
+          "credential_id": 12,
+          "dispatch": "d",
+          "exit": 17,
+          "flags": [
+            "provenance_unavailable"
+          ],
+          "harness": "omp",
+          "item": "item",
+          "model_actual": "devin/test",
+          "model_requested": "devin/test",
+          "model_roles_hash": null,
+          "outcome": "pending",
+          "playbook_version": null,
+          "policy_commit": null,
+          "provider": "devin",
+          "reason": "devin_seat_stopped",
+          "retry_of": "attempt1",
+          "role": "writer",
+          "route_switches": 1,
+          "run_id": "5c2b960a-b4c0-42c6-89ab-f47fdf245cf1",
+          "run_status": "quota",
+          "schema_version": 1,
+          "task": "task",
+          "tokens": {
+            "cache_read": 13,
+            "input": 12,
+            "output": 11
+          },
+          "virtual_day": 1
+        }
+      ],
+      "call-mode": "0o600",
+      "call": "--session-dir\n<fixture>/case/custom\nx y\n--\n--resume\nCONDUCTOR_PROFILE=test\nNO_PROXY=example.invalid,127.0.0.1,::1\nOTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\nOTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf\nOTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces\nOTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf\nOTEL_LOGS_EXPORTER=none\nOTEL_METRICS_EXPORTER=none\nOTEL_RESOURCE_ATTRIBUTES=conductor.profile=test,conductor.bot=bot,conductor.run_id=5c2b960a-b4c0-42c6-89ab-f47fdf245cf1\nOTEL_SDK_DISABLED=false\nOTEL_TRACES_EXPORTER=otlp\nno_proxy=127.0.0.1,::1\n",
+      "usage-mode": "0o600",
+      "usage": "usage --json --provider devin --no-extensions\n",
+      ".conductor/quota-pacing.json-mode": "0o600",
+      ".conductor/quota-pacing.json": {
+        "accounts": {},
+        "anonymous_sets": {},
+        "day": null,
+        "devin_meter": {
+          "a5af59e9eaca": {
+            "at": 1829999999.0,
+            "balance": null,
+            "reset": 1830050000.0,
+            "stopped": true
+          }
+        },
+        "exhaustion_mode": false,
+        "notices": {},
+        "schema": 2,
+        "sweep": null,
+        "tasks": {},
+        "unmeasured": {},
+        "virtual_day": 0
+      }
+    }
+  },
+  "differences": {
+    "direct": [],
+    "public": []
+  }
+}

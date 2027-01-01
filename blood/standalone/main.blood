@@ -31,6 +31,7 @@ fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys
         "report-glue" => glue_cli(args),
         "model-route" => route_cli(args),
         "observer-run" => observer_run_cli(args),
+        "conductor-install" => install_cli(args),
         "pick" => pick_cli(args),
         "quota-alert" => alert_cli(args),
         "install-pre-push" => hook_cli(args),

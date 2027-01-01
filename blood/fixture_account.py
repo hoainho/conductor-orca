@@ -1,0 +1,41 @@
+"""Test-only account provider. The release has no environment-based account override."""
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+def adapt(work,base,repo):
+    assert base.parent==Path("/private/tmp") and base.name.startswith("cb") and repo==base/"repo"
+    assert not (repo/"native-bin/model-route").is_symlink()
+    with tempfile.TemporaryDirectory(dir=base) as d:
+        source=Path(d)
+        for f in (work/"src").iterdir():
+            if f.name=="lib": shutil.copytree(f,source/f.name)
+            elif f.suffix in (".blood",".h",".c"): shutil.copy2(f,source/f.name)
+        # Only the account provider called by model-route is substituted. In
+        # this executable the fixture path must resolve below its own TMPDIR.
+        root=str((base/"tmp").resolve())+"/"
+        p=source/"model_route.blood"
+        s=p.read_text()
+        assert s.count('protected_root()?')==1
+        s=s.replace('protected_root()?','fixture_root()?')
+        s+='''\nfn fixture_root() -> str needs { std.sys.Fs,std.sys.Env } fails { Problem } {
+    let supplied=std.sys.Env.var("TEST_ROUTE_HOME") ?? ""
+    let path=try { std.sys.Fs.resolve(supplied)? } catch { std.sys.IoError { .. }=>fail Problem { message:"missing fixture account" } }
+    if !path.starts_with('''+json.dumps(root)+''') { fail Problem { message:"outside fixture" } }
+    "$path/.conductor"
+}\n'''
+        p.write_text(s)
+        exe=repo/"native-bin/model-route"
+        exe.unlink()
+        env=dict(HOME=str(base/"home"),TMPDIR=str(base/"tmp"),CLANG_MODULE_CACHE_PATH=str(source/"clang"),
+                 BLOOD_OFFLINE="1",PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        proc=subprocess.run([work/"compiler/blood","build","conductor.main","--offline","--release","-o",exe],
+                            cwd=source,env=env,capture_output=True)
+        assert proc.returncode==0,proc.stderr[:1800]
+    fixture=repo/"tests/route_cli_fixture.py"
+    s=fixture.read_text()
+    mark="    pwd.getpwuid = lambda _: SimpleNamespace(pw_dir=home)"
+    assert s.count(mark)==1
+    fixture.write_text(s.replace(mark,mark+'\n    if command=="model-route": os.environ["TEST_ROUTE_HOME"]=home'))

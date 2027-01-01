@@ -42,11 +42,11 @@ def manifest(work,candidate):
         commands[name]=dict(embedded_python=python,linked=libs,sha256=digest(binary),
                             public_launcher=digest(candidate/"bin"/name),git_blob=output("git","hash-object",binary))
     source_files=[p for p in HERE.rglob("*") if p.is_file() and
-                  not {"independent","vertical","runtime","__pycache__"}.intersection(p.parts)
+                  not {"independent","vertical","runtime","services","__pycache__"}.intersection(p.parts)
                   and p.suffix not in (".json",".md")]
     source_files.extend(p for p in (ROOT/"tests/compatibility").iterdir() if p.is_file())
     source_files.extend((ROOT/"schemas").glob("*.json"))
-    source_files.append(ROOT/"config/routing-rules.json")
+    source_files.extend(ROOT/p for p in ("config/routing-rules.json","ops/observability/omp-telemetry-on.yml","conductor_orca/glue.py"))
     return dict(reference=BASE,compiler=output(work/"compiler/blood","--version"),archive_sha256=SHA256,
                 host=dict(machine=platform.machine(),kernel=platform.release(),cpu=output("sysctl","-n","machdep.cpu.brand_string"),
                           logical=os.cpu_count(),memory_bytes=int(output("sysctl","-n","hw.memsize")),git=output("git","--version"),

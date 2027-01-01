@@ -38,7 +38,9 @@ def run(work):
             if file.name=="lib": shutil.copytree(file,tmp/"lib")
             elif file.suffix in [".blood",".c",".h"]: shutil.copy2(file,tmp)
         (tmp/"main.blood").write_text(DRIVER)
-        (tmp/"launch.blood").unlink()  # Test driver replaces the CLI dispatcher.
+        # The installer shares config and tool names with the launch module.
+        launch=tmp/"launch.blood"
+        launch.write_text(launch.read_text().split("fn installed(args:",1)[0])
         base=Path(out)
         runner=Standalone(work,base)
         test=tmp/"patches"

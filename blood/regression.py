@@ -67,6 +67,10 @@ def main():
             shutil.copytree(source / "bin", repo / "bin", dirs_exist_ok=True)
             installer = Path("hooks/claude-code/install_claude_hooks.py")
             shutil.copy2(source / installer, repo / installer)
+            if "--fixture-account" in sys.argv[4:]:
+                sys.path.insert(0,str(Path(__file__).resolve().parent))
+                from fixture_account import adapt
+                adapt(Path(sys.argv[sys.argv.index("--fixture-account")+1]).resolve(),base,repo)
         # Fixture-only equivalent: name the disposable file explicitly instead of --local.
         fixture = repo / "tests/test_claude_hooks.py"
         fixture.write_text(fixture.read_text().replace('"config", "--local",', '"config", "--file", ".git/config",'))
