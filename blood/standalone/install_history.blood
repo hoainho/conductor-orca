@@ -1,5 +1,37 @@
 namespace conductor
 
+// The old LF counter accepted 8192 terminated records and one tail.
+// Keep that maximum, independent of final LF and blank separator lines.
+fn history_limit() -> u64 { 8193 }
+fn history_cap() -> str {
+    "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate."
+}
+// Skip blank lines before splitting to bound allocations even on all-LF
+// inputs. The append path checks the same limits on the locked original.
+fn history_rows(raw:[u8],adding:bool) -> str fails { Problem } {
+    let count=0u64
+    let at=0u64
+    let out=std.bytes.Bytes.new()
+    while at<raw.len() {
+        let end=at
+        let blank=true
+        while end<raw.len() && raw[end]!=10 {
+            if raw[end]!=32 && raw[end]!=9 && raw[end]!=13 { blank=false }
+            end+=1
+        }
+        if !blank {
+            count+=1
+            if count>history_limit() || (adding && count==history_limit()) { fail Problem { message:history_cap() } }
+            if !adding {
+                out.push_bytes(raw[at..end])
+                out.push_bytes([10])
+            }
+        }
+        at=end+1
+    }
+    try { out.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:source_warning() } }
+}
+
 // Read only the project ledger through its pinned directory. Other managed
 // sources and installer metadata retain their independent 1 MiB limit.
 fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
@@ -9,7 +41,7 @@ fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std
     let uid=std.os.current_euid()
     upgrade_check(uid.is_some() && std.sys.stat_uid(before)==(uid ?? 0) && (mode&61440)==32768 &&
         (mode&3602)==0 && std.sys.stat_nlink(before)==1,"unsafe ledger owner, type, links or permissions; preserve the original and inspect a private backup")?
-    let cap="Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate."
+    let cap=history_cap()
     upgrade_check(std.sys.stat_size(before)<=16777216,cap)?
     let f=d.open_at_bytes(n,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
     defer std.os.close_quiet(move f)
@@ -18,17 +50,14 @@ fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std
     upgrade_check(sweep_stamp_key(f.fstat()?)==stamp,busy)?
     let bytes=std.bytes.Bytes.new()
     let block=Vec.filled<u8>(65536,0)
-    let lines=0u64
     loop {
         let count=std.os.read(f,mut block)?
         if count==0 { break }
         upgrade_check(bytes.len()+count<=16777216,cap)?
-        for i in 0..count { if block[i]==10 { lines+=1 } }
-        upgrade_check(lines<=8192,cap)?
         bytes.push_bytes(block[..count])
     }
     upgrade_check(sweep_stamp_key(f.fstat()?)==stamp && sweep_stamp_key(d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?)==stamp,busy)?
-    try { bytes.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:source_warning() } }
+    history_rows(bytes,false)?
 }
 
 // Ask Git for the registered worktrees once, never probe a path supplied in
@@ -75,7 +104,7 @@ fn origin_ids(dir:std.os.DirFd,ws:str,receipt:str) -> Vec<str> needs { std.os.Li
     let ids=Vec.new<str>()
     if receipt==source_seal(ws,ids) { return ids }
     let parts=receipt.split("\n")
-    upgrade_check(parts.len()>=4 && parts.len()<=520,source_warning())?
+    upgrade_check(parts.len()>=4 && parts.len()<=source_parts_limit(),source_warning())?
     for i in 3..parts.len() {
         upgrade_check(parts[i]!="" && (i==3 || parts[i-1]<parts[i]),source_warning())?
         ids.push(parts[i].clone())

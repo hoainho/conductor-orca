@@ -86,7 +86,7 @@ fn verify_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Net,st
     if state.trusted {
         let advice="Check conductor-install plan --status and rerun install to resume local indexing"
         let progress=try { parsed(index_install(site,true,true,"")?) } catch {
-            Problem { message }=>{ if message==source_warning() { advice=message.clone() };.Null },
+            Problem { message }=>{ if message==source_warning() || message==history_cap() { advice=message.clone() };.Null },
             Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>.Null }
         let available=progress.is_object() && num(val(progress,"pending"))==0.0
         checks.push(checked("nano_brain",available,if available { "Workspace documents and local vectors verified" }
