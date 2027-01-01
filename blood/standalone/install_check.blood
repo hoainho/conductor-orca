@@ -1,0 +1,165 @@
+namespace conductor
+
+struct ProbeResult { code:str="None",body:str="" }
+fn probe_tool(path:str,args:Vec<str>,cwd:str,env:Vec<str>) -> ProbeResult needs { std.sys.Process } {
+    let cmd=std.sys.command(path)
+    cmd.cwd=cwd.clone()
+    if !env.is_empty() { cmd.env=.Some(env.clone()) }
+    for a in args { std.sys.arg(mut cmd,a) }
+    std.sys.timeout(mut cmd,20000000000)
+    let r=try { std.sys.run_bytes(cmd,std.u64.MAX)? } catch {
+        std.sys.IoError { kind,path }=>return ProbeResult { body:run_io_message(kind,path) }
+    }
+    let code=match r.status { .Code(n)=>"$n",.Signal(n)=>"-$n",_=>"None" }
+    ProbeResult { code,body:"${std.text.from_utf8_lossy(r.stdout)}${std.text.from_utf8_lossy(r.stderr)}" }
+}
+struct Check { name:str,ok:str,detail:str,info:bool=false,prov:Vec<str> = [] }
+fn checked(name:str,ok:bool,detail:str) -> Check {
+    Check { name:name.clone(),ok:std.json.encode(ok),detail:detail.clone() }
+}
+fn skipped(name:str,detail:str) -> Check { Check { name:name.clone(),ok:"null",detail:detail.clone() } }
+fn checks_ok(checks:Vec<Check>) -> bool { for r in checks { if !r.info && r.ok!="true" { return false } }; true }
+struct Integrity { checks:Vec<Check>,trusted:bool=false,manifest:std.json.Value=.Null }
+fn install_integrity(site:Installation) -> Integrity needs { Codec,std.sys.Fs,std.sys.Process } fails { Problem,Missing,std.sys.IoError } {
+    if site.target=="" { return Integrity { checks:[checked("manifest",false,"no --target")] } }
+    let m=read_manifest(site,false)?
+    if m.is_null() { return Integrity { checks:[checked("manifest",false,"no .conductor-orca/manifest.json")] } }
+    let status=field(m,"status")
+    let checks:Vec<Check> = [checked("manifest",status=="complete","status=$status")]
+    let bad=Vec.new<str>()
+    let records=Map.new<str,std.json.Value>()
+    let entries=val(m,"entries")
+    for i in 0..entries.len() {
+        let e=elem(entries,i)
+        let rel=field(e,"path")
+        let path=install_path(site.target,rel)?
+        if !same_entry(disk_entry(path)?,e) { bad.push(rel.clone()) }
+        else if field(e,"kind")=="symlink" && !kind_of(path,.File) && !kind_of(path,.Dir) { bad.push("$rel (dangling)") }
+        records.insert(rel,e)
+    }
+    let detail=if bad.is_empty() { "all intact" } else { "bad: ${std.text.join(bad,", ")}" }
+    checks.push(checked("entries",bad.is_empty(),"${entries.len()} recorded, $detail"))
+    let problems=Vec.new<str>()
+    for tool in installed_tools() {
+        if records.lookup(".conductor-orca/bin/$tool") is .Some(e) && field(e,"sha256")==install_hash(install_wrapper(tool)) { continue }
+        problems.push("wrapper $tool is not the canonical text")
+    }
+    let dir="${site.target}/.conductor-orca"
+    let link="$dir/toolkit"
+    if field(disk_entry(link)?,"kind")!="symlink" || install_real(link)!=site.root { problems.push("toolkit link does not resolve to this toolkit") }
+    try { let _=project_config(dir)? } catch { Problem { message }=>problems.push(message) }
+    checks.push(checked("entries_canonical",problems.is_empty(),if problems.is_empty() { "wrappers canonical, toolkit link and config.json valid" } else { std.text.join(problems,"; ") }))
+    let trusted=checks_ok(checks)
+    let cur=checkout_data(site.root)?
+    let sha=field(cur,"commit")
+    let prev=field(val(m,"toolkit"),"commit")
+    let dirty=if yes(val(cur,"dirty")) { " (dirty)" } else { "" }
+    checks.push(checked("toolkit_commit",sha==prev,"installed ${first_chars(prev,12)}, checkout ${first_chars(sha,12)}$dirty"))
+    Integrity { checks,trusted,manifest:m }
+}
+// Same search order as tempfile. Make only an exclusive private directory.
+// Never retry at a predictable path or change an existing directory's mode.
+fn smoke_directory() -> str needs { std.sys.Env,std.sys.Fs } fails { std.sys.IoError } {
+    for dir in [setting("TMPDIR",""),setting("TEMP",""),setting("TMP",""),"/tmp","/var/tmp","/usr/tmp",absolute(".")] {
+        if dir=="" { continue }
+        let (pid,nonce)=std.sys.Fs.temp_seed("conductor-orca-smoke")
+        let tmp=std.path.join(absolute(dir),"conductor-orca-smoke-$pid-$nonce")
+        try { std.sys.Fs.create_dir_mode(tmp,448)?; return tmp }
+        catch { std.sys.IoError { .. }=>continue }
+    }
+    fail std.sys.IoError { kind:.NotFound,path:"no usable temporary directory" }
+}
+fn install_smoke(site:Installation) -> Vec<Check> needs { std.sys.Fs,std.sys.Env,std.sys.Process,std.os.Libc } fails { std.sys.IoError } {
+    let tmp=smoke_directory()?
+    defer { let _=clean_overlay(tmp) }
+    let fx="${site.root}/tests/fixtures"
+    let env:Vec<str> = ["POLICY_DIR=$fx/policy","ALIASES_JSON=$fx/policy/aliases.json","OMP_CONFIG=$fx/omp.yml",
+        "CONDUCTOR=installer-fixture:$fx","ORCA=$fx/bin/fake-orca","OMP=$fx/bin/fake-omp","ORCA_LEDGER=$tmp/ledger.jsonl",
+        "JEV_LOG=$tmp/judge.log","CONDUCTOR_OTEL_LOG=$tmp/otel.log","PYTHONDONTWRITEBYTECODE=1"]
+    let skip=Vec.new<str>()
+    for e in env { skip.push(e.split("=")[0].clone()) }
+    for pair in std.sys.Env.vars() {
+        let (k,v)=pair
+        if !skip.contains(k) { env.push("$k=$v") }
+    }
+    let out=Vec.new<Check>()
+    // The pinned main and v9 fixture policies select different approved models.
+    let fixture=try { install_hash(read("$fx/omp.yml")?) } catch { Problem { .. }=>"unreadable" }
+    let selector=if fixture=="d985f5e7e689048f914d86cd183f10bc820b7550de72d803b96c35117a2e2ef8" { "anthropic/claude-sonnet-5-5:high" } else { "anthropic/claude-sonnet-5-6:high" }
+    let tools:Vec<str> = ["policy-check","pick","pick","report-check","ledger-append"]
+    let options:Vec<Vec<str>> = [["--json"],["personal","implement","--json"],["personal","review","--json"],
+        ["$fx/worker-report.json","$fx/task-spec.yaml"],["$fx/ledger-record.json"]]
+    let desc:Vec<str> = ["fixture policy validates","selects the best-quota allowed selector","fails closed without --against",
+        "fixture report passes the evidence gate","stamps and appends to a temp ledger"]
+    for i in 0..tools.len() {
+        let tool=tools[i].clone()
+        let r=probe_tool("${site.target}/.conductor-orca/bin/$tool",options[i],"",env)
+        let want=if i==2 { "2" } else { "0" }
+        let pass=match i {
+            0|3=>field(parsed(r.body),"verdict")=="pass",
+            1=>field(parsed(r.body),"selector")==selector,
+            _=>true
+        }
+        out.push(checked("fixture:$tool",r.code==want && pass,"${desc[i]} (exit ${r.code}, want $want)"))
+    }
+    let lines=try { read("$tmp/ledger.jsonl")?.trim().split("\n").len() } catch { Problem { .. }=>0u64 }
+    out.push(checked("fixture:ledger-line",lines==1,"temp ledger has $lines line(s)"))
+    out
+}
+struct Dep { name:str,var:str,path:str,overridden:bool,fixture:bool }
+fn fixture_alias(root:str,path:str) -> bool needs { std.sys.Fs } {
+    let fx="$root/tests/fixtures"
+    if contained(path,install_real(fx)) { return true }
+    let target=try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. }=>return false }
+    let dirs:Vec<str> = [fx]
+    let i=0u64
+    while i<dirs.len() {
+        let dir=dirs[i].clone()
+        i+=1
+        for item in inventory_entries(dir) {
+            let p="$dir/${item.name}"
+            let s=try { std.sys.Fs.lstat(p)? } catch { std.sys.IoError { .. }=>continue }
+            if s.kind==.Dir { dirs.push(p); continue }
+            let st=try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(p))? } catch { std.sys.IoError { .. }=>continue }
+            if st.inode==target.inode && st.dev==target.dev { return true }
+        }
+    }
+    false
+}
+fn dependencies(root:str) -> Vec<Dep> needs { std.sys.Env,std.sys.Fs } {
+    let out=Vec.new<Dep>()
+    for name in ["conductor.py","orca","omp"] {
+        let key=if name=="orca" { "ORCA" } else if name=="omp" { "OMP" } else { "CONDUCTOR" }
+        let overridden=std.sys.Env.var(key).is_some()
+        let path=""
+        if key=="CONDUCTOR" {
+            overridden=setting(key,"")!=""
+            let file=setting(key,"${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
+            if kind_of(file,.File) { path=install_real(file) }
+        } else if std.sys.which(std.sys.Env.var(key) ?? name.clone(),.BinaryOnly) is .Some(p) { path=install_real(p) }
+        let fixture=path!="" && fixture_alias(root,path)
+        out.push(Dep { name:name.clone(),var:key,path,overridden,fixture })
+    }
+    out
+}
+fn dep_mode(deps:Vec<Dep>,trust:bool) -> str {
+    let mode="real"
+    for d in deps {
+        if d.fixture { return "rehearsal" }
+        if d.overridden { mode=if trust { "attested-override" } else { "rehearsal" } }
+    }
+    mode
+}
+fn dep_check(d:Dep) -> Check {
+    let place=if d.path=="" { "not found" } else { d.path.clone() }
+    let note=if d.fixture { " [fixture stand-in]" } else if d.overridden { " [override via ${d.var}]" } else { "" }
+    let r=checked("routing:${d.name}",d.path!="","${d.name} resolved to $place$note")
+    r.prov=["path",nullable(d.path),"override",std.json.encode(d.overridden),"fixture",std.json.encode(d.fixture)]
+    r
+}
+fn test_route(bin:str,profile:str) -> Check needs { std.sys.Process } {
+    let r=probe_tool("$bin/pick",[profile.clone(),"implement","--json"],"",[])
+    let j=parsed(r.body)
+    let verdict=if field(j,"verdict")=="" { "None" } else { field(j,"verdict") }
+    checked("routing:installed-pick",r.code=="0" && verdict=="selected" && yes(val(j,"allowed")),"installed pick $profile implement: exit ${r.code}, verdict $verdict")
+}

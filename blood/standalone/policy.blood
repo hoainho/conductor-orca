@@ -1,0 +1,153 @@
+namespace conductor
+
+fn selectors(raw: str) -> Vec<str> {
+    let result = Vec.new<str>()
+    for part in raw.split(",") {
+        if part.trim() != "" { result.push(part.trim().clone()) }
+    }
+    result
+}
+fn provider(raw: str) -> str { raw.split(",")[0].split(":")[0].split("/")[0].clone() }
+fn check_routes(name: str, profile: std.json.Value, rules: std.json.Value, config: std.json.Value, mut errors: Vec<str>) {
+    if field(profile,"status") != "active" { return }
+    let allowed = strings(val(profile,"providers_allowed"))
+    let needed = strings(val(profile,"roles_needed"))
+    if needed.is_empty() { needed = keys(val(rules,"roles")) }
+    for role in needed {
+        let route = selectors(field(val(config,"modelRoles"),role))
+        let info: Vec<str> = ["profile",q(name),"role",q(role)]
+        if route.is_empty() {
+            errors.push(issue("role_unmapped","profile $name needs role $role but omp modelRoles has no selector",info))
+            continue
+        }
+        let s = route[0].clone()
+        let p = provider(s)
+        let detail: Vec<str> = ["profile",q(name),"role",q(role),"provider",q(p),"selector",q(s)]
+        if !allowed.contains(p) {
+            errors.push(issue("provider_not_allowed","profile $name needs role $role but its selector $s uses provider $p outside providers_allowed",detail))
+            continue
+        }
+        let cap = val(val(rules,"providers"),p)
+        if cap.is_null() {
+            errors.push(issue("unknown_provider","profile $name allows unknown provider $p",["profile",q(name),"provider",q(p)]))
+        } else if !strings(val(cap,"allowed_roles")).contains(role) {
+            errors.push(issue("provider_role_forbidden","provider $p is routed to role $role for profile $name but allowed_roles excludes it",detail))
+        }
+        if p == "minimax-code" && role != "chore" {
+            info.push("selector")
+            info.push(q(s))
+            errors.push(issue("minimax_non_chore","MiniMax may serve only chore, not $role",info))
+        }
+    }
+}
+fn check_minimax(rules: std.json.Value, config: std.json.Value, mut errors: Vec<str>) {
+    let mini = val(val(rules,"providers"),"minimax-code")
+    for role in strings(val(mini,"allowed_roles")) {
+        if role != "chore" { errors.push(issue("minimax_non_chore","MiniMax allowed_roles contains forbidden role $role",["role",q(role)])) }
+    }
+    for role in keys(val(rules,"roles")) {
+        for s in selectors(field(val(config,"modelRoles"),role)) {
+            if provider(s) == "minimax-code" && role != "chore" {
+                errors.push(issue("minimax_non_chore","omp role $role routes to MiniMax; only chore is allowed",["role",q(role),"selector",q(s)]))
+            }
+        }
+    }
+    let chains = val(val(config,"retry"),"fallbackChains")
+    for key in keys(chains) {
+        for s in strings(val(chains,key)) {
+            if provider(s) == "minimax-code" {
+                errors.push(issue("minimax_fallback","MiniMax cannot be a fallback target because fallback chains are not chore-specific",["chain",q(key),"selector",q(s)]))
+            }
+        }
+    }
+}
+fn check_owners(data: std.json.Value, mut errors: Vec<str>) {
+    let profiles = val(data,"profiles")
+    let names = keys(profiles)
+    names.sort()
+    for key in ["gh_account","git_emails","remote_prefixes","ssh_aliases"] {
+        let owners = Map.new<str,Vec<str>>()
+        let entries = Vec.new<str>()
+        for name in names {
+            let v = val(val(profiles,name),key)
+            let values: Vec<str> = if v.is_array() { strings(v) } else { [text(v)] }
+            for raw in values {
+                if raw == "" { continue }
+                let alias = std.text.lower(raw)
+                let group = owners.lookup(alias) ?? Vec.new<str>()
+                if group.is_empty() { entries.push(alias.clone()) }
+                if !group.contains(name) { group.push(name.clone()) }
+                owners.insert(alias,group)
+            }
+        }
+        entries.sort()
+        for alias in entries {
+            let group = owners.lookup(alias) ?? Vec.new<str>()
+            if group.len() > 1 {
+                errors.push(issue("alias_multiple_owners","$key alias ${repr(alias)} is owned by profiles ${std.text.join(group,", ")}",["alias_type",q(key),"alias",q(alias),"owners",std.json.encode(group)]))
+            }
+        }
+        if key == "ssh_aliases" {
+            for raw in strings(val(data,"unassigned_ssh_aliases")) {
+                if owners.lookup(std.text.lower(raw)) is .Some(group) {
+                    errors.push(issue("alias_assigned_and_unassigned","ssh alias ${repr(raw)} is both assigned and unassigned",["alias",q(raw),"owners",std.json.encode(group)]))
+                }
+            }
+        }
+    }
+}
+fn date_ok(raw: str) -> bool needs { Codec } {
+    let s = raw.replace(" ","T")
+    if s.len() == 10 { s.push("T00:00:00") }
+    if matches("T[0-9:]+([.][0-9]+)?$$",s) { s.push("Z") }
+    try { let _ = std.time.parse_rfc3339(s)?; true } catch { std.Malformed { .. } => false }
+}
+fn check_source(value: std.json.Value, schema: str, source: str, mut errors: Vec<str>) needs { Codec } {
+    for msg in validate(value,schema) { errors.push(issue("schema","$source: $msg",["source",q(source)])) }
+}
+fn check_policy(dir: str, small: bool) -> Reply needs { Codec, std.sys.Fs, std.sys.Env } fails { Problem } {
+    let errors = Vec.new<str>()
+    let rules = read_json("$dir/providers.json")?
+    let aliases = read_json("$dir/aliases.json")?
+    check_source(rules,providers_schema(),"providers.json",mut errors)
+    check_source(aliases,aliases_schema(),"aliases.json",mut errors)
+    let files = Vec.new<str>()
+    let profiles = Vec.new<std.json.Value>()
+    if kind_of("$dir/profiles",.Dir) {
+        try {
+            for entry in std.sys.Fs.list("$dir/profiles")? {
+                if entry.name.ends_with(".json") { files.push(entry.name.clone()) }
+            }
+        } catch { std.sys.IoError { .. } => fail Problem { message: "[Errno 13] Permission denied: ${repr("$dir/profiles")}" } }
+    }
+    files.sort()
+    for file in files {
+        let path = "profiles/$file"
+        let profile = read_json("$dir/$path")?
+        check_source(profile,profile_schema(),path,mut errors)
+        let date = field(profile,"require_outcome_from")
+        if date != "" && !date_ok(date) {
+            errors.push(issue("schema","$path: require_outcome_from must be an ISO-8601 timestamp or date",["source",q(path)]))
+        }
+        profiles.push(profile)
+    }
+    if kind_of("$dir/playbook.md",.File) { let _ = read("$dir/playbook.md")? }
+    check_owners(aliases,mut errors)
+    let config = try { yaml_parse(read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?)? }
+        catch { Problem { message } => return problem(message) }
+    check_minimax(rules,config,mut errors)
+    for i in 0..files.len() {
+        check_routes(piece(files[i],0,files[i].len()-5),profiles[i],rules,config,mut errors)
+    }
+    let verdict = if errors.is_empty() { "pass" } else { "fail" }
+    let result = object(["schema_version","1","policy_dir",q(absolute(dir)),"verdict",q(verdict),"errors",array(errors)])
+    let output = if small { compact(parsed(result)) } else { pretty(result,2) }
+    Reply { code: if errors.is_empty() { 0 } else { 2 }, out: "$output\n" }
+}
+fn policy_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Env } {
+    let c = parse_cli("policy-check",args,[],["--json"],[],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let dir = policy_dir()
+    try { check_policy(dir,c.opts.contains("--json"))? }
+    catch { Problem { message } => problem("cannot load policy directory $dir: $message") }
+}

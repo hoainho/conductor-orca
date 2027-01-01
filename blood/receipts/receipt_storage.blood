@@ -1,0 +1,89 @@
+namespace conductor
+
+// Called with an already verified private directory and an independently
+// authorized record. Event verification belongs to route-decision, not I/O.
+fn receipt_id(id:str) -> str needs { Codec } fails { Problem } {
+    if !matches("^[0-9a-f]{32}\\z",id) { fail Problem { message:"invalid decision ID" } }
+    id.clone()
+}
+fn receipt_digest(bytes:str) -> str { std.enc.hex_32(std.crypto.sha256(bytes)) }
+fn receipt_claim(item:i64,event:str) -> str { "owner-event-${receipt_digest("$item:$event")}.claim" }
+
+fn receipt_publish(dir:std.os.DirFd,name:str,data:str) needs { std.sys.Random,std.os.Libc } fails { std.os.Errno } {
+    let tmp=".record-${std.enc.hex_32(std.crypto.sha256(std.sys.Random.bytes(16)?))}"
+    let fd=dir.open_at_bytes(tmp,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    try {
+        let error=try {
+            std.os.fchmod(fd.borrow().raw_fd(),384)?
+            std.os.write_all(fd,data)?
+            std.os.sync(fd)?
+            0i32
+        } catch { std.os.Errno { code }=>code }
+        std.os.close(move fd)?
+        if error!=0 { fail std.os.Errno { code:error } }
+        dir.link_at_bytes(tmp,dir,name,0)?
+        dir.sync()?
+    } catch { std.os.Errno { code }=>{ dir.unlink_at(tmp,0)?; fail std.os.Errno { code } } }
+    dir.unlink_at(tmp,0)?
+}
+struct PrivateRecord { text:str,mtime:i64 }
+fn receipt_read(dir:std.os.DirFd,name:str) -> str needs { std.os.Libc } fails { std.os.Errno,Problem } { private_record(dir,name)?.text.clone() }
+fn private_record(dir:std.os.DirFd,name:str) -> PrivateRecord needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let fd=dir.open_at_bytes(name,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move fd)
+    let info=fd.fstat()?
+    let uid=std.os.current_euid()
+    if std.sys.stat_mode(info)!=33152 || uid.is_none() || std.sys.stat_uid(info)!=(uid ?? 0) {
+        fail Problem { message:"approval state requires a regular 0600 file owned by the current user" }
+    }
+    let buf=Vec.filled<u8>(8192,0)
+    let data=std.bytes.Bytes.new()
+    loop {
+        let n=std.os.read(fd,mut buf)?
+        if n==0 { break }
+        data.push_bytes(buf[..n])
+    }
+    let text=try { data.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(data,at) } }
+    let stamp=std.sys.stat_mtime(info)
+    PrivateRecord { text,mtime:stamp.sec*1000000000+stamp.nsec }
+}
+fn reserve_event(dir:std.os.DirFd,item:i64,event:str,label:str,id:str) needs { Codec,std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
+    let checked_id=receipt_id(id)?
+    try { receipt_publish(dir,receipt_claim(item,event),checked_id)? }
+    catch { std.os.Errno { code } if code==std.os.EEXIST=>fail Problem { message:"$label already claimed by a route decision" },_=>? }
+}
+fn publish_receipt(dir:std.os.DirFd,id:str,raw:str) needs { Codec,std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
+    let key=receipt_id(id)?
+    receipt_publish(dir,"$key.json",raw)?
+    receipt_publish(dir,"$key.sha256",receipt_digest(raw))?
+}
+fn receipt_available(dir:std.os.DirFd,id:str,expires:std.json.Value) needs { std.os.Libc,std.sys.Clock } fails { std.os.Errno,Problem } {
+    let exists=try {
+        let _=dir.fstatat("$id.used",std.os.AT_SYMLINK_NOFOLLOW)?
+        true
+    } catch { std.os.Errno { code } if code==std.os.ENOENT=>false,_=>? }
+    if exists { fail Problem { message:"route decision already used" } }
+    if type_name(expires)!="int" || (expires.as_i64() ?? 0)<=std.time.wall_ns()/1000000000 {
+        fail Problem { message:"route decision expired" }
+    }
+}
+fn receipt_launch_lock(dir:std.os.DirFd,record:std.json.Value) -> std.os.Fd needs { Codec,std.os.Libc,std.sys.Clock } fails { std.os.Errno,Problem } {
+    let id=receipt_id(field(record,"id"))?
+    let lock=dir.open_at_bytes("$id.json",std.os.O_RDONLY|std.os.o_nofollow(),0)?
+    try {
+        std.os.flock(lock,.Exclusive)?
+        receipt_available(dir,id,val(record,"expires_at"))?
+    } catch {
+        std.os.Errno { code }=>{ std.os.close_quiet(move lock); fail std.os.Errno { code } },
+        Problem { message }=>{ std.os.close_quiet(move lock); fail Problem { message } }
+    }
+    move lock
+}
+fn receipt_consume(dir:std.os.DirFd,record:std.json.Value,dry:bool) needs { Codec,std.os.Libc,std.sys.Clock } fails { std.os.Errno,Problem } {
+    let id=receipt_id(field(record,"id"))?
+    receipt_available(dir,id,val(record,"expires_at"))?
+    if dry { return }
+    try { dir.link_at_bytes("$id.json",dir,"$id.used",0)? }
+    catch { std.os.Errno { code } if code==std.os.EEXIST=>fail Problem { message:"route decision already used" },_=>? }
+    dir.sync()?
+}

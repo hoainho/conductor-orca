@@ -1,0 +1,91 @@
+namespace conductor
+
+struct SweepReport {
+    apply:bool, metadata:bool, approved_ref:str, state:str, config:str, approval:str, destination:str,
+    start:u64,now:i64,errors:Vec<str>=[],refused:Vec<str>=[],deferred:u64=0,previous:std.json.Value=.Null,
+    keep:Keep=Keep {},kept:bool=false,entries:Vec<std.json.Value>=[],leftovers:Vec<std.json.Value>=[],unavailable:Vec<str>=[]
+}
+struct SweepObservation { ledger:SlotBindings,workers:ObservedWorkers,ps:ProcessView,refs:Vec<ItemPath>,items_ok:bool }
+fn sweep_observe(s:Storage,mut report:SweepReport) -> SweepObservation needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env } {
+    let state=report.state.clone()
+    let workers=try { sweep_workers(s)? } catch { Problem { message }=>{
+        report.errors.push("workers: $message")
+        ObservedWorkers { rows:Map.new<str,ObservedWorker>() }
+    } }
+    let ps=try { sweep_processes(s,state)? } catch { Problem { message }=>{ report.errors.push("processes: $message");ProcessView {} } }
+    report.kept=false
+    try { report.keep=sweep_keep("$state/keep.tsv")?;report.kept=true }
+    catch { Problem { message }=>report.errors.push("keep.tsv: $message") }
+    let ok=true
+    let refs=try { sweep_items(s,state)? } catch { Problem { message }=>{ report.errors.push("open items: $message");ok=false;Vec.new<ItemPath>() } }
+    let ledger=try { sweep_ledger(absolute(setting("ORCA_LEDGER","$state/orca-ledger.jsonl")))? } catch {
+        Problem { message }=>{ report.errors.push("ledger: $message");no_bindings() }
+    }
+    if !workers.valid || !ps.valid || !report.kept || !ledger.valid || !ok { report.refused.push("required observation unavailable") }
+    else if ledger.launches.is_empty() { report.refused.push("ledger has no launches") }
+    SweepObservation { ledger,workers,ps,refs,items_ok:ok }
+}
+fn sweep_plan(path:str,tree:SweepTree,policy:Retention,obs:SweepObservation,report:SweepReport,approved:Map<str,Drop>,now:i64) -> std.json.Value needs { Codec } fails { Problem } {
+    let state=report.state.clone()
+    let hook=parent_dir(path)==state
+    let slot=parent_dir(parent_dir(path))=="$state/claude-dispatch"
+    let name=if slot { sweep_leaf(parent_dir(path)) } else { sweep_leaf(path) }
+    let owner=sweep_owner(obs.ledger,name,policy)?
+    let company=if hook { "system" } else { owner.company.clone() }
+    let reasons=tree.unsafe_reasons.clone()
+    if company=="playpark" || company=="smartosc" || reasons.contains("report-only-company") { reasons.push("report-only-company") }
+    else if !hook && company=="unknown" { reasons.push("unknown-company") }
+    let age=(now.to_f64()/1e9-tree.newest.to_f64()/1e9)/86400.0
+    let kind=if hook { "hook-state" } else if approved.contains(path) { "approval" } else if slot && policy.expiry>=0 && owner.slot_at>=policy.expiry { "slot" } else { "" }
+    if age<(if kind=="slot" { policy.days.to_f64() } else { 7.0 }) { reasons.push("recent") }
+    let drop=approved.lookup(path) ?? Drop { fingerprint:"",git:false }
+    if drop.fingerprint!="" && drop.fingerprint!=tree.fingerprint { reasons.push("approval-changed") }
+    let key=disk_key(path)?
+    if report.kept {
+        for id in owner.items { if report.keep.items.contains(id) { reasons.push("keep-list") } }
+        for root in report.keep.paths { if inside(root,key) || inside(key,root) { reasons.push("keep-list") } }
+    }
+    if !obs.workers.valid || (!hook && sweep_busy(obs.workers,key,owner)) { reasons.push("worker-active-or-unverified") }
+    if sweep_touches(obs.ps,key) || intersects(obs.ps.inodes,tree.links) { reasons.push("process-active-or-unverified") }
+    if !obs.items_ok || sweep_mentions(obs.refs,key) { reasons.push("open-item-reference") }
+    let count=if tree.stores.is_empty() && tree.markers.is_empty() { "0" } else { "null" }
+    let git=Vec.new<str>()
+    let why=Vec.new<str>()
+    for reason in unique_sorted(reasons) {
+        if reason=="git-bundle-file" || reason=="git-unverified" {
+            git.push(if reason=="git-bundle-file" { reason.clone() } else { "nonphysical .git marker" })
+            if drop.git { continue }
+        }
+        why.push(reason.clone())
+    }
+    parsed(object(["path",q(path),"company",q(company),"items",std.json.encode(owner.items),"age_days",std.json.encode(age),"drop_git",std.json.encode(drop.git),
+        "git_reason",if git.is_empty() { "null" } else { q(std.text.join(git,"; ")) },"allocated_bytes","${tree.size}","files","${tree.files}",
+        "fingerprint",q(tree.fingerprint),"kind",if kind=="" { "null" } else { q(kind) },"git_repos","${tree.stores.len()}","unbacked_commits",count.clone(),
+        "modified_files",count.clone(),"untracked_files",count.clone(),"removed","false","reasons",std.json.encode(why)]))
+}
+fn sweep_reason(mut row:std.json.Value,why:str) {
+    let reasons=strings(val(row,"reasons"))
+    reasons.push(why.clone())
+    set_field(mut row,"reasons",std.json.encode(reasons))
+}
+fn visible_git(tree:SweepTree,row:std.json.Value) -> bool {
+    let company=field(row,"company")
+    (!tree.stores.is_empty() || !tree.markers.is_empty()) && (company=="personal" || company=="pixelforge") &&
+        !intersects(strings(val(row,"reasons")),["report-only-company","filesystem-boundary","not-a-physical-unit"])
+}
+fn sweep_scan_unit(path:str,policy:Retention,obs:SweepObservation,report:SweepReport,approved:Map<str,Drop>,apply:bool) -> (SweepTree,std.json.Value) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let dir=sweep_parent(path)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let hook=parent_dir(path)==report.state
+    let name=sweep_leaf(path)
+    let tree=sweep_inventory(dir,name,path,policy,apply,hook)?
+    let row=sweep_plan(path,tree,policy,obs,report,approved,report.now)?
+    if hook && val(row,"reasons").len()==0 {
+        try { let lock=sweep_hook_lock(dir,name,false)?;std.os.close_quiet(move lock) }
+        catch {
+            std.os.Errno { code } if code==std.os.ENOENT=>return (tree,row),
+            std.os.Errno { code } if code==35=>sweep_reason(mut row,"hook-lock-busy"),_=>?
+        }
+    }
+    (tree,row)
+}

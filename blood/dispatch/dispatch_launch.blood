@@ -1,0 +1,103 @@
+namespace conductor
+struct WorkerLaunch {
+    id:str="",path:str="",lane:str="",native:bool=false,delegate:bool=false,argv:Vec<str>=[],env:Vec<str>=[]
+}
+fn dispatch_place(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let (agent,_)=dispatch_harness(d.selected)?
+    let role=field(d.row,"role")
+    let lane=field(d.row,"route_lane")
+    let delegate=field(d.decision,"approver")=="delegate"
+    let native=(lane=="plan-astra63" && dispatch_plan(role,d.selected)) ||
+        (hook_list(["review-astra63-owner","implement-astra63-owner"]).contains(lane) && lane==field(d.decision,"route_lane") && role==field(d.decision,"role") && d.selected==field(d.decision,"selector")) ||
+        (lane=="review-astra63-owner" && !val(d.row,"standing_review_approval").is_null() && d.selected==field(d.row,"model_requested")) ||
+        (lane=="standing-run" && !dispatch_grant(d.row).is_null() && d.selected==field(d.row,"model_requested"))
+    let exact=d.exact!=""
+    if (!exact && !native && (lane!="" || dispatch_plan(role,d.selected) || exact_lane(role,d.selected))) ||
+        (exact && (d.selected!="openai-codex/gpt-6.3-astra:xhigh" || field(d.decision,"selector")!=d.selected || d.existing.is_null())) {
+        fail DecisionError { message:"exact override cannot be used as a normal route or fallback" }
+    }
+    if delegate && agent=="omp" { native=true;lane=setting_or_default(lane,"delegate") }
+    if exact { lane="exact" }
+    let claude=d.scope!=""
+    if claude { lane="Claude" }
+    let w=WorkerLaunch { id:field(d.existing,"id"),native,delegate,lane:lane.clone() }
+    if !(native || claude || exact) { dispatch_launch(mut d,mut w)?;return }
+    if d.existing.is_null() {
+        let args:Vec<str>=["--name","conductor-${field(d.row,"checkpoint_id")}","--repo",d.repo.clone()]
+        if d.worktree=="new-top-level" { args.push("--no-parent") }
+        let create=dispatch_local("worktree","create",args)
+        dispatch_print(create)?
+        if d.dry { w.id="<created-worktree-id>";w.path="<created-worktree-path>" }
+        else {
+            let tree=val(dispatch_show(create,mut d.warning)?,"worktree")
+            w.id=field(tree,"id")
+            if "id:${field(tree,"repoId")}"!=d.repo || field(tree,"hostId")!="local" || w.id!="${field(tree,"repoId")}::${field(tree,"path")}" {
+                fail DispatchError { code:7,message:"Orca did not confirm a local $lane worktree in the requested repo" }
+            }
+        }
+    }
+    if w.path=="" {
+        if !w.id.contains("::/") { fail DispatchError { code:7,message:"Orca did not confirm the $lane worker's absolute worktree path" } }
+        w.path=after(w.id,locate(w.id,"::")+2)
+        if !w.path.starts_with("/") { fail DispatchError { code:7,message:"Orca did not confirm the $lane worker's absolute worktree path" } }
+    }
+    if claude {
+        d.placement=["--worktree","id:${w.id}"]
+        if d.existing.is_null() { d.placement.push("--keep-open") }
+        else { dispatch_print(dispatch_local("agent","list",["--worktree","id:${w.id}"]))? }
+    }
+    if native && !delegate { dispatch_omp(d,mut w)? }
+    if d.dry || (claude && d.existing.is_null()) { dispatch_launch(mut d,mut w)?;return }
+    let folder="${d.root}/${if claude { "claude" } else { "exact" }}-worktree-locks"
+    disk_mkdir(folder)?
+    let lk=std.os.open("$folder/${receipt_digest(disk_resolve(w.path,0)?)}",std.os.O_WRONLY|std.os.O_CREAT|std.os.o_nofollow(),384)?
+    defer std.os.close_quiet(move lk)
+    try { std.os.flock(lk,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail DispatchError { code:7,message:"another $lane dispatch is preparing this worktree" } }
+    for group in ["agent","terminal"] {
+        let inventory=dispatch_show(dispatch_local(group,"list",["--worktree","id:${w.id}"]),mut d.warning)?
+        let entries=val(inventory,"${group}s")
+        let busy=val(inventory,"truncated").encode()!="false" || !entries.is_array()
+        if claude {
+            for i in 0..entries.len() { if field(elem(entries,i),"agent")=="claude" { busy=true } }
+            if busy { fail DispatchError { message:"existing Claude worktree must have no open Claude agent; use a new worktree" } }
+            break
+        }
+        if busy || entries.len()!=0 { fail DispatchError { code:7,message:"$lane worktree has an open $group or incomplete inventory" } }
+    }
+    dispatch_launch(mut d,mut w)?
+}
+fn dispatch_launch(mut d:Dispatch,mut w:WorkerLaunch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let pinned=w.native || d.exact!=""
+    let grant=dispatch_grant(d.row)
+    let run=!grant.is_null()
+    if d.exact!="" { dispatch_omp(d,mut w)? }
+    if d.scope!="" { dispatch_claude(mut d,w.path)? } else { dispatch_prepare_scratch(d,false)? }
+    let cmd=Vec.new<str>()
+    if !pinned {
+        let (agent,model)=dispatch_harness(d.selected)?
+        cmd=if d.retry.is_empty() { d.placement.clone() } else { d.retry.clone() }
+        if !d.retry.is_empty() { cmd.push("--worktree");cmd.push("id:${w.id}") }
+        for a in ["--agent",agent,"--model",model] { cmd.push(a.clone()) }
+        if d.retry.is_empty() {
+            for a in ["--item",d.item.clone(),"--spec-file","-"] { cmd.push(a.clone()) }
+        }
+        cmd=dispatch_local("orchestration","worker-start",cmd)
+        cmd.push("--effort");cmd.push(dispatch_level(d.selected))
+        dispatch_print(cmd)?
+    } else if w.delegate { dispatch_omp(d,mut w)? }
+    if w.delegate {
+        if d.scope!="" && !d.dry { set_field(mut d.row,"hook_flags_start",dispatch_mark_start()?.encode()) }
+        dispatch_verify_question(d)?
+    }
+    if !w.native || (w.delegate && d.dry) { dispatch_consume(d)? }
+    if run && !d.dry { dispatch_reserve(d,grant)? }
+    if !run && !(w.delegate && w.native) { dispatch_retain(mut d)? }
+    if pinned { cmd=dispatch_terminal(mut d,w,grant)? }
+    if d.dry { return }
+    if d.scope!="" && !w.delegate { set_field(mut d.row,"hook_flags_start",dispatch_mark_start()?.encode()) }
+    if run && !pinned {
+        dispatch_retain(mut d)?
+        try { dispatch_margin(grant,false)? } catch { DispatchError { message,.. }=>{ d.retained=false;fail DispatchError { code:7,message:"$message${dispatch_context(d)}; inspect Orca before retrying" } } }
+    }
+    dispatch_request(mut d,mut w.id,cmd,w.native,w.delegate,run)?
+}

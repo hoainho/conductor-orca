@@ -1,0 +1,145 @@
+namespace conductor
+struct HookPaths {
+    cwd:str,root:str,extra:Vec<str>=[],scratch:str="",checkpoint:str="",scopefile:str="",runfile:str="",
+    patterns:Vec<str>=[],error:str=""
+}
+fn hook_git(dir:str,args:Vec<str>) -> str needs { std.sys.Process,std.sys.Env } fails { Problem } {
+    let env:Vec<str>=["GIT_ALLOW_PROTOCOL=none","GIT_TERMINAL_PROMPT=0"]
+    for name in ["PATH","HOME","LANG","GIT_CONFIG_NOSYSTEM"] {
+        if std.sys.Env.var(name) is .Some(v) { env.push("$name=$v") }
+    }
+    let argv:Vec<str>=["-C",dir.clone()]
+    for arg in args { argv.push(arg.clone()) }
+    disk_run(Storage { home:dir.clone(),orca:"",env },"git",argv,dir,15)?
+}
+fn guard_format(template:str,args:Vec<str>) -> str {
+    let parts=template.split("%s")
+    let out=parts[0].clone()
+    for i in 1u64..parts.len() { out.push(args[i-1]);out.push(parts[i]) }
+    out
+}
+fn guard_real(base:str,path:str) -> str needs { std.sys.Fs,std.sys.Env } fails { Problem } {
+    if path=="" { return "" }
+    let full=if path.starts_with("/") { path.clone() }
+        else if path=="~" || path.starts_with("~/") { "${home_dir()}${after(path,1)}" }
+        else { "$base/$path" }
+    disk_resolve(full,0)?
+}
+fn guard_anchor(path:str) -> str needs { std.sys.Fs } fails { Problem } {
+    if path=="" { return "" }
+    let name=absolute(path)
+    let base=disk_resolve(parent_dir(name),0)?
+    std.path.join(base,sweep_leaf(name))
+}
+fn guard_os(code:i32) -> str {
+    match code { 1=>"Operation not permitted",2=>"No such file or directory",13=>"Permission denied",20=>"Not a directory",62=>"Too many levels of symbolic links",_=>"errno $code" }
+}
+fn scope_read(source:str,root:str) -> str needs { std.sys.Fs,std.os.Libc } fails { Problem } {
+    let path=guard_anchor(source)?
+    if inside(path,root) { fail Problem { message:notice_inside().replace("%s",source) } }
+    let fd=try { std.os.open(path,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)? } catch {
+        std.os.Errno { code }=>fail Problem { message:"scope file $source is unreadable (${guard_os(code)}); refusing to guess what is in scope" }
+    }
+    defer std.os.close_quiet(move fd)
+    let size_error="scope file $source is larger than 262144 bytes"
+    try {
+        let st=fd.fstat()?
+        let mode=std.sys.stat_mode(st)
+        if (mode&61440)!=32768 { fail Problem { message:"scope file $source is not a regular file" } }
+        if std.sys.stat_size(st)>262144 { fail Problem { message:size_error.clone() } }
+        let uid=std.os.current_euid()
+        if uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) || (mode&18)!=0 {
+            fail Problem { message:"scope file $source must be owned by the current user and not writable by group/others" }
+        }
+        let buf=Vec.filled<u8>(65536,0)
+        let data=std.bytes.Bytes.new()
+        let total=0u64
+        loop {
+            let n=std.os.read(fd,mut buf)?
+            if n==0 { break }
+            total+=n
+            if total>262144 { fail Problem { message:size_error.clone() } }
+            data.push_bytes(buf[..n])
+        }
+        try { data.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:"scope file $source is unreadable (invalid UTF-8)" } }
+    } catch { std.os.Errno { code }=>fail Problem { message:"scope file $source is unreadable ([Errno $code] ${guard_os(code)})" },_=>? }
+}
+fn guard_patterns(root:str) -> Vec<str> needs { std.sys.Fs,std.os.Libc,std.sys.Env } fails { Problem } {
+    let source=setting("CONDUCTOR_SCOPE_FILE","").trim()
+    let patterns=Vec.new<str>()
+    if source!="" {
+        let data=scope_read(source,root)?
+        if data.trim().starts_with("[") || data.trim().starts_with("{") {
+            let obj=try { parse_json(data)? } catch { Problem { message }=>fail Problem { message:"scope file $source is not valid JSON ($message)" } }
+            if obj.is_object() {
+                for key in ["files_in_scope","allowed","scope"] {
+                    if obj.get_view(key).is_some() { obj=val(obj,key);break }
+                }
+            }
+            let err="scope file $source has no files_in_scope list"
+            if !obj.is_array() { fail Problem { message:err.clone() } }
+            for i in 0..obj.len() {
+                let v=elem(obj,i)
+                if v.as_str().is_none() { fail Problem { message:err.clone() } }
+                patterns.push(text(v))
+            }
+        } else {
+            for row in data.lines() {
+                if row.trim()!="" && !row.trim().starts_with("#") { patterns.push(row.trim()) }
+            }
+        }
+    } else if std.sys.Env.var("CONDUCTOR_FILES_IN_SCOPE") is .Some(inline) {
+        for entry in inline.replace(",","\n").lines() { if entry.trim()!="" { patterns.push(entry.trim()) } }
+    } else {
+        for pair in std.sys.Env.vars() {
+            let (name,_)=pair
+            if name.starts_with("CONDUCTOR_DISPATCH_") { fail Problem { message:notice_invalid() } }
+        }
+        if setting("CONDUCTOR_SCOPE_REQUIRED","0")!="0" { fail Problem { message:"this task requires a scope list (CONDUCTOR_SCOPE_REQUIRED) but none was provided" } }
+        return []
+    }
+    if patterns.is_empty() { fail Problem { message:"the task's scope list is empty; refusing to treat that as 'everything is allowed'" } }
+    let bad=make_scope(patterns).invalid
+    if !bad.is_empty() {
+        let names=Vec.new<str>()
+        for name in bad { if names.len()<5 { names.push(repr(name)) } }
+        fail Problem { message:"the scope list has entries that are not canonical repo-relative paths (${std.text.join(names,", ")}); bin/report-check refuses them too, so the dispatcher must write \x60dir/file.ext\x60 or \x60dir/**\x60 without './', '..', '//', a trailing '/' or blank entries" }
+    }
+    patterns
+}
+fn guard_paths(payload:std.json.Value) -> HookPaths needs { std.sys.Fs,std.sys.Env,std.sys.Process,std.os.Libc } fails { Problem } {
+    let base=absolute(".")
+    let cwd=field(payload,"cwd")
+    cwd=if cwd=="" { base.clone() } else { guard_real(base,cwd)? }
+    let root=setting("CONDUCTOR_WORKTREE",setting("CLAUDE_PROJECT_DIR",""))
+    if root=="" { root=try { hook_git(cwd,["rev-parse","--show-toplevel"])?.trim() } catch { Problem { .. }=>cwd.clone() } }
+    if root=="" { root=cwd.clone() }
+    root=guard_real(base,root)?
+    let p=HookPaths { cwd,root:root.clone(),scopefile:guard_real(base,setting("CONDUCTOR_SCOPE_FILE",""))?,
+        runfile:guard_real(base,setting("CONDUCTOR_RUN_FILE",""))?,scratch:guard_anchor(setting("CONDUCTOR_SCRATCH_DIR",""))? }
+    let run=setting("CONDUCTOR_DISPATCH_ID","")
+    if run!="" && p.runfile!="" {
+        let doc=try { parsed(scope_read(setting("CONDUCTOR_RUN_FILE",""),root)?) } catch { Problem { .. }=>.Null }
+        let cp=field(doc,"checkpoint")
+        if val(doc,"schema_version").encode()=="1" && field(doc,"dispatch_id")==run && cp.starts_with("/") && sweep_leaf(cp)=="$run.md" {
+            p.checkpoint=guard_anchor(cp)?
+        }
+    }
+    for extra in setting("CONDUCTOR_SCOPE_EXTRA_ROOTS","").split(":") { if extra!="" { p.extra.push(guard_real(base,extra)?) } }
+    try { p.patterns=guard_patterns(root)? } catch { Problem { message }=>{ p.error=message } }
+    p
+}
+fn guard_rel(p:HookPaths,path:str) -> str {
+    if p.root==path { "." } else if path.starts_with("${p.root}/") { after(path,p.root.len()+1) } else { "" }
+}
+fn guard_runpath(p:HookPaths,path:str,kind:str) -> bool needs { std.os.Libc } {
+    if kind=="link" || guard_rel(p,path)!="" || path=="" { return false }
+    if path!=p.checkpoint && (p.scratch=="" || !inside(path,p.scratch)) { return false }
+    if kind=="delete" { return true }
+    try {
+        let dir=std.os.DirFd.open_dir(parent_dir(path))?
+        defer std.os.DirFd.close_quiet(move dir)
+        let st=dir.fstatat(sweep_leaf(path),std.os.AT_SYMLINK_NOFOLLOW)?
+        (std.sys.stat_mode(st)&61440)==16384 || std.sys.stat_nlink(st)==1
+    } catch { std.os.Errno { code }=>code==std.os.ENOENT }
+}

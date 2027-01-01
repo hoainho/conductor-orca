@@ -1,0 +1,113 @@
+namespace conductor
+
+fn writer_role(s:str) -> bool { s=="implement" || s=="fix" }
+fn add_pair(mut pairs:Vec<str>,key:str,value:str) {
+    pairs.push(key.clone())
+    pairs.push(value.clone())
+}
+fn histogram(rows:Vec<std.json.Value>,key:str) -> str {
+    let labels=Vec.new<str>()
+    let counts=Map.new<str,u64>()
+    for row in rows {
+        let name=field(row,key)
+        let n=counts.lookup(name) ?? 0
+        if n==0 { labels.push(name.clone()) }
+        counts.insert(name,n+1)
+    }
+    let pairs=Vec.new<str>()
+    for name in labels { add_pair(mut pairs,name,"${counts.lookup(name) ?? 0}") }
+    object(pairs)
+}
+fn bounds(rows:Vec<std.json.Value>,key:str) -> str {
+    let numbers=Vec.new<i64>()
+    for row in rows {
+        let x=val(row,key)
+        if x.is_number() { numbers.push((num(x)*1000.0+0.5).to_i64()) }
+    }
+    numbers.sort()
+    let n=numbers.len()
+    let p50=if n==0 { q("NA") } else { floating(.Some(numbers[(n-1)/2].to_f64()/1000.0)) }
+    let p95=if n==0 { q("NA") } else { floating(.Some(numbers[(n*95-1)/100].to_f64()/1000.0)) }
+    object(["p50",p50,"p95",p95,"samples","$n"])
+}
+fn counts_for(rows:Vec<std.json.Value>,key:str,value:str) -> u64 {
+    let n=0u64
+    for row in rows { if field(row,key)==value { n+=1 } }
+    n
+}
+fn session_summary(rows:Vec<std.json.Value>,role:str) -> Vec<str> {
+    let metrics=Vec.new<str>()
+    let labels=tokens()
+    for label in ["model_calls","tool_calls","tool_errors","omp_api_estimate_usd","paid_usd"] { labels.push(label.clone()) }
+    for key in labels {
+        let values=Vec.new<std.json.Value>()
+        for a in rows {
+            let x=val(a,key)
+            if x.is_number() { values.push(x) }
+        }
+        let group=object(["total",metric_sum(values),"known","${values.len()}","missing","${rows.len()-values.len()}"])
+        add_pair(mut metrics,key,group)
+    }
+    let repairs=Map.new<str,i64>()
+    let rounds=0i64
+    let latest=Set.new<str>()
+    let reviews=Vec.new<std.json.Value>()
+    let jobs=Vec.new<std.json.Value>()
+    for i in 0..rows.len() {
+        let row=rows[rows.len()-1-i].clone()
+        let key="${field(row,"item")}\x00${field(row,"lineage")}"
+        let kind=field(row,"role")
+        if writer_role(kind) {
+            let count=val(row,"repair_round").as_i64() ?? 0
+            let prior=repairs.lookup(key) ?? 0
+            if count>prior { rounds+=count-prior }
+            repairs.insert(key.clone(),if count>prior { count } else { prior })
+            kind="implement"
+        }
+        if !latest.insert("$key\x00$kind") { continue }
+        if kind=="review" { reviews.push(row) } else { jobs.push(row) }
+    }
+    add_pair(mut metrics,"repair_rounds",object(["total","$rounds","lineages","${repairs.len()}"]))
+    let data:Vec<str>=["attempts","${rows.len()}","coverage",histogram(rows,"match"),"run_states",histogram(rows,"run_status"),
+        "active_s",bounds(rows,"active_s"),"wall_s",bounds(rows,"wall_s"),"metrics",object(metrics)]
+    let missing=counts_for(jobs,"outcome","NA")
+    let final=jobs.len()-missing
+    let accepted=counts_for(jobs,"outcome","accepted")
+    if role!="review" {
+        let stats:Vec<str>=["final","$final","missing","$missing"]
+        for outcome in outcomes() { add_pair(mut stats,outcome,"${counts_for(jobs,"outcome",outcome)}") }
+        add_pair(mut data,"outcomes",object(stats))
+    }
+    if !reviews.is_empty() {
+        add_pair(mut data,"review",object(["accepted","${counts_for(reviews,"outcome","accepted")}",
+            "send_back","${counts_for(reviews,"outcome","send_back")}","missing","${counts_for(reviews,"outcome","NA")}"]))
+    }
+    if writer_role(role) {
+        let fraction=if final==0 { q("NA") } else { floating(.Some(accepted.to_f64()/final.to_f64())) }
+        add_pair(mut data,"success",object(["accepted","$accepted","final","$final","missing","$missing","fraction",fraction]))
+    }
+    data
+}
+fn session_groups(rows:Vec<std.json.Value>,tasks:bool) -> str {
+    let a=if tasks { "item" } else { "role" }
+    let b=if tasks { "lineage" } else { "model" }
+    let names=Vec.new<str>()
+    let groups=Map.new<str,Vec<std.json.Value>>()
+    for row in rows {
+        let key="${field(row,a)}\x00${field(row,b)}"
+        let group=groups.lookup(key) ?? Vec.new<std.json.Value>()
+        if group.is_empty() { names.push(key.clone()) }
+        group.push(row.clone())
+        groups.insert(key,group)
+    }
+    names.sort()
+    let summaries=Vec.new<str>()
+    for name in names {
+        let group=groups.lookup(name) ?? Vec.new<std.json.Value>()
+        let first=field(group[0],a)
+        let pairs:Vec<str>=[a.clone(),q(first),b.clone(),q(field(group[0],b))]
+        for x in session_summary(group,if tasks { "" } else { first.clone() }) { pairs.push(x.clone()) }
+        summaries.push(object(pairs))
+    }
+    array(summaries)
+}

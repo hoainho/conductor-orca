@@ -1,0 +1,158 @@
+namespace conductor
+
+struct LedgerGroup { items:Vec<i64>=[],companies:Vec<str>=[],workspaces:Vec<str>=[],dispatches:Vec<str>=[] }
+struct FirstRun { stamp:i64,company:str }
+struct SlotBindings {
+    groups:Map<str,LedgerGroup>,by_item:Map<i64,Vec<str>>,index:Map<str,str>,first:Map<str,FirstRun>,
+    prefixes:Map<str,Vec<str>>,launches:Vec<str>=[],valid:bool=false
+}
+struct SweepOwner {
+    items:Vec<i64>=[],workspaces:Vec<str>=[],dispatches:Vec<str>=[],company:str="unknown",checkpoint:str="",slot_at:i64= -1
+}
+fn no_bindings() -> SlotBindings {
+    SlotBindings { groups:Map.new<str,LedgerGroup>(),by_item:Map.new<i64,Vec<str>>(),index:Map.new<str,str>(),first:Map.new<str,FirstRun>(),prefixes:Map.new<str,Vec<str>>() }
+}
+fn binding_root(table:Map<str,str>,value:str) -> str {
+    let key=value.clone()
+    loop {
+        let next=table.lookup(key) ?? key.clone()
+        if next==key { return key }
+        key=next
+    }
+}
+fn sweep_ledger(path:str) -> SlotBindings needs { Codec,std.os.Libc } fails { Problem } {
+    let raw=sweep_read(path)?
+    let result=no_bindings()
+    let rows=Vec.new<std.json.Value>()
+    let identifier=Vec.new<str>()
+    let keys=Vec.new<str>()
+    let edges=Map.new<str,str>()
+    if raw!="" { for line in disk_line(raw).split("\n") {
+        let row=parse_json(line)?
+        if !row.is_object() { fail Problem { message:"malformed ledger row" } }
+        let root=""
+        for name in ["checkpoint_id","hook_context_id","run_id","dispatch"] {
+            let key=field(row,name)
+            if key=="" { continue }
+            if !edges.contains(key) { edges.insert(key.clone(),key.clone());keys.push(key.clone()) }
+            let other=binding_root(edges,key)
+            if root=="" { root=other.clone() }
+            else if root!=other { edges.insert(other.clone(),root.clone()) }
+        }
+        if root=="" { continue }
+        if opening(row) {
+            for name in ["hook_context_id","checkpoint_id"] {
+                let token=field(row,name)
+                if token!="" { result.launches.push(token.clone()) }
+            }
+            let checkpoint=field(row,"checkpoint_id")
+            if checkpoint!="" {
+                let stamp=sweep_stamp(val(row,"ts"))
+                let verified=marker(row)=="dispatch" && (row.get_view("attempt").is_none() || val(row,"attempt").as_i64()==.Some(1))
+                let company=if verified { field(row,"company").lower() } else { "" }
+                let previous=result.first.lookup(checkpoint) ?? FirstRun { stamp:std.i64.MAX,company:"" }
+                if stamp<0 || stamp<previous.stamp || stamp==previous.stamp && previous.company!=company {
+                    result.first.insert(checkpoint,FirstRun { stamp,company:if previous.stamp==stamp { "" } else { company } })
+                }
+            }
+        }
+        rows.push(row);identifier.push(root)
+    } }
+    for key in keys {
+        result.index.insert(key.clone(),binding_root(edges,key))
+        if result.first.contains(key) && matches("(?i)^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\z",key) {
+            let short=piece(key,0,8).lower()
+            let prefix=result.prefixes.lookup(short) ?? Vec.new<str>()
+            prefix.push(key.clone())
+            result.prefixes.insert(short,prefix)
+        }
+    }
+    for i in 0..rows.len() {
+        let row=rows[i].clone()
+        let root=binding_root(edges,identifier[i])
+        let group=result.groups.lookup(root) ?? LedgerGroup {}
+        let item=item_num(val(row,"item"))
+        if item>0 && !group.items.contains(item) {
+            group.items.push(item)
+            let ids=result.by_item.lookup(item) ?? Vec.new<str>()
+            ids.push(root.clone())
+            result.by_item.insert(item,ids)
+        }
+        if val(row,"company").is_str() {
+            let company=field(row,"company").trim().lower()
+            if !group.companies.contains(company) { group.companies.push(company) }
+        }
+        if opening(row) {
+            let id=field(row,"dispatch")
+            let work=field(row,"worktree_path")
+            if !group.dispatches.contains(id) { group.dispatches.push(id) }
+            if work.starts_with("/") && !group.workspaces.contains(work) { group.workspaces.push(work) }
+        }
+        result.groups.insert(root,group)
+    }
+    result.valid=true
+    result
+}
+fn sweep_owner(index:SlotBindings,name:str,policy:Retention) -> SweepOwner needs { Codec } fails { Problem } {
+    let owner=SweepOwner {}
+    let private=sweep_private(policy,name)?
+    if private!="" { owner.company=private.clone() }
+    if !index.valid { return owner }
+    let token=disk_match("(?i)^(?:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-f0-9]{8})(?=\\z|[-_.])",name)?
+    let checkpoint=name.clone()
+    let suffix=name.clone()
+    if !token.is_empty() {
+        checkpoint=token[0].lower()
+        suffix=after(name,checkpoint.len())
+        if checkpoint.len()==8 {
+            let choices=index.prefixes.lookup(checkpoint) ?? Vec.new<str>()
+            checkpoint=if choices.len()==1 { choices[0].clone() } else { "" }
+        }
+    }
+    let tail=disk_match("(?i)\\.[a-z0-9]{6,12}\\z",suffix)?
+    if tail.len()>0 { suffix=piece(suffix,0,suffix.len()-tail[0].len()) }
+    let ids=Vec.new<str>()
+    if index.index.lookup(checkpoint) is .Some(root) {
+        ids.push(root.clone())
+        if index.groups.lookup(root) is .Some(group) { owner.items=group.items.clone() }
+        if index.launches.contains(checkpoint) { owner.checkpoint=checkpoint.lower() }
+    }
+    for code in disk_match("(?i)(?:^|[-_])[a-z]*[1-9][0-9]{0,15}(?=\\z|[-_.])",suffix)? {
+        let id=parsed(disk_match("[0-9]+",code)?[0]).as_i64() ?? 0
+        if !owner.items.contains(id) { owner.items.push(id) }
+    }
+    owner.items.sort()
+    for item in owner.items {
+        if index.by_item.lookup(item) is .Some(list) { for key in list { ids.push(key.clone()) } }
+    }
+    let companies=Vec.new<str>()
+    for id in unique_sorted(ids) {
+        if index.groups.lookup(id) is .Some(group) {
+            for company in group.companies { companies.push(company.clone()) }
+            for root in group.workspaces { owner.workspaces.push(disk_key(root)?) }
+            for dispatch in group.dispatches { owner.dispatches.push(dispatch.clone()) }
+        }
+    }
+    let names=unique_sorted(companies)
+    let labels=union_keys(names,owner.workspaces)
+    for label in labels {
+        let signal=sweep_private(policy,label)?
+        if signal=="playpark" || (signal!="" && owner.company=="unknown") { owner.company=signal }
+    }
+    if owner.company=="unknown" && names.len()==1 && (token.is_empty() || owner.checkpoint!="") && (names[0]=="personal" || names[0]=="pixelforge") {
+        owner.company=names[0].clone()
+    }
+    if index.first.lookup(checkpoint) is .Some(run) && run.company==owner.company && (run.company=="personal" || run.company=="pixelforge") { owner.slot_at=run.stamp }
+    owner
+}
+fn sweep_busy(workers:ObservedWorkers,key:str,owner:SweepOwner) -> bool {
+    if !workers.valid || workers.unbound || (owner.checkpoint!="" && workers.active_ids.contains(owner.checkpoint)) { return true }
+    let roots=owner.workspaces.clone()
+    for id in owner.dispatches {
+        let .Some(worker)=workers.rows.lookup(id) else { return true }
+        if worker.active || worker.roots.is_empty() && owner.workspaces.is_empty() { return true }
+        for root in worker.roots { roots.push(root.clone()) }
+    }
+    for active in workers.active_roots { if roots.contains(active) || inside(active,key) || inside(key,active) { return true } }
+    false
+}

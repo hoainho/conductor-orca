@@ -1,0 +1,87 @@
+namespace conductor
+struct DispatchQuota {
+    role:str,family:str,current:str,task:str,context:std.json.Value=.Null,
+    boundary:bool=false,rate:bool=false,dry:bool=false,weekly:bool=false,failed:str="",share:bool=true,pin:bool=false,running:str="",native:bool=false
+}
+struct DispatchChoice { selector:str,reason:str,extra:std.json.Value=.Null }
+fn dispatch_quota(bin:str,req:DispatchQuota,mut warning:str) -> DispatchChoice needs { std.sys.Process,std.sys.Env } fails { DispatchError,std.sys.IoError,Problem } {
+    let argv:Vec<str>=["$bin/quota-gate","--role",req.role.clone(),"--family",req.family.clone(),"--current",req.current.clone(),"--task",req.task.clone(),"--no-notify"]
+    if !req.context.is_null() { argv.push("--context-tokens");argv.push(dispatch_user_text(req.context)) }
+    if req.boundary { argv.push("--boundary") }
+    if !req.share { argv.push("--no-devin-share") }
+    if req.native { argv.push("--native-only") }
+    if req.pin { argv.push("--pin-current") }
+    if req.rate { argv.push("--rate-limited") }
+    if req.weekly {
+        argv.push("--weekly-exhausted")
+        if req.failed!="" { argv.push("--credential-id");argv.push(req.failed.clone()) }
+    }
+    if req.running!="" { argv.push("--running-credential");argv.push(req.running.clone()) }
+    let env=Vec.new<str>()
+    if req.dry {
+        argv.push("--dry-run")
+        for pair in std.sys.Env.vars() { let (k,v)=pair;if k!="PYTHONDONTWRITEBYTECODE" { env.push("$k=$v") } }
+        env.push("PYTHONDONTWRITEBYTECODE=1")
+    }
+    let r=dispatch_run(argv,"",false,env)?
+    if r.code==3 { fail DispatchError { code:3,message:"quota usage unavailable" } }
+    if r.code!=0 { fail DispatchError { message:"quota-gate failed (exit ${r.code})" } }
+    let v=parse_json(r.out)?
+    for k in ["schema","role","family","current"] { let _=dispatch_need(v,k)? }
+    if val(v,"schema").encode()!="1" || field(v,"role")!=req.role || field(v,"family")!=req.family || field(v,"current")!=req.current {
+        fail DispatchError { message:"quota-gate returned a decision for a different route" }
+    }
+    let stale=val(v,"devin_stale_credentials")
+    if route_truth(stale) {
+        let ids=Vec.new<str>()
+        for i in 0..stale.len() { if (elem(stale,i).as_i64() ?? 0)>0 { ids.push(elem(stale,i).encode()) } }
+        if ids.len()==stale.len() { warning.push("dispatch: devin_stale_credentials: ${std.text.join(ids,", ")}\n") }
+    }
+    let action=text(dispatch_need(v,"action")?)
+    let target=setting_or_default(field(v,"target"),req.current)
+    let evidence=parsed("{}")
+    if v.get_view("reserve_override").is_some() { set_field(mut evidence,"reserve_override",val(v,"reserve_override").encode()) }
+    if req.running!="" {
+        if val(v,"devin_stop").encode()!=req.running { fail DispatchError { code:5,message:"running Devin credential did not report a hard stop; worker was not stopped" } }
+        let _=dispatch_need(v,"target")?
+        if action=="wait" || action=="exhausted" || (provider(target)=="devin" && (route_truth(stale) || !yes(val(v,"devin_retry_safe")))) { return DispatchChoice { selector:"",reason:"devin_seat_stopped" } }
+        return DispatchChoice { selector:target,reason:"devin_seat_stopped",extra:evidence }
+    }
+    if action=="wait" || action=="exhausted" {
+        let pools=dispatch_need(v,"pools")?
+        let resets=Vec.new<str>()
+        for k in keys(pools) {
+            let reset=dispatch_need(val(pools,k),"reset_at")?
+            resets.push("$k=${setting_or_default(dispatch_user_text(reset),"unknown")}")
+        }
+        let reason=text(dispatch_need(v,"reason")?)
+        fail DispatchError { code:if action=="wait" { 5u8 } else { 6u8 },message:"quota $action: $reason; weekly reset: ${setting_or_default(std.text.join(resets,", "),"unknown")}",gpt:val(v,"gpt_out") }
+    }
+    if !hook_list(["continue","handoff","rotate_day"]).contains(action) || (action=="handoff" && !route_truth(dispatch_need(v,"target")?)) { fail DispatchError { message:"quota-gate returned no runnable selector" } }
+    if req.weekly && !yes(val(v,"devin_retry_safe")) { fail DispatchError { code:5,message:"quota wait: weekly_exhausted; OMP could still select an exhausted or unproven credential" } }
+    let _=dispatch_need(v,"target")?
+    if route_truth(stale) && provider(target)=="devin" { fail DispatchError { code:5,message:"quota wait: OMP can still select an unmeasured or ineligible Devin credential; see devin_stale_credentials" } }
+    if v.get_view("devin_stale_credentials").is_some() { set_field(mut evidence,"devin_stale_credentials",stale.encode()) }
+    DispatchChoice { selector:target,reason:if req.weekly { "weekly_exhausted" } else { text(dispatch_need(v,"reason")?) },extra:evidence }
+}
+fn dispatch_level(sel:str) -> str {
+    let first=sel.split(",")[0].clone()
+    if first.contains(":") { after(first,locate(first,":")+1) } else { "high" }
+}
+fn dispatch_plan(role:str,sel:str) -> bool { role=="plan" && sel.starts_with("openai-codex/gpt-6.3-astra:") && ordinary_effort(sel) }
+fn dispatch_allowed_fallback(role:str,selected:str,family:str,route:std.json.Value,rules:std.json.Value,decision:bool) needs { Codec } fails { DispatchError,DecisionError } {
+    let models=val(rules,"models")
+    let same=route_family(selected,models)==family
+    if decision {
+        let devin=field(val(models,field(route,"choice")),"devin")
+        if !same || devin=="" || selected!="$devin:${dispatch_level(field(route,"selector"))}" {
+            fail DecisionError { message:"quota target is not the approved model on Devin" }
+        }
+        return
+    }
+    let chore=false
+    if role=="chore" {
+        for s in strings(val(rules,"chore_chain")) { if s.split(":")[0]==selected.split(":")[0] { chore=true } }
+    }
+    if !strings(val(route,"fallback_chain")).contains(selected) || (!same && !chore) { fail DispatchError { message:"quota target is not in the approved model route" } }
+}

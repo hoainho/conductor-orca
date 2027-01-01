@@ -1,0 +1,134 @@
+namespace conductor
+struct HookObservation { snap:std.json.Value=.Null,base:str="",dropped:Vec<str>=[],against:Vec<str>=[] }
+struct ReadBudget { bytes:u64=67108864,opens:u64=2048,kept:u64=0,metadata:bool=false }
+fn hook_files(snap:std.json.Value) -> std.json.Value {
+    if snap.get_view("files").is_some() { val(snap,"files") } else { val(snap,"digests") }
+}
+fn hook_content(entry:std.json.Value) -> std.json.Value { if entry.is_array() { elem(entry,1) } else { entry.clone() } }
+fn hook_stamp(st:std.sys.CStat) -> str {
+    "${std.sys.stat_size(st)}:${sweep_nanos(std.sys.stat_mtime(st))}:${sweep_nanos(std.sys.stat_ctime(st))}:${std.sys.stat_ino(st)}:${std.sys.stat_dev(st)}:${std.sys.stat_mode(st)}"
+}
+fn hook_relevant(rel:str) -> bool needs { Codec } { guard_test(rel) || matches(guard_config_re(),rel) || matches(guard_snapshot_re(),rel) }
+fn hook_hash_file(path:str,stamp:str,size:u64,keep:bool) -> (str,std.json.Value) needs { Codec,std.sys.Fs,std.os.Libc } fails { std.os.Errno,Problem } {
+    let fd=std.os.open(disk_resolve(path,0)?,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move fd)
+    if hook_stamp(fd.fstat()?)!=stamp { return ("?",.Null) }
+    let digest=Codec.sha1_init()
+    if digest==0 { return ("?",.Null) }
+    let raw=Vec.new<u8>()
+    let out=Vec.filled<u8>(20,0)
+    let left=size
+    let buf=Vec.filled<u8>(std.num.min<u64>(size,262144),0)
+    while left>0 {
+        let n=try { std.os.read(fd,mut buf[..std.num.min<u64>(left,buf.len())])? } catch { std.os.Errno { .. }=>0u64 }
+        if n==0 { break }
+        Codec.sha1_feed(digest,buf[..n])
+        if keep { for j in 0..n { raw.push(buf[j]) } }
+        left-=n
+    }
+    Codec.sha1_finish(digest,mut out)
+    if left!=0 || hook_stamp(fd.fstat()?)!=stamp { return ("?",.Null) }
+    let value=std.json.Value.Null
+    if keep {
+        let v=std.text.from_utf8_lossy(raw)
+        if !v.contains("\x00") { value=parsed(q(v)) }
+    }
+    (std.enc.hex_str(out),value)
+}
+fn hook_entry(path:str,protected:bool,cache:bool,prior:std.json.Value,old:std.json.Value,mut budget:ReadBudget) -> (str,std.json.Value) needs { Codec,std.sys.Fs,std.os.Libc } fails { std.os.Errno } {
+    let dir=std.os.DirFd.open_dir(parent_dir(path))?
+    defer std.os.DirFd.close_quiet(move dir)
+    let name=sweep_leaf(path)
+    let st=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+    let stamp=hook_stamp(st)
+    let read_stamp=stamp.clone()
+    if (std.sys.stat_mode(st)&61440)==40960 {
+        st=try { dir.fstatat(name,0)? } catch { std.os.Errno { .. }=>return (array([q(stamp),q("N")]),.Null) }
+        if (std.sys.stat_mode(st)&61440)==32768 { read_stamp=hook_stamp(st);stamp.push(";$read_stamp") }
+    }
+    let size=std.sys.stat_size(st).to_u64()
+    let keep=cache && budget.kept<100 && size<=262144
+    let content=std.json.Value.Null
+    let entry=array([q(stamp),q("N")])
+    if (std.sys.stat_mode(st)&61440)==32768 {
+        if prior.is_array() && text(elem(prior,0))==stamp && text(elem(prior,1))!="?" && (!keep || prior.len()>2 || !old.is_null()) {
+            entry=prior.encode()
+            if keep { content=old.clone() }
+            if elem(prior,1).is_null() { budget.metadata=true }
+        } else if protected || (budget.opens>0 && size<=budget.bytes && size<=5242880) {
+            if !protected { budget.opens-=1;budget.bytes-=size }
+            let (hash,v)=try { hook_hash_file(path,read_stamp,size,keep)? } catch { std.os.Errno { .. } | Problem { .. }=>("?",std.json.Value.Null) }
+            content=v.clone()
+            let parts:Vec<str>=[q(stamp),q(hash)]
+            if keep && content.is_null() && hash!="?" { parts.push("false") }
+            entry=array(parts)
+        } else { entry=array([q(stamp),"null"]);budget.metadata=true }
+    }
+    if !content.is_null() { budget.kept+=1 }
+    (entry,content)
+}
+fn hook_mark(wt:str) -> std.json.Value needs { std.sys.Env,std.sys.Process } {
+    let rows=try { hook_git(wt,["log","-g","--no-show-signature","--date=raw","--format=%H %gd","HEAD","--"])?.lines() } catch { Problem { .. }=>return .Null }
+    if rows.is_empty() { return .Null }
+    let n=0u64
+    for row in rows { if row==rows[0] { n+=1 } }
+    parsed(array([q(rows[0]),"$n"]))
+}
+fn hook_marks(snap:std.json.Value) -> std.json.Value {
+    let marks=val(snap,"marks")
+    if !marks.is_object() { return .Null }
+    let fields=Vec.new<str>()
+    for key in keys(marks) {
+        let row=val(marks,key)
+        let valid=row.is_array() && row.len()==2 && elem(row,0).is_str() && (elem(row,1).as_i64() ?? 0)>0
+        fields.push(key.clone());fields.push(if valid { row.encode() } else { "null" })
+    }
+    parsed(object(fields))
+}
+fn hook_diff(wt:str,base:str) -> Vec<str> needs { std.sys.Process } fails { Problem } {
+    union_keys(git_paths(wt,base,false)?,git_paths(wt,base,true)?)
+}
+fn hook_snapshot(p:HookPaths,previous:std.json.Value) -> HookObservation needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env,std.os.Libc } {
+    let wt=p.root.clone()
+    let head=(try { Option.Some(hook_git(wt,["rev-parse","--verify","-q","HEAD"])?.trim()) } catch { Problem { .. }=>.None }) ?? ""
+    if head=="" { try { let _=hook_git(wt,["rev-parse","--git-dir"])? } catch { Problem { .. }=>return HookObservation {} } }
+    let base=setting("CONDUCTOR_BASE_SHA",head)
+    if base=="" { base=try { hook_git(wt,["hash-object","-t","tree","/dev/null"])?.trim() } catch { Problem { .. }=>"HEAD" } }
+    let marks=if route_truth(previous) { hook_marks(previous) } else { parsed("{}") }
+    if marks.is_null() { marks=parsed(object([wt.clone(),"null"])) }
+    else if marks.get_view(wt).is_none() { set_field(mut marks,wt,hook_mark(wt).encode()) }
+    let same=route_truth(previous) && (previous.get_view("worktree").is_none() || field(previous,"worktree")==wt)
+    let before=if same && previous.get_view("base").is_some() { field(previous,"base") } else { base.clone() }
+    let changed=try { hook_diff(wt,base)? } catch { Problem { .. }=>return HookObservation { base:base.clone() } }
+    let against=if base==before { changed.clone() } else { try { hook_diff(wt,before)? } catch { Problem { .. }=>return HookObservation { base:base.clone() } } }
+    let prior=if same { hook_files(previous) } else { std.json.Value.Null }
+    let kept=if same { val(previous,"texts") } else { std.json.Value.Null }
+    let dropped=Vec.new<str>()
+    for name in union_keys(keys(prior),against) { if !changed.contains(name) { dropped.push(name.clone()) } }
+    let protected=Vec.new<str>()
+    let hashed=Vec.new<str>()
+    let rest=Vec.new<str>()
+    for name in unique_sorted(union_keys(changed,dropped)) {
+        if hook_relevant(name) || guard_tamper(p,"",name) { protected.push(name.clone()) }
+        else if !hook_list(["","D","N","?"]).contains(text(hook_content(val(prior,name)))) { hashed.push(name.clone()) }
+        else { rest.push(name.clone()) }
+    }
+    let budget=ReadBudget {}
+    let files=Vec.new<str>()
+    let texts=Vec.new<str>()
+    let priority=true
+    for group in [protected,hashed,rest] {
+        for rel in group {
+            let save=priority && changed.contains(rel) && hook_relevant(rel)
+            let (entry,content)=try { hook_entry("$wt/$rel",priority,save,val(prior,rel),val(kept,rel),mut budget)? } catch {
+                std.os.Errno { code }=>(q(if code==std.os.ENOENT || code==std.os.ENOTDIR { "D" } else { "?" }),std.json.Value.Null)
+            }
+            files.push(rel.clone());files.push(entry.clone())
+            if !content.is_null() { texts.push(rel.clone());texts.push(content.encode()) }
+        }
+        priority=false
+    }
+    let snap=parsed(object(["worktree",q(wt),"base",q(base),"head",if head=="" { "null" } else { q(head) },"marks",marks.encode(),
+        "files",object(files),"texts",object(texts),"metadata_only","${budget.metadata}"]))
+    HookObservation { snap,base,dropped,against }
+}

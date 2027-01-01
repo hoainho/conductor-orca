@@ -1,0 +1,134 @@
+namespace conductor
+
+struct GatePool { name:str,rows:Vec<Account>,left:f64,reset:Option<f64>,anonymous:u64,ambiguous:bool }
+struct GateRead {
+    pools:Vec<GatePool>,source:Vec<Account>,unknown:Vec<str>,active:Vec<str>,enabled:Vec<str>,
+    seats:Map<str,str>,weeks:Map<str,SeatWeek>,stops:Vec<str>,meter:std.json.Value,weekly:Vec<str>
+}
+fn gf(n:f64) -> str { floating(.Some(n)) }
+fn gate_iso(ts:Option<f64>) -> str { if ts is .Some(x) { q(fmt_ts(x.to_i64())) } else { "null" } }
+fn gate_now() -> f64 needs { std.sys.Clock,std.sys.Env } {
+    let f=setting("QUOTA_NOW","")
+    if f=="" { return std.time.wall_ns().to_f64()/1e9 }
+    num(parsed(f))
+}
+fn gate_pool(r:GateRead,n:str) -> GatePool {
+    for p in r.pools { if p.name==n { return p.clone() } }
+    GatePool { name:n.clone(),rows:[],left:0.0,reset:.None,anonymous:0,ambiguous:false }
+}
+fn gate_filtered(raw:std.json.Value,t:f64) -> std.json.Value {
+    let reports=val(raw,"reports")
+    let output=Vec.new<str>()
+    for i in 0..reports.len() {
+        let row=elem(reports,i)
+        if field(row,"provider")!="openai-codex" { output.push(row.encode());continue }
+        let age=t-num(val(row,"fetchedAt"))/1000.0
+        let picked=Vec.new<str>()
+        let limits=val(row,"limits")
+        if age>=0.0 && age<=300.0 && val(row,"fetchedAt").is_number() {
+            for j in 0..limits.len() {
+                let lim=elem(limits,j)
+                let scope=val(lim,"scope")
+                if route_truth(val(scope,"selector")) { continue }
+                let w=val(lim,"window")
+                let left=val(val(lim,"amount"),"remainingFraction")
+                let reset=val(w,"resetsAt")
+                let valid=left.is_number() && num(left)>=0.0 && num(left)<=1.0
+                let short=field(w,"id")=="5h" || (field(w,"id")=="" && field(scope,"windowId")=="5h")
+                if short && (!valid || (reset.is_number() && num(reset)/1000.0<=t)) { picked.clear();break }
+                if short || (valid && num(reset)/1000.0>t) { picked.push(lim.encode()) }
+            }
+        }
+        output.push(update_json(row,["limits",array(picked)]))
+    }
+    parsed(object(["reports",array(output)]))
+}
+fn gate_unknown(raw:std.json.Value,config:std.json.Value,rows:Vec<Account>) -> Vec<str> {
+    let reports=val(raw,"reports")
+    let out=Vec.new<str>()
+    for n in keys(config) {
+        if n=="devin" || field(val(config,n),"bucket_of")!="" { continue }
+        let unnamed=0u64
+        let names=Vec.new<str>()
+        for i in 0..reports.len() {
+            let row=elem(reports,i)
+            if field(row,"provider")!=n { continue }
+            let m=val(row,"metadata")
+            let id=val(m,"accountId")
+            let identity=if route_truth(id) { literal(id) } else { field(m,"email") }
+            if identity=="" && !val(m,"credentialId").is_null() { identity="credential:${literal(val(m,"credentialId"))}" }
+            if identity=="" { unnamed+=1 }
+            let measured=false
+            let limits=val(row,"limits")
+            for j in 0..limits.len() {
+                let lim=elem(limits,j)
+                let w=field(val(lim,"window"),"id")
+                if w=="" { w=field(val(lim,"scope"),"windowId") }
+                if (w=="7d" || w=="1w") && field(val(lim,"scope"),"tier")!="fable" && !field(lim,"id").ends_with(":fable") &&
+                    val(val(lim,"amount"),"remainingFraction").is_number() { measured=true }
+            }
+            if !measured { names.push(identity) }
+        }
+        for name in names {
+            let s=if name!="" { name.clone() } else if unnamed==1 { "anon" } else { "anonymous" }
+            let id=token12("$n|$s")
+            let missing=true
+            for row in rows { if row.name==n && row.id==id && row.week.is_some() { missing=false } }
+            if missing { out.push("$n/$id") }
+        }
+    }
+    unique(out)
+}
+fn gate_read(raw:std.json.Value,rules:std.json.Value,t:f64,old:std.json.Value,failed:str,strict:bool) -> GateRead needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process } {
+    let cfg=val(rules,"pools")
+    let filtered=if strict { gate_filtered(raw,t) } else { raw.clone() }
+    let source=accounts(filtered,cfg)
+    let file=quota_database()
+    let inv=metadata_query(file,"SELECT c.id AS id,c.disabled_cause IS NOT NULL AS disabled,MAX(b.blocked_until_ms) AS until_ms FROM auth_credentials c LEFT JOIN auth_credential_blocks b ON b.credential_id=c.id AND b.provider_key IN (c.provider,c.provider || ':' || c.credential_type) WHERE c.provider='devin' AND c.credential_type IN ('oauth','api_key') GROUP BY c.id ORDER BY c.id")
+    let sample=seat_measurements(seat_claims(raw,inv,t),seat_history(file,t),t)
+    let stop=sample.seats.lookup(failed) ?? ""
+    let meter=seat_meter(sample,old,t,stop)
+    let r=GateRead { pools:[],source:source.clone(),unknown:gate_unknown(filtered,cfg,source),active:[],enabled:[],
+        seats:sample.seats.clone(),weeks:Map.new<str,SeatWeek>(),stops:[],meter:meter.clone(),weekly:[] }
+    for name in keys(cfg) {
+        if name=="devin" { continue }
+        let pool=labels(source,val(cfg,name),name)
+        if pool.rows.is_empty() { continue }
+        let reset:Option<f64> = .None
+        let anon=0u64
+        for a in source { if a.name==name && a.anon { anon+=1 } }
+        for a in pool.rows { if a.reset is .Some(x) && (reset.is_none() || x<(reset ?? 0.0)) { reset=.Some(x) } }
+        r.pools.push(GatePool { name:name.clone(),rows:pool.rows.clone(),left:pool.left,reset,anonymous:anon,ambiguous:pool.ambiguous })
+    }
+    let rows=Vec.new<Account>()
+    let reset:Option<f64> = .None
+    let sum=0.0
+    let distinct=Vec.new<str>()
+    for i in 0..inv.len() {
+        let row=elem(inv,i)
+        let id=val(row,"id").encode()
+        let disabled=num(val(row,"disabled"))!=0.0
+        let ok= !disabled && num(val(row,"until_ms"))<=t*1000.0
+        if !disabled { r.enabled.push(id.clone()) }
+        if ok { r.active.push(id.clone()) }
+        let .Some(seat)=r.seats.lookup(id) else { continue }
+        if sample.blocked.contains(seat) { r.stops.push(id.clone()) }
+        let .Some(w)=sample.weeks.lookup(seat) else { continue }
+        let week=w.clone()
+        if yes(val(val(meter,seat),"stopped")) { week.left=0.0; r.stops.push(id.clone()) }
+        if disabled { continue }
+        r.weeks.insert(id.clone(),week.clone())
+        let left=if week.left==0.0 { "0" } else { gf(week.left) }
+        r.weekly.push(array([id.clone(),left,"${(week.reset*1000.0).to_i64()}","${(week.at*1000.0).to_i64()}"]))
+        if !ok || seat==stop || distinct.contains(seat) { continue }
+        distinct.push(seat.clone())
+        if reset.is_none() || week.reset<(reset ?? 0.0) { reset=.Some(week.reset) }
+        sum+=week.left
+        rows.push(Account { name:"devin",id:seat.clone(),identity:"",email:"",anon:false,left:week.left,used:sample.short.lookup(seat),
+            label:id.clone(),week:.Some(week.left),reset:.Some(week.reset),balance:week.balance.as_f64() })
+    }
+    if !rows.is_empty() {
+        r.pools.push(GatePool { name:"devin",left:sum/rows.len().to_f64(),rows,reset,anonymous:0,ambiguous:false })
+    }
+    r
+}

@@ -1,0 +1,93 @@
+namespace conductor
+fn omp_exact_settings() -> std.json.Value { parsed("{\"retry\": {\"enabled\": false, \"maxRetries\": 0, \"modelFallback\": false, \"usageAwareFallback\": false, \"rateLimitWalksChain\": false, \"waitForUsageReset\": false, \"fallbackChains\": {}}, \"enabledModels\": [\"openai-codex/gpt-6.3-astra\"], \"disabledProviders\": [\"openai\"], \"setupVersion\": 3, \"startup\": {\"setupWizard\": false}, \"autoResume\": false, \"externalThinking\": false, \"magicKeywords\": {\"ultrathink\": false}, \"plan\": {\"defaultOnStartup\": false}, \"goal\": {\"enabled\": false}, \"compaction\": {\"enabled\": false}, \"composer\": {\"predictions\": false}, \"recap\": {\"enabled\": false}, \"memories\": {\"enabled\": false}, \"update\": {\"auto\": false}, \"dev\": {\"autoqa\": false}, \"providers\": {\"cacheWarming\": \"off\", \"openaiWebsockets\": \"off\", \"openaiResponsesWebsockets\": false}, \"title\": {\"refreshOnReplan\": false, \"refreshAfterPrompts\": 0}}") }
+fn omp_exact_flags() -> Vec<str> { ["--model", "openai-codex/gpt-6.3-astra", "--thinking", "xhigh", "--models", "openai-codex/gpt-6.3-astra", "--no-prewalk", "--no-extensions", "--no-tools", "--tools", "read,grep,glob,bash,edit,write", "--no-title", "--offline", "--no-judge", "--no-spotlight"] }
+fn omp_exact_env() -> Vec<str> needs { std.sys.Env } {
+    let home=home_dir()
+    ["HOME=$home","PI_CODING_AGENT_DIR=$home/.omp/profiles/pixelforge-exact-298/agent","OMP_PROFILE=pixelforge-exact-298","PATH=${setting("PATH","/bin:/usr/bin")}","TERM=xterm-256color","DO_NOT_TRACK=1","OTEL_SDK_DISABLED=true"]
+}
+fn omp_contract(overlay:str) -> bool {
+    receipt_digest("$overlay\x00${std.text.join(omp_exact_flags(),"\x00")}")=="fe74999ec38220144f919904b2630ac7217a5d1cb19c76f5cd662572d43383d0"
+}
+fn omp_registry(path:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let agent="${home_dir()}/.omp/profiles/pixelforge-exact-298/agent"
+    let dirs:Vec<str>=[agent.clone()]
+    let cur=path.clone()
+    loop {
+        dirs.push(std.path.normalize("$cur/.omp"))
+        if cur=="/" { break }
+        cur=parent_dir(cur)
+    }
+    for dir in dirs {
+        for name in ["models.yml","models.yaml","models.json"] {
+            if sweep_lexists("$dir/$name")? { fail DecisionError { message:"exact override BLOCKED: custom OMP model registry is unproven" } }
+        }
+        for name in ["extensions","hooks"] {
+            let p="$dir/$name"
+            if !sweep_lexists(p)? { continue }
+            let kind=std.sys.Fs.lstat(p)?.kind
+            let enabled=kind==.Symlink
+            if kind==.Dir {
+                let ls=std.sys.Fs.list_lossless(p)?
+                enabled=!ls.entries.is_empty() || !ls.invalid.is_empty()
+            }
+            if enabled { fail DecisionError { message:"exact override BLOCKED: OMP hooks or extensions would be bypassed" } }
+        }
+    }
+    if sweep_lexists("$agent/auth.json")? { fail DecisionError { message:"exact override BLOCKED: legacy OMP credentials are unproven" } }
+    let data=metadata_query("$agent/agent.db","SELECT DISTINCT provider, credential_type FROM auth_credentials")
+    if !data.is_array() { fail DecisionError { message:"exact override BLOCKED: credential profile pixelforge-exact-298 unproven" } }
+    if data.len()!=1 || field(elem(data,0),"provider")!="openai-codex" || field(elem(data,0),"credential_type")!="oauth" {
+        fail DecisionError { message:"exact override BLOCKED: pixelforge-exact-298 must contain only native Codex OAuth" }
+    }
+}
+fn omp_quota(usage:std.json.Value,sel:str,cfg:std.json.Value,now:f64) -> str fails { DispatchError } {
+    let reports=val(usage,"reports")
+    let unknown=DispatchError { code:3,message:"exact selector quota unavailable: exact selector quota unknown: $sel" }
+    if usage.is_null() { fail DispatchError { code:3,message:"exact selector quota unavailable: exact selector quota unknown; scoped OMP usage unavailable" } }
+    let found=false
+    for i in 0..reports.len() {
+        let row=elem(reports,i)
+        if field(row,"provider")!=provider(sel) { continue }
+        found=true
+        let dt=now-num(val(row,"fetchedAt"))/1000.0
+        if dt<0.0 || dt>300.0 { fail unknown }
+        let limits=val(row,"limits")
+        let seen=Map.new<str,f64>()
+        for j in 0..limits.len() {
+            let limit=elem(limits,j)
+            let scope=val(limit,"scope")
+            if field(scope,"selector")!=sel { continue }
+            let window=val(limit,"window")
+            let key=setting_or_default(field(window,"id"),field(scope,"windowId"))
+            let left=val(val(limit,"amount"),"remainingFraction")
+            if seen.contains(key) || !probability(left) || num(val(window,"resetsAt"))/1000.0<=now { fail unknown }
+            seen.insert(key,num(left))
+        }
+        let week=seen.lookup("7d") ?? -1.0
+        let short=seen.lookup("5h") ?? -1.0
+        if week<0.0 || short<0.0 { fail unknown }
+        let meta=val(row,"metadata")
+        if week<=1e-9 || short<=1e-9 || yes(val(meta,"limitReached")) || val(meta,"allowed").encode()=="false" { return "exhausted" }
+        if 1.0-short>=num(val(cfg,"window_5h_trigger"))-1e-9 { return "window_5h" }
+        if week<num(val(cfg,"reserve"))-1e-9 { return "weekly_reserve" }
+    }
+    if !found { fail unknown }
+    ""
+}
+fn dispatch_exact(d:Dispatch,path:str) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let why="exact override BLOCKED: executable must match the OMP 19.6.0 macOS arm64 canary"
+    let executable=std.sys.which(setting("OMP","omp"),.BinaryOnly) ?? ""
+    if executable=="" || Codec.arm64_darwin()!=1 { fail DecisionError { message:why } }
+    let binary=try { std.sys.Fs.resolve(executable)? } catch { std.sys.IoError { .. }=>fail DecisionError { message:why } }
+    let sha=try { install_hash(std.sys.Fs.read(binary)?) } catch { std.sys.IoError { .. }=>fail DecisionError { message:why } }
+    if sha!="7766357b8afc38f3954371b4f873aad4cab09b85c441713bada035c3ad37e453" { fail DecisionError { message:why } }
+    if !omp_contract("${canonical_json(omp_exact_settings())}\n") { fail DecisionError { message:"exact override BLOCKED: unproven OMP overlay or launch flags" } }
+    let cwd=disk_resolve(path,0)?
+    omp_registry(cwd)?
+    omp_settings(binary,cwd,omp_exact_env(),"",true)?
+    let t=gate_now()
+    let usage=omp_query(binary,cwd,omp_exact_env(),["usage","--json","--provider",provider(d.selected),"--no-extensions"],30)
+    let block=omp_quota(usage,d.selected,val(d.rules,"pacing"),t)?
+    if block!="" { fail DispatchError { code:if block=="exhausted" { 6u8 } else { 5u8 },message:"exact selector quota $block; fallback prohibited" } }
+    binary
+}

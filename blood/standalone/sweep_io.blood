@@ -1,0 +1,86 @@
+namespace conductor
+// Keep directories pinned while opening children. A skipped name would make a
+// retention decision incomplete, so reject an undecodable name explicitly.
+fn sweep_names(dir:std.os.DirFd) -> Vec<str> needs { Codec } fails { Problem } {
+    let handle=Codec.dir_start(dir.raw_fd())
+    if handle==0 { fail Problem { message:"cannot open inventory directory" } }
+    defer Codec.dir_end(handle)
+    let names=Vec.new<str>()
+    let buf=Vec.filled<u8>(4096,0)
+    loop {
+        let n=Codec.dir_next(handle,mut buf)
+        if n==0 { break }
+        if n<0 { fail Problem { message:disk_errno(-n,"") } }
+        let name=try { std.text.from_utf8_slice(buf[..n.to_u64()])? } catch { std.Malformed { .. }=>fail Problem { message:"undecodable inventory name" } }
+        if name!="." && name!=".." { names.push(name) }
+    }
+    names.sort()
+    names
+}
+fn sweep_folder(dir:std.os.DirFd,parts:Vec<str>,i:u64,create:bool) -> std.os.DirFd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    if i>=parts.len() || i>512 || parts[i]=="" || parts[i]=="." || parts[i]==".." || parts[i].contains("/") { fail Problem { message:"invalid inventory path" } }
+    let name=parts[i].clone()
+    if create {
+        let created=try { dir.mkdir_at_bytes(name,448)?;true } catch { std.os.Errno { code } if code==std.os.EEXIST=>false,_=>? }
+        if created { dir.sync()? }
+    }
+    let sub=dir.open_dir_at_nofollow(name)?
+    if i+1==parts.len() { return sub }
+    defer std.os.DirFd.close_quiet(move sub)
+    sweep_folder(sub,parts,i+1,create)?
+}
+fn sweep_parent(path:str) -> std.os.DirFd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let start=std.os.DirFd.open_dir("/")?
+    let dir=parent_dir(path)
+    if dir=="/" { return start }
+    defer std.os.DirFd.close_quiet(move start)
+    if !path.starts_with("/") { fail Problem { message:"expected a canonical absolute path" } }
+    sweep_folder(start,after(dir,1).split("/"),0,false)?
+}
+fn sweep_leaf(path:str) -> str { let parts=path.split("/");parts[parts.len()-1].clone() }
+fn sweep_read_at(dir:std.os.DirFd,name:str) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let fd=dir.open_at_bytes(name,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move fd)
+    if (std.sys.stat_mode(fd.fstat()?)&61440)!=32768 { fail Problem { message:"not a regular file" } }
+    let bytes=std.bytes.Bytes.new()
+    let block=Vec.filled<u8>(16384,0)
+    loop {
+        let n=std.os.read(fd,mut block)?
+        if n==0 { break }
+        bytes.push_bytes(block[..n])
+    }
+    try { bytes.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(bytes,at) } }
+}
+fn sweep_read(path:str) -> str needs { std.os.Libc } fails { Problem } {
+    try {
+        let dir=sweep_parent(path)?
+        defer std.os.DirFd.close_quiet(move dir)
+        sweep_read_at(dir,sweep_leaf(path))?
+    } catch { std.os.Errno { code }=>fail Problem { message:disk_errno(code,sweep_leaf(path)) },_=>? }
+}
+fn sweep_present(dir:std.os.DirFd,name:str) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    try { let _=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?;true } catch { std.os.Errno { code } if code==std.os.ENOENT=>false,_=>? }
+}
+fn sweep_kind(dir:std.os.DirFd,name:str) -> u16 needs { std.os.Libc } fails { std.os.Errno } {
+    std.sys.stat_mode(dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?)&61440
+}
+fn sweep_hook(name:str) -> bool { name.starts_with("hook-flags.jsonl.calls-") && name.ends_with(".json") }
+fn sweep_targets(dir:std.os.DirFd,state:str) -> Vec<str> needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let out=Vec.new<str>()
+    for folder in ["claude-dispatch","scratch","checkpoints"] {
+        if !sweep_present(dir,folder)? { continue }
+        let sub=dir.open_dir_at_nofollow(folder)?
+        defer std.os.DirFd.close_quiet(move sub)
+        for name in sweep_names(sub)? {
+            if !sweep_present(sub,name)? || sweep_kind(sub,name)?!=16384 { continue }
+            let path="$state/$folder/$name"
+            if folder!="claude-dispatch" { out.push(path);continue }
+            let ck=sub.open_dir_at_nofollow(name)?
+            defer std.os.DirFd.close_quiet(move ck)
+            if sweep_present(ck,"scratch")? && sweep_kind(ck,"scratch")?==16384 { out.push("$path/scratch") }
+        }
+    }
+    for name in sweep_names(dir)? { if sweep_hook(name) { out.push("$state/$name") } }
+    out.sort()
+    out
+}

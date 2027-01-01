@@ -1,0 +1,273 @@
+namespace conductor
+
+extern service Codec {
+    fn terminal_out() -> i32 = "conductor_terminal_out"
+    fn translate(src:[u8],mut dst:[u8]) -> u64 = "conductor_translate_vi"
+    fn tag_words(src:[u8],mut dst:[u8]) -> u64 = "conductor_word_tags"
+    fn sentence(src:[u8],mut vector:[f64]) -> u64 = "conductor_sentence"
+    fn arm64_darwin() -> i32 = "conductor_arm64_darwin"
+    fn sha1_init() -> u64 = "conductor_sha1_init"
+    fn sha1_feed(handle:u64,src:[u8]) = "conductor_sha1_feed"
+    fn sha1_finish(handle:u64,mut out:[u8]) = "conductor_sha1_finish"
+    fn captures(handle:u64,text:[u8],at:u64,mut indices:[u64]) -> i32 = "conductor_captures"
+    fn renameatx(src:i32,old:[u8],dst:i32,name:[u8],flags:u32) -> i32 = "conductor_renameatx"
+    fn dir_start(fd:i32) -> u64 = "conductor_dir_start"
+    fn dir_next(handle:u64,mut name:[u8]) -> i32 = "conductor_dir_next"
+    fn dir_end(handle:u64) = "conductor_dir_end"
+    fn pid() -> i32 = "conductor_pid"
+    fn space(fd:i32,mut available:u64,mut size:u64) -> i32 = "conductor_space"
+    fn unicode(op:u32,src:[u16],mut dst:[u16]) -> i32 = "conductor_unicode"
+    fn spawn(args:[u8],env:[u8],mut error:[u8]) -> i32 = "conductor_spawn"
+    fn wait_child(pid:i32,blocking:i32,mut status:i32) -> i32 = "conductor_wait"
+    fn forward(pid:i32,sig:i32) = "conductor_forward"
+    fn account_home(mut dst:[u8]) -> u64 = "conductor_account_home"
+    fn program(mut dst: [u8]) -> u64 = "conductor_program"
+    fn executable(mut dst: [u8]) -> u64 = "conductor_exe"
+    fn compile(pattern: [u8]) -> u64 = "conductor_re"
+    fn search(handle: u64, text: [u8], at: u64, mut start: u64, mut end: u64) -> i32 = "conductor_match"
+    fn close_re(handle: u64) = "conductor_free_re"
+    fn mask(mode:u32) -> u32 = "conductor_umask"
+    fn yaml(src: [u8], mut marks: [u64], mut detail: [u8]) -> u64 = "conductor_yaml"
+    fn close_yaml(handle: u64) = "conductor_free_yaml"
+    fn node_tag(handle:u64,index:u64,mut dst:[u8]) -> u64 = "conductor_node_tag"
+    fn node(handle: u64, index: u64, mut size: u64, mut style: u64) -> u64 = "conductor_node"
+    fn scalar(handle: u64, index: u64, mut dst: [u8]) = "conductor_scalar"
+    fn child(handle: u64, index: u64, slot: u64, mut key: u64) -> u64 = "conductor_child"
+}
+
+struct Problem { message: str }
+
+fn matches(pattern: str, text: str) -> bool needs { Codec } {
+    let h = Codec.compile(pattern)
+    assert h != 0
+    defer Codec.close_re(h)
+    has(h,text)
+}
+
+fn has(h: u64, text: str) -> bool needs { Codec } {
+    let a = 0u64
+    let b = 0u64
+    Codec.search(h,text,0,mut a,mut b) >= 0
+}
+
+fn piece(s: str, a: u64, b: u64) -> str { s[a..b].clone() }
+fn after(s: str, a: u64) -> str { piece(s,a,s.len()) }
+fn q(s: str) -> str { std.json.encode(s) }
+fn repr(s: str) -> str {
+    let mark = if s.contains("'") && !s.contains("\"") { "\"" } else { "'" }
+    let body = s.replace("\\","\\\\").replace(mark,"\\$mark").replace("\n","\\n").replace("\r","\\r").replace("\t","\\t")
+    "$mark$body$mark"
+}
+fn val(v: std.json.Value,k: str) -> std.json.Value { try { v.get(k)? } catch { std.NotFound { .. } => .Null } }
+fn elem(v: std.json.Value,i: u64) -> std.json.Value { try { v.at(i)? } catch { std.NotFound { .. } => .Null } }
+fn text(v: std.json.Value) -> str { v.as_str() ?? "" }
+fn field(v: std.json.Value,k: str) -> str { text(val(v,k)) }
+fn strings(v: std.json.Value) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in 0..v.len() { out.push(text(elem(v,i))) }
+    out
+}
+fn parsed(s: str) -> std.json.Value {
+    try { std.json.Value.parse(s)? } catch { std.json.Bad { .. } => .Null }
+}
+fn pretty(raw: str, indent: u64) -> str {
+    let opt = std.json.PrettyOptions { indent, escape_non_ascii: true }
+    try { std.json.format_pretty_with(raw,opt)? } catch { std.json.Bad { .. } => raw.clone() }
+}
+
+fn yaml_scalar(raw: str, style: u64) -> str needs { Codec } {
+    if style == 1 {
+        let lower = std.text.ascii_lower_str(raw)
+        if lower == "true" || lower == "yes" || lower == "on" { return "true" }
+        if lower == "false" || lower == "no" || lower == "off" { return "false" }
+        if lower == "null" || lower == "~" || lower == "" { return "null" }
+        if parsed(raw).is_number() { return raw.clone() }
+    }
+    q(raw)
+}
+fn yaml_value(h: u64, id: u64, depth: u64, mut budget: u64) -> str needs { Codec } fails { Problem } {
+    if depth > 128 || budget == 0 { fail Problem { message: "excessive YAML nesting or aliases" } }
+    budget -= 1
+    let n = 0u64
+    let style = 0u64
+    let kind = Codec.node(h,id,mut n,mut style)
+    if kind == 0 { return "null" }
+    if kind == 1 {
+        let raw = Vec.filled<u8>(n,0)
+        Codec.scalar(h,id,mut raw)
+        if n==0 {
+            let tag=Vec.filled<u8>(64,0)
+            let size=Codec.node_tag(h,id,mut tag)
+            if std.text.from_utf8_lossy(tag[..size])=="tag:yaml.org,2002:int" { fail Problem { message:"string index out of range" } }
+        }
+        return yaml_scalar(std.text.from_utf8_lossy(raw),style)
+    }
+    let out = if kind == 2 { "[" } else { "{" }
+    for i in 0..n {
+        if i > 0 { out.push(",") }
+        let key = 0u64
+        let child = Codec.child(h,id,i,mut key)
+        if kind == 3 {
+            let k = yaml_value(h,key,depth+1,mut budget)?
+            out.push(if k.starts_with("\"") { k.clone() } else { q(k) })
+            out.push(":")
+        }
+        out.push(yaml_value(h,child,depth+1,mut budget)?)
+    }
+    out.push(if kind == 2 { "]" } else { "}" })
+    out
+}
+fn yaml_parse(s: str) -> std.json.Value needs { Codec } fails { Problem } {
+    yaml_document(s,"")?
+}
+fn yaml_document(s:str, path:str) -> std.json.Value needs { Codec } fails { Problem } {
+    let marks=Vec.filled<u64>(5,0)
+    let detail=Vec.filled<u8>(512,0)
+    let h = Codec.yaml(s,mut marks,mut detail)
+    if h == 0 {
+        if path=="" { fail Problem { message: "invalid YAML at line ${marks[0]} column ${marks[1]}" } }
+        fail Problem { message:yaml_diagnostic(s,path,marks,std.text.from_utf8_lossy(detail).split("\x00")[0]) }
+    }
+    defer Codec.close_yaml(h)
+    let budget = 1000000u64
+    parsed(yaml_value(h,1,0,mut budget)?)
+}
+
+// Decode failures are reported at the first byte of the invalid sequence.
+fn utf8_error(raw: [u8], offset: u64) -> str {
+    // Blood reports a missing or bad continuation at the end of the
+    // valid prefix. Rescan only on errors to locate the lead byte.
+    let pos=0u64
+    while pos<raw.len() {
+        if raw[pos]<128 { pos+=1; continue }
+        let at=pos
+        let first=raw[at]
+        let count=if first<194 || first>244 { 1u64 } else if first<224 { 2 } else if first<240 { 3 } else { 4 }
+        let n=1u64
+        while n<count && at+n<raw.len() {
+            let b=raw[at+n]
+            if b<128 || b>191 { break }
+            if n==1 && ((first==224 && b<160) || (first==237 && b>=160) ||
+                (first==240 && b<144) || (first==244 && b>=144)) { break }
+            n+=1
+        }
+        if count>1 && n==count { pos+=n; continue }
+        let kind=if count==1 { "invalid start byte" } else if at+n==raw.len() { "unexpected end of data" } else { "invalid continuation byte" }
+        let part=if n==1 { "byte 0x${std.enc.hex_str(raw[at..at+1])} in position $at" } else { "bytes in position $at-${at+n-1}" }
+        return "'utf-8' codec can't decode $part: $kind"
+    }
+    "invalid UTF-8 at $offset"
+}
+fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
+    let raw=try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind, .. } => {
+            let why = match kind {
+                .NotFound => "[Errno 2] No such file or directory",
+                .Denied => "[Errno 13] Permission denied",
+                .IsDir => "[Errno 21] Is a directory",
+                .NotDir => "[Errno 20] Not a directory",
+                _ => "[Errno 5] Input/output error"
+            }
+            fail Problem { message: "$why: ${repr(path)}" }
+        }
+    }
+    try { std.text.from_utf8_slice(raw)? } catch {
+        std.Malformed { at } => fail Problem { message:utf8_error(raw,at) }
+    }
+}
+fn keys(v: std.json.Value) -> Vec<str> {
+    let out = Vec.new<str>()
+    if v is .Object { keys: names, .. } {
+        for i in 0..names.len() { out.push(names.get(i).clone()) }
+    }
+    out
+}
+fn array(items: Vec<str>) -> str { "[${std.text.join(items,",")}]" }
+fn object(pairs: Vec<str>) -> str {
+    let out = "{"
+    for i in 0..pairs.len() {
+        if i%2 == 0 {
+            if i > 0 { out.push(",") }
+            out.push(q(pairs[i]))
+            out.push(":")
+        } else { out.push(pairs[i]) }
+    }
+    out.push("}")
+    out
+}
+fn issue(code: str, message: str, details: Vec<str>) -> str {
+    let pairs: Vec<str> = ["code", q(code), "message", q(message)]
+    for item in details { pairs.push(item.clone()) }
+    object(pairs)
+}
+fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    parse_json(read(path)?)?
+}
+fn parse_json(s: str) -> std.json.Value fails { Problem } {
+    try { std.json.Value.parse(s)? } catch {
+        std.json.Bad { at, expected, .. } => {
+            let pos = std.num.min<u64>(at,s.len())
+            let reason = "Expecting value"
+            if expected == "the end of the input" { reason = "Extra data" }
+            else if expected == "str" { reason = "Expecting property name enclosed in double quotes" }
+            else if expected.contains(",") { reason = "Expecting ',' delimiter" }
+            else if expected.contains(":") { reason = "Expecting ':' delimiter" }
+            else if pos < s.len() && s.byte(pos) == 34 { reason = "Unterminated string starting at" }
+            let prefix = piece(s,0,s.floor_char_boundary(pos))
+            let lines = prefix.split("\n")
+            let column = codes(lines[lines.len()-1]).len()+1
+            fail Problem { message: "$reason: line ${lines.len()} column $column (char ${codes(prefix).len()})" }
+        }
+    }
+}
+
+fn yaml_diagnostic(raw:str,path:str,marks:[u64],detail:str) -> str {
+    let parts=detail.split("\n")
+    let context=parts[0].clone()
+    let reason=if parts.len()>1 { parts[1].clone() } else { "invalid YAML" }
+    let kind=if marks[4]==5 { "yaml.composer.ComposerError" } else if marks[4]==3 { "yaml.scanner.ScannerError" } else { "yaml.parser.ParserError" }
+    let mark="  in \"${path}\", line ${marks[0]}, column ${marks[1]}"
+    let lines=raw.split("\n")
+    let token="<stream end>"
+    let label=""
+    if marks[0]>0 && marks[0]<=lines.len() && marks[1]>0 {
+        let line=lines[marks[0]-1].clone()
+        let chars=codes(line)
+        if marks[1]<=chars.len() {
+            token=""
+            std.text.push_char(mut token,std.text.Char(chars[marks[1]-1]))
+            for i in marks[1]..chars.len() {
+                let ch=std.text.Char(chars[i])
+                if chars[i]<=32 || chars[i]==93 || chars[i]==91 || chars[i]==125 || chars[i]==123 || chars[i]==44 { break }
+                std.text.push_char(mut label,ch)
+            }
+        }
+    }
+    if marks[4]==5 && detail=="" {
+        context="expected a single document in the stream"
+        reason="but found another document"
+    } else if reason=="found undefined alias" {
+        reason.push(" ${repr(label)}")
+    } else if context=="found duplicate anchor; first occurrence" {
+        context="found duplicate anchor ${repr(label)}; first occurrence"
+    } else if reason=="mapping values are not allowed in this context" {
+        reason="mapping values are not allowed here"
+    } else if reason=="found unknown escape character" {
+        context="while scanning a double-quoted scalar"
+        reason.push(" ${repr(first_chars(label,1))}")
+        mark="  in \"${path}\", line ${marks[0]}, column ${marks[1]+1}"
+    } else if reason=="did not find expected <document start>" {
+        reason="expected '<document start>', but found '<scalar>'"
+    } else if reason=="did not find expected node content" {
+        reason="expected the node content, but found '$token'"
+    } else if reason.starts_with("did not find expected ") {
+        reason="expected ${after(reason,22)}, but got '$token'"
+    } else if reason.contains("cannot start any token") {
+        reason="found character ${repr(token)} that cannot start any token"
+    }
+    if context!="" && (marks[0]!=marks[2] || marks[1]!=marks[3]) {
+        context.push("\n  in \"${path}\", line ${marks[2]}, column ${marks[3]}")
+    }
+    if context!="" { context.push("\n") }
+    "$kind: $context$reason\n$mark"
+}

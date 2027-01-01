@@ -1,0 +1,109 @@
+namespace conductor
+
+fn m4_text(message:std.json.Value,params:std.json.Value) -> str needs { Codec } fails { Problem } {
+    if field(message,"role")!="assistant" || field(message,"provider")!="minimax-code" || field(message,"model")!="MiniMax-M4" {
+        fail Problem { message:"model_failed" }
+    }
+    let err=field(message,"errorMessage")
+    if err!="" && matches(field(params,"QUOTA"),err) { fail Problem { message:"model_quota" } }
+    if err!="" || field(message,"stopReason")!="stop" { fail Problem { message:"model_failed" } }
+    let content=val(message,"content")
+    if content.is_str() { return text(content) }
+    let body=""
+    if content.is_array() {
+        for i in 0..content.len() {
+            let block=elem(content,i)
+            if field(block,"type")=="text" { body.push(field(block,"text")) }
+        }
+    }
+    body
+}
+fn read_turn(output:str,params:std.json.Value) -> str needs { Codec } fails { Problem } {
+    let ended=false
+    let messages=Vec.new<std.json.Value>()
+    let envelope=std.json.Value.Null
+    for line in output.split("\n") {
+        if line.trim()=="" { continue }
+        let event=parsed(line)
+        if ended || !event.is_object() { fail Problem { message:"model_failed" } }
+        if field(event,"type")=="agent_end" { ended=true; envelope=event.clone() }
+        if field(event,"type")=="message_end" && field(val(event,"message"),"role")=="assistant" { messages.push(val(event,"message")) }
+    }
+    if !ended || messages.is_empty() { fail Problem { message:"model_failed" } }
+    let body=""
+    for m in messages { body=m4_text(m,params)? }
+    let history=val(envelope,"messages")
+    if val(envelope,"isTerminal").encode()!="true" || !history.is_array() || history.len()==0 { fail Problem { message:"model_failed" } }
+    if m4_text(elem(history,history.len()-1),params)?!=body || body.trim()=="" { fail Problem { message:"model_failed" } }
+    body
+}
+fn strip_thoughts(reply:str) -> str needs { Codec } {
+    let h=Codec.compile("(?is)<think>.*?</think>")
+    defer Codec.close_re(h)
+    let out=""
+    let at=0u64
+    let a=0u64
+    let b=0u64
+    while at<reply.len() && Codec.search(h,reply,at,mut a,mut b)>=0 { out.push(piece(reply,at,a)); at=b }
+    out.push(after(reply,at))
+    let body=out.trim()
+    let ticks="\x60\x60\x60"
+    if body.starts_with(ticks) && body.ends_with(ticks) && body.contains("\n") && matches("^${ticks}[\\w-]*\\n",body) {
+        return piece(body,locate(body,"\n")+1,body.len()-3).trim()
+    }
+    body
+}
+fn layout_body(reply:str,template:std.json.Value,groups:Vec<Paragraph>) -> str fails { Problem } {
+    let i=locate(reply,"{")
+    if i==reply.len() { fail Problem { message:"not_json" } }
+    let plan=parsed(piece(reply,i,token_end(reply,i)))
+    if !plan.is_object() { fail Problem { message:"not_json" } }
+    let rows=val(plan,"sections")
+    if !rows.is_array() { fail Problem { message:"bad_shape" } }
+    let sections=val(template,"sections")
+    let ids=Set.new<str>()
+    for n in 0..sections.len() { let _=ids.insert(field(elem(sections,n),"id")) }
+    let leads=val(template,"leads")
+    let present=Map.new<str,std.json.Value>()
+    let used=Set.new<str>()
+    let lookup=Map.new<str,u64>()
+    for n in 0..groups.len() { lookup.insert(groups[n].id.clone(),n) }
+    for n in 0..rows.len() {
+        let section=elem(rows,n)
+        let id=field(section,"id")
+        let items=val(section,"items")
+        let lead=field(section,"lead")
+        if !val(section,"id").is_str() || !items.is_array() ||
+            (section.get_view("lead").is_some() && !val(section,"lead").is_str()) { fail Problem { message:"bad_shape" } }
+        for j in 0..items.len() { if !elem(items,j).is_str() { fail Problem { message:"bad_shape" } } }
+        if !ids.contains(id) { fail Problem { message:"unknown_section" } }
+        if present.contains(id) { fail Problem { message:"duplicate_section" } }
+        for key in strings(items) {
+            if !lookup.contains(key) { fail Problem { message:"unknown_group" } }
+            if !used.insert(key.clone()) { fail Problem { message:"duplicate_group" } }
+        }
+        if lead!="" && leads.get_view(lead).is_none() { fail Problem { message:"bad_lead" } }
+        present.insert(id,section)
+    }
+    for g in groups { if g.required && !used.contains(g.id) { fail Problem { message:"missing_group" } } }
+    let lines=Vec.new<str>()
+    lines.push(field(template,"title"))
+    for n in 0..sections.len() {
+        let sec=elem(sections,n)
+        let chosen=present.lookup(field(sec,"id")) ?? std.json.Value.Null
+        lines.push("")
+        lines.push("${field(sec,"label")}:")
+        let lead=field(chosen,"lead")
+        if lead!="" { lines.push(field(leads,lead)) }
+        let items=strings(val(chosen,"items"))
+        if items.is_empty() && lead=="" { lines.push("(không có)") }
+        for key in items {
+            let idx=lookup.lookup(key) ?? groups.len()
+            if idx>=groups.len() { fail Problem { message:"unknown_group" } }
+            let g=groups[idx].clone()
+            lines.push("- ${g.lines[0]}")
+            for j in 1..g.lines.len() { lines.push("  ${g.lines[j]}") }
+        }
+    }
+    std.text.join(lines,"\n")
+}

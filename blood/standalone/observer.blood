@@ -1,0 +1,98 @@
+namespace conductor
+
+fn journal_rows(path:str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { Problem } {
+    let rows=Vec.new<std.json.Value>()
+    if !kind_of(path,.File) && !kind_of(path,.Dir) { return rows }
+    for line in read(path)?.split("\n") {
+        let v=parsed(line)
+        if v.is_object() { rows.push(v) }
+    }
+    rows
+}
+fn observed_at(ns:i64) -> str {
+    let ts=std.time.Timestamp { ns }
+    let stamp=piece(std.time.format_datetime_utc(std.time.utc(ts)),0,19)
+    let rem=ns%1000000000/1000
+    if rem==0 { return "${stamp}+00:00" }
+    let micros="${1000000+rem}"
+    "${stamp}.${after(micros,1)}+00:00"
+}
+fn candidate_line(id:str, s:Session) -> str {
+    let ns="${s.ns}"
+    let row=object(["run_id",q(id),"ts",q(observed_at(s.ns)),"start_ns",ns.clone(),"end_ns",ns,
+        "harness",q(s.harness),"bot",q(s.bot),"run_status",q("unknown"),"outcome",q("pending"),
+        "duration_s","null","company",q("unknown"),"item","null","dispatch","null","task",q("unknown"),
+        "role",q("unknown"),"model_requested",q(""),"model_actual",q(""),"provider",q(""),"attempt","1",
+        "flags",array([q("unwrapped_session"),q("session_mtime")])])
+    compact(parsed(row))
+}
+fn scan_cli(args:Vec<str>) -> Reply needs { std.sys.Fs,std.sys.Env,std.sys.Clock,Codec } {
+    let c=parse_cli("observer-scan",args,[],[],["--seen","--ledger","--omp-sessions","--claude-projects","--bot-root"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let end=std.time.wall_ns()
+    try {
+        let snapshot=inventory_snapshot(c,end)?
+        let found=snapshot.sessions.clone()
+        let done=snapshot.done.clone()
+        found.ids.sort()
+        let out=""
+        for id in found.ids {
+            if !done.contains(id) && found.rows.lookup(id) is .Some(s) { out.push("${candidate_line(id,s)}\n") }
+        }
+        Reply { code:0,out }
+    } catch { Problem { message } => Reply { code:2,err:"observer-scan: cannot inventory sessions: $message\n" } }
+}
+
+struct Observation {
+    sessions:Inventory, done:Set<str>, journal_ids:Vec<str>, agents:Map<str,str>,
+    stamps:Map<str,i64>,ledgered:Set<str>,present:bool
+}
+fn inventory_snapshot(c:Cli,end:i64) -> Observation needs { std.sys.Fs,std.sys.Env,Codec } fails { Problem } {
+    let home=home_dir()
+    let journal=with_default(c,"--seen",setting("CONDUCTOR_OBSERVER_SEEN","$home/.conductor/observer-seen.jsonl"))
+    let ledger=with_default(c,"--ledger",setting("ORCA_LEDGER","$home/.conductor/orca-ledger.jsonl"))
+    let omp=with_default(c,"--omp-sessions","${setting("PI_CODING_AGENT_DIR","$home/.omp/agent")}/sessions")
+    let claude=with_default(c,"--claude-projects","${setting("CLAUDE_CONFIG_DIR","$home/.claude")}/projects")
+    let done=Set.new<str>()
+    let journal_ids=Vec.new<str>()
+    let agents=Map.new<str,str>()
+    let stamps=Map.new<str,i64>()
+    let ledgered=Set.new<str>()
+    for row in journal_rows(journal)? {
+        if val(row,"run_id").is_str() && val(row,"bot").is_str() && type_name(val(row,"start_ns"))=="int" {
+            let id=field(row,"run_id")
+            if done.insert(id.clone()) { journal_ids.push(id.clone()) }
+            agents.insert(id.clone(),field(row,"bot"))
+            stamps.insert(id,val(row,"start_ns").as_i64() ?? 0)
+        }
+    }
+    let roots=BotRoots { paths:[],bots:Map.new<str,str>() }
+    let base="$home/.orca/bots"
+    for e in inventory_entries(base) {
+        let path="$base/${e.name}"
+        if owner_token(e.name) && kind_of(path,.Dir) { put_root(mut roots,path,e.name) }
+    }
+    let placements=Set.new<str>()
+    for row in journal_rows(ledger)? {
+        if event_kind(row)=="run" && val(row,"run_id").is_str() {
+            let _=done.insert(field(row,"run_id"))
+            let _=ledgered.insert(field(row,"run_id"))
+        }
+        if !opening(row) || event_kind(row)!="update" { continue }
+        let raw=field(row,"worktree_path")
+        if !raw.starts_with("/") { continue }
+        let path=std.path.normalize(raw)
+        let bot=field(row,"bot")
+        let first=placements.insert(path.clone())
+        let owner=if first && yes(val(row,"worktree_created")) && owner_token(bot) { bot.clone() } else { "unknown" }
+        put_root(mut roots,path,owner)
+    }
+    for raw in c.roots {
+        let n=locate(raw,"=")
+        put_root(mut roots,std.path.normalize(after(raw,n+1)),piece(raw,0,n))
+    }
+    let found=Inventory { ids:[],rows:Map.new<str,Session>() }
+    discover_sessions(mut found,"omp",omp,inventory_owners(roots,home,"omp"),end)?
+    discover_sessions(mut found,"claude",claude,inventory_owners(roots,home,"claude"),end)?
+    Observation { sessions:found,done,journal_ids,agents,stamps,ledgered,present:kind_of(journal,.File) }
+}

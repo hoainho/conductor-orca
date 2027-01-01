@@ -1,0 +1,95 @@
+namespace conductor
+
+struct RunUsage {
+    model:str="",provider:str="",account:str="null",reason:str="",credential:str="",
+    switches:u64=0,counts:Vec<str> =[],totals:Map<str,u64>
+}
+fn model_token(m:str) -> bool needs { Codec } {
+    matches("^@?[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,63}\\z",m)
+}
+fn run_transcripts(command:Vec<str>,claude:bool,id:str) -> Vec<str> needs { std.sys.Fs,std.sys.Env } {
+    let home=home_dir()
+    let dirs=Vec.new<str>()
+    if !claude {
+        for i in 0..command.len()-1 {
+            let arg=command[i].clone()
+            if arg=="--" { break }
+            if arg=="--session-dir" || arg.starts_with("--session-dir=") {
+                let dir=if arg=="--session-dir" { command[i+1].clone() } else { after(arg,14) }
+                if dir!="" { dirs.push(dir) }
+                break
+            }
+        }
+    }
+    if dirs.is_empty() {
+        let root=if claude { "${setting("CLAUDE_CONFIG_DIR","$home/.claude")}/projects" }
+                 else { "${setting("PI_CODING_AGENT_DIR","$home/.omp/agent")}/sessions" }
+        for d in inventory_entries(root) { dirs.push("$root/${d.name}") }
+    }
+    let paths=Vec.new<str>()
+    for dir in dirs {
+        for e in inventory_entries(dir) {
+            if if claude { e.name=="$id.jsonl" } else { e.name.ends_with("$id.jsonl") } {
+                paths.push("$dir/${e.name}")
+            }
+        }
+    }
+    paths
+}
+fn add_usage(mut s:RunUsage,m:std.json.Value,claude:bool,account:str) needs { Codec } {
+    let model=field(m,"model")
+    let p=field(m,"provider")
+    let provider=if claude { "anthropic" } else if matches("^[a-z][a-z0-9_.-]{0,31}\\z",p) { p.clone() } else { "" }
+    let slot=val(m,"credentialId")
+    let numeric_slot=type_name(slot)=="int" && num(slot)>=0.0 && !claude
+    let actual=if numeric_slot { q(slot.encode()) } else { nullable(account) }
+    if s.model!="" && (s.model!=model || s.provider!=provider || s.account!=actual) { s.switches+=1 }
+    s.model=model
+    s.provider=provider
+    s.account=actual
+    s.credential=""
+    s.reason=""
+    if s.provider=="devin" && field(m,"stopReason")=="error" &&
+        matches("(?is)\\bfailed_precondition\\b.*\\bweekly usage quota (?:has been )?exhausted\\b",field(m,"errorMessage")) {
+        s.reason="weekly_exhausted"
+        if numeric_slot && num(slot)>0.0 && num(slot)<9007199254740992.0 { s.credential=slot.encode() }
+    }
+    let names:Vec<str> =["input","output","cache_read","cache_write"]
+    let source:Vec<str> =if claude { ["input_tokens","output_tokens","cache_read_input_tokens","cache_creation_input_tokens"] }
+                       else { ["input","output","cacheRead","cacheWrite"] }
+    for i in 0..4 {
+        let value=val(val(m,"usage"),source[i])
+        if type_name(value)!="int" || num(value)<0.0 || num(value)>=9007199254740992.0 { continue }
+        let k=names[i].clone()
+        let count=value.as_u64() ?? 0
+        if s.totals.lookup(k) is .Some(old) { count+=old } else { s.counts.push(k.clone()) }
+        s.totals.insert(k,count)
+    }
+}
+fn run_usage(paths:Vec<str>,claude:bool,account:str) -> RunUsage needs { Codec,std.sys.Fs } fails { Problem } {
+    let s=RunUsage { totals:Map.new<str,u64>() }
+    for path in paths {
+        let ids=Vec.new<str>()
+        let requests=Map.new<str,std.json.Value>()
+        for row in journal_rows(path)? {
+            let m=val(row,"message")
+            if field(row,"type")!=(if claude { "assistant" } else { "message" }) || (!claude && field(m,"role")!="assistant") || !model_token(field(m,"model")) { continue }
+            if claude && val(m,"id").is_str() {
+                let id=field(m,"id")
+                if !requests.contains(id) { ids.push(id.clone()) }
+                requests.insert(id,m)
+            } else { add_usage(mut s,m,claude,account) }
+        }
+        for id in ids { if requests.lookup(id) is .Some(m) { add_usage(mut s,m,claude,account) } }
+    }
+    s
+}
+fn run_summary(s:RunUsage) -> Vec<str> {
+    let pairs=Vec.new<str>()
+    for k in s.counts { if s.totals.lookup(k) is .Some(v) { pairs.push(k.clone()); pairs.push("$v") } }
+    let result:Vec<str> =["model_actual",q(s.model),"provider",q(s.provider),"account",s.account.clone(),
+        "tokens",if pairs.is_empty() { "null" } else { object(pairs) },"route_switches","${s.switches}"]
+    if s.reason!="" { result.push("reason"); result.push(q(s.reason)) }
+    if s.credential!="" { result.push("credential_id"); result.push(s.credential.clone()) }
+    result
+}

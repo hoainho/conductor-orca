@@ -1,0 +1,75 @@
+namespace conductor
+fn finding(flag:str,rule:str,reason:str,path:str) -> str {
+    let fields:Vec<str>=["flag",q(flag),"rule",q(rule),"reason",q(reason)]
+    if path!="" { fields.push("path");fields.push(q(path)) }
+    if flag=="unverifiable_command" { fields.push("decision");fields.push(q("ask")) }
+    object(fields)
+}
+fn guard_review(why:str) -> str { finding("unverifiable_command","danger-guard","NEEDS REVIEW (unverifiable_command): $why","") }
+fn guard_tamper(p:HookPaths,path:str,rel:str) -> bool {
+    (path!="" && (path==p.runfile || path==p.scopefile)) || rel.starts_with(".claude/settings") || rel.starts_with(".claude/hooks/") ||
+        rel.starts_with(".claude/conductor-guard") || rel==".git/config" || rel.starts_with(".git/hooks/")
+}
+fn guard_weaken(path:str,why:str) -> str {
+    finding("test_weakening","test-guard",guard_format(notice_weaken(),[why.clone(),path.clone()]),path)
+}
+fn guard_limit(p:HookPaths,path:str,rel:str) -> str {
+    let name=if rel=="" { path.clone() } else { rel.clone() }
+    if p.error!="" { return finding("file_out_of_scope","scope-guard","BLOCKED (file_out_of_scope): ${p.error}",name) }
+    if p.patterns.is_empty() { return "" }
+    if rel=="" { for root in p.extra { if inside(path,root) { return "" } } }
+    else if covered(make_scope(p.patterns),rel) { return "" }
+    let why=if rel=="" { "outside the task worktree" } else { "not in this task's files_in_scope" }
+    let allowed=std.text.join(p.patterns.slice(0,std.num.min<u64>(12,p.patterns.len())),", ")
+    if p.patterns.len()>12 { allowed.push(" ...") }
+    finding("file_out_of_scope","scope-guard",guard_format(notice_scope(),[name.clone(),why,allowed]),name)
+}
+fn guard_existing(path:str,limit:u64) -> Option<str> needs { std.sys.Fs } {
+    try {
+        let info=std.sys.Fs.lstat(path)?
+        if info.kind!=.File || info.len>limit { return .None }
+        let raw=std.sys.Fs.read(path)?
+        .Some(std.text.from_utf8_lossy(raw).replace("\r\n","\n").replace("\r","\n"))
+    } catch { std.sys.IoError { .. }=>.None }
+}
+fn guard_edit(tool:str,input:std.json.Value,p:HookPaths) -> Vec<str> needs { Codec,std.sys.Env,std.sys.Fs,std.os.Libc } fails { Problem } {
+    let target=field(input,if tool=="NotebookEdit" { "notebook_path" } else { "file_path" })
+    if target=="" { return [] }
+    let path=guard_real(p.cwd,target)?
+    let rel=guard_rel(p,path)
+    let name=if rel=="" { path.clone() } else { rel.clone() }
+    if guard_tamper(p,path,rel) { return [finding("guard_tamper","scope-guard",notice_tamper().replace("%s",name),name)] }
+    if guard_runpath(p,path,"write") { return [] }
+    let out=Vec.new<str>()
+    let limit=guard_limit(p,path,rel)
+    if limit!="" { out.push(limit) }
+    if rel=="" || tool=="NotebookEdit" { return out }
+    let existed=true
+    let old=field(input,"old_string")
+    let new=field(input,"new_string")
+    if tool=="Write" {
+        let prior=guard_existing(path,2097152)
+        existed=prior.is_some()
+        old=prior ?? ""
+        new=field(input,"content")
+    } else if tool=="MultiEdit" {
+        let edits=val(input,"edits")
+        let before=Vec.new<str>()
+        let later=Vec.new<str>()
+        for i in 0..edits.len() {
+            let edit=elem(edits,i)
+            if edit.is_object() { before.push(field(edit,"old_string"));later.push(field(edit,"new_string")) }
+        }
+        old=std.text.join(before,"\n");new=std.text.join(later,"\n")
+    }
+    if existed && old!=new && matches(guard_snapshot_re(),rel) {
+        out.push(guard_weaken(rel,"editing an existing snapshot file by hand rewrites the expected output"))
+        return out
+    }
+    let reasons=guard_change(rel,old,new)?
+    if !reasons.is_empty() {
+        let msg=std.text.join(reasons,"; ")
+        out.push(guard_weaken(rel,"I${after(msg,1)}"))
+    }
+    unique(out)
+}

@@ -1,0 +1,153 @@
+namespace conductor
+fn sweep_lenders(trees:Vec<SweepTree>,access:GitAccess,mut blind:bool) -> Vec<str> needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem } {
+    let state=disk_key(access.state)?
+    let lenders=Vec.new<str>()
+    for tree in trees {
+        for root in tree.stores {
+            let origin=sweep_unit(state,disk_key(root)?)
+            try {
+                for alt in sweep_alternates(root,true)? {
+                    let path=disk_key(alt)?
+                    if inside(path,state) && !inside(path,origin) { lenders.push(sweep_unit(state,path)) }
+                }
+            } catch { Problem { .. }=>blind=true }
+        }
+    }
+    unique_sorted(lenders)
+}
+fn sweep_order(rows:Vec<std.json.Value>) -> Vec<u64> {
+    let order=Vec.new<u64>()
+    for i in 0..rows.len() {
+        let kind=field(rows[i],"kind")
+        if kind=="" || val(rows[i],"reasons").len()>0 { continue }
+        let hook=kind=="hook-state"
+        let size=num(val(rows[i],"allocated_bytes"))
+        let next=Vec.new<u64>()
+        let inserted=false
+        for j in order {
+            let other=field(rows[j],"kind")=="hook-state"
+            if !inserted && ((hook && !other) || (hook==other && size>num(val(rows[j],"allocated_bytes")))) { next.push(i);inserted=true }
+            next.push(j)
+        }
+        if !inserted { next.push(i) }
+        order=next
+    }
+    order
+}
+fn sweep_units(s:Storage,root:std.os.DirFd,mut r:SweepReport) needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Random } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let policy=retention(r.config)?
+    if !policy.approved { r.refused.push("owner approval required") }
+    let dest=absolute(r.destination)
+    if sweep_lexists(dest)? {
+        r.previous=parse_json(sweep_read(dest)?)?
+        if !r.previous.is_object() { fail Problem { message:"invalid previous report" } }
+        if route_truth(val(r.previous,"generated_at")) {
+            let stamp=val(r.previous,"generated_at")
+            if !stamp.is_str() { fail Problem { message:"invalid Orca/report timestamp" } }
+            let now=r.now/1000
+            let previous=session_us(text(stamp))
+            if previous<0 { fail Problem { message:"Invalid isoformat string: ${repr(text(stamp))}" } }
+            if now<previous || now-previous>691200000000 { r.refused.push("previous sweep older than 8 days or clock reversed") }
+        }
+    }
+    let obs=sweep_observe(s,mut r)
+    let apply=r.apply && r.refused.is_empty()
+    let pending=sweep_pending(root,r.state,false,obs.ps)?
+    let current=sweep_targets(root,r.state)?
+    let units=Vec.new<str>()
+    for path in current { if parent_dir(path)!=r.state { units.push(path.clone()) } }
+    for row in pending.rows { if field(row,"source").contains("/") { units.push("${r.state}/${field(row,"source")}") } }
+    let approved=try { sweep_approvals(r.approval,units)? } catch { Problem { message }=>{
+        r.errors.push("approval file: $message");r.refused.push("invalid approval file");apply=false;Map.new<str,Drop>()
+    } }
+    let stage=if apply { sweep_pending(root,r.state,true,obs.ps)? } else { pending.clone() }
+    r.leftovers=stage.rows.clone()
+    let conflicts=Vec.new<str>()
+    for row in stage.rows { if field(row,"source")!="" { conflicts.push("${r.state}/${field(row,"source")}") } }
+    let trees=Vec.new<SweepTree>()
+    let visible=Vec.new<str>()
+    let blind=false
+    for path in unique_sorted(union_keys(current,stage.restored)) {
+        for retry in 0u64..2u64 {
+            try {
+                let (tree,row)=sweep_scan_unit(path,policy,obs,r,approved,apply)?
+                if conflicts.contains(path) { sweep_reason(mut row,"stage-conflict") }
+                else if stage.restored.contains(path) { sweep_reason(mut row,"recovered-stage") }
+                if visible_git(tree,row) { visible.push(path.clone()) }
+                trees.push(tree)
+                r.entries.push(row)
+            } catch {
+                Problem { message }=>{ if retry==0 && message=="unit changed during inventory" { continue };blind=true;r.errors.push("$path: $message") },
+                std.os.Errno { code }=>{ if retry==0 && (code==std.os.ENOENT || code==std.os.ENOTDIR) { continue };blind=true;r.errors.push("$path: ${disk_errno(code,sweep_leaf(path))}") }
+            }
+            break
+        }
+    }
+    let access=GitAccess { state:r.state.clone(),visible:visible.clone(),policy:policy.clone() }
+    let inspect= !r.metadata && !visible.is_empty()
+    let durable=if inspect { sweep_durable(s,access) } else { empty_durable() }
+    r.unavailable=unique_sorted(durable.unavailable)
+    let lenders=if inspect { sweep_lenders(trees,access,mut blind)? } else { Vec.new<str>() }
+    for i in 0..trees.len() {
+        let row=r.entries[i].clone()
+        let _=sweep_evidence(s,trees[i],mut row,durable,access,r.metadata)
+        let path=field(row,"path")
+        if inspect && (!trees[i].stores.is_empty() || !trees[i].markers.is_empty() || apply && field(row,"kind")!="") {
+            let reason=if lenders.contains(disk_key(path)?) { "git-lends-objects" } else if blind && visible.contains(path) { "git-lending-unverified" } else { "" }
+            if reason!="" { sweep_reason(mut row,reason);git_issue(mut row,reason) }
+        }
+        r.entries[i]=row
+    }
+    if !apply { return }
+    let auth=Authority { policy,approved,units,access }
+    let order=sweep_order(r.entries)
+    for index in 0..order.len() {
+        if !r.refused.is_empty() { break }
+        if std.sys.Clock.now()-r.start>=1800000000000 { r.deferred=order.len()-index;break }
+        let i=order[index]
+        let row=r.entries[i].clone()
+        let path=field(row,"path")
+        try {
+            let reasons=sweep_apply_unit(s,root,trees[i],auth,mut row,mut r)?
+            set_field(mut row,"reasons",std.json.encode(reasons))
+        } catch {
+            std.os.Errno { code } if code==35=>sweep_reason(mut row,"hook-lock-busy"),
+            Problem { message } if message=="git-shallow-unpushed"=>{ set_field(mut row,"git_reason",q(message));sweep_reason(mut row,message) },
+            Problem { message }=>{ sweep_reason(mut row,"apply-error");r.errors.push("$path: $message") },
+            std.os.Errno { code }=>{ sweep_reason(mut row,"apply-error");r.errors.push("$path: ${disk_errno(code,"")}") },
+            std.sys.IoError { kind,path:target }=>{ sweep_reason(mut row,"apply-error");r.errors.push("$path: ${run_io_message(kind,target)}") }
+        }
+        r.entries[i]=row
+    }
+    r.leftovers=sweep_pending(root,r.state,false,obs.ps)?.rows.clone()
+}
+fn sweep_locked(s:Storage,mut r:SweepReport) needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Random } fails { Problem,std.os.Errno,std.sys.IoError } {
+    if r.apply { disk_mkdir(r.state)? }
+    let dir=std.os.DirFd.open_dir_nofollow(r.state)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let lock=try { disk_lock(dir,r.apply)? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT && !r.apply=>return sweep_units(s,dir,mut r)?,_=>?
+    }
+    defer std.os.close_quiet(move lock)
+    sweep_units(s,dir,mut r)?
+}
+fn sweep_start(c:Cli) -> Reply needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Random } {
+    let s=disk_local()
+    for pair in ["GIT_CONFIG_NOSYSTEM=1","GIT_CONFIG_GLOBAL=/dev/null","GIT_NO_REPLACE_OBJECTS=1","GIT_ATTR_NOSYSTEM=1"] { s.env.push(pair.clone()) }
+    let state="${s.home}/.conductor"
+    let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return Reply { code:1,err:"cannot locate toolkit\n" } }
+    let r=SweepReport { apply:c.opts.contains("--apply"),metadata:c.opts.contains("--metadata-only"),state:state.clone(),approved_ref:optional_arg(c,"--approved-ref"),
+        config:absolute(with_default(c,"--retention","$root/config/retention.json")),approval:if c.opts.contains("--approve-file") { absolute(opt(c,"--approve-file")) } else { "" },
+        destination:with_default(c,"--report","$state/storage-report.json"),start:std.sys.Clock.now(),now:std.time.wall_ns() }
+    try { sweep_locked(s,mut r)? } catch {
+        Problem { message }=>r.errors.push(message.clone()),
+        std.os.Errno { code }=>r.errors.push(disk_errno(code,if code==35 { "" } else { r.state.clone() })),
+        std.sys.IoError { kind,path }=>r.errors.push(run_io_message(kind,path))
+    }
+    let doc=sweep_report(mut r)
+    try { sweep_atomic(absolute(r.destination),doc)? } catch {
+        Problem { message }=>r.errors.push("report: $message"),
+        std.os.Errno { code }=>r.errors.push("report: ${disk_errno(code,r.destination)}")
+    }
+    sweep_output(r,doc)
+}

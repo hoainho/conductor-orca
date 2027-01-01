@@ -1,0 +1,170 @@
+namespace conductor
+
+fn model_part(s:str) -> str {
+    let bare=s.split(",")[0].split(":")[0].clone()
+    if bare.contains("/") { after(bare,locate(bare,"/")+1) } else { bare }
+}
+fn route_family(selector:str,models:std.json.Value) -> str needs { Codec } {
+    if selector=="" { return "" }
+    let part=model_part(selector)
+    for key in keys(models) {
+        let row=val(models,key)
+        if part==key || part==model_part(field(row,"native")) { return field(row,"family") }
+    }
+    for key in keys(models) {
+        let row=val(models,key)
+        if field(row,"devin")!="" && part==model_part(field(row,"devin")) { return field(row,"family") }
+    }
+    for name in ["claude","gpt","minimax"] { if std.text.lower(part).starts_with(name) { return name.clone() } }
+    ""
+}
+fn route_limit(sel:str,rules:std.json.Value) -> i64 {
+    let part=model_part(sel)
+    let models=val(rules,"models")
+    let key=if models.get_view(part).is_some() { part.clone() } else { "" }
+    let order:Vec<str>=if provider(sel)=="devin" { ["devin","native"] } else { ["native","devin"] }
+    for lane in order {
+        if key!="" { break }
+        for name in keys(models) {
+            let model=field(val(models,name),lane)
+            if model!="" && model_part(model)==part { key=name.clone(); break }
+        }
+    }
+    let model=val(val(models,key),"context").as_i64() ?? 1000000000
+    let pool=val(val(val(rules,"pools"),provider(sel)),"context_limit").as_i64() ?? 1000000000
+    std.num.min<i64>(model,pool)
+}
+fn model_chain(key:str,rules:std.json.Value,level:str,tokens:i64) -> Vec<str> {
+    let models=val(rules,"models")
+    let m=val(models,key)
+    let chain=Vec.new<str>()
+    let routes=Vec.new<str>()
+    routes.push(field(m,"native"))
+    for k in strings(val(m,"alternates")) { routes.push(field(val(models,k),"native")) }
+    if field(m,"devin")!="" { routes.push(field(m,"devin")) }
+    for base in routes {
+        let sel="$base:$level"
+        if tokens<=route_limit(sel,rules) { chain.push(sel) }
+    }
+    unique(chain)
+}
+fn intersects(tags:Vec<str>,wanted:Vec<str>) -> bool {
+    for tag in tags { if wanted.contains(tag) { return true } }
+    false
+}
+fn task_count(task:std.json.Value,key:str) -> i64 fails { Problem } {
+    let n=val(task,key)
+    if n.is_null() || n.encode()=="false" || n.encode()=="\"\"" { return 0 }
+    if n.encode()=="true" { return 1 }
+    if n.is_number() { return num(n).to_i64() }
+    try { std.num.parse_i64(text(n).trim())? } catch { _=>fail Problem { message:"invalid literal for int() with base 10: ${py(n)}" } }
+}
+struct TableRoute {
+    key:str,selector:str,chain:Vec<str>,reviewer:str="",flags:Vec<str>,reasons:Vec<str>,
+    context:i64,level:str,independent:bool,writer:str,options:std.json.Value
+}
+fn table_route(task:std.json.Value,rules:std.json.Value) -> TableRoute needs { Codec } fails { Problem } {
+    let role=field(task,"role")
+    let roles=val(rules,"roles")
+    let options=val(val(roles,role),"options")
+    let models=val(rules,"models")
+    if !options.is_object() || options.len()==0 {
+        let list=keys(roles)
+        list.sort()
+        fail Problem { message:"unknown role ${py(val(task,"role"))} (routing table has ${std.text.join(list,", ")})" }
+    }
+    let tier=if field(task,"tier")=="" { "M" } else { std.text.upper(field(task,"tier")) }
+    let tags=strings(val(task,"tags"))
+    let context=task_count(task,"context_tokens")?
+    let count=task_count(task,"send_backs")?
+    let secondary=val(val(val(rules,"pools"),field(rules,"fallback_pool")),"context_limit").as_i64() ?? 0
+    let independent=strings(val(rules,"independent_roles")).contains(role)
+    let writer=if independent { route_family(field(task,"writer_model"),models) } else { "" }
+    let reasons=Vec.new<str>()
+    let flags=Vec.new<str>()
+    let level=field(task,"level")
+    if level=="" { level=field(rules,"default_level") }
+    if level=="" { level="high" }
+    let reviewer=""
+    let key=keys(options)[0].clone()
+    if role=="plan" {
+        let why=Vec.new<str>()
+        for tag in ["ambiguous","architecture","multi_service","new_design"] { if tags.contains(tag) { why.push(tag.clone()) } }
+        if tier=="L" { why.push("L tier") }
+        if context>secondary { why.push("context $context > $secondary") }
+        if why.is_empty() {
+            key="gpt-6.3-astra"
+            reasons.push("plan: scoped $tier change")
+        } else {
+            key="claude-fable-5-2"
+            reasons.push("plan: ${std.text.join(why,", ")}")
+            if tier=="L" { reviewer="${field(val(models,field(val(roles,"plan"),"l_tier_plan_reviewer")),"native")}:$level" }
+        }
+    } else if role=="implement" {
+        if count>=2 || tags.contains("cross_module_refactor") || (tier=="L" && intersects(tags,["ambiguous","hard"])) {
+            key="claude-opus-5-6"
+            reasons.push("implement: hard/ambiguous L, cross-module refactor or sent back twice")
+        } else if context>secondary || intersects(tags,["clear_spec","tests_oracle","backend","algorithm","bugfix"]) {
+            key="gpt-6.2-sol"
+            reasons.push("implement: clear spec/tests/backend/algorithm/bugfix or large context")
+        } else if tier=="S" || intersects(tags,["ui","docs","routine","many_small_files"]) {
+            key="claude-sonnet-5-6"
+            reasons.push("implement: routine $tier, UI or docs")
+        } else {
+            key="gpt-6.2-sol"
+            reasons.push("implement: $tier tier default")
+        }
+    } else if independent {
+        if writer=="" {
+            flags.push("writer_unknown")
+            flags.push("cross_family_impossible")
+            reasons.push("writer model unknown: cannot prove the reviewer is another model family")
+        } else {
+            for option in keys(options) {
+                if field(val(models,option),"family")!=writer {
+                    key=option.clone()
+                    reasons.push("writer family $writer, reviewer $key is another family")
+                    break
+                }
+            }
+            if reasons.is_empty() {
+                flags.push("cross_family_impossible")
+                reasons.push("no option outside writer family $writer")
+            }
+        }
+    } else { reasons.push("$role: single table entry") }
+    if field(rules,"forced_model")!="" { key=field(rules,"forced_model"); reasons.push("$role: GPT is out for the week") }
+    if options.get_view(key).is_none() { fail Problem { message:"routing table for $role has no option $key" } }
+    let model=val(models,key)
+    let pool=field(val(rules,"native_pool"),field(model,"family"))
+    let max_pool=val(val(val(rules,"pools"),pool),"context_limit").as_i64() ?? 0
+    let limit=std.num.min<i64>(max_pool,val(model,"context").as_i64() ?? 1000000000)
+    if count>=2 { flags.push("sent_back_twice") }
+    if context>limit { flags.push("context_over_model_limit"); flags.push("needs_split") }
+    if context>secondary { flags.push("context_over_devin_limit") }
+    if route_truth(val(task,"high_risk")) || intersects(tags,strings(val(rules,"high_risk_tags"))) { flags.push("high_risk") }
+    let selector="${field(model,"native")}:$level"
+    let chain=model_chain(key,rules,level,context)
+    if role=="chore" && chain.len()<model_chain(key,rules,level,0).len() { flags.push("context_over_devin_limit") }
+    TableRoute { key,selector,chain,reviewer,flags:unique(flags),reasons,context,level,independent,writer,options }
+}
+fn fit_route(mut route:TableRoute,rules:std.json.Value,waiver:bool) {
+    let models=val(rules,"models")
+    for pass in 0..2 {
+        if pass==1 && !waiver { break }
+        for key in keys(route.options) {
+            let m=val(models,key)
+            if route.independent && (field(m,"family")==route.writer)!=(pass==1) { continue }
+            let sel="${field(m,"native")}:${route.level}"
+            if route_limit(sel,rules)<route.context { continue }
+            route.selector=sel
+            route.key=key.clone()
+            route.chain=model_chain(key,rules,route.level,route.context)
+            let keep=Vec.new<str>()
+            for flag in route.flags { if flag!="needs_split" && flag!="context_over_model_limit" { keep.push(flag.clone()) } }
+            route.flags=keep
+            route.reasons.push("$key fits ${route.context} context tokens")
+            return
+        }
+    }
+}

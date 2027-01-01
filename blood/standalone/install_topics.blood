@@ -1,0 +1,59 @@
+namespace conductor
+
+// Only the model and the normalization profile are public. User text and
+// arbitrary tokens never become a fallback document.
+fn index_profile() -> str { "apple-lexical-en1-vi-hf1" }
+fn index_vi(s:str) -> bool needs { Codec } {
+    matches("[ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]",s)
+}
+fn index_translate(s:str) -> str needs { Codec } fails { Missing } {
+    let buffer=Vec.filled<u8>(1024,0)
+    let n=Codec.translate(s,mut buffer)
+    if n==0 { fail Missing { reason:"Vietnamese requires installed Apple high-fidelity Vietnamese to English translation on macOS 26.4 or later. Check local language availability and retry. Nothing is downloaded." } }
+    std.text.from_utf8_lossy(buffer[..n])
+}
+// The label stays in the user's language. The keywords have already been
+// translated, tagged and restricted to the installed English lexicon.
+fn index_normalize(s:str) -> str needs { Codec } fails { Missing } {
+    if s.starts_with("Chủ đề (EN) · ") { return after(s,"Chủ đề (EN) · ".len()).split(". ")[0].clone() }
+    if s.starts_with("Keywords · ") { return after(s,"Keywords · ".len()).split(". ")[0].clone() }
+    if index_vi(s) { return index_translate(s)? }
+    s.clone()
+}
+fn index_sensitive(s:str) -> bool needs { Codec } {
+    matches("(?i)(passw|passphrase|private|secret|credential|token|bearer|cookie|api.?key|access.?key|confidential|personal|medical record|social security|mnemonic|attachment|transcript|log output|source code|bảo mật cá nhân|mật khẩu|bí mật|khóa riêng|khóa truy cập|đăng nhập|tệp đính kèm)",s)
+}
+fn index_domain(v:std.json.Value) -> str needs { Codec } fails { Missing } {
+    let raw=field(v,"task").trim()
+    let fallback=index_task(v,false)
+    // Ignore identifiers, addresses, paths, commands, multiline text and
+    // non-prose. Process only a short task title on this device.
+    if raw.len()<4 || raw.len()>240 || !matches("^[A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ ,.-]+\\z",raw) ||
+        matches("[A-Z]{3}|[.][A-Za-z]|--|[A-Za-z]{23}",raw) || index_sensitive(raw) { return fallback }
+    let vi=index_vi(raw)
+    let text=if vi { index_translate(raw)? } else { raw.clone() }
+    if index_sensitive(text) || !matches("^[a-zA-Z ,.'-]+\\z",text) { return fallback }
+    let buffer=Vec.filled<u8>(8192,0)
+    let n=Codec.tag_words(text,mut buffer)
+    if n==0 { fail Missing { reason:"Offline English lexical model unavailable. Check locally installed language resources." } }
+    let words=Vec.new<str>()
+    for line in std.text.from_utf8_lossy(buffer[..n]).split("\n") {
+        let parts=line.split(" ")
+        if parts.len()!=3 { continue }
+        let term=parts[2]
+        if (parts[0]=="Noun" || parts[0]=="Verb" || parts[0]=="Adjective") && parts[1]=="1" &&
+            matches("^[a-z]{3,20}\\z",term) && !words.contains(term) && !index_sensitive(term) && words.len()<7 {
+            words.push(term.clone())
+        }
+    }
+    if words.is_empty() { return fallback }
+    let list=std.text.join(words,", ")
+    if vi {
+        let outcome=match field(v,"outcome") {
+            "accepted"=>"đã được chấp nhận","pending"=>"đang chờ","failed"=>"thất bại","abandoned"=>"đã dừng",_=>"cần sửa lại"
+        }
+        let label=if event_kind(v)=="update" { "Cập nhật" } else if event_kind(v)=="verdict" { "Kết quả" } else { "Công việc" }
+        return "Chủ đề (EN) · $list. $label $outcome."
+    }
+    "Keywords · $list. $fallback"
+}

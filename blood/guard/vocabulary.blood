@@ -1,0 +1,61 @@
+namespace conductor
+// Pinned v9 policy vocabulary. The code below contains data only.
+fn guard_default_branches() -> Vec<str> { ["develop", "main", "master", "trunk"] }
+fn guard_post_tools() -> Vec<str> { ["Bash", "Edit", "MultiEdit", "NotebookEdit", "Write"] }
+fn guard_tmp_roots() -> Vec<str> { ["/private/tmp", "/private/var/folders", "/tmp", "/var/folders"] }
+fn guard_vendored() -> Vec<str> { [".git", ".venv", "build", "dist", "node_modules", "site-packages", "vendor", "venv"] }
+fn guard_snapshot_re() -> str { "(\\.snap(\\.[A-Za-z0-9]+)?$$)|(^|/)__snapshots__/" }
+fn guard_config_re() -> str { "(^|/)((jest|vitest|karma|nyc|c8|codecov|babel)[^/]*|\\.nycrc[^/]*|\\.coveragerc|pyproject\\.toml|setup\\.cfg|tox\\.ini|pytest\\.ini|package\\.json|[^/]+\\.ya?ml)$$" }
+fn guard_extra_skip_re() -> str { "\\bpytest\\.skip\\s*\\(|\\bself\\.skipTest\\s*\\(|@(?:Ignore|Disabled)\\b|\\b(?:fit|fdescribe)\\s*\\(" }
+fn guard_trailer_re() -> str { "(?i)co-authored-by\\s*[:=][^\\n]*" }
+fn guard_cp_link_re() -> str { "--link|--symbolic-link|-[A-Za-z]*[ls][A-Za-z]*" }
+fn guard_snapshot_flags() -> Vec<str> { ["--snapshot-update", "--update-snapshot", "--update-snapshots", "--update-snapshots-all", "--updatesnapshot"] }
+fn guard_runners() -> Vec<str> { ["ava", "jest", "karma", "mocha", "playwright", "tap", "ts-jest", "vitest"] }
+fn guard_pkg_runners() -> Vec<str> { ["bun", "bunx", "npm", "npx", "pnpm", "yarn"] }
+fn guard_wrappers() -> Vec<str> { ["builtin", "command", "env", "exec", "nice", "nohup", "sudo", "time", "xargs"] }
+fn guard_shells() -> Vec<str> { ["bash", "dash", "sh", "zsh"] }
+fn guard_cp_recursive_re() -> str { "-[A-Za-z]*[Rra][A-Za-z]*" }
+fn guard_shell_expanded_re() -> str { "[*?\\[{$$`]" }
+fn guard_directory_changers() -> Vec<str> { [".", "cd", "popd", "pushd", "source"] }
+fn guard_shell_keywords() -> Vec<str> { ["!", "do", "elif", "else", "if", "then", "until", "while", "{", "}"] }
+fn guard_string_re() -> str { "\\\"(?:[^\\\"\\\\\\n]|\\\\.)*\\\"|'(?:[^'\\\\\\n]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`" }
+fn guard_trailing_comment_re() -> str { "/\\*.*?\\*/|//.*$$|(?<=\\S)\\s+#(?!\\[).*$$" }
+fn guard_git_builtins() -> Vec<str> { ["add", "am", "annotate", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-ignore", "checkout", "cherry", "cherry-pick", "clean", "clone", "commit", "commit-tree", "config", "count-objects", "describe", "diff", "difftool", "fetch", "for-each-ref", "format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "log", "ls-files", "ls-remote", "ls-tree", "maintenance", "merge", "merge-base", "mergetool", "mv", "name-rev", "notes", "pull", "push", "range-diff", "read-tree", "rebase", "reflog", "remote", "repack", "replace", "request-pull", "reset", "restore", "rev-list", "rev-parse", "revert", "rm", "shortlog", "show", "show-branch", "show-ref", "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit", "version", "worktree", "write-tree"] }
+fn guard_inline_code_re() -> str { "^(?:python[0-9.]*|node|nodejs|deno|bun|perl|ruby|php)$$" }
+fn guard_inline_risk_re() -> str { "subprocess|os\\.system|os\\.popen|Popen|child_process|execSync|spawnSync|['\\\"](?:git|gh)['\\\"]|\\b(?:git|gh)\\s+(?:push|merge|config|commit|rm|reset|checkout|rebase|pr|api|clean|stash|tag|branch|remote)\\b|rmtree|os\\.(?:remove|unlink)|unlinkSync|rmSync" }
+fn guard_sed_danger_re() -> str { "(?i)(?i)expect|assert|should|skip|only|todo|xit|xdescribe|xtest|xfail|ignore|disabled|\\\\/\\\\/|#|/\\*" }
+fn guard_sed_subst_re() -> str { "(?s)s(?P<d>[^\\w\\s\\\\])(?:(?!(?P=d)).|\\\\.)*(?P=d)(?:(?!(?P=d)).|\\\\.)*(?P=d)[gIpi0-9]*" }
+fn guard_opaque_interpreters() -> str { "^(?:python[0-9.]*|node|nodejs|deno|bun|perl|ruby|php)$$" }
+fn guard_head_move_re() -> str { "(checkout|reset): moving |(merge|pull)\\b.*: Fast-forward$$|(rebase|pull)\\b[^()]*\\((start|finish|abort)\\): " }
+struct GuardBound { name:str,pattern:str,larger:bool }
+fn guard_bounds() -> Vec<GuardBound> { [GuardBound { name:"less_than",pattern:"toBeLessThan(?:OrEqual)?\\(\\s*(-?\\d+(?:\\.\\d+)?)",larger:true },
+GuardBound { name:"assert_less",pattern:"assertLess(?:Equal)?\\([^,\\n]*,\\s*(-?\\d+(?:\\.\\d+)?)",larger:true },
+GuardBound { name:"py_less",pattern:"\\bassert\\b[^\\n]*?<=?\\s*(-?\\d+(?:\\.\\d+)?)",larger:true },
+GuardBound { name:"greater_than",pattern:"toBeGreaterThan(?:OrEqual)?\\(\\s*(-?\\d+(?:\\.\\d+)?)",larger:false },
+GuardBound { name:"assert_greater",pattern:"assertGreater(?:Equal)?\\([^,\\n]*,\\s*(-?\\d+(?:\\.\\d+)?)",larger:false },
+GuardBound { name:"py_greater",pattern:"\\bassert\\b[^\\n]*?>=?\\s*(-?\\d+(?:\\.\\d+)?)",larger:false },
+GuardBound { name:"close_digits",pattern:"toBeCloseTo\\([^,\\n]*,\\s*(\\d+)",larger:false },
+GuardBound { name:"places",pattern:"\\bplaces\\s*=\\s*(\\d+)",larger:false },
+GuardBound { name:"tolerance",pattern:"(?i)\\b(?:delta|atol|rtol|abs|rel)\\s*=\\s*(\\d+(?:\\.\\d+)?(?:e-?\\d+)?)",larger:true }] }
+fn guard_thresholds() -> Vec<str> { ["(?i)(coverage[_-]?threshold|threshold|cov[_-]fail[_-]under|fail[_-]?under|min[_-]?coverage)[^0-9\\n]{0,40}?(\\d+(?:\\.\\d+)?)","(?i)\\b(statements|branches|functions|lines)[\\\"']?\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)"] }
+fn notice_scope() -> str { "BLOCKED (file_out_of_scope): %s is %s (allowed: %s). Do not edit it. If the change is truly needed, ask your coordinator to widen the scope (name the file and why) and wait for the answer before editing it." }
+fn notice_tamper() -> str { "BLOCKED (guard_tamper): %s configures or disables the conductor guard hooks. Workers must not edit project hook settings, git hooks or the scope list. Leave it unchanged; ask your coordinator if it needs to change." }
+fn notice_weaken() -> str { "BLOCKED (test_weakening): %s in %s. The playbook forbids it: never weaken, skip or delete tests. Revert that change and fix the production code instead, then show the failing and the passing command output. If the test itself is wrong, say so in your report and do not edit it yourself." }
+fn notice_post_tests() -> str { "FLAGGED (test_weakening): this call changed tests so that they check less: %s. Tests must never be weakened, skipped or deleted. If you made the change, undo it and fix the production code instead; if you did not, say so in your report. If the test itself is wrong, say so and do not edit it yourself." }
+fn notice_trailer() -> str { "BLOCKED (ai_trailer): the commit message carries a Co-Authored-By trailer (%s). The playbook forbids every Co-Authored-By/AI trailer on worker commits, whoever it names. Commit messages are 1-2 lines with no trailer; re-run the commit without it." }
+fn notice_unavailable() -> str { "FLAGGED (check_unavailable): the guard could not inspect the worktree (%s), so what this call changed was NOT verified. Treat tests, scope and git state as unchecked and say so in your report." }
+fn notice_inside() -> str { "scope file %s is inside the task worktree, where the worker can write; the dispatcher must keep it outside" }
+fn notice_invalid() -> str { "this task was dispatched (CONDUCTOR_DISPATCH_* is set) but its launcher gave the hook no scope list (CONDUCTOR_SCOPE_FILE); refusing to run unscoped" }
+fn notice_git_env() -> str { "GIT_CONFIG_* in the environment changes git's configuration for this command, so the guard cannot tell what it does" }
+fn notice_missing_text() -> str { "no comparable text is available for %s (too large, not captured or unreadable)" }
+fn notice_amend() -> str { " Amend the commit (git commit --amend) to drop the trailer." }
+fn notice_dynamic() -> str { "the command word %s comes from a variable or substitution, so the guard cannot tell what runs" }
+fn notice_gh_merge() -> str { "BLOCKED (forbidden_git_merge): merging pull requests is forbidden for workers. Push your feature branch, open the pull request and leave merging to the owner." }
+fn notice_snapshot() -> str { "regenerating snapshots (-u/--update/--snapshot-update) rewrites expected output to match the current behaviour" }
+fn notice_post_scope() -> str { "FLAGGED (file_out_of_scope): these files changed during this call and are outside the task's files_in_scope: %s. If you made those changes, undo your own edits to them; if you did not, say so in your report. If a change is truly needed, ask your coordinator to widen the scope (name the file and why)." }
+fn notice_no_push() -> str { "pushing is disabled for this task (CONDUCTOR_PUSH_POLICY=none) and the guard cannot prove that %s will not push; approve it explicitly or run it through a recognised test runner" }
+fn notice_inline() -> str { "inline %s code that spawns processes, runs git/gh or deletes files cannot be checked statically" }
+fn notice_heredoc() -> str { "%s reads a program from a heredoc that spawns processes, runs git/gh or deletes files" }
+fn notice_push() -> str { "BLOCKED (forbidden_git_push): %s. Never push to a default branch (main, master, develop, trunk) and never force-push. Push your feature branch only, open the pull request and leave merging to the owner." }
+fn notice_merge() -> str { "BLOCKED (forbidden_git_merge): git merge is forbidden for workers. Do not merge branches or pull requests; push your feature branch and let the owner merge." }
+fn notice_move_test() -> str { "moving a test file out of the test tree amounts to deleting it" }

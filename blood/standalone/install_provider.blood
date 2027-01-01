@@ -1,0 +1,67 @@
+namespace conductor
+
+// Offline Ollama-compatible adapter for a dedicated local NanoBrain worker.
+// Zero extension to halfvec(768) preserves all dot products and norms.
+fn provider_vector(input:str,model:str) -> str needs { Codec } fails { Problem,Missing } {
+    let values=Vec.filled<f64>(512,0.0)
+    upgrade_check(input!="" && input.len()<=1024 && index_model(input,mut values)?==model,"wrong model")?
+    for _ in 0..256 { values.push(0.0) }
+    std.json.encode(values)
+}
+fn provider_response(head:str,data:str,model:str) -> str needs { Codec } fails { Problem,Missing } {
+    if head.starts_with("GET /api/tags ") { return object(["models",array([object(["name",q(model),"model",q(model)])])]) }
+    let doc=parse_json(data)?
+    upgrade_check(field(doc,"model")==model,"model unavailable")?
+    if head.starts_with("POST /api/embeddings ") {
+        return object(["embedding",provider_vector(field(doc,"prompt"),model)?])
+    }
+    upgrade_check(head.starts_with("POST /api/embed "),"unsupported endpoint")?
+    let input=val(doc,"input")
+    let batch=Vec.new<str>()
+    if input.is_str() { batch.push(provider_vector(text(input),model)?) }
+    else {
+        upgrade_check(input.is_array() && input.len()<=64,"batch too large")?
+        for i in 0..input.len() { batch.push(provider_vector(text(elem(input,i)),model)?) }
+    }
+    object(["model",q(model),"embeddings",array(batch)])
+}
+fn provider_client(fd:std.os.Fd,model:str) needs { Codec,std.sys.Net,std.os.Libc,std.sys.Clock } fails { std.sys.IoError,Problem,Missing } {
+    std.sys.Net.set_nonblocking(fd,true)?
+    let buf=std.bytes.Bytes.new()
+    let start=std.sys.Clock.now()
+    loop {
+        let elapsed=std.sys.Clock.now()-start
+        if elapsed>=2000000000 { return }
+        let n=std.sys.read_fd_within(fd.borrow().raw_fd(),"request",mut buf,2000000000-elapsed,false)?
+        if n==0 || buf.len()>65536 { return }
+        let req=std.text.from_utf8_lossy(buf)
+        let i=locate(req,"\r\n\r\n")
+        if i==req.len() { continue }
+        let head=piece(req,0,i)
+        let body=after(req,i+4)
+        let count=0u64
+        for line in head.split("\r\n") {
+            if std.text.ascii_lower_str(line).starts_with("content-length:") {
+                count=val(parsed(object(["n",after(line,15).trim()])),"n").as_u64() ?? 65537
+            }
+        }
+        if body.len()<count { continue }
+        let reply=provider_response(head,body,model)?
+        std.sys.Net.send(fd,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: ${reply.len()}\r\n\r\n$reply")?
+        return
+    }
+}
+fn provider_serve(number:str) needs { Codec,std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem,std.sys.IoError,Missing } {
+    let port=parsed(number).as_u64() ?? 0
+    upgrade_check(port>=1024 && port<=65535,"invalid local port")?
+    let vector=Vec.filled<f64>(512,0.0)
+    let model=index_model("Local project information",mut vector)?
+    let addr=try { std.sys.SocketAddr.parse("127.0.0.1:$port")? } catch { _=>fail Problem { message:"invalid port" } }
+    let listener=std.sys.Net.listen(addr,std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    loop {
+        let client=std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move client)
+        try { provider_client(client,model)? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. }=>continue }
+    }
+}

@@ -1,0 +1,24 @@
+namespace conductor
+
+fn escaped_unit(code:u32) -> str {
+    let out="\\u"
+    for shift in [12u32,8u32,4u32,0u32] {
+        let i=((code>>shift)&15).to_u64()
+        out.push(piece("0123456789abcdef",i,i+1))
+    }
+    out
+}
+fn ascii_state(data:std.json.Value) -> str { ascii_wire(json_line(data)) }
+fn ascii_wire(raw:str) -> str {
+    let out=""
+    for c in raw.chars() {
+        let n:u32=c
+        if n<127 { std.text.push_char(mut out,std.text.Char(n)) }
+        else if n<65536 { out.push(escaped_unit(n)) }
+        else {
+            out.push(escaped_unit(55296+(n-65536)/1024))
+            out.push(escaped_unit(56320+(n-65536)%1024))
+        }
+    }
+    out
+}
