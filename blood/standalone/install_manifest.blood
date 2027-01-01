@@ -122,7 +122,7 @@ fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.
     }
     let partial=!left.is_empty()
     if retire {
-        upgrade_check(!partial,"files changed during removal; preserve edits and retry uninstall")?
+        upgrade_check(!partial,"files changed during removal; preserve edits")?
         removal_retire(site)?
     }
     if !partial && !m.is_null() { std.sys.Fs.remove(install_path(site.target,".conductor-orca/manifest.json")?)? }
