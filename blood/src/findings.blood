@@ -1,0 +1,103 @@
+namespace conductor
+
+// Each lexical event is a tag, path ID and bit mask. ID zero means no
+// current file. Rename findings precede per-path findings in header order.
+// A repeated header resets counters without moving the original slot.
+@export("conductor_findings")
+pub fn findings(rows: [u64], paths: u64, mut out: [u64]) -> u64 {
+    if rows.len()%3 != 0 || paths > rows.len()+1 || out.len() < 8*(rows.len()/3) { return 0 }
+    let seen = Vec.filled<bool>(paths+1, false)
+    let removed = Vec.filled<u64>(paths+1,0)
+    let added = Vec.filled<u64>(paths+1,0)
+    let skips = Vec.filled<u64>(paths+1,0)
+    let deleted = Vec.filled<bool>(paths+1,false)
+    let order = Vec.new<u64>()
+    let current: u64 = 0
+    let moved: u64 = 0
+    let named = false
+    let block = false
+    let n: u64 = 0
+    for i in 0..(rows.len()/3) {
+        let kind = rows[3*i]
+        let id = rows[3*i+1]
+        let mask = rows[3*i+2]
+        if id > paths || kind > 8 { return 0 }
+        if kind == 1 {
+            block = false
+            current = if (mask & 1) != 0 { id } else { 0 }
+            if current != 0 {
+                if !seen[id] { order.push(id) }
+                seen[id] = true
+                removed[id] = 0
+                added[id] = 0
+                skips[id] = 0
+                deleted[id] = false
+            }
+        } else if kind == 2 {
+            moved = if (mask & 1) != 0 { id } else { 0 }
+            named = (mask & 2) != 0
+        } else if kind == 3 {
+            if moved != 0 && ((mask & 1) == 0 || (named && (mask & 2) == 0)) {
+                out[n] = 1
+                out[n+1] = moved
+                out[n+2] = id
+                out[n+3] = 0
+                n += 4
+            }
+            moved = 0
+        } else if current != 0 {
+            if kind == 4 { deleted[current] = true }
+            else if kind == 5 { block = false }
+            else if kind == 6 {
+                if (mask & 1) != 0 { removed[current] += 1 }
+            } else if block {
+                if kind == 8 && (mask & 2) != 0 { removed[current] += 1 }
+                if (mask & 4) != 0 {
+                    block = false
+                    if kind == 7 {
+                        if (mask & 8) != 0 { added[current] += 1 }
+                        if (mask & 16) != 0 { skips[current] += 1 }
+                    }
+                }
+            } else if kind == 7 {
+                if (mask & 32) != 0 {
+                    block = true
+                    if (mask & 64) != 0 { skips[current] += 1 }
+                } else {
+                    if (mask & 1) != 0 { added[current] += 1 }
+                    if (mask & 128) != 0 { skips[current] += 1 }
+                }
+            }
+        }
+    }
+    for id in order {
+        if deleted[id] || removed[id] > added[id] {
+            out[n] = if deleted[id] { 2 } else { 3 }
+            out[n+1] = id
+            out[n+2] = removed[id]
+            out[n+3] = added[id]
+            n += 4
+        }
+        if skips[id] != 0 {
+            out[n] = 4
+            out[n+1] = id
+            out[n+2] = skips[id]
+            out[n+3] = 0
+            n += 4
+        }
+    }
+    n+1
+}
+
+test "rename before deletion and skip" {
+    let out = Vec.filled<u64>(40,0)
+    assert findings([1,1,1, 4,0,0, 7,0,128, 2,2,3, 3,3,1],3,mut out) == 13
+    assert out[0] == 1 && out[1] == 2 && out[2] == 3
+    assert out[4] == 2 && out[8] == 4
+}
+
+test "block and hunk boundaries" {
+    let out = Vec.filled<u64>(40,0)
+    assert findings([1,1,1, 7,0,32, 8,0,2, 5,0,0, 8,0,2],1,mut out) == 5
+    assert out[0] == 3 && out[2] == 1
+}

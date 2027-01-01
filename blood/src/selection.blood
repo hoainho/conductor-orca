@@ -1,0 +1,72 @@
+namespace conductor
+
+fn pick_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","pick")
+    let _ = tell(c,"description","Choose a policy-, independence-, capacity- and quota-safe model selector.")
+    let _ = tell(c,"argument","profile")
+    let _ = tell(c,"argument","role")
+    let _ = tell(c,"help","provider/model selector the implementer actually ran")
+    let _ = tell(c,"argument","--against")
+    let _ = tell(c,"flag","--json")
+    let _ = tell(c,"help","rank by the omp chain (native first) like quota-gate, not by most remaining quota")
+    let _ = tell(c,"flag","--chain-order")
+    let _ = step(c,"parse")
+    // Never observe providers before validating profile and independence.
+    if step(c,"policy") != 0 && step(c,"implementer") != 0 &&
+       step(c,"inputs") != 0 && step(c,"configuration") != 0 &&
+       step(c,"quota_state") != 0 && step(c,"choose") != 0 {
+        let _ = tell(c,"write","selected")
+        return 0
+    }
+    let code = tell(c,"write","error")
+    code.to_i32()
+}
+
+fn policy_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","policy-check")
+    let _ = tell(c,"description","Validate the live conductor policy without modifying it.")
+    let _ = tell(c,"help","compact JSON output")
+    let _ = tell(c,"flag","--json")
+    let _ = step(c,"parse")
+    if step(c,"policy") == 0 {
+        let _ = tell(c,"write","error")
+        return 3
+    }
+    let _ = tell(c,"write","policy")
+    if step(c,"pass") != 0 { 0 } else { 2 }
+}
+
+fn profile_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","new-profile")
+    let _ = tell(c,"description","Propose a versioned profile and null identity; dry-run by default.")
+    let _ = tell(c,"argument","name")
+    let _ = tell(c,"required","--bot")
+    let _ = tell(c,"required","--root")
+    let _ = tell(c,"flag","--apply")
+    let _ = step(c,"parse")
+    if step(c,"profile") == 0 {
+        let _ = tell(c,"write","error")
+        return 2
+    }
+    let _ = tell(c,"write","profile")
+    0
+}
+
+fn alias_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","alias-guard")
+    let _ = tell(c,"description","Check a worktree uses only its profile's identity. Exit 0 pass, 2 refused, 3 config error.")
+    let _ = tell(c,"argument","profile")
+    let _ = tell(c,"argument","worktree")
+    let _ = tell(c,"help","git pre-push mode: reads ref lines on stdin; extra args are remote name and URL")
+    let _ = tell(c,"flag","--pre-push")
+    let _ = tell(c,"nargs","*")
+    let _ = tell(c,"argument","push_args")
+    let _ = tell(c,"parse","intermixed")
+    if step(c,"push") != 0 { let _ = step(c,"stdin") }
+    if step(c,"check") == 0 {
+        let _ = tell(c,"write","config_error")
+        return 3
+    }
+    let _ = tell(c,"write","check")
+    if step(c,"pass") != 0 { 0 } else { 2 }
+}

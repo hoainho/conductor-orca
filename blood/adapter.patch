@@ -18,9 +18,67 @@
  
  
  def url_owner(url, name, profile):
+@@ -217,24 +214,35 @@
+     return result
+ 
+ 
++from ._command import Command
++
++
++class _CLI(Command):
++    handled = (ConfigError,)
++    stdin_text = ""
++
++    def step(self, op, text, i, j):
++        a = self.args
++        if op == "push":
++            return a.pre_push and not sys.stdin.isatty()
++        if op == "stdin":
++            self.stdin_text = sys.stdin.read()
++        elif op == "check":
++            self.data = check(a.profile, a.worktree, a.pre_push, a.push_args, self.stdin_text)
++            return 1
++        elif op == "pass":
++            return self.data["verdict"] == "pass"
++        else:
++            raise RuntimeError(op)
++
++    def write(self, verdict):
++        obj = dict(verdict=verdict, error=str(self.error)) if verdict == "config_error" else self.data
++        print(json.dumps(obj, indent=2))
++
++
+ def main(argv=None):
+-    import argparse
+-    p = argparse.ArgumentParser(prog="alias-guard", description="Check a worktree uses only its profile's identity. Exit 0 pass, 2 refused, 3 config error.")
+-    p.add_argument("profile")
+-    p.add_argument("worktree")
+-    p.add_argument("--pre-push", action="store_true", help="git pre-push mode: reads ref lines on stdin; extra args are remote name and URL")
+-    p.add_argument("push_args", nargs="*")
+-    a = p.parse_intermixed_args(argv)
+-    stdin_text = ""
+-    if a.pre_push and not sys.stdin.isatty():
+-        stdin_text = sys.stdin.read()
+-    try:
+-        res = check(a.profile, a.worktree, a.pre_push, a.push_args, stdin_text)
+-    except ConfigError as e:
+-        print(json.dumps({"verdict": "config_error", "error": str(e)}, indent=2))
+-        return 3
+-    print(json.dumps(res, indent=2))
+-    return 0 if res["verdict"] == "pass" else 2
++    from . import _native
++    return _native.workflow(7, _CLI(argv))
+ 
+ 
+ HOOK = """#!/bin/sh
 --- a/conductor_orca/devin.py
 +++ b/conductor_orca/devin.py
-@@ -5,7 +5,6 @@
+@@ -1,11 +1,11 @@
+ """Read-only OMP credential metadata and included weekly Devin quota (no auth payloads)."""
+ from contextlib import closing
++from ._readings import overage_balance
+ from dataclasses import dataclass, replace
+ import math
  import os
  from pathlib import Path
  import re
@@ -28,7 +86,7 @@
  
  WEEKLY = "devin:quota:weekly"
  LIVE_MAX_AGE = 15 * 60  # OMP 19.4.7 defaults to a 5 minute refresh
-@@ -56,6 +55,7 @@
+@@ -56,6 +56,7 @@
      path = _store()
      if path is None or not path.is_file():
          return {}, {}
@@ -36,7 +94,7 @@
      try:
          with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
              rows = db.execute("""
-@@ -81,6 +81,7 @@
+@@ -81,6 +82,7 @@
  
  
  def _history(db, now):
@@ -44,6 +102,19 @@
      try:
          columns = {row[1] for row in db.execute("PRAGMA table_info(usage_history)")}
          account = "account_id" if "account_id" in columns else "NULL"
+@@ -177,12 +179,6 @@
+             {cid: blocked[seat] for cid, seat in bindings.items() if seat in blocked})
+ 
+ 
+-def overage_balance(meta):
+-    """A report's signed overage balance in USD, or None when unknown. The OMP seat-management adapter omits it at 0."""
+-    balance = meta.get("overageBalanceUsd", 0 if meta.get("source") == "seat-management" else None)
+-    return balance if _number(balance) else None
+-
+-
+ def unfunded(balance):
+     """Owner rule: never bill overage. Only a balance proven exactly 0 may use included quota below the reserve; a
+     funded, negative or unknown balance could be spent once the included quota runs out inside a turn."""
 --- a/conductor_orca/disk_gc.py
 +++ b/conductor_orca/disk_gc.py
 @@ -221,24 +221,12 @@
@@ -159,6 +230,68 @@
  
  
  def _json_groups(raw):
+@@ -746,16 +730,23 @@
+     parser.add_argument("--dry-run", action="store_true", help="print facts, groups and the prompt; do not call the model")
+     parser.add_argument("--json", action="store_true", help="print the full result record as JSON")
+     args = parser.parse_args(argv)
+-    try:
+-        raw, source = _read_input(args.source)
+-    except (ValueError, OSError) as exc:
+-        print("report-glue: %s" % exc, file=sys.stderr)
+-        return 2
+-    try:
+-        skip = None
+-        if source.get("via") and not args.dry_run:
+-            # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt.
+-            # If that fails the reader would have nothing to open, so the model is NOT called.
++    from . import _native
++    raw = source = skip = out = failure = None
++
++    def operation(op, text, i, j):
++        nonlocal raw, source, skip, out, failure
++        if op == "read":
++            try:
++                raw, source = _read_input(args.source)
++                return 1
++            except (ValueError, OSError) as exc:
++                print("report-glue: %s" % exc, file=sys.stderr)
++                return 0
++        if op == "inline":
++            return bool(source.get("via"))
++        if op == "dry":
++            return args.dry_run
++        if op == "preserve":
+             via = source["via"]
+             try:
+                 source = {"label": save_original(raw), "via": via}
+@@ -763,12 +754,21 @@
+                 reason = getattr(exc, "strerror", None) or type(exc).__name__
+                 source = {"label": "%s (không lưu được bản gốc: %s)" % (via, reason), "via": None}
+                 skip = ("original_unsaved", "không lưu được bản gốc (%s), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên." % reason)
+-        result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source, skip=skip)
+-        out = json.dumps(result, ensure_ascii=False, indent=2) + "\n" if args.dry_run or args.json else result["text"]
+-    except Exception as exc:  # last resort: still honour the contract (original + one note + pointer)
+-        out = _fallback(raw, NOTES["internal_error"] % type(exc).__name__, source)
+-    sys.stdout.write(out)
+-    return 0
++        elif op == "render":
++            try:
++                result = run_glue(raw, args.kind, dry_run=args.dry_run, source=source, skip=skip)
++                out = json.dumps(result, ensure_ascii=False, indent=2) + "\n" if args.dry_run or args.json else result["text"]
++                return 1
++            except Exception as exc:
++                failure = type(exc).__name__
++                return 0
++        elif op == "fallback":
++            out = _fallback(raw, NOTES["internal_error"] % failure, source)
++        elif op == "write":
++            sys.stdout.write(out)
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(15, operation)
+ 
+ 
+ if __name__ == "__main__":
 --- a/conductor_orca/install.py
 +++ b/conductor_orca/install.py
 @@ -379,20 +379,22 @@
@@ -212,6 +345,53 @@
  
  
  def _dep_detail(d):
+--- a/conductor_orca/jev.py
++++ b/conductor_orca/jev.py
+@@ -126,17 +126,30 @@
+     p.add_argument("--model")
+     p.add_argument("--timeout", type=float)
+     a = p.parse_args(argv)
+-    q = a.questions
+-    if not q.lstrip().startswith("{"):
+-        try:
+-            q = open(q).read()
+-        except OSError as e:
+-            print("jev-ask: cannot read questions file: %s" % e, file=sys.stderr)
+-            return 2
+-    try:
+-        out = ask(q, a.state, a.profile, a.item, a.purpose, a.model, a.timeout)
+-    except JevError as e:
+-        print("jev-ask: %s" % e, file=sys.stderr)
+-        return 1
+-    print(json.dumps(out, indent=2))
+-    return 0
++    from . import _native
++    q, error, answer = a.questions, None, None
++
++    def operation(op, text, i, j):
++        nonlocal q, error, answer
++        if op == "inline":
++            return q.lstrip().startswith("{")
++        if op == "file":
++            try:
++                with open(q) as stream:
++                    q = stream.read()
++                return 1
++            except OSError as exc:
++                error = exc
++        elif op == "ask":
++            try:
++                answer = ask(q, a.state, a.profile, a.item, a.purpose, a.model, a.timeout)
++                return 1
++            except JevError as exc:
++                error = exc
++        elif op == "error":
++            print("jev-ask: %s%s" % (text, error), file=sys.stderr)
++        elif op == "write":
++            print(json.dumps(answer, indent=2))
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(14, operation)
 --- a/conductor_orca/ledger.py
 +++ b/conductor_orca/ledger.py
 @@ -201,22 +201,23 @@
@@ -251,6 +431,80 @@
  
  
  def append_once(path, value):
+@@ -323,22 +324,39 @@
+     else:
+         parser.add_argument("record", nargs="?", default="-", help="JSON file; default stdin")
+     args = parser.parse_args(argv[1:] if recording else argv)
+-    try:
+-        if recording:
+-            if not re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence):
+-                raise LedgerError("expected a review:, test:, or owner: evidence reference without free text")
+-            if args.replace is not None and args.replace < 1:
+-                raise LedgerError("--replace must name a positive ledger line number")
++    from . import _native
++    record = result = None
++
++    def operation(op, text, i, j):
++        nonlocal record, result
++        if op == "recording":
++            return recording
++        if op == "valid_evidence":
++            return bool(re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence))
++        if op == "valid_line":
++            return args.replace is None or args.replace >= 1
++        if op == "refuse":
++            raise LedgerError(text)
++        if op == "result":
+             result = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace)
+-        elif args.record == "-":
+-            result = append_record(json.load(sys.stdin))
++        elif op == "stdin":
++            return args.record == "-"
++        elif op == "read_stdin":
++            record = json.load(sys.stdin)
++        elif op == "read_file":
++            record = load_json(args.record)
++        elif op == "append":
++            result = append_record(record)
++        elif op == "write":
++            print(json.dumps(result, indent=2, ensure_ascii=False))
+         else:
+-            result = append_record(load_json(args.record))
++            raise RuntimeError(op)
++
++    try:
++        return _native.workflow(13, operation)
+     except (OSError, ValueError, LedgerError) as exc:
+         print("ledger-append: %s" % exc, file=sys.stderr)
+         return 2
+-    print(json.dumps(result, indent=2, ensure_ascii=False))
+-    return 0
+ 
+ 
+ if __name__ == "__main__":
+--- a/conductor_orca/ledger_span.py
++++ b/conductor_orca/ledger_span.py
+@@ -263,6 +263,17 @@
+     parser.add_argument("--profile")
+     parser.add_argument("--endpoint")
+     args = parser.parse_args(argv)
+-    result = export(args.ledger, args.results, args.state, args.profile, args.endpoint)
+-    print(json.dumps(result, sort_keys=True))
+-    return 0 if result["error"] is None else 2
++    from . import _native
++    result = None
++
++    def operation(op, text, i, j):
++        nonlocal result
++        if op == "export":
++            result = export(args.ledger, args.results, args.state, args.profile, args.endpoint)
++        elif op == "write":
++            print(json.dumps(result, sort_keys=True))
++        elif op == "failed":
++            return result["error"] is not None
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(17, operation)
 --- a/conductor_orca/observer.py
 +++ b/conductor_orca/observer.py
 @@ -75,21 +75,9 @@
@@ -278,6 +532,212 @@
  
  
  def _option(command, option):
+@@ -238,51 +226,77 @@
+     start_ns = time.time_ns()
+     start_monotonic_ns = time.monotonic_ns()
+     start = dict(run_id=run_id, bot=args.bot, company=args.profile, start_ns=start_ns)
+-    try:
+-        ledger.append_once(_seen_path(), start)
+-    except ledger.DuplicateRunError as error:
+-        parser.error(str(error))
+-    except OSError as error:
+-        print(f"observer-run: cannot write run journal: {error}", file=sys.stderr)
+-        return 2
+-    env = _child_env(dict(start, harness=args.harness), os.environ)
+-    options = ["--session-id", run_id]
+-    if args.harness == "omp":
+-        options += ["--config", str(OMP_CONFIG)]
+-    check = None
+-    if args.harness == "omp" and args.model_requested.startswith("devin/"):
+-        def check():
+-            return _poll_devin(_transcripts(args.harness, command, env, run_id))
+-    try:
+-        code, stopped = _execute([command[0], *options, *command[1:]], env, check)
+-    except OSError as error:
+-        print(f"observer-run: could not launch {args.harness}: {error.strerror}", file=sys.stderr)
+-        code, stopped = 127, None
+-    duration_ns = time.monotonic_ns() - start_monotonic_ns
+-    end_ns = start_ns + duration_ns
+-    transcripts = _transcripts(args.harness, command, env, run_id)
+-    try:
+-        summary = usage_summary(args.harness, transcripts, args.account)
+-    except (OSError, UnicodeError) as error:
+-        print(f"observer-run: cannot read transcript metadata: {type(error).__name__}", file=sys.stderr)
+-        summary = usage_summary(args.harness, (), None)
+-    if stopped is not None:
+-        summary.update(reason=devin.SEAT_STOPPED, credential_id=stopped, provider="devin")
+-    status = ("quota" if summary.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED) else
+-              "aborted" if code < 0 else "failed" if code else "succeeded")
+-    row = dict(start, ts=_iso(end_ns), end_ns=end_ns, duration_s=duration_ns / 1e9,
+-               harness=args.harness, task=args.task, item=args.item, role=args.role,
+-               dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,
+-               retry_of=args.retry_of, virtual_day=args.virtual_day, exit=code, run_status=status,
+-               outcome="pending", **summary)
+-    try:
+-        row = ledger.append_record(row)
+-    except (OSError, ValueError, ledger.LedgerError, SystemExit) as error:
+-        print(f"observer-run: cannot append run ledger: {error}", file=sys.stderr)
+-        return (128 - code if code < 0 else code) or 2
+-    if not ledger_span.emit_run(row):
+-        print("observer-run: OTLP send failed; run is in the ledger for replay", file=sys.stderr)
+-    return 128 - code if code < 0 else code
++    from . import _native
++    env = options = code = stopped = duration_ns = end_ns = summary = row = None
++
++    def operation(op, text, i, j):
++        nonlocal env, options, code, stopped, duration_ns, end_ns, summary, row
++        if op == "journal":
++            try:
++                ledger.append_once(_seen_path(), start)
++                return 1
++            except ledger.DuplicateRunError as error:
++                parser.error(str(error))
++            except OSError as error:
++                print(f"observer-run: cannot write run journal: {error}", file=sys.stderr)
++                return 0
++        if op == "environment":
++            env = _child_env(dict(start, harness=args.harness), os.environ)
++            options = ["--session-id", run_id]
++            if args.harness == "omp":
++                options += ["--config", str(OMP_CONFIG)]
++        elif op == "launch":
++            check = None
++            if args.harness == "omp" and args.model_requested.startswith("devin/"):
++                def check():
++                    return _poll_devin(_transcripts(args.harness, command, env, run_id))
++            try:
++                code, stopped = _execute([command[0], *options, *command[1:]], env, check)
++            except OSError as error:
++                print(f"observer-run: could not launch {args.harness}: {error.strerror}", file=sys.stderr)
++                code, stopped = 127, None
++        elif op == "duration":
++            duration_ns = time.monotonic_ns() - start_monotonic_ns
++            end_ns = start_ns + duration_ns
++        elif op == "summary":
++            transcripts = _transcripts(args.harness, command, env, run_id)
++            try:
++                summary = usage_summary(args.harness, transcripts, args.account)
++            except (OSError, UnicodeError) as error:
++                print(f"observer-run: cannot read transcript metadata: {type(error).__name__}", file=sys.stderr)
++                summary = usage_summary(args.harness, (), None)
++        elif op == "stopped":
++            return stopped is not None
++        elif op == "seat_stop":
++            summary.update(reason=devin.SEAT_STOPPED, credential_id=stopped, provider="devin")
++        elif op == "quota":
++            return summary.get("reason") in (devin.WEEKLY_EXHAUSTED, devin.SEAT_STOPPED)
++        elif op == "aborted":
++            return code < 0
++        elif op == "failed":
++            return bool(code)
++        elif op == "row":
++            row = dict(start, ts=_iso(end_ns), end_ns=end_ns, duration_s=duration_ns / 1e9,
++                       harness=args.harness, task=args.task, item=args.item, role=args.role,
++                       dispatch=args.dispatch, attempt=args.attempt, model_requested=args.model_requested,
++                       retry_of=args.retry_of, virtual_day=args.virtual_day, exit=code, run_status=text,
++                       outcome="pending", **summary)
++        elif op == "exit":
++            return 128-code if code < 0 else code
++        elif op == "append":
++            try:
++                row = ledger.append_record(row)
++                return 1
++            except (OSError, ValueError, ledger.LedgerError, SystemExit) as error:
++                print(f"observer-run: cannot append run ledger: {error}", file=sys.stderr)
++                return 0
++        elif op == "span":
++            return bool(ledger_span.emit_run(row))
++        elif op == "replay_notice":
++            print("observer-run: OTLP send failed; run is in the ledger for replay", file=sys.stderr)
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(18, operation)
+ 
+ 
+ def _journal(path):
+@@ -421,36 +435,64 @@
+     args = _inventory_parser("observer-check", "Read-only 24-hour run coverage").parse_args(argv)
+     end = time.time_ns()
+     start = end - DAY_NS
++    from . import _native
++    sessions = traced = native = legacy = bots = stale = None
++
++    def operation(op, text, i, j):
++        nonlocal sessions, traced, native, legacy, bots, stale
++        if op == "discover":
++            sessions = _discover(args, start, end)
++        elif op == "traces":
++            traced, native, legacy = _phoenix_traces(start, end)
++        elif op == "coverage":
++            bots = coverage(args.seen, args.ledger, traced, start, end, sessions, native)
++        elif op == "warnings":
++            stale = _devin_warnings(end / 1e9)
++        elif op == "write":
++            print(json.dumps({"from": _iso(start), "until": _iso(end), "journal_present": args.seen.is_file(),
++                              "by_bot": bots, "legacy_ledger_traces": legacy, "devin_stale_credentials": stale}, sort_keys=True))
++        else:
++            raise RuntimeError(op)
+     try:
+-        sessions = _discover(args, start, end)
+-        traced, native, legacy = _phoenix_traces(start, end)
+-        bots = coverage(args.seen, args.ledger, traced, start, end, sessions, native)
+-        stale = _devin_warnings(end / 1e9)
++        return _native.workflow(19, operation)
+     except (OSError, ValueError, KeyError, TypeError) as error:
+         print(f"observer-check: cannot measure coverage: {error}", file=sys.stderr)
+         return 2
+-    print(json.dumps({"from": _iso(start), "until": _iso(end), "journal_present": args.seen.is_file(),
+-                      "by_bot": bots, "legacy_ledger_traces": legacy, "devin_stale_credentials": stale}, sort_keys=True))
+-    return 0
+ 
+ 
+ def scan_main(argv=None):
+     args = _inventory_parser("observer-scan", "Print unwrapped session ledger candidates without writing to disk").parse_args(argv)
+     end = time.time_ns()
+-    try:
+-        journal = _journal(args.seen)
+-        ledgered = _ledgered(args.ledger)
+-        sessions = _discover(args, end - DAY_NS, end)
+-    except (OSError, ValueError) as error:
+-        print(f"observer-scan: cannot inventory sessions: {error}", file=sys.stderr)
+-        return 2
+-    for rid, session in sorted(sessions.items()):
+-        if rid in journal or rid in ledgered:
+-            continue
++    from . import _native
++    sessions = journal = ledgered = None
++
++    def operation(op, text, i, j):
++        nonlocal sessions, journal, ledgered
++        if op == "journal":
++            journal = _journal(args.seen)
++            return
++        if op == "ledger":
++            ledgered = _ledgered(args.ledger)
++            return
++        if op == "discover":
++            sessions = sorted(_discover(args, end - DAY_NS, end).items())
++            return len(sessions)
++        rid, session = sessions[i]
++        if op == "seen":
++            return rid in journal
++        if op == "ledgered":
++            return rid in ledgered
++        if op != "write":
++            raise RuntimeError(op)
+         row = dict(run_id=rid, ts=_iso(session.mtime_ns), start_ns=session.mtime_ns, end_ns=session.mtime_ns,
+                    harness=session.harness, bot=session.bot, run_status="unknown", outcome="pending",
+                    duration_s=None, company="unknown", item=None, dispatch=None, task="unknown", role="unknown",
+                    model_requested="", model_actual="", provider="", attempt=1,
+                    flags=["unwrapped_session", "session_mtime"])
+         print(json.dumps(row, sort_keys=True))
+-    return 0
++
++    try:
++        return _native.workflow(20, operation)
++    except (OSError, ValueError) as error:
++        print(f"observer-scan: cannot inventory sessions: {error}", file=sys.stderr)
++        return 2
 --- a/conductor_orca/otel.py
 +++ b/conductor_orca/otel.py
 @@ -66,13 +66,13 @@
@@ -331,9 +791,56 @@
      body = ""
      for kind, title in SECTIONS:
          items = [i for i in keep if cands[i]["kind"] == kind]
+@@ -266,10 +265,22 @@
+     p.add_argument("--max-bytes", type=int, default=4096)
+     p.add_argument("--item")
+     a = p.parse_args(argv)
+-    try:
+-        out = build(a.profile, a.repo, a.task, [f for f in a.files.split(",") if f], a.max_bytes, item=a.item)
+-    except PackError as e:
+-        print("context-pack: %s" % e, file=sys.stderr)
+-        return 2
+-    sys.stdout.write(out)
+-    return 0
++    from . import _native
++    files = out = None
++
++    def operation(op, text, i, j):
++        nonlocal files, out
++        if op == "files":
++            files = [f for f in a.files.split(",") if f]
++        elif op == "build":
++            try:
++                out = build(a.profile, a.repo, a.task, files, a.max_bytes, item=a.item)
++                return 1
++            except PackError as exc:
++                print("context-pack: %s" % exc, file=sys.stderr)
++                return 0
++        elif op == "write":
++            sys.stdout.write(out)
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(16, operation)
 --- a/conductor_orca/picker.py
 +++ b/conductor_orca/picker.py
-@@ -225,7 +225,8 @@
+@@ -153,11 +153,13 @@
+     chain_order: rank like quota-gate: the omp chain order (native first, then its Devin fallback), skipping a provider
+     whose every account is under the effective weekly reserve (0 once exhaustion is proven on this reading against the
+     accounts the state knows) or over the 5h window."""
+-    from . import quota
++    from . import _readings
++    if chain_order or (quota_mode or {}).get("exhaustion_mode"):
++        from . import quota
+     extra_rules = providers.get("vendors") or {}
+     against_vendor = _actual_implementer_vendor(role, against, extra_rules)
+-    rules = quota.load_rules()
+-    fresh = quota.parse_usage(usage, rules)
++    rules = _readings.load_rules()
++    fresh = _readings.parse_usage(usage, rules)
+     exhausted = bool((quota_mode or {}).get("exhaustion_mode")) and quota.exhaustion_proven(fresh, quota_mode, rules)
+     limits = providers.get("limits") or {}
+     total, per_provider = _counts(workers, conductor_running)
+@@ -225,7 +227,8 @@
                   "exhaustion_mode": bool((quota_mode or {}).get("exhaustion_mode")),
                   "exhaustion_proven": exhausted, "considered": considered})
          raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
@@ -343,6 +850,107 @@
      remaining = selected["remaining"]
      quota_text = "unknown" if remaining is None else "%.3f" % remaining
      reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
+@@ -275,51 +278,59 @@
+ 
+ def _quota_mode():
+     """Read-only view of the quota router state (QUOTA_STATE); None when absent."""
+-    from .quota import default_state_path, load_state
++    from ._readings import default_state_path, load_state
+     return load_state(default_state_path())
+ 
+ 
++from ._command import Command
++
++
++class _CLI(Command):
++    handled = (OSError, ValueError, PickError)
++
++    def step(self, op, text, i, j):
++        a = self.args
++        if op == "policy":
++            self.policy = load_policy(policy_dir())
++            if a.profile not in self.policy["profiles"]:
++                raise NoChoiceError("unknown profile %r" % a.profile)
++        elif op == "implementer":
++            _actual_implementer_vendor(a.role, a.against, self.policy["providers"].get("vendors") or {})
++        elif op == "inputs":
++            self.status, self.workers, self.usage = live_inputs()
++        elif op == "configuration":
++            self.config = load_omp_config()
++        elif op == "quota_state":
++            self.mode = _quota_mode()
++        elif op == "choose":
++            self.selected = choose(self.policy["profiles"][a.profile], a.role, a.against,
++                                   providers=self.policy["providers"], omp_config=self.config, status=self.status,
++                                   workers=self.workers, conductor_running=self.status.get("running") or [],
++                                   usage=self.usage, quota_mode=self.mode, chain_order=a.chain_order)
++        else:
++            raise RuntimeError(op)
++        return 1
++
++    def write(self, verdict):
++        if verdict == "error":
++            exc = self.error if isinstance(self.error, PickError) else NoChoiceError(str(self.error))
++            out = dict(schema_version=1, verdict=verdict, error=str(exc))
++            if isinstance(exc, EscalateError):
++                out.update(verdict="escalate_to_nho", detail=exc.detail)
++            out["exit"] = exc.exit_code
++            print(json.dumps(out, indent=2) if self.args.json else "pick: %s" % exc, file=sys.stderr)
++            return exc.exit_code
++        if self.args.json:
++            print(json.dumps(dict({"schema_version": 1, "verdict": verdict}, **self.selected), indent=2))
++        else:
++            print(self.selected["selector"])
++            for reason in self.selected["reasons"]:
++                print("- " + reason)
++
++
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="pick", description="Choose a policy-, independence-, capacity- and quota-safe model selector.")
+-    parser.add_argument("profile")
+-    parser.add_argument("role")
+-    parser.add_argument("--against", help="provider/model selector the implementer actually ran")
+-    parser.add_argument("--json", action="store_true")
+-    parser.add_argument("--chain-order", action="store_true",
+-                        help="rank by the omp chain (native first) like quota-gate, not by most remaining quota")
+-    args = parser.parse_args(argv)
+-    try:
+-        policy = load_policy(policy_dir())
+-        if args.profile not in policy["profiles"]:
+-            raise NoChoiceError("unknown profile %r" % args.profile)
+-        _actual_implementer_vendor(args.role, args.against, policy["providers"].get("vendors") or {})
+-        conductor, workers, quota = live_inputs()
+-        result = choose(policy["profiles"][args.profile], args.role, args.against,
+-                        providers=policy["providers"], omp_config=load_omp_config(), status=conductor,
+-                        workers=workers, conductor_running=conductor.get("running") or [], usage=quota,
+-                        quota_mode=_quota_mode(), chain_order=args.chain_order)
+-    except (OSError, ValueError) as exc:
+-        exc = NoChoiceError(str(exc))
+-        error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
+-        print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
+-        return exc.exit_code
+-    except EscalateError as exc:
+-        error = {"schema_version": 1, "verdict": "escalate_to_nho", "error": str(exc), "detail": exc.detail,
+-                 "exit": exc.exit_code}
+-        print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
+-        return exc.exit_code
+-    except PickError as exc:
+-        error = {"schema_version": 1, "verdict": "error", "error": str(exc), "exit": exc.exit_code}
+-        print(json.dumps(error, indent=2) if args.json else "pick: %s" % exc, file=sys.stderr)
+-        return exc.exit_code
+-    if args.json:
+-        print(json.dumps(dict({"schema_version": 1, "verdict": "selected"}, **result), indent=2))
+-    else:
+-        print(result["selector"])
+-        for reason in result["reasons"]:
+-            print("- " + reason)
+-    return 0
++    from . import _native
++    return _native.workflow(4, _CLI(argv))
+ 
+ 
+ if __name__ == "__main__":
 --- a/conductor_orca/policy.py
 +++ b/conductor_orca/policy.py
 @@ -65,22 +65,27 @@
@@ -378,6 +986,47 @@
              _error(errors, "minimax_non_chore", "MiniMax may serve only chore, not %s" % role,
                     profile=profile_name, role=role, selector=selector)
  
+@@ -130,18 +135,29 @@
+             "verdict": "pass" if not errors else "fail", "errors": errors}
+ 
+ 
++from ._command import Command
++
++
++class _CLI(Command):
++    handled = (PolicyError, OSError, ValueError)
++
++    def step(self, op, text, i, j):
++        if op == "policy":
++            self.data = check_policy()
++            return 1
++        if op == "pass":
++            return self.data["verdict"] == "pass"
++        raise RuntimeError(op)
++
++    def write(self, verdict):
++        if verdict == "error":
++            return super().write(verdict)
++        print(json.dumps(self.data, indent=None if self.args.json else 2, sort_keys=self.args.json))
++
++
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="policy-check", description="Validate the live conductor policy without modifying it.")
+-    parser.add_argument("--json", action="store_true", help="compact JSON output")
+-    args = parser.parse_args(argv)
+-    try:
+-        result = check_policy()
+-    except (PolicyError, OSError, ValueError) as exc:
+-        print(json.dumps({"schema_version": 1, "verdict": "error", "error": str(exc)}, indent=2))
+-        return 3
+-    print(json.dumps(result, indent=None if args.json else 2, sort_keys=args.json))
+-    return 0 if result["verdict"] == "pass" else 2
++    from . import _native
++    return _native.workflow(5, _CLI(argv))
+ 
+ 
+ if __name__ == "__main__":
 --- a/conductor_orca/profiles.py
 +++ b/conductor_orca/profiles.py
 @@ -1,7 +1,6 @@
@@ -398,9 +1047,53 @@
          raise ProfileError("profile name must match [a-z0-9][a-z0-9_-]*")
      if not bot.strip():
          raise ProfileError("bot name must not be empty")
+@@ -118,21 +118,29 @@
+     return plan
+ 
+ 
++from ._command import Command
++
++
++class _CLI(Command):
++    handled = (OSError, ValueError, ProfileError)
++
++    def step(self, op, text, i, j):
++        if op != "profile":
++            raise RuntimeError(op)
++        a = self.args
++        self.plan = new_profile(a.name, a.bot, a.root, apply=a.apply)
++        return 1
++
++    def write(self, verdict):
++        if verdict == "error":
++            print("new-profile: %s" % self.error, file=sys.stderr)
++        else:
++            print(json.dumps(self.plan, indent=2, ensure_ascii=False))
++
++
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="new-profile", description="Propose a versioned profile and null identity; dry-run by default.")
+-    parser.add_argument("name")
+-    parser.add_argument("--bot", required=True)
+-    parser.add_argument("--root", required=True)
+-    parser.add_argument("--apply", action="store_true")
+-    args = parser.parse_args(argv)
+-    try:
+-        plan = new_profile(args.name, args.bot, args.root, apply=args.apply)
+-    except (OSError, ValueError, ProfileError) as exc:
+-        print("new-profile: %s" % exc, file=sys.stderr)
+-        return 2
+-    print(json.dumps(plan, indent=2, ensure_ascii=False))
+-    return 0
++    from . import _native
++    return _native.workflow(6, _CLI(argv))
+ 
+ 
+ if __name__ == "__main__":
 --- a/conductor_orca/quota.py
 +++ b/conductor_orca/quota.py
-@@ -24,9 +24,7 @@
+@@ -24,21 +24,20 @@
  import json
  import math
  import os
@@ -410,7 +1103,222 @@
  import time
  from dataclasses import replace
  from datetime import datetime, timedelta, timezone
-@@ -350,6 +348,7 @@
+ 
+ from .common import HOME, exclusive_temp, model_of, provider_of
+ from . import devin, routing
++from ._readings import (STATE_SCHEMA, RULES_PATH, GateError, UsageError, load_rules, _check_sweep_rules,
++                        default_state_path, _number, _left, _reset, _window, _is_fable, _label, _account_id,
++                        Pools, parse_usage, load_state)
+ 
+ SCHEMA = 1                 # decision contract
+-STATE_SCHEMA = 2           # ~/.conductor/quota-pacing.json and quota-alert-state.json
+ NOTICE_RECIPIENT = "bot:BOSS"
+ EPS = 1e-9
+-RULES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "routing-rules.json")
+ DAY = 86400.0
+ NEW_PERIOD_RESET_SHIFT = 3600.0   # an account whose reset moved later by more than this started a new weekly window
+ NEW_PERIOD_LEFT_JUMP = 0.05       # or whose quota came back by more than this
+@@ -46,37 +45,6 @@
+ ASTRA_OWNER_IMPLEMENT_SELECTOR = "openai-codex/gpt-6.3-astra:high"
+ 
+ 
+-class GateError(Exception):
+-    exit_code = 2
+-
+-
+-class UsageError(GateError):
+-    exit_code = 3
+-
+-
+-def load_rules(path=None):
+-    with open(path or os.environ.get("ROUTING_RULES") or RULES_PATH) as f:
+-        rules = json.load(f)
+-    _check_sweep_rules(rules)
+-    return rules
+-
+-
+-def _check_sweep_rules(rules):
+-    """An invalid sweep margin or floor would silently change Devin admission: refuse it when the rules load."""
+-    cfg = rules["pacing"]["devin_sweep"]
+-    margin, floor = cfg.get("entry_margin", .01), cfg.get("floor_left")
+-    if _number(margin) is None or not 0 <= margin < 1:
+-        raise GateError("pacing.devin_sweep.entry_margin must be a number from 0 up to but not including 1, not %r"
+-                        % (margin,))
+-    if _number(floor) is None or not 0 <= floor <= margin:
+-        raise GateError("pacing.devin_sweep.floor_left must be a number from 0 up to entry_margin %r, not %r"
+-                        % (margin, floor))
+-
+-
+-def default_state_path():
+-    return os.environ.get("QUOTA_STATE") or os.path.join(HOME, ".conductor", "quota-pacing.json")
+-
+-
+ def now_ts():
+     """Wall clock, or QUOTA_NOW (epoch seconds) for transcripts and tests."""
+     value = os.environ.get("QUOTA_NOW")
+@@ -91,68 +59,6 @@
+ 
+ 
+ # ---------------------------------------------------------------- reading `omp usage --json`
+-
+-def _number(value):
+-    if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+-        return float(value)
+-    return None
+-
+-
+-def _left(limit):
+-    return _number((limit.get("amount") or {}).get("remainingFraction"))
+-
+-
+-def _reset(limit):
+-    value = _number((limit.get("window") or {}).get("resetsAt"))
+-    return value / 1000.0 if value is not None else None
+-
+-
+-def _window(limit):
+-    return (limit.get("window") or {}).get("id") or (limit.get("scope") or {}).get("windowId")
+-
+-
+-def _is_fable(limit):
+-    return (limit.get("scope") or {}).get("tier") == "fable" or str(limit.get("id", "")).endswith(":fable")
+-
+-
+-def _label(accounts, cfg):
+-    """Label accounts from their identity: the owner's order (A=hoainho.work, B=hoangtam.le) by email prefix, never by
+-    row order; accounts outside the order (or pools without one) are labelled by stable id."""
+-    prefixes, labels = cfg.get("account_order") or [], cfg.get("account_labels") or []
+-    known, other = [], []
+-    for acc in accounts:
+-        local = (acc.pop("_email", None) or "").split("@")[0]
+-        index = next((i for i, p in enumerate(prefixes) if local.startswith(p)), None)
+-        (known if index is not None else other).append((index, acc))
+-    for _, acc in known + other:
+-        acc["_sort"] = acc.pop("_identity")
+-    out = []
+-    for index, acc in sorted(known, key=lambda row: row[0]):
+-        acc["label"] = labels[index] if index < len(labels) else "A%d" % index
+-        out.append(acc)
+-    for position, (_, acc) in enumerate(sorted(other, key=lambda row: row[1]["_sort"])):
+-        acc["label"] = ("X%d" % (position + 1)) if prefixes else chr(ord("A") + position)
+-        out.append(acc)
+-    for acc in out:
+-        acc.pop("_sort", None)
+-    return out
+-
+-
+-def _account_id(provider, identity):
+-    return hashlib.sha256(("%s|%s" % (provider, identity)).encode()).hexdigest()[:12]
+-
+-
+-class Pools(dict):
+-    """The pools of one reading. `unmeasured` ({provider: account ids}) are the accounts reported without a weekly number:
+-    kept apart from the balances, also for a provider where none has one and so has no pool."""
+-    unmeasured = None
+-    devin_weeks = None       # populated by _gate_pools; ordinary account reports are display-only for this pool
+-    devin_inventory = None
+-    devin_seats = None
+-    devin_at = None
+-    devin_meter = None
+-    devin_stopped = ()
+-
+ 
+ def _fresh_codex_usage(raw, now):
+     """Provider-wide readings for native Astra plans and owner-pinned runs, never #297 selector-scoped receipts."""
+@@ -177,92 +83,6 @@
+             entry = dict(entry, limits=limits)
+         reports.append(entry)
+     return {"reports": reports}
+-
+-
+-def parse_usage(raw, rules):
+-    """{pool: {left, reset_at, window_5h_used, accounts:[{id,label,left,reset_at,window_5h_used}]}}. Pools are the
+-    providers in rules['pools'] (xAI and anything else is ignored). `id` is a hash of the provider account identity;
+-    emails never leave this function. Pool `left` is the mean of its accounts, `reset_at` the soonest."""
+-    cfg = rules["pools"]
+-    accounts = {name: [] for name in cfg}
+-    anonymous, nameless, measured, unmeasured = {}, {}, {}, {}
+-    for entry in (raw or {}).get("reports") or []:
+-        provider = entry.get("provider")
+-        if provider not in cfg or cfg[provider].get("bucket_of"):
+-            continue
+-        week = fable = h5 = None
+-        for limit in entry.get("limits") or []:
+-            window, left = _window(limit), _left(limit)
+-            if left is None:
+-                continue
+-            if window == "5h":
+-                h5 = limit
+-            elif window in ("7d", "1w"):
+-                if _is_fable(limit):
+-                    fable = limit
+-                elif week is None or left < _left(week):
+-                    week = limit
+-        meta = entry.get("metadata") or {}
+-        # A credential without any identity is "anon": one per provider is unambiguous; several are not.
+-        email = None if provider == "devin" else meta.get("email")
+-        identity = meta.get("accountId") or email or (
+-            "credential:%s" % meta["credentialId"] if meta.get("credentialId") is not None else None)
+-        unnamed = identity is None
+-        nameless[provider] = nameless.get(provider, 0) + unnamed
+-        if week is None:
+-            # No weekly number: unknown, never absent, whatever a limit flag says. A flag still stops routing to it.
+-            unmeasured.setdefault(provider, []).append(identity)
+-            if meta.get("limitReached") is not True and meta.get("allowed") is not False:
+-                continue
+-        left = 0.0 if week is None or meta.get("limitReached") is True else _left(week)
+-        if unnamed:
+-            anonymous[provider] = anonymous.get(provider, 0) + 1
+-            identity = "anon" if anonymous[provider] == 1 else "anon%d" % anonymous[provider]
+-        base = {"id": _account_id(provider, identity), "anonymous": unnamed,
+-                "_email": email, "_identity": str(identity),
+-                "window_5h_used": 1.0 - _left(h5) if h5 is not None else None}
+-        # week_left is what the weekly window itself reports: `left` is also zeroed by a limit flag that a short window
+-        # can raise, which is no evidence that the week is used up.
+-        accounts[provider].append(dict(base, left=max(0.0, min(1.0, left)), reset_at=_reset(week) if week else None,
+-                                       week_left=None if week is None else _left(week)))
+-        if provider == "devin":
+-            accounts[provider][-1]["overage_balance"] = devin.overage_balance(meta)
+-        if week is not None:
+-            measured.setdefault(provider, set()).add(base["id"])
+-        for name, value in cfg.items():
+-            if value.get("bucket_of") == provider and fable is not None:
+-                accounts[name].append(dict(base, left=max(0.0, min(1.0, _left(fable))), reset_at=_reset(fable)))
+-    pools = Pools()
+-    # The one nameless credential of a provider is the same account in every reading ("anon"); several cannot be told
+-    # apart, so an unmeasured one among them is never cleared by another's number.
+-    pools.unmeasured = {provider: {_account_id(provider, identity or ("anon" if nameless[provider] == 1 else "anonymous"))
+-                                   for identity in identities} - measured.get(provider, set())
+-                        for provider, identities in unmeasured.items()}
+-    for name, rows in accounts.items():
+-        if not rows:
+-            continue
+-        left = sum(a["left"] for a in rows) / len(rows)
+-        source = cfg[name].get("bucket_of") or name
+-        unnamed = [a for a in rows if a["anonymous"]]
+-        if unnamed and anonymous.get(source, 0) > 1:
+-            # Keep known credentials separate. Anonymous rows have no cross-reading identity, but their IDs can
+-            # join buckets within this one reading, even when a row doesn't report a Fable bucket.
+-            rows = _label([a for a in rows if not a["anonymous"]], cfg[name])
+-            resets = [a["reset_at"] for a in unnamed if a["reset_at"] is not None]
+-            used = [a["window_5h_used"] for a in unnamed if a["window_5h_used"] is not None]
+-            rows.append({"id": _account_id(source, "aggregate"), "label": "?", "anonymous": True,
+-                         "aggregate": True, "left": sum(a["left"] for a in unnamed) / len(unnamed),
+-                         "reset_at": max(resets) if resets else None,
+-                         "window_5h_used": min(used) if len(used) == len(unnamed) else None,
+-                         "rows": [{k: a[k] for k in ("id", "left", "window_5h_used")} for a in unnamed]})
+-        else:
+-            rows = _label(rows, cfg[name])
+-        resets = [a["reset_at"] for a in rows if a["reset_at"] is not None]
+-        used = [a["window_5h_used"] for a in rows if a["window_5h_used"] is not None]
+-        pools[name] = {"left": left, "reset_at": min(resets) if resets else None,
+-                       "window_5h_used": min(used) if used else None, "accounts": rows,
+-                       "ambiguous": anonymous.get(source, 0) > 1, "anonymous_count": len(unnamed)}
+-    return pools
+ 
+ 
+ def _devin_key(seat):
+@@ -350,6 +170,7 @@
  
  def check_exact(selector, rules, *, omp, path, env):
      """Read-only exact-lane preflight. A provider-wide balance cannot prove selector quota."""
@@ -418,7 +1326,7 @@
      provider, now = provider_of(selector), now_ts()
      try:
          result = subprocess.run([omp, "usage", "--json", "--provider", provider, "--no-extensions"],
-@@ -673,14 +672,8 @@
+@@ -673,14 +494,8 @@
  def _row_hard(row, state, rules, floor=None):
      """`floor` is the sweep floor or an item-201 reserve override reverified for this retry.
      The sweep's seat-specific minimum is checked separately and cannot be lowered by item 201."""
@@ -435,7 +1343,7 @@
  
  
  def _acc_hard(acc, state, rules, floor=None):
-@@ -1203,6 +1196,8 @@
+@@ -1203,6 +1018,8 @@
      """Send one status to the quota recipient through the Orca CLI (ORCA overrides the binary). The body ends with
      the idempotency key. -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
      'unknown' (timeout or an unreadable failure: the message may have been delivered, so it is never resent)."""
@@ -444,7 +1352,121 @@
      runner = runner or subprocess.run
      fd, path = exclusive_temp(tempfile.gettempdir(), "quota-notice-")
      try:
-@@ -1390,6 +1385,9 @@
+@@ -1255,15 +1072,6 @@
+ 
+ # ---------------------------------------------------------------- state files, the gate and the outbox
+ 
+-def load_state(path):
+-    try:
+-        with open(path, encoding="utf-8") as handle:
+-            value = json.load(handle)
+-    except (OSError, ValueError):
+-        return None
+-    return value if isinstance(value, dict) and value.get("schema") == STATE_SCHEMA else None
+-
+-
+ def write_state(path, state):
+     """Atomic: exclusive temp file in the same directory, fsync, mode 0600, rename over the old file."""
+     directory = os.path.dirname(os.path.abspath(path))
+@@ -1326,41 +1134,65 @@
+              native_only=False):
+     """Decide with the persisted state. dry_run reads state but writes nothing and sends nothing.
+     notify=False also leaves pending notices unsent; detail still reports them."""
++    from contextlib import ExitStack
++    from . import _native, reserve_override
++
+     path = state_path or default_state_path()
+     clock = now_ts if now is None else lambda: now
+-    key = _resolve(family, current, rules, role, pin_current=pin_current)  # validate before any lock or state change
+-    rules = _freshness_rules(rules, key, role, pin_current)
+-    if running_id is not None and (not devin.credential_id(running_id) or provider_of(current) != "devin"
+-                                   or (weekly_error and running_id != failed_id) or rate_limited):
+-        raise GateError("running credential requires a Devin selector and must match any recorded weekly stop")
+-    if weekly_error and (provider_of(current) != "devin" or rate_limited):
+-        raise GateError("weekly_exhausted requires a Devin selector, not a provider-wide rate limit")
+-    pools = parse_usage(usage, rules)
+-    if not pools:
+-        raise UsageError("omp usage reported no known pool")
+-    from . import reserve_override                       # it imports this module
+-    overrides = reserve_override.default_path(path)
+-    verified = reserve_override.grants(role, rules, clock(), overrides)     # asks Orca, so before the lock
+-
+-    def step():
+-        at = clock()        # the time of the decision: a wait for the lock or for Orca never stretches a grant
+-        reading = parse_usage(_fresh_codex_usage(usage, at), rules) if rules["models"][key].get(
+-            "require_fresh_quota") else pools
+-        state = load_state(path)
+-        measured = _gate_pools(reading, usage, at, failed_id, (state or {}).get("devin_meter"))
+-        return decide(role, family, current, task_id, measured, state, rules, at, rate_limited=rate_limited,
+-                      boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
+-                      weekly_error=weekly_error, failed_id=failed_id, running_id=running_id,
+-                      grants=reserve_override.still_valid(verified, at, overrides), allow_devin_share=allow_devin_share,
+-                      pin_current=pin_current, native_only=native_only)
+-    if dry_run:
+-        decision, state, events, detail = step()
+-    else:
+-        with _Locked(path):
+-            decision, state, events, detail = step()
++    key = pools = overrides = verified = at = reading = state = measured = grants = None
++    decision = detail = events = None
++
++    def operation(op, text, i, j):
++        nonlocal rules, key, pools, overrides, verified, at, reading, state, measured, grants
++        nonlocal decision, detail, events
++        if op == "resolve":
++            key = _resolve(family, current, rules, role, pin_current=pin_current)
++            rules = _freshness_rules(rules, key, role, pin_current)
++        elif op == "credentials":
++            if running_id is not None and (not devin.credential_id(running_id) or provider_of(current) != "devin"
++                                           or (weekly_error and running_id != failed_id) or rate_limited):
++                raise GateError("running credential requires a Devin selector and must match any recorded weekly stop")
++            if weekly_error and (provider_of(current) != "devin" or rate_limited):
++                raise GateError("weekly_exhausted requires a Devin selector, not a provider-wide rate limit")
++        elif op == "pools":
++            pools = parse_usage(usage, rules)
++            if not pools:
++                raise UsageError("omp usage reported no known pool")
++        elif op == "grants":
++            overrides = reserve_override.default_path(path)
++            verified = reserve_override.grants(role, rules, clock(), overrides)
++        elif op == "dry":
++            return bool(dry_run)
++        elif op == "lock":
++            locks.enter_context(_Locked(path))
++        elif op == "clock":
++            at = clock()
++        elif op == "reading":
++            reading = parse_usage(_fresh_codex_usage(usage, at), rules) if rules["models"][key].get(
++                "require_fresh_quota") else pools
++        elif op == "state":
++            state = load_state(path)
++        elif op == "measure":
++            measured = _gate_pools(reading, usage, at, failed_id, (state or {}).get("devin_meter"))
++        elif op == "valid_grants":
++            grants = reserve_override.still_valid(verified, at, overrides)
++        elif op == "decide":
++            decision, state, events, detail = decide(
++                role, family, current, task_id, measured, state, rules, at, rate_limited=rate_limited,
++                boundary=boundary, context_tokens=context_tokens, model_error=model_error, notify=notify,
++                weekly_error=weekly_error, failed_id=failed_id, running_id=running_id, grants=grants,
++                allow_devin_share=allow_devin_share, pin_current=pin_current, native_only=native_only)
++        elif op == "persist":
+             write_state(path, state)
+-            if notify:
+-                _deliver(state, path, sender or send_status)
++        elif op == "notify":
++            return bool(notify)
++        elif op == "deliver":
++            _deliver(state, path, sender or send_status)
++        else:
++            raise RuntimeError(op)
++
++    with ExitStack() as locks:
++        _native.workflow(9, operation)
+     detail = dict(detail, events=[e["subject"] for e in events], notify_pending=_pending(state),
+                   notify_unconfirmed=_pending(state, "unconfirmed"))
+     return (decision, detail) if with_detail else decision
+@@ -1390,6 +1222,9 @@
      the ambiguous aggregate included) so a label that shifts when an account is missing never moves an alert; `names`
      maps a key to its display label. `seen` lists, per window, the keys that have a number in this reading."""
      reserve, trigger = float(rules["pacing"]["reserve"]), float(rules["pacing"]["window_5h_trigger"])
@@ -454,7 +1476,7 @@
      left, low, high, names = {}, [], [], {}
      seen = {"low": [], "window_5h_high": []}
      for name, pool in sorted(pools.items()):
-@@ -1399,11 +1397,12 @@
+@@ -1399,11 +1234,12 @@
              names[key] = "%s:%s" % (name, row["label"]) if per_account or row["label"] == "?" else name
              left[key] = round(row["left"], 4)
              seen["low"].append(key)
@@ -469,103 +1491,150 @@
                      high.append(key)
      return {"left": left, "low": sorted(low), "window_5h_high": sorted(high), "seen": seen, "names": names,
              "unknown": sorted(set(rules["pools"]) - set(pools)), "all_low": exhaustion_now(pools, rules)}
---- a/conductor_orca/report.py
-+++ b/conductor_orca/report.py
-@@ -3,7 +3,6 @@
- import json
- import os
- import re
--import subprocess
+@@ -1437,54 +1273,82 @@
+     5: changed but the send failed (retried next run). The first run with nothing low is a silent baseline. A pool
+     missing from the reading keeps its previous alert keys (unknown is not recovered). Read, compare, send and write
+     happen under one lock, so concurrent runs send one alert per change."""
++    from contextlib import ExitStack
++    from . import _native
++
+     path = path or alert_state_path()
+     now = now_ts() if now is None else now
+-    pools = parse_usage(usage, rules)
+-    if not pools:
+-        raise UsageError("omp usage reported no known pool")
+-    reading = alert_reading(pools, rules)
+-    if print_only:
+-        return 0, json.dumps(reading, indent=1)
+-    with _Locked(path):
+-        previous = load_state(path)
+-        delivered = (previous or {}).get("delivered")
+-        if isinstance(previous, dict) and previous.get("in_flight"):
+-            # a previous run died while sending: its result is unknown, so it is never resent
++    reading = previous = delivered = signature = keep = key = None
++    message = ""
++
++    def operation(op, field, i, j):
++        nonlocal reading, previous, delivered, signature, keep, key, message
++        if op == "reading":
++            pools = parse_usage(usage, rules)
++            if not pools:
++                raise UsageError("omp usage reported no known pool")
++            reading = alert_reading(pools, rules)
++            return 1
++        if op == "print_only":
++            return bool(print_only)
++        if op == "show":
++            message = json.dumps(reading, indent=1)
++        elif op == "lock":
++            locks.enter_context(_Locked(path))
++        elif op == "read_state":
++            previous = load_state(path)
++            delivered = (previous or {}).get("delivered")
++        elif op == "interrupted":
++            return isinstance(previous, dict) and bool(previous.get("in_flight"))
++        elif op == "recover":
+             print(f"quota-alert: a previous alert was being sent when the run stopped; not resent "
+                   f"(check {NOTICE_RECIPIENT}'s inbox)", file=sys.stderr)
+             previous["delivered"] = previous.pop("in_flight")
+             delivered = previous["delivered"]
+-        if previous and isinstance(previous.get("seen"), dict):
+-            # Per window: a key without a new number in that window keeps its previous alert; it clears only when the
+-            # same account and window report a number that proves recovery.
+-            for field in ("low", "window_5h_high"):
+-                unseen = set(previous["seen"].get(field) or []) - set(reading["seen"][field])
+-                carried = [k for k in previous.get(field) or [] if k not in reading["seen"][field]]
+-                reading[field] = sorted(set(reading[field]) | set(carried))
+-                reading["seen"][field] = sorted(set(reading["seen"][field]) | unseen)
++        elif op == "history":
++            return bool(previous) and isinstance(previous.get("seen"), dict)
++        elif op == "carry":
++            unseen = set(previous["seen"].get(field) or []) - set(reading["seen"][field])
++            carried = [k for k in previous.get(field) or [] if k not in reading["seen"][field]]
++            reading[field] = sorted(set(reading[field]) | set(carried))
++            reading["seen"][field] = sorted(set(reading["seen"][field]) | unseen)
++        elif op == "names":
+             reading["names"] = dict(previous.get("names") or {}, **reading["names"])
+-            # weekly exhaustion is judged on weekly numbers only: a missing 5h number says nothing about it
+-            weekly_unseen = set(previous["seen"].get("low") or []) - set(reading["seen"]["low"])
+-            incomplete = {k.split(":")[0] for k in weekly_unseen} | set(reading["unknown"])
+-            if incomplete & set(rules["pacing"]["exhaustion_pools"]):
+-                reading["all_low"] = bool(previous.get("all_low"))
+-        signature = {k: reading[k] for k in ALERT_KEYS}
+-        if previous is None and not (reading["low"] or reading["window_5h_high"] or reading["all_low"]):
+-            delivered = signature                     # first run, nothing to report: silent baseline
+-        keep = dict(schema=STATE_SCHEMA, seen=reading["seen"], names=reading["names"], ts=iso(now))
+-        if delivered == signature:
+-            write_state(path, dict(signature, delivered=delivered, **keep))
+-            return 1, ""
+-        text = alert_message(reading, delivered, rules, now)
+-        outcome = DELIVERED
+-        if send:
++        elif op == "incomplete":
++            weekly = set(previous["seen"].get("low") or []) - set(reading["seen"]["low"])
++            missing = {k.split(":")[0] for k in weekly} | set(reading["unknown"])
++            return bool(missing & set(rules["pacing"]["exhaustion_pools"]))
++        elif op == "previous_exhaustion":
++            reading["all_low"] = bool(previous.get("all_low"))
++        elif op == "signature":
++            signature = {k: reading[k] for k in ALERT_KEYS}
++            keep = dict(schema=STATE_SCHEMA, seen=reading["seen"], names=reading["names"], ts=iso(now))
++        elif op == "first":
++            return previous is None
++        elif op == "empty":
++            return not (reading["low"] or reading["window_5h_high"] or reading["all_low"])
++        elif op == "baseline":
++            delivered = signature
++        elif op == "unchanged":
++            return delivered == signature
++        elif op == "message":
++            message = alert_message(reading, delivered, rules, now)
++        elif op == "sending":
++            return bool(send)
++        elif op == "idempotency":
+             key = "alert:" + hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:12]
+-            text = "%s\nMã thông báo (idempotency): %s" % (text, key)
+-            write_state(path, dict(signature, delivered=delivered, in_flight=signature, **keep))   # before the I/O
+-            outcome = call_sender(sender or send_status, "Cảnh báo quota", text, key)
+-        # rejected: keep the old delivered state (retried next run); unknown: never resend, but exit 5
+-        new_delivered = delivered if outcome == REJECTED else signature
+-        write_state(path, dict(signature, delivered=new_delivered, **keep))
+-        if outcome == UNKNOWN:
++            message = "%s\nMã thông báo (idempotency): %s" % (message, key)
++        elif op == "save":
++            current = signature if field == "current" else delivered
++            extra = {"in_flight": signature} if field == "in_flight" else {}
++            write_state(path, dict(signature, delivered=current, **extra, **keep))
++        elif op == "deliver":
++            outcome = call_sender(sender or send_status, "Cảnh báo quota", message, key)
++            return {DELIVERED: 1, REJECTED: 2, UNKNOWN: 3}[outcome]
++        elif op == "uncertain":
+             print(f"quota-alert: send result unknown, not resent (check {NOTICE_RECIPIENT}'s inbox)", file=sys.stderr)
+-        return (0 if outcome == DELIVERED else 5), text
++        else:
++            raise RuntimeError(op)
++
++    with ExitStack() as locks:
++        return _native.workflow(8, operation), message
+--- a/conductor_orca/reserve_override.py
++++ b/conductor_orca/reserve_override.py
+@@ -14,7 +14,7 @@
+ import stat
  import sys
  
- from . import scope as scope_rules
-@@ -115,10 +114,12 @@
+-from . import quota, route_decision
++from . import quota
  
+ ROLES = ("review", "verify", "security")      # fixed here, not in routing data: a writer role can never be added
+ CONDITION = "openai-codex"                    # the owner released the reserve only while Codex is exhausted
+@@ -96,6 +96,7 @@
  
- def _git(worktree, *args):
-+    import subprocess
-     return subprocess.run(["git", "-C", worktree] + list(args), capture_output=True, text=True)
- 
- 
- def _git_paths(worktree, description, *args):
-+    import subprocess
-     result = subprocess.run(["git", "-C", worktree] + list(args), capture_output=True)
-     if result.returncode:
-         raise ValueError("%s failed: %s" %
-@@ -160,6 +161,7 @@
- 
- 
- def test_weakening_flags(worktree, base, untracked=None):
-+    import subprocess
-     diff = _git(worktree, "diff", "--find-renames", "--no-color", "--no-ext-diff",
-                 "--no-textconv", base)
-     if diff.returncode:
-@@ -207,31 +209,31 @@
-                    criterion=criterion_id)
-         else:
-             reports[criterion_id] = item
--    for criterion in task_spec.get("criteria") or []:
-+    from . import _blood
-+    criteria = task_spec.get("criteria") or []
-+    for criterion, mask in zip(criteria, _blood.evidence(criteria, reports)):
-         criterion_id = criterion["id"]
-         evidence = reports.get(criterion_id)
--        if evidence is None:
-+        if mask & 1:
-             _error(errors, "criterion_missing", "criterion %s is missing" % criterion_id, criterion=criterion_id)
-             continue
--        if evidence.get("status") != "met":
-+        if mask & 2:
-             _error(errors, "criterion_not_met", "criterion %s status is %s" %
-                    (criterion_id, evidence.get("status")), criterion=criterion_id)
--        if criterion.get("level") == "unit":
--            red, green = evidence.get("red") or {}, evidence.get("green") or {}
--            if not isinstance(red.get("exit"), int) or red.get("exit") == 0:
--                _error(errors, "red_not_failing", "unit criterion %s lacks non-zero red evidence" % criterion_id,
--                       criterion=criterion_id)
--            if green.get("exit") != 0:
--                _error(errors, "green_not_passing", "unit criterion %s lacks zero-exit green evidence" % criterion_id,
--                       criterion=criterion_id)
-+        if mask & 4:
-+            _error(errors, "red_not_failing", "unit criterion %s lacks non-zero red evidence" % criterion_id,
-+                   criterion=criterion_id)
-+        if mask & 8:
-+            _error(errors, "green_not_passing", "unit criterion %s lacks zero-exit green evidence" % criterion_id,
-+                   criterion=criterion_id)
-     scope = set(task_spec.get("files_in_scope") or [])
-     reported = set(worker_report.get("files_changed") or [])
--    if bad := scope_rules.invalid(scope):
-+    bad, uncovered = scope_rules.evaluate(scope, reported)
-+    if bad:
-         _error(errors, "invalid_scope", "files_in_scope has entries that are not canonical repo-relative paths: %s"
-                % ", ".join(bad[:5]), entries=bad)
--    for path in reported:
--        if not scope_rules.matches(path, scope):
--            _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
-+    for path in uncovered:
-+        _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
-     if worker_report.get("tests_removed") != 0:
-         _error(errors, "tests_removed", "tests_removed must be zero", count=worker_report.get("tests_removed"))
-     flags = []
-@@ -241,12 +243,12 @@
-         else:
-             try:
-                 actual, untracked = git_changes(worktree, base)
--                for path in sorted(actual):
--                    if path not in reported and not scope_rules.matches(path, scope):
--                        _error(errors, "file_out_of_scope",
--                               "actual Git change %s is outside files_in_scope" % path,
--                               path=path, source="git")
--                for path in sorted(actual - reported):
-+                missing = sorted(actual - reported)
-+                for path in scope_rules.evaluate(scope, missing)[1]:
-+                    _error(errors, "file_out_of_scope",
-+                           "actual Git change %s is outside files_in_scope" % path,
-+                           path=path, source="git")
-+                for path in missing:
-                     _error(errors, "file_not_reported",
-                            "actual Git change %s is missing from files_changed" % path,
-                            path=path)
+ def verify_owner(entry):
+     """None when Orca confirms the event as an owner comment on the item (the dispatcher's own approval check)."""
++    from . import route_decision
+     try:
+         route_decision._owner_comment(entry["owner_item"], entry["owner_event"])
+     except route_decision.DecisionError as exc:
 --- a/conductor_orca/routing.py
 +++ b/conductor_orca/routing.py
 @@ -169,13 +169,17 @@

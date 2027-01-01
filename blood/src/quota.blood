@@ -1,0 +1,59 @@
+namespace conductor
+
+// Mode 8. Lock lifetime is scoped by the host's ExitStack. No I/O may
+// follow a host exception. In-flight recovery suppresses ambiguous retries.
+fn alert_transaction(c: u64) -> i32 needs { Host } {
+    if step(c,"reading") == 0 { return 3 }
+    if step(c,"print_only") != 0 {
+        let _ = step(c,"show")
+        return 0
+    }
+    let _ = step(c,"lock")
+    let _ = step(c,"read_state")
+    if step(c,"interrupted") != 0 { let _ = step(c,"recover") }
+    if step(c,"history") != 0 {
+        let _ = tell(c,"carry","low")
+        let _ = tell(c,"carry","window_5h_high")
+        let _ = step(c,"names")
+        if step(c,"incomplete") != 0 { let _ = step(c,"previous_exhaustion") }
+    }
+    let _ = step(c,"signature")
+    if step(c,"first") != 0 && step(c,"empty") != 0 { let _ = step(c,"baseline") }
+    if step(c,"unchanged") != 0 {
+        let _ = tell(c,"save","previous")
+        return 1
+    }
+    let _ = step(c,"message")
+    let outcome: u64 = 1
+    if step(c,"sending") != 0 {
+        let _ = step(c,"idempotency")
+        let _ = tell(c,"save","in_flight")
+        outcome = step(c,"deliver")
+    }
+    if outcome == 2 { let _ = tell(c,"save","previous") }
+    else { let _ = tell(c,"save","current") }
+    if outcome == 3 { let _ = step(c,"uncertain") }
+    if outcome == 1 { 0 } else { 5 }
+}
+
+// Mode 9. Validate selectors, pools and override ownership first. Re-read
+// time and check expiry under the lock, persist before attempting delivery.
+fn gate_transaction(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"resolve")
+    let _ = step(c,"credentials")
+    let _ = step(c,"pools")
+    let _ = step(c,"grants")
+    let dry = step(c,"dry") != 0
+    if !dry { let _ = step(c,"lock") }
+    let _ = step(c,"clock")
+    let _ = step(c,"reading")
+    let _ = step(c,"state")
+    let _ = step(c,"measure")
+    let _ = step(c,"valid_grants")
+    let _ = step(c,"decide")
+    if !dry {
+        let _ = step(c,"persist")
+        if step(c,"notify") != 0 { let _ = step(c,"deliver") }
+    }
+    0
+}

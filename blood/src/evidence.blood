@@ -1,0 +1,96 @@
+namespace conductor
+
+// Use the host's exact JSON, YAML, regex and error-string codecs. The
+// transaction order and the conditions for producing evidence live here.
+fn ledger_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"recording") != 0 {
+        if step(c,"valid_evidence") == 0 {
+            let _ = tell(c,"refuse","expected a review:, test:, or owner: evidence reference without free text")
+            return 2
+        }
+        if step(c,"valid_line") == 0 {
+            let _ = tell(c,"refuse","--replace must name a positive ledger line number")
+            return 2
+        }
+        let _ = step(c,"result")
+    } else {
+        if step(c,"stdin") != 0 { let _ = step(c,"read_stdin") }
+        else { let _ = step(c,"read_file") }
+        let _ = step(c,"append")
+    }
+    let _ = step(c,"write")
+    0
+}
+
+fn judge_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"inline") == 0 && step(c,"file") == 0 {
+        let _ = tell(c,"error","cannot read questions file: ")
+        return 2
+    }
+    if step(c,"ask") == 0 {
+        let _ = step(c,"error")
+        return 1
+    }
+    let _ = step(c,"write")
+    0
+}
+
+fn glue_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"read") == 0 { return 2 }
+    if step(c,"inline") != 0 && step(c,"dry") == 0 { let _ = step(c,"preserve") }
+    if step(c,"render") == 0 { let _ = step(c,"fallback") }
+    let _ = step(c,"write")
+    0
+}
+
+fn pack_cli(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"files")
+    if step(c,"build") == 0 { return 2 }
+    let _ = step(c,"write")
+    0
+}
+
+fn span_cli(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"export")
+    let _ = step(c,"write")
+    if step(c,"failed") != 0 { 2 } else { 0 }
+}
+
+fn observe_run(c: u64) -> i32 needs { Host } {
+    // No launch before a durable journal entry. No span before a durable row.
+    if step(c,"journal") == 0 { return 2 }
+    let _ = step(c,"environment")
+    let _ = step(c,"launch")
+    let _ = step(c,"duration")
+    let _ = step(c,"summary")
+    if step(c,"stopped") != 0 { let _ = step(c,"seat_stop") }
+    let status = if step(c,"quota") != 0 { "quota" }
+                 else if step(c,"aborted") != 0 { "aborted" }
+                 else if step(c,"failed") != 0 { "failed" } else { "succeeded" }
+    let _ = tell(c,"row",status)
+    let code = step(c,"exit").to_i32()
+    if step(c,"append") == 0 { return if code == 0 { 2 } else { code } }
+    if step(c,"span") == 0 { let _ = step(c,"replay_notice") }
+    code
+}
+
+fn observe_check(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"discover")
+    let _ = step(c,"traces")
+    let _ = step(c,"coverage")
+    let _ = step(c,"warnings")
+    let _ = step(c,"write")
+    0
+}
+
+fn observe_scan(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"journal")
+    let _ = step(c,"ledger")
+    let count = step(c,"discover")
+    for i in 0..count {
+        if index(c,"seen",i) == 0 && index(c,"ledgered",i) == 0 {
+            let _ = index(c,"write",i)
+        }
+    }
+    0
+}

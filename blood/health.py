@@ -83,6 +83,7 @@ def main():
             if stage == "send_back replacement":
                 assert data["accepted"] == 1 and data["first_pass_acceptance"] == 0.5
         assert profile["previous"]["lines"] == 1 and data["lines"] == 4
+        assert data["jev_agreement"] == {"pairs": 1, "agreement": 1.0}
         print("Jev agreement", data["jev_agreement"], "bad duration exit", reference[-1][0])
 
 

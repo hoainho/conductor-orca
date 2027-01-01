@@ -1,0 +1,98 @@
+namespace conductor
+
+fn quota_gate_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","quota-gate")
+    let _ = tell(c,"description","Print the quota decision JSON (shared contract, schema 1) for one role step. No LLM call. Exit 0 decision, 2 bad input, 3 no usage, 5 decision printed but a notice to {recipient} is not delivered yet.")
+    let _ = tell(c,"required","--role")
+    let _ = tell(c,"help","claude | gpt | minimax")
+    let _ = tell(c,"required","--family")
+    let _ = tell(c,"help","selector the step runs on now, e.g. openai-codex/gpt-6.2-sol:high")
+    let _ = tell(c,"required","--current")
+    let _ = tell(c,"help","task id (task boundary = first call for this id, or --boundary)")
+    let _ = tell(c,"required","--task")
+    let _ = tell(c,"help","the step starts a new task")
+    let _ = tell(c,"flag","--boundary")
+    let _ = tell(c,"help","never select Devin: the profile or role does not allow it")
+    let _ = tell(c,"flag","--native-only")
+    let _ = tell(c,"help","keep native-first pacing for a pinned route")
+    let _ = tell(c,"flag","--no-devin-share")
+    let _ = tell(c,"help","pace only the recorded selector of a resumed route")
+    let _ = tell(c,"flag","--pin-current")
+    let _ = tell(c,"exclusive","")
+    let _ = tell(c,"help","the current provider answered 429 / usage limit")
+    let _ = tell(c,"exclusive_flag","--rate-limited")
+    let _ = tell(c,"help","the current Devin turn hit its weekly limit")
+    let _ = tell(c,"exclusive_flag","--weekly-exhausted")
+    let _ = tell(c,"help","known credential of the failed Devin turn")
+    let _ = tell(c,"integer","")
+    let _ = tell(c,"argument","--credential-id")
+    let _ = tell(c,"help","inspect this exact running Devin credential for a hard stop")
+    let _ = tell(c,"integer","")
+    let _ = tell(c,"argument","--running-credential")
+    let _ = tell(c,"help","only the current model is unavailable (chore: MiniMax-M4 -> M3.1 Flash in the same pool)")
+    let _ = tell(c,"flag","--model-error")
+    let _ = tell(c,"integer","")
+    let _ = tell(c,"argument","--context-tokens")
+    let _ = tell(c,"help","omp usage --json output to read instead of running omp usage")
+    let _ = tell(c,"argument","--usage-file")
+    let _ = tell(c,"help","read-only: write no state and send nothing")
+    let _ = tell(c,"flag","--dry-run")
+    let _ = tell(c,"help","write quota state without queuing or sending notices")
+    let _ = tell(c,"flag","--no-notify")
+    let _ = tell(c,"help","add a `detail` object (flags, triggers, account)")
+    let _ = tell(c,"flag","--verbose")
+    let _ = tell(c,"parse","")
+    if step(c,"credential_error") != 0 {
+        let _ = tell(c,"usage_error","--credential-id requires --weekly-exhausted and a positive credential id")
+        return 2
+    }
+    if step(c,"rules") == 0 || step(c,"usage") == 0 || step(c,"gate") == 0 {
+        return tell(c,"write","error").to_i32()
+    }
+    if step(c,"verbose") != 0 { let _ = step(c,"detail") }
+    let _ = tell(c,"write","decision")
+    if step(c,"notify") != 0 {
+        let pending = step(c,"pending") != 0
+        let unknown = step(c,"unknown") != 0
+        if pending { let _ = tell(c,"write","pending") }
+        if unknown { let _ = tell(c,"write","unknown") }
+        if pending || unknown { return 5 }
+    }
+    0
+}
+
+fn quota_alert_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","quota-alert")
+    let _ = tell(c,"description","Script-only quota alert: prints (and with --send messages {recipient}) only when the set of pools under the weekly reserve or over the 5h trigger changes. Exit 0 changed (and delivered), 1 unchanged, 3 no usage, 5 changed but not delivered (retried next run).")
+    let _ = tell(c,"argument","--usage-file")
+    let _ = tell(c,"help","show the reading; never writes state")
+    let _ = tell(c,"dest","print_only")
+    let _ = tell(c,"flag","--print")
+    let _ = tell(c,"help","also send the alert to {recipient} as a status message")
+    let _ = tell(c,"flag","--send")
+    let _ = tell(c,"parse","")
+    if step(c,"usage") == 0 || step(c,"rules") == 0 || step(c,"alert") == 0 {
+        return tell(c,"write","error").to_i32()
+    }
+    if step(c,"message") != 0 { let _ = tell(c,"write","message") }
+    step(c,"exit").to_i32()
+}
+
+fn model_route_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","model-route")
+    let _ = tell(c,"description","Ask Jev the model_route question for one task. Exit 0 route decided, 2 bad input or refused, 4 owner decision, 11 needs_split.")
+    let _ = tell(c,"help","task JSON file ('-' for stdin): id, lineage (defaults to id), role, tier, tags (e.g. new_permission, prod, waive_review), context_tokens, send_backs, writer_model, high_risk, budget_exceeded, pools_low, native_pool_available, summary")
+    let _ = tell(c,"required","--task")
+    let _ = tell(c,"argument","--profile")
+    let _ = tell(c,"argument","--item")
+    let _ = tell(c,"parse","")
+    if step(c,"task") == 0 || step(c,"policy") == 0 || step(c,"route") == 0 {
+        let _ = tell(c,"write","error")
+        return 2
+    }
+    let _ = tell(c,"write","route")
+    if step(c,"escalate") != 0 { return 4 }
+    if step(c,"split") != 0 { return 11 }
+    if step(c,"refused") != 0 { return 2 }
+    0
+}

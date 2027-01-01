@@ -205,9 +205,11 @@ static PyObject *attributes(PyObject *self, PyObject *args) {
     return out;
 }
 
+#include "host.c"
+
 #define ENTRY(fn) {#fn,fn,METH_VARARGS,NULL}
 static PyMethodDef methods[] = {
-    ENTRY(attributes), ENTRY(dispatch), ENTRY(host),
+    ENTRY(workflow), ENTRY(findings), ENTRY(attributes), ENTRY(dispatch), ENTRY(host),
     ENTRY(status), ENTRY(install), ENTRY(mode), ENTRY(profile),
     ENTRY(depth), ENTRY(budget), ENTRY(gaps), ENTRY(usage),
     ENTRY(scope), ENTRY(evidence), ENTRY(alert), ENTRY(pick), ENTRY(hard_limit),

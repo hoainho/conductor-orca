@@ -1,0 +1,83 @@
+namespace conductor
+
+// Git failures are gate findings. Input read/parse errors use exit 3.
+// No downstream effects after a failed operation.
+fn git_findings(c: u64) needs { Host } {
+    if step(c,"patch") == 0 { return }
+    if step(c,"tracked") == 0 { return }
+    let count = step(c,"originals")
+    for i in 0..count {
+        if index(c,"count_file",i) != 0 { let _ = index(c,"whole_file",i) }
+        if step(c,"error") != 0 { return }
+    }
+    let total = step(c,"others")
+    for i in 0..total {
+        let _ = index(c,"untracked",i)
+        if step(c,"error") != 0 { return }
+    }
+}
+
+fn report_gate(c: u64) needs { Host } {
+    let n = tell(c,"schema","worker-report")
+    for i in 0..n { issue(c,"report_schema",i) }
+    let m = tell(c,"schema","task-spec")
+    for i in 0..m { issue(c,"spec_schema",i) }
+    if n+m != 0 || step(c,"error") != 0 { return }
+
+    if step(c,"done") == 0 { issue(c,"result_not_done",0) }
+    let reports = step(c,"reports")
+    for i in 0..reports {
+        if index(c,"duplicate",i) != 0 { issue(c,"criterion_duplicate",i) }
+    }
+    let required = step(c,"criteria")
+    for i in 0..required {
+        let mask = index(c,"mask",i)
+        if (mask & 1) != 0 { issue(c,"criterion_missing",i) }
+        if (mask & 2) != 0 { issue(c,"criterion_not_met",i) }
+        if (mask & 4) != 0 { issue(c,"red_not_failing",i) }
+        if (mask & 8) != 0 { issue(c,"green_not_passing",i) }
+    }
+    if step(c,"bad_scope") != 0 { issue(c,"invalid_scope",0) }
+    let uncovered = step(c,"outside")
+    for i in 0..uncovered { issue(c,"file_out_of_scope",i) }
+    if step(c,"removed") != 0 { issue(c,"tests_removed",0) }
+    if step(c,"worktree") == 0 { return }
+    if step(c,"base") == 0 {
+        issue(c,"base_required",0)
+        return
+    }
+    if step(c,"changes") != 0 {
+        let outside = step(c,"outside")
+        for i in 0..outside { issue(c,"actual_outside",i) }
+        let missing = step(c,"missing")
+        for i in 0..missing { issue(c,"file_not_reported",i) }
+        git_findings(c)
+    }
+    if step(c,"error") != 0 {
+        let _ = step(c,"diff_error")
+        return
+    }
+    let flags = step(c,"flags")
+    for i in 0..flags { issue(c,"test_weakening",i) }
+}
+
+fn report_cli(c: u64) -> i32 needs { Host } {
+    let _ = tell(c,"parser","report-check")
+    let _ = tell(c,"description","Validate worker evidence against a task spec.")
+    let _ = tell(c,"argument","report")
+    let _ = tell(c,"argument","spec")
+    let _ = tell(c,"argument","--worktree")
+    let _ = tell(c,"argument","--base")
+    let _ = step(c,"parse")
+    if step(c,"read_json") != 0 && step(c,"read_yaml") != 0 { report_gate(c) }
+    if step(c,"error") != 0 {
+        let _ = tell(c,"write","error")
+        return 3
+    }
+    if step(c,"failed") != 0 {
+        let _ = tell(c,"write","fail")
+        return 2
+    }
+    let _ = tell(c,"write","pass")
+    0
+}

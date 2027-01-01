@@ -1,0 +1,59 @@
+namespace conductor
+
+// Local, synchronous host service. Names, labels, indices and bit masks
+// cross this boundary. Python objects, descriptors and exceptions never do.
+extern service Host {
+    fn event(ctx: u64, op: [u8], text: [u8], x: u64, y: u64) -> u64 = "conductor_event"
+}
+
+fn emit(c: u64, op: str, text: str, x: u64, y: u64) -> u64 needs { Host } {
+    Host.event(c, std.bytes.of_str(op), std.bytes.of_str(text), x, y)
+}
+
+fn tell(c: u64, op: str, text: str) -> u64 needs { Host } {
+    emit(c,op,text,0,0)
+}
+
+fn step(c: u64, op: str) -> u64 needs { Host } {
+    tell(c,op,"")
+}
+
+fn index(c: u64, op: str, i: u64) -> u64 needs { Host } {
+    emit(c,op,"",i,0)
+}
+
+fn issue(c: u64, code: str, i: u64) needs { Host } {
+    let _ = emit(c,"issue",code,i,0)
+}
+
+// Return status + 1. Zero is exclusively the native trap sentinel.
+@export("conductor_workflow")
+pub fn workflow(c: u64, mode: u8) -> i32 needs { Host } {
+    if mode == 1 { return report_cli(c)+1 }
+    if mode == 2 {
+        report_gate(c)
+        return 1
+    }
+    if mode == 3 {
+        git_findings(c)
+        return 1
+    }
+    if mode == 4 { return pick_cli(c)+1 }
+    if mode == 5 { return policy_cli(c)+1 }
+    if mode == 6 { return profile_cli(c)+1 }
+    if mode == 7 { return alias_cli(c)+1 }
+    if mode == 8 { return alert_transaction(c)+1 }
+    if mode == 9 { return gate_transaction(c)+1 }
+    if mode == 10 { return quota_gate_cli(c)+1 }
+    if mode == 11 { return quota_alert_cli(c)+1 }
+    if mode == 12 { return model_route_cli(c)+1 }
+    if mode == 13 { return ledger_cli(c)+1 }
+    if mode == 14 { return judge_cli(c)+1 }
+    if mode == 15 { return glue_cli(c)+1 }
+    if mode == 16 { return pack_cli(c)+1 }
+    if mode == 17 { return span_cli(c)+1 }
+    if mode == 18 { return observe_run(c)+1 }
+    if mode == 19 { return observe_check(c)+1 }
+    if mode == 20 { return observe_scan(c)+1 }
+    -1
+}
