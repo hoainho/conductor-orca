@@ -1,4 +1,6 @@
-> **Current rehearsal** — [20 standalone commands, four hybrid commands and the Claude guard boundary](services/README.md). [Approved plan and scoring criteria](PLAN.md).
+> **Current rehearsal** — [24 standalone commands, native Claude guard, optional NanoBrain and open acceptance issues](parity/README.md). [Three-way measurements](parity/performance.md).
+>
+> **Historical rehearsal** — [20 standalone commands, four hybrid commands and the Claude guard boundary](services/README.md). [Approved plan and scoring criteria](PLAN.md).
 >
 > **Historical rehearsal** — [16 standalone CLI processes, seven compiled installed routes and eight hybrid commands](runtime/README.md). [Migration and approved follow-up plan](PLAN.md).
 >

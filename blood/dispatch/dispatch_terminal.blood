@@ -33,9 +33,10 @@ fn dispatch_same_terminal(now:std.json.Value,first:std.json.Value) -> bool {
     id.contains("::") && field(now,"worktreePath")==after(id,locate(id,"::")+2) && yes(val(now,"connected")) && val(now,"orphaned").encode()=="false"
 }
 fn dispatch_adoption(d:Dispatch,w:WorkerLaunch,handle:str) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
-    let cmd=dispatch_local("orchestration","worker-start",["--terminal",handle.clone()])
-    if d.retry.is_empty() { for a in ["--item",d.item.clone(),"--spec-file","-"] { cmd.push(a.clone()) } }
-    else { for a in d.retry { cmd.push(a.clone()) } }
+    let flags:Vec<str>=["--terminal",handle.clone()]
+    if d.retry.is_empty() { for a in ["--item",d.item.clone(),"--spec-file","-"] { flags.push(a.clone()) } }
+    else { for a in d.retry { flags.push(a.clone()) } }
+    let cmd=dispatch_local("orchestration","worker-start",flags)
     if w.native && d.existing.is_null() { cmd.push("--keep-open") }
     dispatch_print(cmd)?
     cmd
@@ -63,6 +64,7 @@ fn dispatch_terminal(mut d:Dispatch,w:WorkerLaunch,grant:std.json.Value) -> Vec<
     }
     let show=dispatch_local("terminal","show",["--terminal",handle.clone()])
     let refusal=false
+    let output_failed=false
     let msg=try {
         let wait=val(dispatch_show(dispatch_local("terminal","wait",["--terminal",handle.clone(),"--for","tui-idle","--timeout-ms","30000"]),mut d.warning)?,"wait")
         let live=val(dispatch_show(show,mut d.warning)?,"terminal")
@@ -73,7 +75,9 @@ fn dispatch_terminal(mut d:Dispatch,w:WorkerLaunch,grant:std.json.Value) -> Vec<
             if lane=="exact" { fail DecisionError { message:"exact override BLOCKED: the terminal process did not match the pinned OMP argv" } }
             fail DispatchError { message:"the terminal process did not match the pinned $lane OMP argv" }
         }
-        let cmd=dispatch_adoption(d,w,handle)?
+        let cmd=try { dispatch_adoption(d,w,handle)? } catch {
+            DispatchError { message,.. }=>{ output_failed=true;fail DispatchError { message } },_=>?
+        }
         if w.delegate { dispatch_verify_question(d)?;dispatch_consume(d)?;dispatch_retain(mut d)? }
         else if w.native { dispatch_consume(d)? }
         if run { dispatch_retain(mut d)?;dispatch_margin(grant,false)? }
@@ -93,5 +97,6 @@ fn dispatch_terminal(mut d:Dispatch,w:WorkerLaunch,grant:std.json.Value) -> Vec<
     } catch { DispatchError { message,.. }=>message,std.sys.IoError { kind,path }=>run_io_message(kind,path) }
     if cleanup!="" { fail DispatchError { code:7,message:"$msg; $lane terminal cleanup unconfirmed: $cleanup; inspect Orca before retrying" } }
     if refusal { fail DecisionError { message:msg } }
-    fail DispatchError { code:7,message:"$msg; inspect Orca before retrying" }
+    // The v9 launcher exits 120 when its pre-adoption stdout cannot flush.
+    fail DispatchError { code:if output_failed { 120u8 } else { 7u8 },message:"$msg; inspect Orca before retrying" }
 }

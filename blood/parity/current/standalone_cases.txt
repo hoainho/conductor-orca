@@ -1,0 +1,34 @@
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libicucore.A.dylib (compatibility version 1.0.0, current version 78.1.0)', '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+policy comparisons 12
+profile comparisons 5 read-only + apply, duplicate, rollback and recovery
+identity comparisons 11 incl synthetic pre-push stdin
+hook comparisons 3, path-normalized text, mode, conflict and force
+alert read-only comparisons 11
+transition [1, 0, 0, 0, 1]
+retry [5, 0, 1]
+ambiguous [5, 1]
+interrupted [1]
+pick comparisons 24
+ledger comparisons 3 read-only + 12 transitions incl damaged tail and correction
+reserve comparisons 13 incl refusal, owner pagination, replacement, removal, mode and symlink
+Jev comparisons 5, ledger-span comparisons 4 (disabled endpoint)
+observer-scan comparisons 10, metadata only, ownership, collisions, journal and ledger exclusions
+frozen report observations 13
+malformed JSON diagnostics 9
+malformed UTF-8 diagnostics 8
+clean 0
+missing base 2
+unknown revision 2
+missing worktree 2
+missing file 3
+malformed report 3
+schema precedence 2
+abbreviated flags 0
+unknown option 2
+missing option value 2
+tracked and untracked 2
+ordered findings ['test_moved_out_of_tests', 'skip_or_only_added', 'assertions_removed', 'skip_or_only_added', 'test_file_deleted', 'skip_or_only_added']
+staged 2
+committed 2
+whole-file fallback 2
+matched 14 CLI cases and index contents

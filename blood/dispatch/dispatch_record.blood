@@ -18,6 +18,7 @@ fn dispatch_record(mut d:Dispatch,mut id:str,r:Reply,native:bool,delegate:bool,g
         if guarded { dispatch_echo(out)? }
         fail DispatchError { code:7,message:"Orca did not confirm a worker start; inspect its receipt before retrying" }
     }
+    if guarded { d.accepted_id=launch.clone() }
     let (agent,model)=dispatch_harness(d.selected)?
     let raw=val(receipt,"launch")
     let effective=val(raw,"effective")
@@ -42,7 +43,10 @@ fn dispatch_record(mut d:Dispatch,mut id:str,r:Reply,native:bool,delegate:bool,g
         Problem { message }=>message,std.sys.IoError { kind,path }=>run_io_message(kind,path)
     }
     if guarded {
-        try { dispatch_echo(out)? } catch { DispatchError { message,.. } if why==""=>fail DispatchError { code:7,accepted:true,message:"Orca accepted $launch; its receipt could not be printed: $message; do not start it again" },_=>? }
+        let print_error=try { dispatch_echo(out)?;"" } catch { DispatchError { message,.. }=>message }
+        if why=="" && print_error!="" {
+            fail DispatchError { code:7,accepted:true,message:"Orca accepted $launch; its receipt could not be printed: $print_error; do not start it again" }
+        }
     }
     if why!="" {
         let note=if delegate { "Orca accepted $launch" } else { "worker start accepted" }

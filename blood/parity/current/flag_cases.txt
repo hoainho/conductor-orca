@@ -1,0 +1,3 @@
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libicucore.A.dylib (compatibility version 1.0.0, current version 78.1.0)', '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 16 ['metadata', 'mode', 'peek', 'mark', 'repeat', 'scope', 'evict', 'scope history', 'recover', 'sessions', 'linked state', 'linked file', 'hard link', 'writable dir', 'escape', 'linked dir']
+blood 16 ['metadata', 'mode', 'peek', 'mark', 'repeat', 'scope', 'evict', 'scope history', 'recover', 'sessions', 'linked state', 'linked file', 'hard link', 'writable dir', 'escape', 'linked dir']

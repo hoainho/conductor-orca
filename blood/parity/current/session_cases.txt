@@ -1,0 +1,2 @@
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libicucore.A.dylib (compatibility version 1.0.0, current version 78.1.0)', '\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+{'reports': 20, 'v9_ledger_setup': 2}

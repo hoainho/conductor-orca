@@ -1,0 +1,144 @@
+{
+  "v9": {
+    "ok": 408
+  },
+  "fixture": {
+    "selected": 408,
+    "modules": 2,
+    "totals": {
+      "ok": 399,
+      "FAIL": 9
+    },
+    "id_status_sha256": "cd2009ea2b9b7dea6822d6c0af983fa702e6541f3cfca2d4d7cda5b90b6bb588",
+    "nonpassing": {
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail": "FAIL"
+    },
+    "by_module": {
+      "test_dispatch": {
+        "ok": 389,
+        "FAIL": 9
+      },
+      "test_quota_cli": {
+        "ok": 10
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "shard": "equivalent-0.log",
+      "events": 7,
+      "account_denials": 0,
+      "nonpassing": [
+        "test_delegate_omp_repair_closed_output_before_start_allows_same_receipt (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt) ... FAIL",
+        "test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails (tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails) ... FAIL",
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='anthropic/claude-sonnet-5-6:high', case='cleanup') ... FAIL",
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='anthropic/claude-sonnet-5-6:high', case='both') ... FAIL",
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='openai-codex/gpt-6.2-sol:high', case='cleanup') ... FAIL",
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='openai-codex/gpt-6.2-sol:high', case='both') ... FAIL",
+        "test_standing_repair_checks_comment_and_expiry_again_before_start (tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start) ... FAIL"
+      ]
+    },
+    {
+      "shard": "equivalent-1.log",
+      "events": 2,
+      "account_denials": 0,
+      "nonpassing": [
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='anthropic/claude-sonnet-5-6:high', case='TypeError') ... FAIL",
+        "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='openai-codex/gpt-6.2-sol:high', case='TypeError') ... FAIL"
+      ]
+    },
+    {
+      "shard": "equivalent-2.log",
+      "events": 3,
+      "account_denials": 0,
+      "nonpassing": [
+        "test_delegate_omp_repair_failed_receipt_claim_frees_round (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round) ... FAIL",
+        "test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed) (selector='anthropic/claude-sonnet-5-6:high') ... FAIL",
+        "test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed) (selector='openai-codex/gpt-6.2-sol:high') ... FAIL"
+      ]
+    },
+    {
+      "shard": "equivalent-3.log",
+      "events": 0,
+      "account_denials": 0,
+      "nonpassing": []
+    },
+    {
+      "shard": "equivalent-4.log",
+      "events": 24,
+      "account_denials": 0,
+      "nonpassing": [
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='print', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='print', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='guard', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='guard', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger+guard', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger+guard', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='print', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='print', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='guard', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='guard', state='starting') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger+guard', state='ready') ... FAIL",
+        "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger+guard', state='starting') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='print', state='ready') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='print', state='starting') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger', state='ready') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger', state='starting') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='guard', state='ready') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='guard', state='starting') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger+guard', state='ready') ... FAIL",
+        "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger+guard', state='starting') ... FAIL"
+      ]
+    }
+  ],
+  "differences": {
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail": [
+      "ok",
+      "FAIL"
+    ]
+  }
+}

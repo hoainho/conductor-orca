@@ -1,0 +1,924 @@
+{
+  "v9": {
+    "invalid-id": [
+      [
+        2,
+        "",
+        "invalid decision ID"
+      ],
+      {}
+    ],
+    "reserve-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ]
+      ],
+      {
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "interruption-replay": [
+      [
+        2,
+        "",
+        "owner event already claimed by a route decision"
+      ],
+      {
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "publish": [
+      [
+        0,
+        "",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "overwrite": [
+      [
+        2,
+        "",
+        "errno 17"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "read": [
+      [
+        0,
+        "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "mode": [
+      [
+        2,
+        "",
+        "approval state requires a regular 0600 file owned by the current user"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o640",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "expired": [
+      [
+        2,
+        "",
+        "route decision expired"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "noninteger": [
+      [
+        2,
+        "",
+        "route decision expired"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "dry-run": [
+      [
+        0,
+        "",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "locked-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ]
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "used": [
+      [
+        2,
+        "",
+        "route decision already used"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "atomic-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ]
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "dangling": [
+      [
+        2,
+        "",
+        "route decision already used"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "read-linked": [
+      [
+        2,
+        "",
+        "errno 62"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o700",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "interrupted-index": [
+      [
+        2,
+        "",
+        "errno 17"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ]
+  },
+  "blood": {
+    "invalid-id": [
+      [
+        2,
+        "",
+        "invalid decision ID"
+      ],
+      {}
+    ],
+    "reserve-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ],
+        [
+          2,
+          "",
+          "owner event already claimed by a route decision"
+        ]
+      ],
+      {
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "interruption-replay": [
+      [
+        2,
+        "",
+        "owner event already claimed by a route decision"
+      ],
+      {
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "publish": [
+      [
+        0,
+        "",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "overwrite": [
+      [
+        2,
+        "",
+        "errno 17"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "read": [
+      [
+        0,
+        "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "mode": [
+      [
+        2,
+        "",
+        "approval state requires a regular 0600 file owned by the current user"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o640",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "expired": [
+      [
+        2,
+        "",
+        "route decision expired"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "noninteger": [
+      [
+        2,
+        "",
+        "route decision expired"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "dry-run": [
+      [
+        0,
+        "",
+        ""
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "locked-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ]
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "used": [
+      [
+        2,
+        "",
+        "route decision already used"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "atomic-six": [
+      [
+        [
+          0,
+          "",
+          ""
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ],
+        [
+          2,
+          "",
+          "route decision already used"
+        ]
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o600",
+          2,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "dangling": [
+      [
+        2,
+        "",
+        "route decision already used"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "read-linked": [
+      [
+        2,
+        "",
+        "errno 62"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o700",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ],
+    "interrupted-index": [
+      [
+        2,
+        "",
+        "errno 17"
+      ],
+      {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json": [
+          "0o600",
+          1,
+          "{\"id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"schema\": 2, \"reason\": \"synthetic th\u1eed\", \"expires_at\": 4102444800}\n"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.sha256": [
+          "0o600",
+          1,
+          "a39ef6454213c2cd01795c39427bd8bfc8ff9e5976a46f9b543ada59d6c225f7"
+        ],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.used": [
+          "0o700",
+          1,
+          "missing"
+        ],
+        "owner-event-4fef298ffbe269d16ead00cad828f28ec85b97d5b9b7eda8181ec3fe7ff468ea.claim": [
+          "0o600",
+          1,
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      }
+    ]
+  }
+}

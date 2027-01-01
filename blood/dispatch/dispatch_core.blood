@@ -4,7 +4,7 @@ struct Dispatch {
     c:Cli,dry:bool,profile:str,item:str,worktree:str,repo:str="",root:str="",bin:str="",ledger:str="",
     policy:std.json.Value=.Null,company:std.json.Value=.Null,existing:std.json.Value=.Null,rules:std.json.Value=.Null,
     decision:std.json.Value=.Null,placement:Vec<str>=[],route:std.json.Value=.Null,task:std.json.Value=.Null,
-    exact:str="",retained:bool=false,inode:str="",scope:str="",row:std.json.Value=.Null,selected:str="",spec:str="",retry:Vec<str>=[],repair:str="",warning:str=""
+    accepted_id:str="",cleanup_error:str="",exact:str="",retained:bool=false,inode:str="",scope:str="",row:std.json.Value=.Null,selected:str="",spec:str="",retry:Vec<str>=[],repair:str="",warning:str=""
 }
 fn dispatch_line(argv:Vec<str>) -> str needs { Codec } {
     let args=Vec.new<str>()

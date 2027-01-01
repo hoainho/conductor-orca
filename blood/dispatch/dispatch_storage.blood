@@ -144,3 +144,16 @@ fn dispatch_mark(old:std.json.Value,mut warning:str) -> std.json.Value needs { C
     else { warning.push("dispatch: could not read Claude hook flags: $why\n") }
     parsed("[]")
 }
+
+// The mark can legitimately be unavailable, but v9 requires the warning
+// to be delivered before a delegated launch spends its receipt.
+fn dispatch_mark_start() -> std.json.Value needs { Codec,std.os.Libc,std.sys.Env,std.sys.Stdio } fails { DispatchError } {
+    let warning=""
+    let mark=dispatch_mark(.Null,mut warning)
+    if warning!="" {
+        try { std.sys.Stdio.write_err_bytes(warning)? } catch {
+            std.sys.IoError { .. }=>fail DispatchError { message:"[Errno 32] Broken pipe" }
+        }
+    }
+    mark
+}

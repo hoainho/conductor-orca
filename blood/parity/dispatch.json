@@ -1,0 +1,1633 @@
+{
+  "failsoft": {
+    "unavailable": {
+      "status": 0,
+      "extra_evidence": false,
+      "state_and_calls_equal": true,
+      "ms": 798.868125
+    },
+    "conflict": {
+      "status": 0,
+      "extra_evidence": false,
+      "state_and_calls_equal": true,
+      "ms": 319.121125
+    }
+  },
+  "timing": {
+    "v9": {
+      "raw_ms": [
+        376.164542,
+        389.142041,
+        381.181791,
+        377.435417,
+        377.402667,
+        379.691625,
+        381.795292,
+        381.47025,
+        378.351375,
+        376.42325,
+        375.727708,
+        379.370417,
+        378.807458,
+        386.157416,
+        384.353416,
+        381.068834,
+        379.992042,
+        385.2095,
+        383.226875,
+        386.489417,
+        388.975333,
+        379.660292,
+        380.85275,
+        392.454958,
+        369.085709,
+        365.093667,
+        366.969834,
+        367.910375,
+        362.308583,
+        369.651,
+        363.83475
+      ],
+      "min": 362.308583,
+      "max": 392.454958,
+      "p50": 379.660292,
+      "p90": 386.489417,
+      "p95": 389.142041
+    },
+    "public": {
+      "raw_ms": [
+        286.204833,
+        279.948292,
+        300.267792,
+        283.365042,
+        286.022917,
+        312.865875,
+        281.81525,
+        280.28725,
+        303.462666,
+        281.149042,
+        280.984333,
+        289.332916,
+        287.884834,
+        284.566709,
+        293.666375,
+        290.885125,
+        285.799459,
+        291.601333,
+        286.993667,
+        286.313709,
+        303.508833,
+        287.964292,
+        290.47625,
+        310.894833,
+        261.948125,
+        259.023584,
+        267.544042,
+        251.742125,
+        245.913,
+        267.937375,
+        256.136292
+      ],
+      "min": 245.913,
+      "max": 312.865875,
+      "p50": 286.022917,
+      "p90": 303.462666,
+      "p95": 310.894833
+    },
+    "memory": {
+      "raw_ms": [
+        277.899583,
+        298.46975,
+        304.476208,
+        281.285708,
+        303.170791,
+        307.623,
+        281.661833,
+        303.226875,
+        307.275417,
+        287.236834,
+        306.354417,
+        314.271833,
+        283.226417,
+        302.106542,
+        296.601667,
+        290.814666,
+        304.543042,
+        307.097792,
+        293.673875,
+        298.351667,
+        310.983416,
+        278.451084,
+        308.269916,
+        309.509666,
+        368.712375,
+        273.1865,
+        267.951584,
+        257.685958,
+        264.041458,
+        274.945334,
+        256.602584
+      ],
+      "min": 256.602584,
+      "max": 368.712375,
+      "p50": 298.351667,
+      "p90": 309.509666,
+      "p95": 314.271833
+    }
+  },
+  "cases": {
+    "fixture/help": {
+      "v9": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "public": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "release/help": {
+      "oracle": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "release": {
+        "code": 0,
+        "out": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\n\nBot entry point for a locally supervised, quota-gated Orca dispatch.\n\noptions:\n  -h, --help            show this help message and exit\n  --worktree WORKTREE\n  --profile PROFILE\n  --item ITEM\n  --task-json TASK_JSON\n  --spec-file SPEC_FILE\n  --repo REPO\n  --decision DECISION   apply an unused approval receipt on the audited Jev\n                        route\n  --selector SELECTOR   with --decision, assert the expected approved selector\n  --dry-run             preview without starting a worker or persisting state\n\nExit 0: ready or successful dry run; 2: input or gate error; 3: no quota\nusage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect\nOrca receipt, do not repeat blindly; 9: route decision refused; 10: scope\nrefused; 11: needs_split (no route fits the task context).\n",
+        "err": "",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "fixture/bad": {
+      "v9": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "public": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "release/bad": {
+      "oracle": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "release": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch [-h] [--worktree WORKTREE] --profile PROFILE --item ITEM\n                --task-json TASK_JSON --spec-file SPEC_FILE --repo REPO\n                [--decision DECISION] [--selector SELECTOR] [--dry-run]\ndispatch: error: --selector requires --decision\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "fixture/scope": {
+      "v9": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "public": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "release/scope": {
+      "oracle": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "release": {
+        "code": 10,
+        "out": "",
+        "err": "dispatch: scope refused: repo id:other is not in profile personal; correct the profile, repo, or worktree and retry\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "fixture/preview": {
+      "v9": {
+        "code": 0,
+        "out": "mkdir <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 0,
+        "out": "mkdir <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "public": {
+        "code": 0,
+        "out": "mkdir <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "release/preview": {
+      "oracle": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "release": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "fixture/launch": {
+      "v9": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "direct": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "public": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      }
+    },
+    "release/launch": {
+      "oracle": {
+        "code": 2,
+        "out": "",
+        "err": "model-route: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 2,
+        "out": "",
+        "err": "model-route: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      },
+      "release": {
+        "code": 2,
+        "out": "",
+        "err": "model-route: [Errno 1] Operation not permitted: '<account>/.conductor/route-decisions.jsonl'\ndispatch: model-route failed (exit 2)\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json"
+        ],
+        "brief": "",
+        "ledger": [],
+        "dirs": {}
+      }
+    },
+    "fixture/lost": {
+      "v9": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "dispatch: Orca returned no readable receipt; do not retry blindly; inspect Orca before retrying\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "direct": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "dispatch: Orca returned no readable receipt; do not retry blindly; inspect Orca before retrying\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "public": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n",
+        "err": "dispatch: Orca returned no readable receipt; do not retry blindly; inspect Orca before retrying\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      }
+    },
+    "fixture/wrong": {
+      "v9": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"other\"}}}}\n",
+        "err": "dispatch: Orca did not confirm the selected launch model for ctx_old; inspect the dispatch\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": null,
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "direct": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"other\"}}}}\n",
+        "err": "dispatch: Orca did not confirm the selected launch model for ctx_old; inspect the dispatch\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": null,
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "public": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"other\"}}}}\n",
+        "err": "dispatch: Orca did not confirm the selected launch model for ctx_old; inspect the dispatch\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": null,
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      }
+    },
+    "fixture/ledger": {
+      "v9": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "dispatch: worker start accepted; ledger write failed: [Errno 21] Is a directory: '<tmp>/case/ledger'; do not retry blindly\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "direct": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "dispatch: worker start accepted; ledger write failed: [Errno 21] Is a directory: '<tmp>/case/ledger'; do not retry blindly\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      },
+      "public": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high\n{\"ok\":true,\"result\":{\"dispatchId\":\"ctx_old\",\"taskId\":\"task_orca\",\"state\":\"ready\",\"launch\":{\"effective\":{\"agent\":\"omp\",\"model\":\"openai-codex/gpt-6.2-sol:high\"}}}}\n",
+        "err": "dispatch: worker start accepted; ledger write failed: [Errno 21] Is a directory: '<tmp>/case/ledger'; do not retry blindly\n",
+        "calls": [
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration worker-start --environment local --worktree id:fixture::<project> --agent omp --model openai-codex/gpt-6.2-sol:high --item 12 --spec-file - --json --full --effort high"
+        ],
+        "brief": "Original assignment.\n\n## Checkpoint and quota handoff\nBefore editing, read `<tmp>/case/checkpoints/<id>.md` if it exists. On a retry this is the resume brief:\nre-run its last test command, compare the result, then resume at the exact next\nstep. Stop and report if the checkpoint or worktree does not match.\n\nUpdate `<tmp>/case/checkpoints/<id>.md` outside the repo after every commit or test run. Record the\nTask, acceptance criteria, branch, HEAD SHA, local WIP commit, completed steps,\nexact next step, decisions and reasons, failed approaches, last test command\nand result, and which model wrote which files. On a quota handoff, finish the\ncurrent step, write the checkpoint, and stop. Never start a second writer.\n\n## Thư mục tạm của lượt này\nĐặt mọi bản clone, build, thư viện cài đặt, ảnh và log trong `<tmp>/case/.conductor/claude-dispatch/<id>/scratch`.\n`disk-gc sweep` có thể dọn dữ liệu tạm khi chính sách lưu giữ cho phép và cả thư mục\nđã yên ít nhất 7 ngày. Thứ cần giữ thì commit, đính kèm vào việc hoặc ghi vào checkpoint.\nKhông tạo thư mục trong `~/.conductor/checkpoints` hay `~/.conductor/scratch`.\n\n\nNanoBrain không trả lời\n",
+        "ledger": [],
+        "dirs": {
+          ".conductor/claude-dispatch": "0o700",
+          ".conductor/claude-dispatch/<id>": "0o700",
+          ".conductor/claude-dispatch/<id>/scratch": "0o700"
+        }
+      }
+    },
+    "release/handoff-preview": {
+      "oracle": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <account>/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <account>/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "release": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <account>/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    },
+    "fixture/handoff-preview": {
+      "v9": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "public": {
+        "code": 0,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\nmkdir -p <tmp>/case/.conductor/claude-dispatch/<id>/scratch (0700)\n<tmp>/case/orca orchestration worker-start --environment local --task task_orca --run run_test --retry-of ctx_old --worktree id:fixture::<project> --agent omp --model devin/gpt-6-2-sol:high --json --full --effort high\n",
+        "err": "dispatch: dry run only; replacement requires a confirmed worker and helper stop\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    },
+    "release/live-helper": {
+      "oracle": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/claude-dispatch'\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/claude-dispatch'\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "release": {
+        "code": 2,
+        "out": "",
+        "err": "dispatch: [Errno 1] Operation not permitted: '<account>/.conductor/claude-dispatch'\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    },
+    "fixture/live-helper": {
+      "v9": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\n",
+        "err": "dispatch: Orca did not confirm a clean worker stop; no replacement started\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full",
+          "orchestration worker-stop --environment local --dispatch ctx_old --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\n",
+        "err": "dispatch: Orca did not confirm a clean worker stop; no replacement started\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full",
+          "orchestration worker-stop --environment local --dispatch ctx_old --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "public": {
+        "code": 7,
+        "out": "<tmp>/case/orca orchestration worker-stop --environment local --dispatch ctx_old --json --full\n",
+        "err": "dispatch: Orca did not confirm a clean worker stop; no replacement started\n",
+        "calls": [
+          "orchestration worker-show --environment local --dispatch ctx_old --json --full",
+          "worktree show --environment local --worktree id:fixture::<project> --json",
+          "orchestration dispatch-show --environment local --task task_orca --json --full",
+          "orchestration worker-stop --environment local --dispatch ctx_old --json --full"
+        ],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    },
+    "release/invalid-seat": {
+      "oracle": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "binary": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "release": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    },
+    "fixture/invalid-seat": {
+      "v9": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "direct": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      },
+      "public": {
+        "code": 2,
+        "out": "",
+        "err": "usage: dispatch handoff [-h] --worktree WORKTREE --dispatch DISPATCH --task\n                        TASK --checkpoint CHECKPOINT [--dry-run]\n                        [--rate-limited | --weekly-exhausted | --running-credential RUNNING_CREDENTIAL]\n                        [--credential-id CREDENTIAL_ID]\ndispatch handoff: error: argument --running-credential: not allowed with argument --rate-limited\n",
+        "calls": [],
+        "brief": "",
+        "ledger": [
+          {
+            "attempt": 1,
+            "bot": "Nick",
+            "checkpoint_id": "<id>",
+            "company": "personal",
+            "context_tokens": null,
+            "dispatch": "ctx_old",
+            "dispatch_event": "dispatch",
+            "event_type": "update",
+            "item": 12,
+            "jev_choice": "gpt-6.2-sol",
+            "lineage": "T",
+            "model_actual": "unknown",
+            "model_launched": "openai-codex/gpt-6.2-sol:high",
+            "model_requested": "openai-codex/gpt-6.2-sol:high",
+            "model_roles_hash": "a9d0ad9ae3a090d6b1ff56bc6bb0655456156f731b3057bdf620133b3ea0f806",
+            "outcome": "pending",
+            "playbook_version": "v1",
+            "policy_commit": "071fe7034e7f880012e95fa999cbb49acba2a3d8",
+            "provider": "openai-codex",
+            "quota_task": "T",
+            "reason": "none",
+            "risk_flags": [],
+            "role": "implement",
+            "run_id": "<id>",
+            "schema_version": 1,
+            "selected": "openai-codex/gpt-6.2-sol:high",
+            "task": "task_orca",
+            "worktree_created": false,
+            "worktree_path": "<project>"
+          }
+        ],
+        "dirs": {}
+      }
+    }
+  },
+  "differences": {
+    "fixture/help": [],
+    "release/help": [],
+    "fixture/bad": [],
+    "release/bad": [],
+    "fixture/scope": [],
+    "release/scope": [],
+    "fixture/preview": [],
+    "release/preview": [],
+    "fixture/launch": [],
+    "release/launch": [],
+    "fixture/lost": [],
+    "fixture/wrong": [],
+    "fixture/ledger": [],
+    "release/handoff-preview": [],
+    "fixture/handoff-preview": [],
+    "release/live-helper": [],
+    "fixture/live-helper": [],
+    "release/invalid-seat": [],
+    "fixture/invalid-seat": []
+  }
+}

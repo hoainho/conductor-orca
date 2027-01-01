@@ -1,0 +1,798 @@
+{
+  "direct": {
+    "yaml": {
+      "unfinished_list": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "wrong_closer": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8",
+        "blood": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8",
+        "raw_same": false,
+        "match": true
+      },
+      "unfinished_map": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "tab": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "second": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: expected a single document in the stream\n  in \"spec\", line 1, column 1\nbut found another document\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.composer.ComposerError: expected a single document in the stream\n  in \"spec\", line 1, column 1\nbut found another document\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "colon": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: mapping values are not allowed here\n  in \"spec\", line 1, column 5",
+        "blood": "yaml.scanner.ScannerError: mapping values are not allowed here\n  in \"spec\", line 1, column 5",
+        "raw_same": false,
+        "match": true
+      },
+      "missing": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: found undefined alias 'missing'\n  in \"spec\", line 1, column 4",
+        "blood": "yaml.composer.ComposerError: found undefined alias 'missing'\n  in \"spec\", line 1, column 4",
+        "raw_same": false,
+        "match": true
+      },
+      "quote": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a quoted scalar\n  in \"spec\", line 1, column 4\nfound unexpected end of stream\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning a quoted scalar\n  in \"spec\", line 1, column 4\nfound unexpected end of stream\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "anchor": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: found duplicate anchor 'id'; first occurrence\n  in \"spec\", line 1, column 4\nsecond occurrence\n  in \"spec\", line 2, column 4",
+        "blood": "yaml.composer.ComposerError: found duplicate anchor 'id'; first occurrence\n  in \"spec\", line 1, column 4\nsecond occurrence\n  in \"spec\", line 2, column 4",
+        "raw_same": false,
+        "match": true
+      },
+      "block": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a simple key\n  in \"spec\", line 3, column 1\ncould not find expected ':'\n  in \"spec\", line 4, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning a simple key\n  in \"spec\", line 3, column 1\ncould not find expected ':'\n  in \"spec\", line 4, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "bad_escape": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a double-quoted scalar\n  in \"spec\", line 1, column 4\nfound unknown escape character 'q'\n  in \"spec\", line 1, column 6",
+        "blood": "yaml.scanner.ScannerError: while scanning a double-quoted scalar\n  in \"spec\", line 1, column 4\nfound unknown escape character 'q'\n  in \"spec\", line 1, column 6",
+        "raw_same": false,
+        "match": true
+      },
+      "wrong_end": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: expected '<document start>', but found '<scalar>'\n  in \"spec\", line 4, column 1",
+        "blood": "yaml.parser.ParserError: expected '<document start>', but found '<scalar>'\n  in \"spec\", line 4, column 1",
+        "raw_same": false,
+        "match": true
+      }
+    },
+    "ordered": [
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\ue000",
+          "outside/\ufffd"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udcff",
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\ufffd",
+          "outside/\\udcff",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\ue000",
+          "outside/\\udcff",
+          "outside/\udcff",
+          "outside/\udb81\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\\udcff",
+          "outside/\ue000",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\ufffd"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\udb81\udcff",
+          "outside/\\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      }
+    ]
+  },
+  "public": {
+    "yaml": {
+      "unfinished_list": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "wrong_closer": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8",
+        "blood": "yaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '}'\n  in \"spec\", line 1, column 8",
+        "raw_same": false,
+        "match": true
+      },
+      "unfinished_map": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.parser.ParserError: while parsing a flow mapping\n  in \"spec\", line 1, column 4\nexpected ',' or '}', but got '<stream end>'\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "tab": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning for the next token\nfound character '\\t' that cannot start any token\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "second": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: expected a single document in the stream\n  in \"spec\", line 1, column 1\nbut found another document\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.composer.ComposerError: expected a single document in the stream\n  in \"spec\", line 1, column 1\nbut found another document\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "colon": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: mapping values are not allowed here\n  in \"spec\", line 1, column 5",
+        "blood": "yaml.scanner.ScannerError: mapping values are not allowed here\n  in \"spec\", line 1, column 5",
+        "raw_same": false,
+        "match": true
+      },
+      "missing": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: found undefined alias 'missing'\n  in \"spec\", line 1, column 4",
+        "blood": "yaml.composer.ComposerError: found undefined alias 'missing'\n  in \"spec\", line 1, column 4",
+        "raw_same": false,
+        "match": true
+      },
+      "quote": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a quoted scalar\n  in \"spec\", line 1, column 4\nfound unexpected end of stream\n  in \"spec\", line 2, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning a quoted scalar\n  in \"spec\", line 1, column 4\nfound unexpected end of stream\n  in \"spec\", line 2, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "anchor": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.composer.ComposerError: found duplicate anchor 'id'; first occurrence\n  in \"spec\", line 1, column 4\nsecond occurrence\n  in \"spec\", line 2, column 4",
+        "blood": "yaml.composer.ComposerError: found duplicate anchor 'id'; first occurrence\n  in \"spec\", line 1, column 4\nsecond occurrence\n  in \"spec\", line 2, column 4",
+        "raw_same": false,
+        "match": true
+      },
+      "block": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a simple key\n  in \"spec\", line 3, column 1\ncould not find expected ':'\n  in \"spec\", line 4, column 1",
+        "blood": "yaml.scanner.ScannerError: while scanning a simple key\n  in \"spec\", line 3, column 1\ncould not find expected ':'\n  in \"spec\", line 4, column 1",
+        "raw_same": false,
+        "match": true
+      },
+      "bad_escape": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.scanner.ScannerError: while scanning a double-quoted scalar\n  in \"spec\", line 1, column 4\nfound unknown escape character 'q'\n  in \"spec\", line 1, column 6",
+        "blood": "yaml.scanner.ScannerError: while scanning a double-quoted scalar\n  in \"spec\", line 1, column 4\nfound unknown escape character 'q'\n  in \"spec\", line 1, column 6",
+        "raw_same": false,
+        "match": true
+      },
+      "wrong_end": {
+        "code": [
+          1,
+          1
+        ],
+        "v9": "yaml.parser.ParserError: expected '<document start>', but found '<scalar>'\n  in \"spec\", line 4, column 1",
+        "blood": "yaml.parser.ParserError: expected '<document start>', but found '<scalar>'\n  in \"spec\", line 4, column 1",
+        "raw_same": false,
+        "match": true
+      }
+    },
+    "ordered": [
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udcff",
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\\udcff",
+          "outside/\ufffd"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\ue000",
+          "outside/\\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ue000",
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udcff",
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\udb81\udcff",
+          "outside/\ufffd",
+          "outside/\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\ue000",
+          "outside/\udcff",
+          "outside/\udb81\udcff",
+          "outside/\\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\ufffd",
+          "outside/\\udcff",
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\udb81\udcff",
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\ue000"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\ufffd",
+          "outside/\ue000",
+          "outside/\udb81\udcff",
+          "outside/\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      },
+      {
+        "v9": [
+          "outside/\\udcff",
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\ue000",
+          "outside/\udb81\udcff"
+        ],
+        "blood": [
+          "outside/\udcff",
+          "outside/\ufffd",
+          "outside/\udb81\udcff",
+          "outside/\ue000",
+          "outside/\\udcff"
+        ],
+        "raw_same": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+Reference 39f3e3b432c0abaca352bc638798f39101717fdb git diff --exit-code passed
+No local Harness CLI or declared markers True
+Verified 248 source and fixture hashes, no CPython for 24 commands plus guard, launch and memory helper
+Release SHA-256 545e602c7477b3dae34525834a925316698b545c1cba4b873096e46011e25c80
+blood 0.0.29 (#c8e66b85, store vintage #0a10e4f8)
+ok: check
+ok listed=0 picked=5 executed=5 passed=5 failed=0 skipped=0 refused=0
+Blood lint and offline release build exited 0. Advice and macOS target linker warnings remain.
+JSON evidence parsed 51
+Cases 42 x 4, help 24, installed 45, quota-gate 76, decision fixture 29, disk 19 + 32, UID 26, guard 178 cases / 191 calls
+Full 1555 methods {'ok': 1550, 'skipped': 1, 'FAIL': 3, 'ERROR': 1} {'ok': 1166, 'skipped': 1, 'FAIL': 383, 'ERROR': 5} different statuses 385
+Historical 336/336 reproduced. Current UID paired 408, zero differences. Controlled synthetic services 399/408.
+v9 measurements 635 worst p50/p95 ratio 1.0
+candidate measurements 635 worst p50/p95 ratio 0.798924
+memory measurements 635 worst p50/p95 ratio 0.807602
+Dispatch 19/19, retrieval 11/11, negative checks 21/21, restart + lost ack verified.
+Local report links valid. Absolute paths 206 including 114 changed source or tool files.

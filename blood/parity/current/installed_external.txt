@@ -1,0 +1,524 @@
+{
+  "v9": {
+    "pick-success": {
+      "exit": 0,
+      "out": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.75,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.750 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-invalid": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status returned invalid JSON: Expecting value: line 1 column 1 (char 0)\",\n  \"exit\": 2\n}\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-refused": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: synthetic refusal\",\n  \"exit\": 2\n}\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-missing": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory\",\n  \"exit\": 2\n}\n",
+      "calls": [],
+      "files": {}
+    },
+    "pick-recovered": {
+      "exit": 0,
+      "out": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.75,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.750 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "jev-ask-success": {
+      "exit": 0,
+      "out": "{\n  \"answers\": {\n    \"ok\": 1\n  },\n  \"_latency_s\": 0.1\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": {
+              "ok": 1
+            },
+            "confidence": {},
+            "latency_s": 0.1,
+            "tokens": {
+              "input": null,
+              "output": null
+            }
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-invalid": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-refused": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: synthetic refusal\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "synthetic refusal"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-missing": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory\n",
+      "calls": [],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-recovered": {
+      "exit": 0,
+      "out": "{\n  \"answers\": {\n    \"ok\": 1\n  },\n  \"_latency_s\": 0.1\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": {
+              "ok": 1
+            },
+            "confidence": {},
+            "latency_s": 0.1,
+            "tokens": {
+              "input": null,
+              "output": null
+            }
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    }
+  },
+  "blood": {
+    "pick-success": {
+      "exit": 0,
+      "out": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.75,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.750 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-invalid": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status returned invalid JSON: Expecting value: line 1 column 1 (char 0)\",\n  \"exit\": 2\n}\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-refused": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: synthetic refusal\",\n  \"exit\": 2\n}\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "pick-missing": {
+      "exit": 2,
+      "out": "",
+      "err": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"conductor status failed: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory\",\n  \"exit\": 2\n}\n",
+      "calls": [],
+      "files": {}
+    },
+    "pick-recovered": {
+      "exit": 0,
+      "out": "{\n  \"schema_version\": 1,\n  \"verdict\": \"selected\",\n  \"selector\": \"devin/claude-sonnet-5-6:high\",\n  \"provider\": \"devin\",\n  \"vendor\": \"anthropic\",\n  \"allowed\": true,\n  \"reason\": null,\n  \"remaining\": 0.75,\n  \"reset\": 1796790709000.0,\n  \"role\": \"implement\",\n  \"against\": null,\n  \"reasons\": [\n    \"role implement resolved from omp modelRoles and fallbacks\",\n    \"selected devin with remaining=0.750 reset=1796790709000.0; running=0/4, provider=0/2\"\n  ],\n  \"considered\": [\n    {\n      \"selector\": \"devin/claude-sonnet-5-6:high\",\n      \"provider\": \"devin\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"openai-codex/gpt-6.1-sol:high\",\n      \"provider\": \"openai-codex\",\n      \"vendor\": \"openai\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    },\n    {\n      \"selector\": \"anthropic/claude-sonnet-5-6:high\",\n      \"provider\": \"anthropic\",\n      \"vendor\": \"anthropic\",\n      \"allowed\": true,\n      \"reason\": null,\n      \"remaining\": 0.75,\n      \"reset\": 1796790709000.0\n    }\n  ],\n  \"capacity\": {\n    \"total\": 0,\n    \"per_provider\": {}\n  },\n  \"ledger_flags\": [],\n  \"tests_required\": true\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "status",
+            "--json"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {}
+    },
+    "jev-ask-success": {
+      "exit": 0,
+      "out": "{\n  \"answers\": {\n    \"ok\": 1\n  },\n  \"_latency_s\": 0.1\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": {
+              "ok": 1
+            },
+            "confidence": {},
+            "latency_s": 0.1,
+            "tokens": {
+              "input": null,
+              "output": null
+            }
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-invalid": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-refused": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: synthetic refusal\n",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "synthetic refusal"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-missing": {
+      "exit": 1,
+      "out": "",
+      "err": "jev-ask: /Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory\n",
+      "calls": [],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": null,
+            "confidence": null,
+            "tokens": null,
+            "error": "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python: can't open file '<fixture>/home/trusted script': [Errno 2] No such file or directory"
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    },
+    "jev-ask-recovered": {
+      "exit": 0,
+      "out": "{\n  \"answers\": {\n    \"ok\": 1\n  },\n  \"_latency_s\": 0.1\n}\n",
+      "err": "",
+      "calls": [
+        [
+          "<fixture>/tools/python3",
+          [
+            "<fixture>/home/trusted script",
+            "judge",
+            "--questions",
+            "{}"
+          ],
+          "0o600"
+        ]
+      ],
+      "files": {
+        "judge.log": [
+          "0o600",
+          {
+            "schema_version": 1,
+            "profile": null,
+            "item": null,
+            "purpose": null,
+            "questions": {},
+            "answers": {
+              "ok": 1
+            },
+            "confidence": {},
+            "latency_s": 0.1,
+            "tokens": {
+              "input": null,
+              "output": null
+            }
+          }
+        ],
+        "otel.log": [
+          "0o600",
+          "OTLP span dropped: endpoint scheme must be http (loopback only)\n"
+        ]
+      }
+    }
+  }
+}

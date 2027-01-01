@@ -1,5 +1,5 @@
 """No-Python process checks against v9. No worker is created. Fake CLI only logs and emits receipts."""
-import contextlib,hashlib,json,os,re,shutil,stat,subprocess,sys,tempfile,time
+import contextlib,socket,hashlib,json,os,re,shutil,stat,subprocess,sys,tempfile,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent.resolve()))
 from route_cases import ROOT,isolated_build
@@ -13,6 +13,7 @@ case "$1 $2" in
   "worktree show") echo '{"ok":true,"result":{"worktree":{"id":"fixture::'"$PROJECT"'","path":"'"$PROJECT"'","repoId":"fixture","hostId":"local","head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}';;
   "orchestration worker-start")
     /bin/cat > "$HOME/brief"
+    if [ "$MODE" = ledger ];then /bin/mkdir "$HOME/ledger" || exit 90;fi
     if [ "$MODE" = lost ];then echo invalid;exit 1;fi
     if [ "$MODE" = wrong ];then model=other;else model=openai-codex/gpt-6.2-sol:high;fi
     echo '{"ok":true,"result":{"dispatchId":"ctx_old","taskId":"task_orca","state":"ready","launch":{"effective":{"agent":"omp","model":"'"$model"'"}}}}';;
@@ -94,14 +95,17 @@ def run(work,kit,root,count):
         assert hashlib.file_digest((release/'native-bin/dispatch').open('rb'),'sha256').digest()==hashlib.file_digest((work/'bin/dispatch').open('rb'),'sha256').digest()
         def reset():
             shutil.rmtree(h);shutil.copytree(original,h)
-        def invoke(side,a,mode=''):
+        def invoke(side,a,mode='',unavailable=None,conflict=False):
             reference=side in ('v9','oracle')
             cfg=dict(env,MODE=mode,PATH=str(tools if reference else runner.bin))
             policy=ref_profile if reference else profile
             if side=='memory':
                 side='public'
-                policy+=f'(allow network-outbound (remote ip "localhost:{port}"))'
+                endpoint=unavailable or port
+                policy+=f'(allow network-outbound (remote ip "localhost:{endpoint}"))'
                 cfg.update({k:v for k,v in project.env.items() if k.startswith('CONDUCTOR_MEMORY')},CONDUCTOR_MEMORY_TOPIC='routing')
+                cfg['CONDUCTOR_MEMORY_PORT']=str(endpoint)
+                if conflict:cfg['CONDUCTOR_MEMORY_WORKSPACE']='f'*64
             start=time.perf_counter_ns()
             r=subprocess.run(['/usr/bin/sandbox-exec','-p',policy,*paths[side],*a],capture_output=True,cwd=project.project,env=cfg,timeout=15,stdin=subprocess.DEVNULL)
             duration=(time.perf_counter_ns()-start)/1e6
@@ -112,13 +116,13 @@ def run(work,kit,root,count):
             calls=clean((h/'calls').read_text()).splitlines() if (h/'calls').exists() else []
             brief=clean((h/'brief').read_text()) if (h/'brief').is_file() else ''
             rows=[]
-            for line in ((h/'ledger').read_text().splitlines() if (h/'ledger').exists() else []):
+            for line in ((h/'ledger').read_text().splitlines() if (h/'ledger').is_file() else []):
                 row=json.loads(clean(line))
                 row.pop('ts',None);rows.append(row)
             dirs={clean(str(p.relative_to(h))):oct(stat.S_IMODE(p.stat().st_mode)) for p in (h/'.conductor').rglob('*') if p.is_dir()}
             return dict(code=r.returncode,out=clean(r.stdout.decode()),err=clean(r.stderr.decode()),calls=calls,brief=brief,ledger=rows,dirs=dirs),duration
         observed={}
-        for name,a,mode in [('help',['--help'],''),('bad',args+['--selector','x'],''),('scope',args+['--repo','id:other'],''),('preview',args+['--dry-run'],''),('launch',args,''),('lost',args,'lost'),('wrong',args,'wrong')]:
+        for name,a,mode in [('help',['--help'],''),('bad',args+['--selector','x'],''),('scope',args+['--repo','id:other'],''),('preview',args+['--dry-run'],''),('launch',args,''),('lost',args,'lost'),('wrong',args,'wrong'),('ledger',args,'ledger')]:
             for release_run in (False,True):
                 if release_run and mode: continue
                 values={}
@@ -131,12 +135,22 @@ def run(work,kit,root,count):
         assert ok['code']==0,ok
         put(original/'ledger',(h/'ledger').read_text())
         for name,a in [('handoff-preview',retry+['--dry-run']),('live-helper',retry),('invalid-seat',retry+['--running-credential','0'])]:
-            values={}
-            for side in ('oracle','binary','release'):
-                reset()
-                values[side]=invoke(side,a)[0]
-            observed['release/'+name]=values
+            for tag,sides in [('release',('oracle','binary','release')),('fixture',('v9','direct','public'))]:
+                values={}
+                for side in sides:
+                    reset()
+                    values[side]=invoke(side,a)[0]
+                observed[tag+'/'+name]=values
         (original/'ledger').unlink()
+        failsoft={}
+        with socket.socket() as unavailable:
+            unavailable.bind(('127.0.0.1',0))
+            for case,kw in [('unavailable',dict(unavailable=unavailable.getsockname()[1])),('conflict',dict(conflict=True))]:
+                reset()
+                r,ms=invoke('memory',args,**kw)
+                assert r['code']==0 and 'untrusted evidence' not in r['brief'] and project.key(record) not in r['brief']
+                assert (r['calls'],r['dirs'],r['ledger'])==(ok['calls'],ok['dirs'],ok['ledger'])
+                failsoft[case]=dict(status=0,extra_evidence=False,state_and_calls_equal=True,ms=ms)
         timings={side:[] for side in ('v9','public','memory')}
         for i in range(count+2):
             order=list(timings)
@@ -149,7 +163,7 @@ def run(work,kit,root,count):
                 else:assert 'untrusted evidence' not in result['brief']
                 assert (result['calls'],result['dirs'],result['ledger'])==(ok['calls'],ok['dirs'],ok['ledger']),(side,result,ok)
                 if i>=2:timings[side].append(ms)
-        return dict(timing={k:distribution(v) for k,v in timings.items()},cases=observed,
+        return dict(failsoft=failsoft,timing={k:distribution(v) for k,v in timings.items()},cases=observed,
             differences={name:[k for k in next(iter(rows.values())) if any(row[k]!=next(iter(rows.values()))[k] for row in rows.values())] for name,rows in observed.items()})
 if __name__=='__main__':
     print(json.dumps(run(*[Path(x).resolve() for x in sys.argv[1:4]],int(sys.argv[4])),indent=2,ensure_ascii=False))

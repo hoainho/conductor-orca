@@ -34,7 +34,19 @@ fn dispatch_retain(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.
     std.os.sync(fd)?
     d.retained=true
 }
+// A confirmed dispatch stays confirmed even if the lock fails on close.
 fn dispatch_start(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let earlier=try { dispatch_reserved(mut d)?;"" } catch {
+        DispatchError { message,accepted:true,.. }=>message,_=>?
+    }
+    if d.cleanup_error!="" {
+        if d.accepted_id=="" { fail DispatchError { message:d.cleanup_error.clone() } }
+        let first=if earlier=="" { "" } else { "$earlier; " }
+        fail DispatchError { accepted:true,code:7,message:"${first}Orca accepted ${d.accepted_id}; cleanup failed: ${d.cleanup_error}; do not start it again" }
+    }
+    if earlier!="" { fail DispatchError { accepted:true,code:7,message:earlier } }
+}
+fn dispatch_reserved(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
     if !d.dry { dispatch_margin(dispatch_grant(d.row),true)? }
     let n=val(d.row,"repair_round").as_i64() ?? 0
     if d.repair=="" || d.dry {
@@ -45,7 +57,11 @@ fn dispatch_start(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.P
     let folder="${d.root}/repair-rounds"
     disk_mkdir(folder)?
     let directory=std.os.open(folder,std.os.O_RDONLY|std.os.o_directory()|std.os.o_nofollow(),0)?
-    defer std.os.close_quiet(move directory)
+    defer {
+        d.cleanup_error=try { std.os.close(move directory)?;"" } catch {
+            std.os.Errno { code }=>disk_errno(code,"")
+        }
+    }
     try { std.os.flock(directory,.SharedNonBlocking)? } catch {
         std.os.Errno { .. }=>fail DispatchError { code:7,message:"repair-round state is locked by another operation" }
     }
@@ -82,7 +98,10 @@ fn dispatch_consume(d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Pro
     if d.decision.is_null() { return }
     let dir=std.os.DirFd.open_dir_nofollow("${d.root}/route-decisions")?
     defer std.os.DirFd.close_quiet(move dir)
-    try { receipt_consume(dir,d.decision,d.dry)? } catch { Problem { message }=>fail DecisionError { message },_=>? }
+    try { receipt_consume(dir,d.decision,d.dry)? } catch {
+        Problem { message }=>fail DecisionError { message },
+        std.os.Errno { code }=>fail DecisionError { message:"could not reserve route decision: ${disk_errno(code,"")}" }
+    }
 }
 fn dispatch_verify_question(d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
     let r=d.decision.clone()

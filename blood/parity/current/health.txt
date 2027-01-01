@@ -1,0 +1,6 @@
+missing {'lines': 0, 'accepted': 0, 'first_pass_acceptance': None}
+launch {'lines': 1, 'accepted': 0, 'first_pass_acceptance': None}
+accepted {'lines': 2, 'accepted': 1, 'first_pass_acceptance': 1.0}
+send_back replacement {'lines': 3, 'accepted': 1, 'first_pass_acceptance': 0.5}
+mixed {'lines': 4, 'accepted': 1, 'first_pass_acceptance': 0.333}
+Jev agreement {'pairs': 1, 'agreement': 1.0} bad duration exit 2

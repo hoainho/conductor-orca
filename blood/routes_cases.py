@@ -93,7 +93,7 @@ else:
     return dict(CONDUCTOR=str(judge),ORCA=str(home/"workers"),OMP=str(home/"usage-tool"))
 
 
-def run(work,candidate):
+def run(work,candidate,extra_env=None):
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix="project route ") as d,service() as server:
         base=Path(d)
@@ -160,6 +160,7 @@ def run(work,candidate):
                 for file in [home/"args",log,home/"direct-drop",state/"otel.log"]:
                     file.unlink(missing_ok=True)
                 runtime=dict(env,PATH=str(runner.bin if native else tools))
+                if native and extra_env: runtime.update(extra_env)
                 if direct: runtime.update(opts,JEV_LOG=str(log),CONDUCTOR_OTEL_LOG=str(home/"direct-drop"))
                 if delta: runtime.update(delta)
                 exe=(toolkit/"bin" if direct else installed)/args[0]

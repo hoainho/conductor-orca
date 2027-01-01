@@ -1,0 +1,14 @@
+{
+  "real_server_starts": 2,
+  "stopped_read_exit": 2,
+  "failed_attempts": 1,
+  "after_restart": {
+    "sent": 1,
+    "attempted": 1,
+    "pending": 0
+  },
+  "prior_document_found": true,
+  "recovered_document_found": true,
+  "duplicate": true,
+  "workspace": "579f67f2d9f0ad7e7c8822e34f6750b8e9cd1a32f5717140483a140f75575db2"
+}

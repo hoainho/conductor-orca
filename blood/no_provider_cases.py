@@ -7,7 +7,7 @@ from standalone_cases import Standalone, COMMANDS, ROOT, snapshot, reference
 from routes_cases import fake_tools
 
 
-def run(work,kit):
+def run(work,kit,extra_env=None):
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir='/private/tmp') as d:
         base=Path(d)
@@ -38,7 +38,7 @@ def run(work,kit):
                 args=[name,'--help']
                 before=snapshot(home)
                 v=reference(home,env,args)
-                b=runner(home,env,args)
+                b=runner(home,dict(env,**(extra_env or {})),args)
                 assert v.returncode==b.returncode==0 and v.stdout==b.stdout and v.stderr==b.stderr,(name,v.returncode,b.returncode,b.stderr)
                 assert before==snapshot(home)
                 result[name]=hashlib.sha256(v.stdout).hexdigest()

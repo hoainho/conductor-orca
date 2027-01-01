@@ -11,7 +11,7 @@ import tempfile
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from standalone_cases import Standalone, ROOT, snapshot
 
-def run(work,candidate):
+def run(work,candidate,*,native_command=False):
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="Claude fixture ",dir="/private/tmp") as d:
         base=Path(d)
@@ -23,6 +23,17 @@ def run(work,candidate):
         env=dict(HOME=str(home),PATH="/usr/bin:/bin",GIT_CONFIG_GLOBAL="/dev/null",GIT_CONFIG_NOSYSTEM="1",GIT_OPTIONAL_LOCKS="0")
         subprocess.run(["git","init","-q",repo],cwd=home,env=env,check=True)
         shutil.copytree(ROOT/"hooks/claude-code",base/"hooks/claude-code")
+        if native_command:
+            # Keep original snapshot assertions. Change only the guard command
+            # template in the disposable oracle before comparing exact bytes.
+            guard=base/"hooks/claude-code/conductor-guard"
+            shutil.copy2(candidate/"hooks/claude-code/conductor-guard",guard)
+            template=guard.with_name("install_claude_hooks.py")
+            old='return "python3 -I %s %s" % (shlex.quote(GUARD), mode)'
+            new='return "%s %s" % (shlex.quote(os.path.join(HERE, "conductor-guard")), mode)'
+            raw=template.read_text()
+            assert raw.count(old)==1
+            template.write_text(raw.replace(old,new))
         (base/"native-bin").mkdir()
         shutil.copy2(candidate/"native-bin"/name,base/"native-bin"/name)
         settings=repo/".claude"
@@ -96,4 +107,4 @@ def run(work,candidate):
             print(version,len(results),"observations incl settings, raw backup, modes and rollback")
 
 if __name__=="__main__":
-    run(*(Path(s).resolve() for s in sys.argv[1:]))
+    run(*(Path(s).resolve() for s in sys.argv[1:3]),native_command=sys.argv[3:]==["--native-command"])

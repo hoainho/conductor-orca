@@ -92,7 +92,23 @@ def main():
             copy="        shutil.copyfile(ROOT / 'bin/disk-gc', self.toolkit / 'bin/disk-gc')"
             text=daily.read_text()
             assert text.count(copy)==1
-            if source!=ROOT:
+            if "--daily-complete" in sys.argv[4:]:
+                # Stage the complete assembled artifact before running the copied
+                # test's original assertions. No other working tree is mounted.
+                artifact=base/"artifact"
+                shutil.copytree(source,artifact,ignore=shutil.ignore_patterns(".git",".scratch","blood","__pycache__","*.pyc"))
+                overlay="""
+        artifact=ROOT.parent/'artifact'
+        shutil.copytree(artifact,self.toolkit,dirs_exist_ok=True)
+        for name in ('bin/disk-gc','ops/disk-gc-daily.sh','native-bin/disk-gc','conductor_orca/launch','hooks/claude-code/conductor-guard','libexec/conductor-memory'):
+            if (artifact/name).is_file():
+                assert (self.toolkit/name).read_bytes()==(artifact/name).read_bytes()
+                assert (self.toolkit/name).stat().st_mode==(artifact/name).stat().st_mode
+"""
+                anchor="        (self.toolkit / 'config').mkdir()"
+                assert text.count(anchor)==1
+                daily.write_text(text.replace(anchor,anchor+overlay))
+            elif source!=ROOT:
                 daily.write_text(text.replace(copy,copy+"\n        (self.toolkit / 'native-bin').mkdir()\n        shutil.copy2(ROOT / 'native-bin/disk-gc',self.toolkit / 'native-bin/disk-gc')"))
             for name,command in [("ps","echo fixture"),("lsof",r"printf 'p100\000f1\000n/dev/null\000\n'")]:
                 stub=base/"bin"/name

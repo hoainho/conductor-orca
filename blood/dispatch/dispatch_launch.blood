@@ -86,7 +86,7 @@ fn dispatch_launch(mut d:Dispatch,mut w:WorkerLaunch) needs { Codec,std.sys.Fs,s
         dispatch_print(cmd)?
     } else if w.delegate { dispatch_omp(d,mut w)? }
     if w.delegate {
-        if d.scope!="" && !d.dry { set_field(mut d.row,"hook_flags_start",dispatch_mark(.Null,mut d.warning).encode()) }
+        if d.scope!="" && !d.dry { set_field(mut d.row,"hook_flags_start",dispatch_mark_start()?.encode()) }
         dispatch_verify_question(d)?
     }
     if !w.native || (w.delegate && d.dry) { dispatch_consume(d)? }
@@ -94,7 +94,7 @@ fn dispatch_launch(mut d:Dispatch,mut w:WorkerLaunch) needs { Codec,std.sys.Fs,s
     if !run && !(w.delegate && w.native) { dispatch_retain(mut d)? }
     if pinned { cmd=dispatch_terminal(mut d,w,grant)? }
     if d.dry { return }
-    if d.scope!="" && !w.delegate { set_field(mut d.row,"hook_flags_start",dispatch_mark(.Null,mut d.warning).encode()) }
+    if d.scope!="" && !w.delegate { set_field(mut d.row,"hook_flags_start",dispatch_mark_start()?.encode()) }
     if run && !pinned {
         dispatch_retain(mut d)?
         try { dispatch_margin(grant,false)? } catch { DispatchError { message,.. }=>{ d.retained=false;fail DispatchError { code:7,message:"$message${dispatch_context(d)}; inspect Orca before retrying" } } }
