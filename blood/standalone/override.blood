@@ -20,47 +20,35 @@ fn entries(path: str) -> std.json.Value needs { std.sys.Fs,std.os.Libc } fails {
     }
     let raw = try { std.text.from_utf8_slice(buffer)? } catch { std.Malformed { .. } => fail Problem { message:"cannot read $path: invalid UTF-8" } }
     let v = try { parse_json(raw)? } catch { Problem { message } => fail Problem { message:"cannot read $path: $message" } }
-    if num(val(v,"schema_version")) != 1.0 || !val(v,"entries").is_array() { fail Problem { message:bad } }
+    if val(v,"schema_version").encode() != "1" || !val(v,"entries").is_array() { fail Problem { message:bad } }
     val(v,"entries")
 }
-fn owner_check(item: u64, event: str) -> str needs { std.sys.Process,std.sys.Env } {
-    let missing = "owner event is missing or is not an owner comment on this item"
-    let failed = "could not verify owner approval with Orca"
-    let cursor = ""
-    let asked = Set.new<str>()
-    loop {
-        let cmd = std.sys.command(setting("ORCA",setting("ORCA_CLI_COMMAND","orca")))
-        for arg in ["bot","item","show","$item","--environment","local"] { std.sys.arg(mut cmd,arg) }
-        if cursor != "" { std.sys.arg(mut cmd,"--after"); std.sys.arg(mut cmd,cursor) }
-        std.sys.arg(mut cmd,"--json")
-        std.sys.timeout(mut cmd,15000000000)
-        let reply = try { std.sys.run_bytes(cmd,std.u64.MAX)? }
-                    catch { std.sys.IoError { .. } => return failed.clone() }
-        if reply.status != std.sys.Exit.Code(0) { return failed.clone() }
-        let envelope = parsed(std.text.from_utf8_lossy(reply.stdout))
-        let result = val(envelope,"result")
-        let number = val(val(result,"item"),"number")
-        if envelope.get_view("ok").is_none() || (yes(val(envelope,"ok")) && number.is_null()) { return failed.clone() }
-        if !yes(val(envelope,"ok")) || (number.as_u64() ?? 0) != item { return "Orca did not confirm the item for owner approval" }
-        let events = val(result,"events")
-        if !events.is_array() { return failed.clone() }
-        for i in 0..events.len() {
-            let row = elem(events,i)
-            if row.get_view("id").is_none() { return failed.clone() }
-            if field(row,"id") != event { continue }
-            let actor = val(row,"actor")
-            if actor.get_view("kind").is_none() { return failed.clone() }
-            if field(actor,"kind") != "owner" { return missing.clone() }
-            if row.get_view("kind").is_none() { return failed.clone() }
-            if field(row,"kind") != "commented" { return missing.clone() }
-            let data = val(row,"data")
-            if data.get_view("text").is_none() { return failed.clone() }
-            return if field(data,"text").trim() == "" { missing.clone() } else { "" }
-        }
-        if events.len() == 0 || field(result,"nextCursor") == "" { return missing.clone() }
-        cursor = field(elem(events,events.len()-1),"id")
-        if cursor == "" || !asked.insert(cursor.clone()) { return missing.clone() }
+// Both forms describe the entire grant. The item and event come from the
+// verified envelope, never from claims inside the comment.
+fn reserve_assent(v:std.json.Value,body:str) -> str {
+    let pool=field(v,"pool")
+    let roles=val(v,"roles")
+    let floor=gf(num(val(v,"floor")))
+    let expiry=field(v,"expires_at")
+    let condition=field(v,"while_exhausted")
+    let human="Approve $pool reserve for ${std.text.join(strings(roles),",")} at floor $floor until $expiry while $condition is exhausted."
+    if body.trim()==human { return "" }
+    let prefix="approve-reserve-override "
+    let expected=parsed(object(["pool",q(pool),"roles",roles.encode(),"floor",floor,"expires_at",q(expiry),"while_exhausted",q(condition)]))
+    if body.trim().starts_with(prefix) {
+        let payload=parsed(after(body.trim(),prefix.len()))
+        if payload.is_object() && payload.len()==expected.len() && val(payload,"floor").is_number() &&
+            num(val(payload,"floor"))==num(val(v,"floor")) && val(payload,"roles").is_array() &&
+            unique_sorted(strings(val(payload,"roles")))==unique_sorted(strings(roles)) && val(payload,"roles").len()==roles.len() &&
+            field(payload,"pool")==pool && field(payload,"expires_at")==expiry && field(payload,"while_exhausted")==condition { return "" }
     }
+    "expected explicit owner approval: $prefix${canonical_json(expected)}"
+}
+fn owner_check(v:std.json.Value,now:f64) -> str needs { Codec,std.sys.Process,std.sys.Env } {
+    let row=try { decision_owner(val(v,"owner_item").as_i64() ?? 0,field(v,"owner_event"))? }
+        catch { DecisionError { message }=>return message }
+    if num(val(row,"at"))>now*1000.0 { return "owner approval is in the future" }
+    reserve_assent(v,field(val(row,"data"),"text"))
 }
 fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
     if !v.is_object() { return "entry is not an object" }
@@ -68,11 +56,11 @@ fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str 
     for k in expected {
         if v.len() != expected.len() || v.get_view(k).is_none() { return "expected exactly the keys ${std.text.join(expected,", ")}" }
     }
-    if field(v,"pool") != field(rules,"fallback_pool") { return "pool must be ${field(rules,"fallback_pool")}" }
+    if field(v,"pool")!="devin" || field(v,"pool") != field(rules,"fallback_pool") { return "pool must be ${field(rules,"fallback_pool")}" }
     if field(v,"while_exhausted") != "openai-codex" { return "while_exhausted must be openai-codex" }
     let roles = strings(val(v,"roles"))
     let invalid = "roles must be a non-empty list out of review, verify, security"
-    if roles.is_empty() { return invalid.clone() }
+    if !val(v,"roles").is_array() || roles.is_empty() || unique(roles).len()!=roles.len() { return invalid.clone() }
     for role in roles { if role != "review" && role != "verify" && role != "security" { return invalid.clone() } }
     let reserve = num(val(val(rules,"pacing"),"reserve"))
     let floor = val(v,"floor")
@@ -82,7 +70,7 @@ fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str 
     let expiry = try { std.time.parse_rfc3339(field(v,"expires_at").replace(" ","T"))? }
         catch { std.Malformed { .. } => return "expires_at must be an ISO 8601 time with a zone, e.g. 2026-12-10T07:00:00Z" }
     let item = val(v,"owner_item").as_u64() ?? 0
-    if item == 0 { return "owner_item must be a positive item number" }
+    if item == 0 || type_name(val(v,"owner_item"))!="int" || val(v,"owner_item").as_i64().is_none() { return "owner_item must be a positive item number" }
     let id = field(v,"owner_event")
     if !matches("^[A-Za-z0-9_-]+\\z",id) { return "owner_event must be an item event ID" }
     if expiry.ns.to_f64()/1000000000.0 <= now { return "expires_at is already past" }
@@ -91,7 +79,7 @@ fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str 
 fn override_problem(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
     let error=override_validation(v,rules,now)
     if error!="" { return error }
-    owner_check(val(v,"owner_item").as_u64() ?? 0,field(v,"owner_event"))
+    owner_check(v,now)
 }
 fn indent_one(raw: str) -> str {
     try { std.json.format_pretty_with(raw,std.json.PrettyOptions { indent:1,escape_non_ascii:false })? }

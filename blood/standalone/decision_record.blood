@@ -120,7 +120,11 @@ fn decision_record(c:Cli) -> str needs { Codec,std.sys.Fs,std.sys.Process,std.sy
         escalated=audit.escalated
         if !matches("^\\S+\\z",event) {
             let label=if flags.contains("high_risk") { "high_risk" } else { "owner approval" }
-            fail DecisionError { message:"$label requires --approver owner with --owner-ref (item event ID)" }
+            let why="$label requires --approver owner with --owner-ref (item event ID)"
+            if c.opts.contains("--dry-run") && exact=="" && repair_count(task)?<=3 {
+                why.push("\nExpected owner comment: ${std.text.join(route_prompts(route_terms(task,b,sel,seconds))," or ")}")
+            }
+            fail DecisionError { message:why }
         }
         if implement { confirm_implementation(profile,item,event,wt)? }
         b=parsed(update_json(b,["selector",q(sel),"approver",q(approver),"owner_ref",q(event)]))
@@ -130,6 +134,9 @@ fn decision_record(c:Cli) -> str needs { Codec,std.sys.Fs,std.sys.Process,std.sy
         let body=field(val(row,"data"),"text")
         if exact!="" && body.trim()!=exact { fail DecisionError { message:"owner launch comment must be exactly: $exact" } }
         if exact=="" && body.trim().starts_with("approve-exact-dispatch ") { fail DecisionError { message:"an exact launch comment cannot authorize an ordinary route" } }
+        if exact=="" && repair_count(task)?<=3 {
+            route_assent(route_terms(task,b,sel,seconds),row,std.time.wall_ns()/1000000)?
+        }
         b=decision_repair(root,b,task,sel,rules,body,val(row,"at"))?
         evidence=["owner_event_text",q(body),"owner_event_sha256",q(receipt_digest(body))]
     }

@@ -43,6 +43,28 @@ fn gate_filtered(raw:std.json.Value,t:f64) -> std.json.Value {
     }
     parsed(object(["reports",array(output)]))
 }
+// Even a role with best-effort native routing needs current, unscoped
+// weekly evidence to spend an owner exception. Never infer zero from a flag.
+fn measured_empty(raw:std.json.Value,t:f64,pool:str) -> bool {
+    let reports=val(gate_filtered(raw,t),"reports")
+    let found=false
+    for i in 0..reports.len() {
+        let row=elem(reports,i)
+        if field(row,"provider")!=pool { continue }
+        let limits=val(row,"limits")
+        let weekly=false
+        for j in 0..limits.len() {
+            let lim=elem(limits,j)
+            let w=setting_or_default(field(val(lim,"window"),"id"),field(val(lim,"scope"),"windowId"))
+            if w!="7d" && w!="1w" { continue }
+            if num(val(val(lim,"amount"),"remainingFraction"))>1e-9 { return false }
+            weekly=true
+        }
+        if !weekly { return false }
+        found=true
+    }
+    found
+}
 fn gate_unknown(raw:std.json.Value,config:std.json.Value,rows:Vec<Account>) -> Vec<str> {
     let reports=val(raw,"reports")
     let out=Vec.new<str>()
@@ -112,7 +134,7 @@ fn gate_read(raw:std.json.Value,rules:std.json.Value,t:f64,old:std.json.Value,fa
         if !disabled { r.enabled.push(id.clone()) }
         if ok { r.active.push(id.clone()) }
         let .Some(seat)=r.seats.lookup(id) else { continue }
-        if sample.blocked.contains(seat) { r.stops.push(id.clone()) }
+        if sample.blocked.contains(seat) || sample.denied.contains(seat) { r.stops.push(id.clone()) }
         let .Some(w)=sample.weeks.lookup(seat) else { continue }
         let week=w.clone()
         if yes(val(val(meter,seat),"stopped")) { week.left=0.0; r.stops.push(id.clone()) }
@@ -125,7 +147,7 @@ fn gate_read(raw:std.json.Value,rules:std.json.Value,t:f64,old:std.json.Value,fa
         if reset.is_none() || week.reset<(reset ?? 0.0) { reset=.Some(week.reset) }
         sum+=week.left
         rows.push(Account { name:"devin",id:seat.clone(),identity:"",email:"",anon:false,left:week.left,used:sample.short.lookup(seat),
-            label:id.clone(),week:.Some(week.left),reset:.Some(week.reset),balance:week.balance.as_f64() })
+            label:id.clone(),denied:sample.denied.contains(seat),week:.Some(week.left),reset:.Some(week.reset),balance:week.balance.as_f64() })
     }
     if !rows.is_empty() {
         r.pools.push(GatePool { name:"devin",left:sum/rows.len().to_f64(),rows,reset,anonymous:0,ambiguous:false })
