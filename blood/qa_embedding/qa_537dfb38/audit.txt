@@ -1,0 +1,19 @@
+.sealed/blind.log exit 1 removed /private/tmp/cbnb.fMTtALlD 64173 64174
+actions.log exit 0 removed /private/tmp/cbnb.e44VJhlg 64847 64848
+body.log exit 0 removed /private/tmp/cbnb.5Ddj3USu 55735 55736
+boundaries.log exit 0 removed /private/tmp/cbnb.YDVxTM0R 53200 53201
+collision.log exit 0 removed /private/tmp/cbnb.KYKclct9 60694 60695
+conditions.log exit 0 removed /private/tmp/cbnb.LcsbjKDY 60604 60605
+copied.log exit 0 removed /private/tmp/cbnb.qEAwAs21 62688 62689
+direct_blind.log exit 0 removed /private/tmp/cbnb.HnOyqZwm 62179 62180
+formats.log exit 0 removed /private/tmp/cbnb.S6wgdqJ1 52201 52202
+fresh.log exit 0 removed /private/tmp/cbnb.Cq6NH0qi 54701 54702
+journal.log exit 0 removed /private/tmp/cbnb.vbHXKj00 63811 63812
+novel.log exit 0 removed /private/tmp/cbnb.4M8prGSE 58504 58505
+pack.log exit 0 removed /private/tmp/cbnb.mJBMVbMd 60541 60542
+pending.log exit 0 removed /private/tmp/cbnb.OK70BFux 55495 55496
+public_direct.log exit 0 removed /private/tmp/cbnb.37WVZXYn 55170 55171
+retirement.log exit 0 removed /private/tmp/cbnb.JbLtYVxB 58105 58106
+typed.log exit 0 removed /private/tmp/cbnb.UkGRtdxr 61539 61540
+verdict_confirmed.log exit 0 removed /private/tmp/cbnb.B3VoaZaq 49781 49782
+removed 18 roots with 36 distinct listener ports of 36

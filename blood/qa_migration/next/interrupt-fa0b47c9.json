@@ -1,0 +1,592 @@
+{
+  "cases": {
+    "v9": {
+      "after_retry": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "3159105224d432c8924b2dbb52afbd162981a219a08c173018586914f122b49c",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "after_return": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "3159105224d432c8924b2dbb52afbd162981a219a08c173018586914f122b49c",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "backup_links": 7,
+      "during_command": [
+        {
+          "chunks": 148,
+          "documents": 148,
+          "embedded": 148,
+          "free": 17589817344,
+          "local": 147,
+          "mappings": 148,
+          "paths": 148,
+          "pg_bytes": 9952279,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 148,
+          "sec": 2.042,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 222,
+          "documents": 222,
+          "embedded": 222,
+          "free": 17564823552,
+          "local": 223,
+          "mappings": 222,
+          "paths": 222,
+          "pg_bytes": 10206231,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 222,
+          "sec": 4.098,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 345,
+          "documents": 345,
+          "embedded": 345,
+          "free": 17543487488,
+          "local": 349,
+          "mappings": 345,
+          "paths": 345,
+          "pg_bytes": 10583063,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 345,
+          "sec": 6.199,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 468,
+          "documents": 468,
+          "embedded": 468,
+          "free": 17527447552,
+          "local": 468,
+          "mappings": 468,
+          "paths": 468,
+          "pg_bytes": 10894359,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 468,
+          "sec": 8.24,
+          "vector_blobs": 2
+        }
+      ],
+      "eligible": 513,
+      "exact_rollback": true,
+      "final_hash": "6f743f367a8616c247ab1f2b692ebd9f1e4186b9a07ddbc145f832b282e2cf3b",
+      "final_queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "foreground": {
+        "command": "install --upgrade-from",
+        "deferred": 0,
+        "eligible": 513,
+        "embedded": 513,
+        "error": null,
+        "failed": 0,
+        "indexed": 513,
+        "local_vectors": 513,
+        "new_documents": 365,
+        "new_vectors": 366,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "recall_status": "not_requested",
+        "rss_bytes": 52150272,
+        "sec": 9.045,
+        "server_check": "vsearch",
+        "server_embedded": 513,
+        "verdict": "installed"
+      },
+      "historical_follow": {
+        "pin": "39f3e3b432c0abaca352bc638798f39101717fdb",
+        "prefix_preserved": true,
+        "rows": 514,
+        "verified": true
+      },
+      "initial_bytes": 220648,
+      "initial_hash": "6f743f367a8616c247ab1f2b692ebd9f1e4186b9a07ddbc145f832b282e2cf3b",
+      "interrupt": {
+        "at_sec": 4.821,
+        "at_stop": {
+          "active_rows": 148,
+          "chunk_ids": 148,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 148,
+          "document_ids": 148,
+          "duplicates": 0,
+          "eligible": 513,
+          "mapping_ids": 148,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 365,
+          "missing_local": 1,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "e9e86e8ce74d3fa85cb7387531eed3df0f3e0d2a9507eba6d6a26d02f60f8ea6",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "147": 1
+          },
+          "zero_padding_verified": true
+        },
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "signal_exit": -9
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "no_manual_continuation": false,
+      "numeric_progress": {
+        "deferred": 0,
+        "discovered": 516,
+        "eligible": 513,
+        "embedded": 513,
+        "excluded": 3,
+        "failed": 0,
+        "indexed": 513,
+        "local_vectors": 513,
+        "new_documents": 365,
+        "new_vectors": 366,
+        "pending": 0,
+        "pending_task_records": 1,
+        "server_embedded": 513
+      },
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "operations": [
+        {
+          "command": "plan --upgrade-from",
+          "eligible": 513,
+          "embedded": 0,
+          "error": null,
+          "failed": 0,
+          "indexed": 0,
+          "local_vectors": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 513,
+          "pending_task_records": 1,
+          "rc": 0,
+          "rss_bytes": 38174720,
+          "sec": 0.372,
+          "server_check": "unverified",
+          "server_embedded": null,
+          "verdict": "planned"
+        },
+        {
+          "command": "plan --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 147,
+          "error": null,
+          "failed": 0,
+          "indexed": 148,
+          "local_vectors": 147,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 366,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38273024,
+          "sec": 1.207,
+          "server_check": "vsearch",
+          "server_embedded": 148,
+          "verdict": "planned"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 365,
+          "new_vectors": 366,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 52150272,
+          "sec": 9.045,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "installed"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38027264,
+          "sec": 3.395,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 38027264,
+          "sec": 3.507,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --recall pending task",
+          "eligible": 513,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 37388288,
+          "sec": 0.141,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall records accepted",
+          "eligible": 513,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "ambiguous",
+          "rss_bytes": 37552128,
+          "sec": 0.121,
+          "selected_verified": false,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38191104,
+          "sec": 3.161,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "unchanged"
+        },
+        {
+          "command": "plan --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 11993088,
+          "sec": 0.215,
+          "verdict": "planned",
+          "warnings": []
+        },
+        {
+          "command": "install --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 11976704,
+          "sec": 0.274,
+          "verdict": "rolled_back",
+          "warnings": []
+        }
+      ],
+      "origin_present": false,
+      "preserved_bytes": 220648,
+      "preserved_partial_mappings": 148,
+      "provider": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "receipts": [
+        {
+          "actual_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "bytes": 33500,
+          "expected_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "bytes": 33500,
+          "expected_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "bytes": 33500,
+          "expected_hash": "11fd60ae48e1ea32029be280c3902854d33db5d00e2ec863d6d03aba64408c3d",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        }
+      ],
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "records": 513,
+      "restart": {
+        "active_rows": 148,
+        "chunk_ids": 148,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 148,
+        "document_ids": 148,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 148,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 365,
+        "missing_local": 1,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "e9e86e8ce74d3fa85cb7387531eed3df0f3e0d2a9507eba6d6a26d02f60f8ea6",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "147": 1
+        },
+        "zero_padding_verified": true
+      },
+      "retired_native_verified": true,
+      "retry_server": {
+        "chunks": 513,
+        "documents": 513,
+        "embedded": 513,
+        "local": 513,
+        "mapping_sha256": "529225f6ca2594036359813210425673438a0d35551218c421edf63e5c2a951a",
+        "mappings": 513,
+        "matched_paths_and_content": 513,
+        "paths": 513,
+        "pg_bytes": 11394071,
+        "rows": 513,
+        "vector_blobs": 2
+      },
+      "server": {
+        "chunks": 513,
+        "documents": 513,
+        "embedded": 513,
+        "local": 513,
+        "mapping_sha256": "529225f6ca2594036359813210425673438a0d35551218c421edf63e5c2a951a",
+        "mappings": 513,
+        "matched_paths_and_content": 513,
+        "paths": 513,
+        "pg_bytes": 11262999,
+        "rows": 513,
+        "vector_blobs": 2
+      },
+      "stopped_before_rollback": true,
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "elapsed_s": 31.9,
+  "free_end": 18175819776,
+  "free_start": 17990209536,
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "phase": "interrupt",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "pass",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}

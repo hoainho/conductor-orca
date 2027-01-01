@@ -1,0 +1,293 @@
+{
+  "cases": {
+    "main": {
+      "archive": ".blood-rollback-bf71c70fdee57ce9308e69aec2403cd3409784c4c05b69bb9ebc99adc4ef7e35-99595823",
+      "eligible": 3,
+      "empty_receipt_sha256": "44695f013f0c46a6bd37969233210130dfd9b53d152e5f1d41ba022a636d87ec",
+      "interruption": {
+        "error": "[Errno 1] Operation not permitted: '.covered-06f5a94e20effc1f9f57c54a3b4283e67c4172dd664cd8510f044cb511348e5d'",
+        "rc": 2,
+        "stamp": "06f5a94e20effc1f9f57c54a3b4283e67c4172dd664cd8510f044cb511348e5d"
+      },
+      "missing_receipt": [
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "plan"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "install"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--rollback-to",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "plan"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--rollback-to",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "install"
+        }
+      ],
+      "offline_rollback": true,
+      "queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "recorded": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "restored_gate": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "server": {
+        "chunks": 3,
+        "documents": 3,
+        "embedded": 3,
+        "local": 3,
+        "mappings": 3,
+        "paths": 3,
+        "pg_bytes": 9493527,
+        "rows": 3,
+        "vector_blobs": 3
+      },
+      "vectors": 3
+    },
+    "v9": {
+      "archive": ".blood-rollback-e4f0922324dcc16431f5c27d8dbaaca715e9b91a1f54bd3d56ff222c990fdc80-99595627",
+      "eligible": 2,
+      "empty_receipt_sha256": "44695f013f0c46a6bd37969233210130dfd9b53d152e5f1d41ba022a636d87ec",
+      "interruption": {
+        "error": "[Errno 1] Operation not permitted: '.covered-24758e17279be2ec9d9fa66c756f07f7a2b48d678f5674bf1d754463d4d93b67'",
+        "rc": 2,
+        "stamp": "24758e17279be2ec9d9fa66c756f07f7a2b48d678f5674bf1d754463d4d93b67"
+      },
+      "missing_receipt": [
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "plan"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "install"
+        }
+      ],
+      "offline_rollback": true,
+      "queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "recorded": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "restored_gate": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "server": {
+        "chunks": 2,
+        "documents": 2,
+        "embedded": 2,
+        "local": 2,
+        "mappings": 2,
+        "paths": 2,
+        "pg_bytes": 9493527,
+        "rows": 2,
+        "vector_blobs": 2
+      },
+      "vectors": 2
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "fresh": {
+    "active_witness": "023528538781ff95d4acdf4db6d011b0a3f1134001be233cd7ba2c9f30812d11",
+    "queue": {
+      "embedding_queue_depth": 0,
+      "pg_status": "healthy",
+      "queue_depth": 0,
+      "queue_pending": 0
+    },
+    "recall": [
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5306423389b2882652e2aeabcd7e19d3ab610e755440bb63a8624742e0153c7d",
+        "projection": "Task outcome. The implement task was pending.",
+        "query": "pending task",
+        "row": 2,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5306423389b2882652e2aeabcd7e19d3ab610e755440bb63a8624742e0153c7d",
+        "status": "matched"
+      },
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/16419f854b5cb966082aaf8c6d92768ea502d1c15ad99040e8832836f39cc585",
+        "projection": "Keywords v2 \u00b7 repair, broken, telescope. Task outcome. The implement task was accepted.",
+        "query": "Repair a broken telescope",
+        "row": 3,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/16419f854b5cb966082aaf8c6d92768ea502d1c15ad99040e8832836f39cc585",
+        "status": "matched"
+      },
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5ab05c2b16502c6ff6b020e39a4aea0349822521c9b2857f0b8ea5e5995a5464",
+        "projection": "Keywords v2 \u00b7 arrange, dental, appointment. Task outcome. The implement task was accepted.",
+        "query": "Arrange a dental appointment",
+        "row": 4,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5ab05c2b16502c6ff6b020e39a4aea0349822521c9b2857f0b8ea5e5995a5464",
+        "status": "matched"
+      }
+    ],
+    "retained_staging_files": {
+      ".sources-2b77aa8fee9262e63334ba76c1e2139ee06a55c835b923057dc7f422140006b3": "06f5a94e20effc1f9f57c54a3b4283e67c4172dd664cd8510f044cb511348e5d",
+      ".sources-491e838c071ebf72169d767d60b10b64600bad8d9efcd6257153cdd91dd1bd48": "24758e17279be2ec9d9fa66c756f07f7a2b48d678f5674bf1d754463d4d93b67"
+    },
+    "server": {
+      "chunks": 4,
+      "documents": 4,
+      "embedded": 4,
+      "local": 4,
+      "mapping_sha256": "cfd67ba95500993e5631cb0b11b4b7680eceb57996cf2c0b5e74edb5a61f5b98",
+      "mappings": 4,
+      "matched_paths_and_content": 4,
+      "paths": 4,
+      "pg_bytes": 9493527,
+      "rows": 4,
+      "vector_blobs": 4
+    }
+  },
+  "ledger_hash": "5f89f9697c5f64d3c739a1c852aec3510593f24d12fa084be39b7884ab214185",
+  "observations": {
+    "archive_inode": true,
+    "archive_wrappers": 7,
+    "archived_links": 7,
+    "authoritative_state_exact": true,
+    "legacy_rows_without_memory_summary": 2,
+    "main_origin": true,
+    "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "old_controls": [
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      },
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      },
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      },
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      },
+      {
+        "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+        "rc": 1
+      },
+      {
+        "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+        "rc": 1
+      }
+    ],
+    "umask": "0o77"
+  },
+  "origin": "ca7a52a15398df528d945ae38bbb813935be0b94dfeab71df72414b8cabb3e62",
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "restart": {
+    "active_witness": "023528538781ff95d4acdf4db6d011b0a3f1134001be233cd7ba2c9f30812d11",
+    "queue": {
+      "embedding_queue_depth": 0,
+      "pg_status": "healthy",
+      "queue_depth": 0,
+      "queue_pending": 0
+    },
+    "recall": [
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5306423389b2882652e2aeabcd7e19d3ab610e755440bb63a8624742e0153c7d",
+        "projection": "Task outcome. The implement task was pending.",
+        "query": "pending task",
+        "row": 2,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5306423389b2882652e2aeabcd7e19d3ab610e755440bb63a8624742e0153c7d",
+        "status": "matched"
+      },
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/16419f854b5cb966082aaf8c6d92768ea502d1c15ad99040e8832836f39cc585",
+        "projection": "Keywords v2 \u00b7 repair, broken, telescope. Task outcome. The implement task was accepted.",
+        "query": "Repair a broken telescope",
+        "row": 3,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/16419f854b5cb966082aaf8c6d92768ea502d1c15ad99040e8832836f39cc585",
+        "status": "matched"
+      },
+      {
+        "expected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5ab05c2b16502c6ff6b020e39a4aea0349822521c9b2857f0b8ea5e5995a5464",
+        "projection": "Keywords v2 \u00b7 arrange, dental, appointment. Task outcome. The implement task was accepted.",
+        "query": "Arrange a dental appointment",
+        "row": 4,
+        "selected": "session://conductor/7dad7618c4a0677d792759a50260ab0d65be1c9b09bb936522ffb2dbea6b3062/legacy/5ab05c2b16502c6ff6b020e39a4aea0349822521c9b2857f0b8ea5e5995a5464",
+        "status": "matched"
+      }
+    ],
+    "retained_staging_files": {
+      ".sources-2b77aa8fee9262e63334ba76c1e2139ee06a55c835b923057dc7f422140006b3": "06f5a94e20effc1f9f57c54a3b4283e67c4172dd664cd8510f044cb511348e5d",
+      ".sources-491e838c071ebf72169d767d60b10b64600bad8d9efcd6257153cdd91dd1bd48": "24758e17279be2ec9d9fa66c756f07f7a2b48d678f5674bf1d754463d4d93b67"
+    },
+    "server": {
+      "chunks": 4,
+      "documents": 4,
+      "embedded": 4,
+      "local": 4,
+      "mapping_sha256": "cfd67ba95500993e5631cb0b11b4b7680eceb57996cf2c0b5e74edb5a61f5b98",
+      "mappings": 4,
+      "matched_paths_and_content": 4,
+      "paths": 4,
+      "pg_bytes": 9526295,
+      "rows": 4,
+      "vector_blobs": 4
+    }
+  },
+  "result": "pass",
+  "retry_unchanged": true,
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "queue_capacity": 10000
+  },
+  "stopped": true,
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}

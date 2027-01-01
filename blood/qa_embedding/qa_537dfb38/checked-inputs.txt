@@ -1,0 +1,14 @@
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/actions.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/body.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/conditions.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_7d1e583e/extra.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_7d1e583e/paraphrase.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/typed.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/novel.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/fresh.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/public_direct.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/formats.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/probes.py: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_d042535f/public-only.json: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/public-fresh.json: OK
+/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_a5555c2b/pack_blind.py: OK

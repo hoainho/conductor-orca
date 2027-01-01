@@ -1,0 +1,1877 @@
+{
+  "binary": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+  "groups": {
+    "compound": {
+      "tasks": [
+        "Organize a school science fair without robotics",
+        "Organize a school book fair without robotics"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · not, organize, school, book, fair, robotics. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, organize, school, science, fair, robotics. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "science fair without robotics",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7361474492829705
+              ],
+              [
+                2,
+                0.6288590880240074
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "book fair without robotics",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7063202677615539
+              ],
+              [
+                1,
+                0.6478091155789183
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "school art fair without robotics",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7242532907670075
+              ],
+              [
+                2,
+                0.6959750320187209
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "science fair without robotics",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7361474492829705
+              ],
+              [
+                2,
+                0.6288590880240074
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "book fair without robotics",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7063202677615539
+              ],
+              [
+                1,
+                0.6478091155789183
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "school art fair without robotics",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7242532907670075
+              ],
+              [
+                2,
+                0.6959750320187209
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · not, organize, school, book, fair, robotics. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, organize, school, science, fair, robotics. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "science fair without robotics",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7361474492829705
+              ],
+              [
+                2,
+                0.6288590880240074
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "book fair without robotics",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7063202677615539
+              ],
+              [
+                1,
+                0.6478091155789183
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "school art fair without robotics",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7242532907670075
+              ],
+              [
+                2,
+                0.6959750320187209
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "science fair without robotics",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7361474492829705
+              ],
+              [
+                2,
+                0.6288590880240074
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "book fair without robotics",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7063202677615539
+              ],
+              [
+                1,
+                0.6478091155789183
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "school art fair without robotics",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7242532907670075
+              ],
+              [
+                2,
+                0.6959750320187209
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "object": {
+      "tasks": [
+        "Arrange a garden party without peanut butter"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "garden party without peanut butter",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8069940137058963
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "garden party without almond butter",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7573695930565011
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "garden party without peanut oil",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7380290493790768
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "garden party without peanut butter",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8069940137058963
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "garden party without almond butter",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7573695930565011
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "garden party without peanut oil",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7380290493790768
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "garden party without peanut butter",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8069940137058963
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "garden party without almond butter",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7573695930565011
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "garden party without peanut oil",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7380290493790768
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "garden party without peanut butter",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8069940137058963
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "garden party without almond butter",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7573695930565011
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "garden party without peanut oil",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7380290493790768
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "missing": {
+      "tasks": [
+        "Reserve a hotel room with breakfast"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "hotel room with breakfast",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8502143370699531
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "hotel room without breakfast",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7199086109578012
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "hotel room without parking",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48766623234329565
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "hotel room with breakfast",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8502143370699531
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "hotel room without breakfast",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7199086109578012
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "hotel room without parking",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48766623234329565
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "hotel room with breakfast",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8502143370699531
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "hotel room without breakfast",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7199086109578012
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "hotel room without parking",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48766623234329565
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "hotel room with breakfast",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8502143370699531
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "hotel room without breakfast",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7199086109578012
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "hotel room without parking",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48766623234329565
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "tasks": [
+        "Prepare a picnic basket without cheese"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "picnic basket without cheese",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7726892666318135
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "picnic basket with cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6516013129337928
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "picnic basket with cheese without cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7326760050351953
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "picnic basket without cheese",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7726892666318135
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "picnic basket with cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6516013129337928
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "picnic basket with cheese without cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7326760050351953
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "picnic basket without cheese",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7726892666318135
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "picnic basket with cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6516013129337928
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "picnic basket with cheese without cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7326760050351953
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "picnic basket without cheese",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7726892666318135
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "picnic basket with cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6516013129337928
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "picnic basket with cheese without cheese",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7326760050351953
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "long": {
+      "tasks": [
+        "Plan a winter concert for children in the old city hall on a quiet evening near the end of the school year without drums",
+        "Plan a winter concert for children in the old city hall on a quiet evening near the end of the school year without piano"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, plan, winter, concert, school, year, drum. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, plan, winter, concert, school, year, piano. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "winter concert without drums",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7017955690321347
+              ],
+              [
+                2,
+                0.6733026426427925
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "winter concert without piano",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7668979268893097
+              ],
+              [
+                1,
+                0.6591687951489822
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "winter concert without violin",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7329605067904682
+              ],
+              [
+                1,
+                0.6302744493117552
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "winter concert without drums",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7017955690321347
+              ],
+              [
+                2,
+                0.6733026426427925
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "winter concert without piano",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7668979268893097
+              ],
+              [
+                1,
+                0.6591687951489822
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "winter concert without violin",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7329605067904682
+              ],
+              [
+                1,
+                0.6302744493117552
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, plan, winter, concert, school, year, drum. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, plan, winter, concert, school, year, piano. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "winter concert without drums",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7017955690321347
+              ],
+              [
+                2,
+                0.6733026426427925
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "winter concert without piano",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7668979268893097
+              ],
+              [
+                1,
+                0.6591687951489822
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "winter concert without violin",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7329605067904682
+              ],
+              [
+                1,
+                0.6302744493117552
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "winter concert without drums",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7017955690321347
+              ],
+              [
+                2,
+                0.6733026426427925
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "winter concert without piano",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7668979268893097
+              ],
+              [
+                1,
+                0.6591687951489822
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "winter concert without violin",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7329605067904682
+              ],
+              [
+                1,
+                0.6302744493117552
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "late": {
+      "tasks": [
+        "Organize a spring festival for families and visitors with games and music in the main village square without fireworks"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, spring, festival, village, square, firework. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "spring festival without fireworks",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7468603480654926
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "spring festival with fireworks",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5063401291684535
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "spring festival without music",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7086905512901682
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "spring festival without fireworks",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7468603480654926
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "spring festival with fireworks",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5063401291684535
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "spring festival without music",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7086905512901682
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, spring, festival, village, square, firework. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "spring festival without fireworks",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7468603480654926
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "spring festival with fireworks",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5063401291684535
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "spring festival without music",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7086905512901682
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "spring festival without fireworks",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7468603480654926
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "spring festival with fireworks",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5063401291684535
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "spring festival without music",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7086905512901682
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "paraphrase": {
+      "tasks": [
+        "Reserve a hotel room with breakfast",
+        "Prepare a picnic basket without cheese",
+        "Plan a winter concert for children",
+        "Arrange a garden party without peanut butter"
+      ],
+      "forward": {
+        "stored": {
+          "4": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · plan, winter, concert, child. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "morning meal at the inn",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5223014001901004
+              ],
+              [
+                3,
+                0.47069632078872137
+              ],
+              [
+                4,
+                0.4190790323883463
+              ],
+              [
+                2,
+                0.40639067793535477
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "outdoor lunch hamper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5360405918331068
+              ],
+              [
+                2,
+                0.4461673002677642
+              ],
+              [
+                3,
+                0.39322533910669444
+              ],
+              [
+                4,
+                0.3816560565544873
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "cold season musical performance",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6776473186414326
+              ],
+              [
+                1,
+                0.3685313052896819
+              ],
+              [
+                4,
+                0.30122483450629445
+              ],
+              [
+                2,
+                0.28328362191134093
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "accommodation reservation",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.425431590964493
+              ],
+              [
+                1,
+                0.4119156197234499
+              ],
+              [
+                4,
+                0.2815698445345952
+              ],
+              [
+                2,
+                0.277314166000717
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "morning meal at the inn",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5223014001901004
+              ],
+              [
+                3,
+                0.47069632078872137
+              ],
+              [
+                4,
+                0.4190790323883463
+              ],
+              [
+                2,
+                0.40639067793535477
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "outdoor lunch hamper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5360405918331068
+              ],
+              [
+                2,
+                0.4461673002677642
+              ],
+              [
+                3,
+                0.39322533910669444
+              ],
+              [
+                4,
+                0.3816560565544873
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "cold season musical performance",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6776473186414326
+              ],
+              [
+                1,
+                0.3685313052896819
+              ],
+              [
+                4,
+                0.30122483450629445
+              ],
+              [
+                2,
+                0.28328362191134093
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "accommodation reservation",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.425431590964493
+              ],
+              [
+                1,
+                0.4119156197234499
+              ],
+              [
+                4,
+                0.2815698445345952
+              ],
+              [
+                2,
+                0.277314166000717
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · plan, winter, concert, child. Task outcome. The implement task was accepted.",
+          "4": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "morning meal at the inn",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5223014001901004
+              ],
+              [
+                3,
+                0.47069632078872137
+              ],
+              [
+                4,
+                0.4190790323883463
+              ],
+              [
+                2,
+                0.40639067793535477
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "outdoor lunch hamper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5360405918331068
+              ],
+              [
+                2,
+                0.4461673002677642
+              ],
+              [
+                3,
+                0.39322533910669444
+              ],
+              [
+                4,
+                0.3816560565544873
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "cold season musical performance",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6776473186414326
+              ],
+              [
+                1,
+                0.3685313052896819
+              ],
+              [
+                4,
+                0.30122483450629445
+              ],
+              [
+                2,
+                0.28328362191134093
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "accommodation reservation",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.425431590964493
+              ],
+              [
+                1,
+                0.4119156197234499
+              ],
+              [
+                4,
+                0.2815698445345952
+              ],
+              [
+                2,
+                0.277314166000717
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "morning meal at the inn",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5223014001901004
+              ],
+              [
+                3,
+                0.47069632078872137
+              ],
+              [
+                4,
+                0.4190790323883463
+              ],
+              [
+                2,
+                0.40639067793535477
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "outdoor lunch hamper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5360405918331068
+              ],
+              [
+                2,
+                0.4461673002677642
+              ],
+              [
+                3,
+                0.39322533910669444
+              ],
+              [
+                4,
+                0.3816560565544873
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "cold season musical performance",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6776473186414326
+              ],
+              [
+                1,
+                0.3685313052896819
+              ],
+              [
+                4,
+                0.30122483450629445
+              ],
+              [
+                2,
+                0.28328362191134093
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "accommodation reservation",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.425431590964493
+              ],
+              [
+                1,
+                0.4119156197234499
+              ],
+              [
+                4,
+                0.2815698445345952
+              ],
+              [
+                2,
+                0.277314166000717
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

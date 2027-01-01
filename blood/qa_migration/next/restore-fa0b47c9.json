@@ -1,0 +1,301 @@
+{
+  "cases": {
+    "main": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 4,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 3
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 3
+        }
+      ],
+      "kind": "restore",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "offline_rollback": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "restart_children_stopped": true,
+      "result": "pass",
+      "rows": 5,
+      "same_endpoint": true,
+      "same_event_and_workspace": true,
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "service": {
+        "active_provider": "ollama",
+        "distinct_ports": true,
+        "mode": "queue",
+        "nanobrain": "v2026.12.1504",
+        "pg_status": "healthy",
+        "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+        "queue_capacity": 10000
+      },
+      "status_reads": {
+        "append-3": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 3,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "append-4": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "stopped": true,
+      "umask": "0o77",
+      "vectors": 4,
+      "verified_trees": [
+        "project",
+        "database",
+        "profile",
+        "python",
+        "native"
+      ]
+    },
+    "v9": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 4,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 3
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 3
+        }
+      ],
+      "kind": "restore",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": false,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "offline_rollback": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "restart_children_stopped": true,
+      "result": "pass",
+      "rows": 5,
+      "same_endpoint": true,
+      "same_event_and_workspace": true,
+      "server_check": "vsearch",
+      "server_confirmed": 4,
+      "service": {
+        "active_provider": "ollama",
+        "distinct_ports": true,
+        "mode": "queue",
+        "nanobrain": "v2026.12.1504",
+        "pg_status": "healthy",
+        "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+        "queue_capacity": 10000
+      },
+      "status_reads": {
+        "append-3": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 3,
+            "embedded": 3,
+            "error": null,
+            "failed": 0,
+            "indexed": 3,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ],
+        "append-4": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "stopped": true,
+      "umask": "0o77",
+      "vectors": 4,
+      "verified_trees": [
+        "project",
+        "database",
+        "profile",
+        "python",
+        "native"
+      ]
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}

@@ -107,6 +107,21 @@ def audit(build):
             check(len(r[stage]["recall"])==3 and all(v["selected"]==v["expected"] for v in r[stage]["recall"])
                   and r[stage]["server"]["mappings"]==4,"mixed restart")
         print("mixed interruption, offline rollback, four restored mappings and fresh retrieval")
+        trial=result("residue")
+        d=trial["cases"]["v9"]
+        check(trial["continuity"]=="pass" and trial["stopped"] and d["historical_verified"] and
+              len(d["attempts"])==3 and all(x["rc"]==2 for x in d["attempts"]),"residue trial")
+        s=d["stages"]
+        check(d["stable_staging_from_last_denial"] and d["no_python_verify_rc"]==0 and
+              d["recall"]=="matched" and d["repeat"]["verdict"]=="unchanged","residue continuity")
+        mapping=s["verified"]["sql"]["mapping_sha256"]
+        for i,label in enumerate(("before","denied-1","denied-2","denied-3","recovery","repeat","verified","offline_rollback")):
+            f=s[label]
+            check(f["count"]==min(3,i) and f["bytes"]==64*f["count"] and
+                  all(v["matches_witness"] and v["mode"]=="0o600" for v in f["staging"].values()),"saved residue")
+            if i and label!="offline_rollback":
+                check(complete(f["active"]) and f["sql"]["mapping_sha256"]==mapping,"residue SQL")
+        print("three observed staging remnants, 192 bytes, preserved event identities")
 
 
 if __name__=="__main__":

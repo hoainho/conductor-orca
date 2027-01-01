@@ -1,0 +1,277 @@
+{
+  "cases": {
+    "main-lf": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 2,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "input_digest": "d8e21c15cf3de9aca308cf3f708dc5afb8a57b01a59e326d06fb268e7f77c305",
+      "install": {
+        "rc": 0,
+        "warning": ""
+      },
+      "last_byte": "0a",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "rc": 0,
+        "warning": ""
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "umask": "0o77",
+      "unchanged_ledger": true,
+      "vectors": 2
+    },
+    "main-tail": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 2,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "input_digest": "768252976e30765f44272688d1829b67d5bea8f9a3e55fd9e9a326de82fcf41a",
+      "install": {
+        "rc": 0,
+        "warning": "Warning! orca-ledger.jsonl lacks a final LF. Python main 844e5a04 can join two JSON records on append. Keep writers paused, verify a private backup and check the final separator with the owner before appending. See docs/blood-upgrade.md."
+      },
+      "last_byte": "7d",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "rc": 0,
+        "warning": "Warning! orca-ledger.jsonl lacks a final LF. Python main 844e5a04 can join two JSON records on append. Keep writers paused, verify a private backup and check the final separator with the owner before appending. See docs/blood-upgrade.md."
+      },
+      "recorded_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "umask": "0o77",
+      "unchanged_ledger": true,
+      "vectors": 2
+    },
+    "v9-lf": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 2,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "input_digest": "6e06fc2415fc8dd791c3d9575cd9500266223cfd4b1a385760e137623e43d063",
+      "install": {
+        "rc": 0,
+        "warning": ""
+      },
+      "last_byte": "0a",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": false,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "rc": 0,
+        "warning": ""
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "umask": "0o77",
+      "unchanged_ledger": true,
+      "vectors": 2
+    },
+    "v9-tail": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 2,
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 2,
+          "witnesses": 1
+        }
+      ],
+      "input_digest": "86fe246678be849549bef8755e63f4425ee7197abb75055516dccfb021e1ab0b",
+      "install": {
+        "rc": 0,
+        "warning": ""
+      },
+      "last_byte": "7d",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": false,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "rc": 0,
+        "warning": ""
+      },
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "umask": "0o77",
+      "unchanged_ledger": true,
+      "vectors": 2
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "queue": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "queue_capacity": 10000
+  },
+  "queue_stopped": true,
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}

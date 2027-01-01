@@ -1,0 +1,82 @@
+{
+  "binary": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+  "digest": "ad9dee6a05978d79589d916197085ac00fce3b3aba887b2191d5f29d3c1ae76b",
+  "phases": {
+    "before": {
+      "en_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "en_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "vi_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "vi_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "mix_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "mix_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      }
+    },
+    "after": {
+      "en_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "en_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "vi_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "vi_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "mix_a": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      },
+      "mix_b": {
+        "correct": 1,
+        "wrong": 0,
+        "abstain": 3,
+        "unsafe": 0
+      }
+    }
+  }
+}

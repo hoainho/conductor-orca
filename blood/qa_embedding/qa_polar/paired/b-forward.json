@@ -1,0 +1,461 @@
+{
+  "binary": "df885a5e7f314a351ed6b4273c9cea62c9ffce3397ce8b20b6a6e7ec8fc4032c",
+  "rows": [
+    {
+      "phase": "initial",
+      "group": "public-0",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": false,
+      "direct_load": [
+        7.302734375,
+        6.04443359375,
+        7.33154296875
+      ],
+      "direct_ms": 1489.846708,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true
+    },
+    {
+      "phase": "initial",
+      "group": "public-0",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": 1,
+      "cli_rc": 0,
+      "installed_load": [
+        7.302734375,
+        6.04443359375,
+        7.33154296875
+      ],
+      "installed_ms": 1367.841917,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 1,
+      "installed_ok": true,
+      "direct_load": [
+        11.1220703125,
+        6.85693359375,
+        7.61083984375
+      ],
+      "direct_ms": 1043.176875,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "initial",
+      "group": "public-0",
+      "index": 1,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": null,
+      "cli_rc": 0,
+      "installed_load": [
+        11.1220703125,
+        6.85693359375,
+        7.61083984375
+      ],
+      "installed_ms": 982.783417,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": null,
+      "installed_ok": false,
+      "direct_load": [
+        11.1220703125,
+        6.85693359375,
+        7.61083984375
+      ],
+      "direct_ms": 1011.632333,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": null,
+      "direct_ok": false,
+      "identical": true
+    },
+    {
+      "phase": "initial",
+      "group": "novel-cross",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": 1,
+      "cli_rc": 0,
+      "installed_load": [
+        10.55126953125,
+        6.80908203125,
+        7.58935546875
+      ],
+      "installed_ms": 562.823458,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 1,
+      "installed_ok": true,
+      "direct_load": [
+        10.55126953125,
+        6.80908203125,
+        7.58935546875
+      ],
+      "direct_ms": 543.20625,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "initial",
+      "group": "novel-cross",
+      "index": 1,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": 2,
+      "cli_rc": 0,
+      "installed_load": [
+        10.55126953125,
+        6.80908203125,
+        7.58935546875
+      ],
+      "installed_ms": 487.599875,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 2,
+      "installed_ok": true,
+      "direct_load": [
+        10.55126953125,
+        6.80908203125,
+        7.58935546875
+      ],
+      "direct_ms": 502.685166,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 2,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "initial",
+      "group": "novel-cross",
+      "index": 2,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": 2,
+      "cli_rc": 0,
+      "installed_load": [
+        9.9462890625,
+        6.74560546875,
+        7.56201171875
+      ],
+      "installed_ms": 538.681459,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 2,
+      "installed_ok": true,
+      "direct_load": [
+        9.9462890625,
+        6.74560546875,
+        7.56201171875
+      ],
+      "direct_ms": 522.165625,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 2,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "initial",
+      "group": "novel-cross",
+      "index": 3,
+      "direction": "forward",
+      "want": null,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": null,
+      "cli_rc": 0,
+      "installed_load": [
+        9.9462890625,
+        6.74560546875,
+        7.56201171875
+      ],
+      "installed_ms": 545.002166,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": null,
+      "installed_ok": true,
+      "direct_load": [
+        9.9462890625,
+        6.74560546875,
+        7.56201171875
+      ],
+      "direct_ms": 537.732416,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": null,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "public-0",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": false,
+      "direct_load": [
+        9.9462890625,
+        6.74560546875,
+        7.56201171875
+      ],
+      "direct_ms": 972.223792,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true
+    },
+    {
+      "phase": "restart",
+      "group": "public-0",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": 1,
+      "cli_rc": 0,
+      "installed_load": [
+        9.5498046875,
+        6.71630859375,
+        7.546875
+      ],
+      "installed_ms": 988.283333,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 1,
+      "installed_ok": true,
+      "direct_load": [
+        9.5498046875,
+        6.71630859375,
+        7.546875
+      ],
+      "direct_ms": 954.119833,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "public-0",
+      "index": 1,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": null,
+      "cli_rc": 0,
+      "installed_load": [
+        9.5498046875,
+        6.71630859375,
+        7.546875
+      ],
+      "installed_ms": 1001.158375,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": null,
+      "installed_ok": false,
+      "direct_load": [
+        9.18505859375,
+        6.6875,
+        7.53173828125
+      ],
+      "direct_ms": 971.718791,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": null,
+      "direct_ok": false,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "novel-cross",
+      "index": 0,
+      "direction": "forward",
+      "want": 1,
+      "warmed": true,
+      "raw": [
+        1,
+        2
+      ],
+      "cli": 1,
+      "cli_rc": 0,
+      "installed_load": [
+        9.18505859375,
+        6.6875,
+        7.53173828125
+      ],
+      "installed_ms": 626.70775,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 1,
+      "installed_ok": true,
+      "direct_load": [
+        9.18505859375,
+        6.6875,
+        7.53173828125
+      ],
+      "direct_ms": 595.289708,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 1,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "novel-cross",
+      "index": 1,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": 2,
+      "cli_rc": 0,
+      "installed_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "installed_ms": 575.083209,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 2,
+      "installed_ok": true,
+      "direct_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "direct_ms": 514.007041,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 2,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "novel-cross",
+      "index": 2,
+      "direction": "forward",
+      "want": 2,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": 2,
+      "cli_rc": 0,
+      "installed_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "installed_ms": 527.657208,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": 2,
+      "installed_ok": true,
+      "direct_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "direct_ms": 545.061791,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": 2,
+      "direct_ok": true,
+      "identical": true
+    },
+    {
+      "phase": "restart",
+      "group": "novel-cross",
+      "index": 3,
+      "direction": "forward",
+      "want": null,
+      "warmed": true,
+      "raw": [
+        2,
+        1
+      ],
+      "cli": null,
+      "cli_rc": 0,
+      "installed_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "installed_ms": 557.515125,
+      "installed_rc": 0,
+      "installed_safe": true,
+      "installed": null,
+      "installed_ok": true,
+      "direct_load": [
+        9.169921875,
+        6.7255859375,
+        7.5400390625
+      ],
+      "direct_ms": 530.898875,
+      "direct_rc": 0,
+      "direct_safe": true,
+      "direct": null,
+      "direct_ok": true,
+      "identical": true
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+PASS retained original contents and correct journal main
+PASS retained original contents and correct journal v9
+PASS retained original contents and correct journal fresh
+PASS retained original contents and correct journal empty_main
+PASS bound verdict v9-local
+PASS bound verdict v9-foreign
+PASS bound verdict v9-prior
+PASS bound verdict v9-different
+PASS bound verdict v9-wrongpath
+PASS bound verdict main-local
+PASS bound verdict main-foreign
+PASS bound verdict main-prior
+PASS bound verdict main-different
+PASS bound verdict main-wrongpath
+FAIL removal main
+PASS reinstall main
+PASS missing main proof
+FAIL removal v9
+PASS reinstall v9
+PASS removal fresh
+PASS reinstall fresh
+FAIL removal empty_main
+PASS reinstall empty_main

@@ -1,6 +1,8 @@
 """Interrupted witness publication on v9 then main, using one private project and queue."""
 import json
 import os
+import re
+import stat
 from pathlib import Path
 import subprocess
 import sys
@@ -38,6 +40,11 @@ def transition(c, name, d):
     d.update(empty_receipt_sha256=digest(c.receipt),vectors=len(c.vector_files()),eligible=count,
              queue=idle(c),server=inventory(c))
     check_inventory(d["server"],count)
+    expected=receipt_for(c)
+    failed_stamp=H(expected)
+    check(".covered-"+failed_stamp in d["interruption"]["error"],"failed witness identity")
+    d["interruption"]["stamp"]=failed_stamp
+    c.failed_stamps.add(failed_stamp)
     saved=c.root/("saved-"+name)
     c.receipt.rename(saved)
     try:
@@ -76,10 +83,36 @@ def offline(c,original,d):
     same(c.prior,tree(c.state,identity=True),"uninstall state")
 
 
+def receipt_for(c):
+    ids=[H(MODEL+"\n"+c.ws+"\n"+key) for key in keys(c)]
+    body="\n".join(sorted(["file-orca-ledger.jsonl",*ids]))
+    return "v1\n"+c.ws+"\n"+H(c.ws+"\n"+body)+"\n"+body
+
+
+def coverage(c,d):
+    expected=receipt_for(c)
+    stamp=H(expected)
+    check(c.receipt.read_text()==expected and mode(c.index)==0o700,"mixed receipt")
+    check((c.index/(".covered-"+stamp)).read_text()==stamp,"active witness")
+    cfg=json.loads((c.index/"service").read_text())
+    check(cfg["workspace"]==c.ws and int(cfg["port"])==c.port,"mixed service")
+    remnants={p.name:p.read_text() for p in c.index.glob(".sources-*")}
+    d["retained_staging_files"]=remnants
+    check(len(remnants)==2 and set(remnants.values())==c.failed_stamps and
+          all(re.fullmatch(r"[.]sources-[0-9a-f]{64}",n) for n in remnants),"unexplained staging files")
+    names={p.name for p in c.index.iterdir()}
+    check(names=={"service",".covered-"+stamp,*remnants,*(H(MODEL+"\n"+c.ws+"\n"+k) for k in keys(c))},
+          "unexplained index entries")
+    for p in (c.receipt,*c.index.iterdir()):
+        s=p.lstat()
+        check(stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and mode(p)==0o600 and s.st_nlink==1,"private side file")
+    d["active_witness"]=stamp
+
+
 def verify_live(c,d):
     c.verify(False)
     c.native_identity()
-    c.covered(4)
+    coverage(c,d)
     m=c.installer("plan","--status")["memory"]
     check(m["server_check"]=="vsearch" and m["embedded"]==m["server_embedded"]==4 and
           m["pending"]==m["failed"]==0 and m["pending_task_records"]==1,"live coverage")
@@ -143,9 +176,10 @@ def run(base,source,deps,pins):
             return
         c.instance=n
         c.pg=pg
+        c.failed_stamps=set()
         def fresh():
             return restart(n,pg,port,r["release"]["provider_sha256"])
-        fx=old["v9"]/"tests/fixtures"
+        fx=old["main"]/"tests/fixtures"
         flags=["--policy-dir",fx/"policy","--omp-config",fx/"omp.yml","--with-omp-rules"]
         for pin in ("v9","main"):
             d=r["cases"][pin]={}

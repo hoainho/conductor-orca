@@ -1,3 +1,8 @@
 0 a-forward available 18825273344 load (5.23291015625, 5.4404296875, 7.2060546875)
 a-forward removed /private/tmp/cbnb.7UaoOln4
 1 b-forward available 18693869568 load (7.41650390625, 6.04541015625, 7.33984375)
+b-forward removed /private/tmp/cbnb.QupmWZ9Z
+2 b-reverse available 18253803520 load (8.8359375, 6.69677734375, 7.52490234375)
+b-reverse removed /private/tmp/cbnb.aM0zPEun
+3 a-reverse available 17968320512 load (8.3857421875, 6.796875, 7.525390625)
+a-reverse removed /private/tmp/cbnb.eVdP4P4p

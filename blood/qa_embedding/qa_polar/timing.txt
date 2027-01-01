@@ -1,0 +1,14 @@
+first direct after startup 4
+32cf07a1 p50/p95 (1117.93, 1278.9) load1 p50/p95 (7.52, 8.43) timeouts 0 correct 4 wrong 0 missing 0 error 0
+8e660fea p50/p95 (1023.07, 1489.85) load1 p50/p95 (8.34, 9.95) timeouts 0 correct 4 wrong 0 missing 0 error 0
+all paired median/p95 delta (4.07, 210.95) slower 2 faster 2 decision changes 0
+forward paired median/p95 delta (50.68, 210.95) slower 1 faster 1 decision changes 0
+reverse paired median/p95 delta (-40.96, 117.71) slower 1 faster 1 decision changes 0
+warm 24
+32cf07a1 p50/p95 (617.97, 1190.85) load1 p50/p95 (7.28, 8.08) timeouts 0 correct 20 wrong 0 missing 4 error 0
+identical packs 24 CLI correct 20
+8e660fea p50/p95 (540.47, 1019.46) load1 p50/p95 (8.93, 11.12) timeouts 0 correct 20 wrong 0 missing 4 error 0
+identical packs 24 CLI correct 20
+all paired median/p95 delta (-34.0, 55.29) slower 8 faster 16 decision changes 0
+forward paired median/p95 delta (-117.56, 44.98) slower 1 faster 11 decision changes 0
+reverse paired median/p95 delta (4.27, 91.44) slower 7 faster 5 decision changes 0

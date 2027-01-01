@@ -1,0 +1,18 @@
+Counts {'local': {'source_path': 3, 'doc': 3, 'chunk': 3, 'mapping': 3, 'vector': 2, 'values': 2, 'content': 2}, 'combined': {'source_path': 5, 'doc': 5, 'chunk': 5, 'mapping': 5, 'vector': 3, 'values': 3, 'content': 3}, 'equal_content': {'source_path': 2, 'doc': 2, 'chunk': 2, 'mapping': 2, 'vector': 1, 'values': 1, 'content': 1}}
+PASS unique_local
+PASS unique_remote
+PASS tie
+PASS receipt
+PASS receipt_same_subject
+PASS index
+PASS index_same_subject
+PASS both
+PASS both_same_subject
+PASS whole_memory
+PASS whole_memory_same_subject
+PASS restored
+PASS after_restart
+PASS after_restart_same_subject
+PASS tie_restart
+PASS healthy_restart
+PASS healthy_other_restart

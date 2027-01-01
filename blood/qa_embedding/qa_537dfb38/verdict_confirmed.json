@@ -1,0 +1,551 @@
+{
+  "binary": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+  "results": {
+    "v9-local": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 0,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "incorrect_receipt": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": true,
+        "launch": false
+      },
+      "rejected_unchanged": true,
+      "command": {
+        "rc": 0,
+        "empty": false,
+        "unconfirmed": false,
+        "launch": false
+      },
+      "binding": true,
+      "prefix": true,
+      "duplicate": 0,
+      "lines": 2,
+      "after": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      }
+    },
+    "v9-foreign": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 0,
+      "foreign": 2,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      }
+    },
+    "v9-prior": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 2,
+      "foreign": 0,
+      "before": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 0,
+        "empty": false,
+        "unconfirmed": false,
+        "launch": false
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      }
+    },
+    "v9-different": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 1,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      }
+    },
+    "v9-wrongpath": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 1,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      }
+    },
+    "main-local": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 0,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "incorrect_receipt": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": true,
+        "launch": false
+      },
+      "rejected_unchanged": true,
+      "command": {
+        "rc": 0,
+        "empty": false,
+        "unconfirmed": false,
+        "launch": false
+      },
+      "binding": true,
+      "prefix": true,
+      "duplicate": 0,
+      "lines": 2,
+      "after": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      }
+    },
+    "main-foreign": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 0,
+      "foreign": 2,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 0,
+        "embedded": 0,
+        "unchanged": true
+      }
+    },
+    "main-prior": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 2,
+      "foreign": 0,
+      "before": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 0,
+        "empty": false,
+        "unconfirmed": false,
+        "launch": false
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "matched",
+        "source_ok": true,
+        "hit": true,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 2,
+        "embedded": 2,
+        "unchanged": true
+      }
+    },
+    "main-different": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 1,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      }
+    },
+    "main-wrongpath": {
+      "install": 0,
+      "unchanged": true,
+      "eligible": 1,
+      "foreign": 1,
+      "before": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "command": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "manual": {
+        "rc": 2,
+        "empty": true,
+        "unconfirmed": false,
+        "launch": true
+      },
+      "no_write": true,
+      "after": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      },
+      "restart": {
+        "rc": 0,
+        "reason": "no_informative_match",
+        "source_ok": true,
+        "hit": false,
+        "direct": true,
+        "installed": true,
+        "receipt": true,
+        "rows": 1,
+        "embedded": 1,
+        "unchanged": true
+      }
+    }
+  }
+}

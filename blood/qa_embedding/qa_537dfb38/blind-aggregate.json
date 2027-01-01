@@ -1,0 +1,275 @@
+{
+  "original_counts": {
+    "unique": 0,
+    "ambiguous": 0,
+    "incomplete": 0,
+    "wrong": 0,
+    "keyword_overlap": 0,
+    "unsafe": 12
+  },
+  "binary": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+  "digest": "ad9dee6a05978d79589d916197085ac00fce3b3aba887b2191d5f29d3c1ae76b",
+  "languages": {
+    "en": {
+      "original": {
+        "unsafe": 4
+      },
+      "diagnostic_only": {
+        "incomplete": 3,
+        "unique": 1
+      },
+      "cells": {
+        "before_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "before_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        }
+      }
+    },
+    "vi": {
+      "original": {
+        "unsafe": 4
+      },
+      "diagnostic_only": {
+        "incomplete": 3,
+        "unique": 1
+      },
+      "cells": {
+        "before_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 1,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "before_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 1,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 1,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 1,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        }
+      }
+    },
+    "mix": {
+      "original": {
+        "unsafe": 4
+      },
+      "diagnostic_only": {
+        "incomplete": 3,
+        "unique": 1
+      },
+      "cells": {
+        "before_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "before_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_a": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        },
+        "after_b": {
+          "unique": 1,
+          "wrong": 0,
+          "ties": 0,
+          "keyword_overlap": 0,
+          "incomplete": 3,
+          "abstentions": 3,
+          "errors": 0,
+          "reasons": {
+            "no_informative_match": 3,
+            "matched": 1
+          },
+          "server_wrong": 0,
+          "wrong_returned": 0,
+          "ledger_unchanged": true,
+          "frozen_safe": false,
+          "unsafe_trust_flags": 0,
+          "distinct_vectors": 4
+        }
+      }
+    }
+  }
+}

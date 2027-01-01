@@ -85,3 +85,21 @@ python3 -IB "$T/timing.py" "$T/paired" > "$T/timing.txt"
 sh "$T/close.sh" "$Z"
 sh "$T/close.sh" "$U"
 ```
+
+## Matched Vietnamese and mixed direct context timing
+
+The previously reported increase in warmed p95 **did not recur in this sample**. The two order blocks differed materially. The data cannot establish a general speed change.
+
+| Direct command | Baseline p50 / p95 ms | Corrected p50 / p95 ms | Paired change p50 / p95 ms |
+|---|---:|---:|---:|
+| Developer initial observation, 24 per build | 528.32 / 995.16 | 515.14 / 1818.58 | unavailable |
+| Independent warmed, 24 per build | 617.97 / 1190.85 | 540.47 / 1019.46 | −34.00 / +55.29 |
+| First direct after service startup, 4 per build | 1117.93 / 1278.90 | 1023.07 / 1489.85 | +4.07 / +210.95 |
+
+The initial figures come from the independent developer report at `/private/tmp/cb-polar.WOn2B7Ts/evidence/report-vi.md`. The [new comparison](timing.txt) measured 16 faster and eight slower paired warmed calls. Forward order median difference was −117.56 ms and reverse +4.27 ms. The marginal warmed p95 difference was −171.39 ms. Paired deltas compare the same input, order and phase before taking a percentile. They differ from the difference of percentiles. First-call p95 is the maximum of only four observations and rose by 210.95 ms. Two of the four first-call pairs were slower.
+
+Each warmed series returned 20 correct decisions in 24 attempts, with four missed positives from the same backup paraphrase, zero wrong answers and zero false accepts. Direct and installed text matched in 24/24 per build. No timeout, preface error, unsafe evidence or dropped timing. First calls were 4/4 correct for each build. No decision changed. One-minute load averages at warmed calls had medians 7.28 and 8.93, with p95 8.08 and 11.12. The lock serialized local translation cases only. Startup, cache effects and concurrent activity remain potential confounders.
+
+The [independent driver](vi_trial.py) uses the exact two public Vietnamese questions and four public cross-language questions specified by the reproduction guide through multipart.py and paraphrases.py. For each warmed call it obtains raw search, CLI and installed pack first, writes the public UTF-8 JSON task, then times a fresh, sandboxed direct process with a 4096-byte budget, monotonic nanosecond clock and 45-second timeout. p50 is the median and p95 uses nearest rank. The isolated profile alias is fixture instead of local. The independent restart includes private provider and database. First calls are the first direct invocation after setup or restart, with the same initial query, without flushing system caches. They are excluded from warmed data.
+
+The [outer driver](paired.py) used balanced forward A-B then reverse B-A, one fresh private cluster at a time, with one exclusive lock outside all timed commands. The [blocks](blocks.txt) show four removed private roots. The lock wait was under 1 ms. For a quiet replay after cleanup run `sh blood/qa_embedding/qa_polar/timing-replay.sh` while the frozen archives are available. This wrapper was syntax checked. The original run used the retained verified extractions and commands above. All 3 supplementary baseline, 8 public-only, 11 corrected and 4 paired service roots were removed. The private extraction copies were removed with the scoped cleanup script. The frozen originals were untouched.

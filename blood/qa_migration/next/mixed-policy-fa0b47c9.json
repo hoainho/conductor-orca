@@ -1,0 +1,135 @@
+{
+  "cases": {
+    "main": {},
+    "v9": {
+      "archive": ".blood-rollback-387d011fb6b112a45d01371860ab9f7f1c06cf110b70e9583d73fce92f9e567b-99575245",
+      "eligible": 2,
+      "empty_receipt_sha256": "0989e827999edaba8612fa0661746ad4236d6483db17a55bc1d40a74b90f937f",
+      "interruption": {
+        "error": "[Errno 1] Operation not permitted: '.covered-9e776605d6aecf05297e2a3180aee710ca16e85968369f573c7d155edce10b33'",
+        "rc": 2
+      },
+      "missing_receipt": [
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "plan"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "option": "--upgrade-from",
+          "rc": 2,
+          "unchanged": true,
+          "verb": "install"
+        }
+      ],
+      "offline_rollback": true,
+      "queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "recorded": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "restored_gate": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "server": {
+        "chunks": 2,
+        "documents": 2,
+        "embedded": 2,
+        "local": 2,
+        "mappings": 2,
+        "paths": 2,
+        "pg_bytes": 9493527,
+        "rows": 2,
+        "vector_blobs": 2
+      },
+      "vectors": 2
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "error": "unexpected stamped record",
+  "observations": {
+    "archive_inode": true,
+    "archive_wrappers": 7,
+    "archived_links": 7,
+    "authoritative_state_exact": true,
+    "legacy_rows_without_memory_summary": 2,
+    "main_origin": false,
+    "old_controls": [
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      },
+      {
+        "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+        "rc": 0
+      }
+    ],
+    "umask": "0o77"
+  },
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "fail",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "queue_capacity": 10000
+  },
+  "stopped": true,
+  "trace": [
+    [
+      "mixed.py",
+      187
+    ],
+    [
+      "contextlib.py",
+      144
+    ],
+    [
+      "private_service.py",
+      212
+    ],
+    [
+      "mixed.py",
+      160
+    ],
+    [
+      "run.py",
+      184
+    ],
+    [
+      "run.py",
+      32
+    ]
+  ],
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}
