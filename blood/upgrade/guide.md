@@ -82,6 +82,52 @@ If restoring from backup, first preserve the current project, metadata and post-
 
 For deliberate uninstall use the active checkout's `bin/conductor-install uninstall --target "$P"`. Project state, private memory and backup directories remain. Never commit or upload these files.
 
+## Coordinated private backup and restore
+
+The installer alternate contains managed installation metadata only. Back up the **whole project** including Git metadata, policy and OMP dependencies, `.conductor-orca` configuration, manifest, ledger, receipts, task state, index, source receipt and alternate, any project rules and hooks. Preserve both toolkit checkouts and their Git identities. Store the backup privately on an encrypted local volume outside every input. Never send this data to NanoBrain or include it in reports.
+
+1. Stop job intake, observers, scheduled tasks, ledger writers and administrative changes. Let active jobs, detached refresh and embedding queue finish. Repeat the read-only status check after a busy response. Save status and verify privately, require success with no pending or failed records, and note the expected ledger events, source identities and totals. For an already damaged project, preserve a separate forensic copy and use an earlier known-good manifest.
+2. Use the dedicated instance's own normal shutdown to stop NanoBrain and the embedding provider, then stop **only its private PostgreSQL** with `pg_ctl -D "$DB" -m fast -w stop`. Confirm the clean shutdown. The recipe below assumes a self-contained database with no external tablespaces, a standalone Git repository and no external symlink targets needed beyond the separately preserved inputs. Use the appropriate administrator-managed coordinated backup for other layouts. Never archive a running data directory.
+3. Set P to the absolute canonical project root, DB to the private data directory, PROFILE to the isolated NanoBrain profile directory and SAFE to a new, absent, private backup path. Run in a separate shell. Do not merge into an existing destination.
+
+```sh
+set -eu
+umask 077
+mkdir -m 700 "$SAFE"
+save_tree() {
+  /usr/sbin/mtree -c -k type,uid,gid,mode,link,sha256digest -p "$1" >"$SAFE/$2.mtree"
+  /usr/bin/ditto "$1" "$SAFE/$2"
+  /usr/sbin/mtree -f "$SAFE/$2.mtree" -p "$SAFE/$2"
+}
+save_tree "$P" project
+save_tree "$DB" database
+save_tree "$PROFILE" profile
+(cd "$SAFE" && /usr/bin/shasum -a 256 project.mtree database.mtree profile.mtree > SHA256)
+```
+
+Preserve the SHA256 file independently with trusted backup metadata. Record UTC time, canonical paths, workspace hash (SHA-256 of the project path without a newline), toolkit commits, package hashes, service port, provider/model profile, PostgreSQL and extension versions, owner, external configuration locations and their separately verified backups. Keep credentials, paths, status and file lists private. The manifest checks names, types, modes, numeric owners, links and file contents. Inspect ACLs, extended attributes and any external dependencies separately.
+
+4. First rehearse on a disposable isolated system with matching identities and versions. Use the **same absolute paths** and matching numeric ownership. Never overlay a running or populated destination, point the restored profile at another database or relabel the workspace. Verify the independently preserved SHA256 file before this step.
+
+```sh
+set -eu
+umask 077
+(cd "$SAFE" && /usr/bin/shasum -a 256 -c SHA256)
+restore_tree() {
+  test ! -e "$2" && test ! -L "$2" || exit 2
+  /usr/sbin/mtree -f "$SAFE/$1.mtree" -p "$SAFE/$1"
+  /usr/bin/ditto "$SAFE/$1" "$2"
+  /usr/sbin/mtree -f "$SAFE/$1.mtree" -p "$2"
+}
+restore_tree project "$P"
+restore_tree database "$DB"
+restore_tree profile "$PROFILE"
+```
+
+5. Stop at any difference. Restore the toolkits and external inputs separately. Check identity, paths, versions, local-only settings and permissions before starting the restored PostgreSQL, matching provider and dedicated NanoBrain with embedding workers. With writers still paused, run the status and verify commands above and compare records and counts to the trusted snapshot. Rehearse a new synthetic append only on an isolated synthetic copy. Preserve and reconcile later writes separately with the owner before authorizing any cutover or resuming writers. No automatic database restore is performed.
+
+An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
+
 ## Scope
 
 Eligible records come from project-local `.conductor-orca/state/orca-ledger.jsonl` and typed, approved documents, decisions, outcomes and checkpoint summaries in the corresponding JSONL files. Short prose titles are classified on-device. A restricted selection of up to seven dictionary lemmas supplies searchable keywords. Identifiers, suspicious or sensitive text and unsupported input use role and outcome metadata only. This filter is not a guarantee for arbitrary confidential prose. Review eligibility and restrict access to the local store. Model checks cover the configured provider, local preprocessing signature and scoped server similarity. NanoBrain does not expose individual stored model labels through these APIs. Those labels remain unverified. Refresh only from a verified previous profile with the original ledger and checkpoint signatures intact. Run the same read-only plan and approved install again after replacing the local embedding provider with the matching binary. Keep the dedicated port unchanged. The v2 profile preserves each event path, reuses matching vectors and keeps replaced local files privately. Unknown or inconsistent profiles stop the operation. One current typed fact per file and topic is supported. Different ledger events retain distinct provenance. Unknown files, arbitrary prose, logs, credentials, locks, attachments, raw checkpoints, hook configuration, other workspaces and account history are never bulk-imported. Stop for over 512 eligible summaries or a managed source above 1 MiB. This candidate has no production or ordinary guest-account acceptance.
