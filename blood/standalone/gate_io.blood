@@ -57,10 +57,11 @@ fn ordered_notices(notices:std.json.Value) -> Vec<str> {
     }
     order
 }
-fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,raw:std.json.Value,overrides:str,verified:std.json.Value,mut err:str) -> Reply needs { Codec,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc } fails { std.sys.IoError } {
+fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,usage:std.json.Value,overrides:str,verified:std.json.Value,mut err:str) -> Reply needs { Codec,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc } fails { std.sys.IoError } {
     let t=gate_now()
     let old=try { read_json(path)? } catch { Problem { .. }=>std.json.Value.Null }
     if num(val(old,"schema"))!=2.0 { old=parsed("{}") }
+    let raw=quota_snapshot(usage,t,"")
     let r=gate_read(raw,rules,t,val(old,"devin_meter"),req.failed,req.strict)
     let g=Gate { r,rules:rules.clone(),cfg:val(rules,"pacing"),now:t,data:old.clone(),events:[],notify:!c.opts.contains("--no-notify"),
         tasks:gate_expire(val(old,"tasks"),"updated",t),acct:val(old,"accounts"),notices:gate_expire(val(old,"notices"),"ts",t),

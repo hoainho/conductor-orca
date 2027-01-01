@@ -157,6 +157,7 @@ fn proven(all: Vec<Account>, state: std.json.Value, rules: std.json.Value) -> bo
     let expected = val(state,"accounts")
     for name in strings(val(pacing,"exhaustion_pools")) {
         let pool = labels(all,val(val(rules,"pools"),name),name)
+        for a in pool.rows { if a.week.is_none() { return false } }
         if pool.rows.is_empty() || pool.ambiguous || pool.left >= num(val(pacing,"reserve"))-1e-9 { return false }
         let present = Vec.new<str>()
         for row in pool.rows { present.push("$name/${row.id}") }
@@ -290,7 +291,7 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
         "ledger_flags","[]","tests_required","true"])
     Reply { code:0,out:"${pretty(result,2)}\n" }
 }
-fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
     let c = parse_cli("pick",args,["profile","role"],["--json","--chain-order"],["--against"],[])
     if c.stop is .Some(r) { return r.clone() }
     let json = c.opts.contains("--json")
@@ -324,7 +325,7 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std
         let response = if fixture { parsed("[]") } else { invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")? }
         let workers = if response.is_array() { response.clone() } else if val(response,"workers").is_array() { val(response,"workers") }
                       else { val(val(response,"result"),"workers") }
-        let usage = if fixture { parsed("{\"reports\":[{\"provider\":\"devin\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.5},\"window\":{\"resetsAt\":3000}}]},{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2500}}]},{\"provider\":\"anthropic\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2000}}]},{\"provider\":\"minimax-code\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":1.0},\"window\":{\"resetsAt\":4000}}]}]}") } else { read_usage("")? }
+        let usage = if fixture { parsed("{\"reports\":[{\"provider\":\"devin\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.5},\"window\":{\"resetsAt\":3000}}]},{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2500}}]},{\"provider\":\"anthropic\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2000}}]},{\"provider\":\"minimax-code\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":1.0},\"window\":{\"resetsAt\":4000}}]}]}") } else { quota_snapshot(read_usage("")?,gate_now(),"") }
         let config = yaml_parse(read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?)?
         let state = try { read_json(setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json"))? }
                     catch { Problem { .. } => std.json.Value.Null }
