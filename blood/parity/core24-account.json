@@ -1,0 +1,885 @@
+{
+  "v9": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1550,
+      "skipped": 1,
+      "FAIL": 3,
+      "ERROR": 1
+    },
+    "id_status_sha256": "bf6ff148f62cca356bfb98890b5d7dda51b6d62150f8d778bd085386400d3ff7",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "ok": 7,
+        "FAIL": 3
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ok": 81
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "candidate": {
+    "selected": 1555,
+    "modules": 46,
+    "totals": {
+      "ok": 1481,
+      "skipped": 1,
+      "FAIL": 71,
+      "ERROR": 2
+    },
+    "id_status_sha256": "27ee8650666563302c59aeeb03bc6e0b7b533e1227d3377f16b1627f28170aa8",
+    "nonpassing": {
+      "tests.test_collector_probe.CollectorPolicyTest.test_policy_holds_end_to_end": "skipped 'set O1_DOCKER_TESTS=1 (needs docker + otel-collector-contrib image)'",
+      "tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": "ERROR",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids": "FAIL",
+      "tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof": "FAIL",
+      "tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd": "ERROR",
+      "tests.test_dispatch.DispatchTest.test_approval_pair_owner_only_merge_reason_blocks_both": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_astra62_plan_lineage_continues_on_astra63": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_astra63_xhigh_plan_launches_and_records_its_effort": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_accepts_claude_writer_with_ordinary_gpt_review": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_pins_model_and_disables_in_run_fallback": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_concurrent_starts_deliver_one_brief": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_owner_answer_frees_round_for_owner": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_start_timeout_keeps_receipt_and_round": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_unconfirmed_terminal_allows_same_receipt": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_rechecks_after_omp_terminal_create_before_delivering_brief": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_records_one_outcome_for_an_accepted_start": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegate_waits_instead_of_switching_to_devin": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_does_not_confirm_a_malformed_start_receipt": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_clean_receipt_once": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_receipt_it_cannot_read": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_records_a_refusal_when_the_start_receipt_is_not_text": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_exact_override_closes_only_its_own_unready_terminal": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_exact_override_previews_pinned_argv_and_adopts_only_owned_terminal": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_exact_override_refuses_unproved_or_spent_selector_quota": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_native_astra63_plan_hands_off_to_devin": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_native_plan_launch_failure_is_logged_and_never_retried": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_native_plan_mismatched_start_receipt_cannot_count_as_astra63": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_accepts_first_repair_at_native_context_limit": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_concurrent_replay_starts_only_one_terminal": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_handoff_never_stops_or_replaces_writer": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_review_applies_existing_gpt_writer_independence": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_owner_review_previews_and_consumes_only_at_pinned_launch": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_plan_owner_pin_does_not_share_the_exact_approval": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_scoped_plan_launches_native_astra63": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_repair_refuses_owner_only_flags_and_other_reasons": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_repair_waits_for_quota_without_spending_the_round_or_switching": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_allows_sent_back_twice_note": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_allows_table_deviation_note": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_cannot_handoff_to_a_fallback": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_does_not_change_ordinary_receipt": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_from_history": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_from_judge": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_from_task_on_another_item": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_refuses_unrecognized_owner_reason": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_review_reuses_approval_and_keeps_write_gate": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_covers_history_and_judge_risk": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_prohibits_handoff": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_real_starts_record_the_approval_and_keep_the_flag": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_refuses_acts_on_data_or_live_systems": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_reserves_its_comment_for_good": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_standing_run_uses_the_native_process_without_fallback": "FAIL",
+      "tests.test_dispatch.DispatchTest.test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry": "FAIL"
+    },
+    "by_module": {
+      "test_alias": {
+        "ok": 18
+      },
+      "test_claude_hooks": {
+        "ok": 208
+      },
+      "test_claude_hooks_review1": {
+        "ok": 32
+      },
+      "test_claude_hooks_review2": {
+        "ok": 25
+      },
+      "test_claude_hooks_review3": {
+        "ok": 7
+      },
+      "test_claude_hooks_review4": {
+        "ok": 20
+      },
+      "test_claude_hooks_snapshot": {
+        "ok": 28
+      },
+      "test_collector_config": {
+        "ok": 7
+      },
+      "test_collector_probe": {
+        "skipped": 1
+      },
+      "test_common_temp": {
+        "ok": 7
+      },
+      "test_conductor_session_sync": {
+        "ok": 19
+      },
+      "test_devin_credentials": {
+        "ok": 18
+      },
+      "test_devin_share": {
+        "ok": 4
+      },
+      "test_disk_gc": {
+        "ok": 11
+      },
+      "test_disk_gc_daily": {
+        "FAIL": 3,
+        "ERROR": 1,
+        "ok": 6
+      },
+      "test_disk_gc_sweep": {
+        "ok": 50,
+        "ERROR": 1
+      },
+      "test_dispatch": {
+        "ok": 330,
+        "FAIL": 68
+      },
+      "test_glue": {
+        "ok": 150
+      },
+      "test_install": {
+        "ok": 81
+      },
+      "test_jev": {
+        "ok": 10
+      },
+      "test_ledger": {
+        "ok": 11
+      },
+      "test_ledger_span": {
+        "ok": 10
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_nanobrain_session_sync": {
+        "ok": 66
+      },
+      "test_new_profile": {
+        "ok": 3
+      },
+      "test_o2_cli": {
+        "ok": 5
+      },
+      "test_observer": {
+        "ok": 7
+      },
+      "test_observer_review": {
+        "ok": 6
+      },
+      "test_omp_proposal": {
+        "ok": 7
+      },
+      "test_otel": {
+        "ok": 7
+      },
+      "test_pack": {
+        "ok": 11
+      },
+      "test_pick": {
+        "ok": 15
+      },
+      "test_policy": {
+        "ok": 10
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      },
+      "test_recall": {
+        "ok": 10
+      },
+      "test_report": {
+        "ok": 8
+      },
+      "test_reserve_override": {
+        "ok": 41
+      },
+      "test_routing": {
+        "ok": 28
+      },
+      "test_schema": {
+        "ok": 6
+      },
+      "test_scope_matcher": {
+        "ok": 22
+      },
+      "test_session_report": {
+        "ok": 17
+      }
+    }
+  },
+  "diagnostics": [
+    [
+      {
+        "shard": "core24-v9-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "core24-v9-1.log",
+        "events": 3,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... FAIL",
+          "test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... FAIL",
+          "test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ERROR"
+        ]
+      },
+      {
+        "shard": "core24-v9-2.log",
+        "events": 1,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... FAIL"
+        ]
+      },
+      {
+        "shard": "core24-v9-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "core24-v9-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ],
+    [
+      {
+        "shard": "core24-account-0.log",
+        "events": 37,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_daily_alerts_changed_real_observation_failures_once (tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once) ... FAIL",
+          "test_delegate_omp_pins_model_and_disables_in_run_fallback (tests.test_dispatch.DispatchTest.test_delegate_omp_pins_model_and_disables_in_run_fallback) ... FAIL",
+          "test_delegate_omp_repair_start_timeout_keeps_receipt_and_round (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_start_timeout_keeps_receipt_and_round) ... FAIL",
+          "test_delegate_waits_instead_of_switching_to_devin (tests.test_dispatch.DispatchTest.test_delegate_waits_instead_of_switching_to_devin) ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='print', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='print', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='guard', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='guard', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger+guard', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='anthropic/claude-sonnet-5-6:high', fault='ledger+guard', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='print', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='print', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='guard', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='guard', state='starting') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger+guard', state='ready') ... FAIL",
+          "test_delegated_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail) (selector='openai-codex/gpt-6.2-sol:high', fault='ledger+guard', state='starting') ... FAIL",
+          "test_delegated_run_prints_a_receipt_it_cannot_read (tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_receipt_it_cannot_read) (selector='openai-codex/gpt-6.2-sol:high') ... FAIL",
+          "test_native_plan_launch_failure_is_logged_and_never_retried (tests.test_dispatch.DispatchTest.test_native_plan_launch_failure_is_logged_and_never_retried) ... FAIL",
+          "test_plan_owner_pin_does_not_share_the_exact_approval (tests.test_dispatch.DispatchTest.test_plan_owner_pin_does_not_share_the_exact_approval) ... FAIL",
+          "test_scoped_plan_launches_native_astra63 (tests.test_dispatch.DispatchTest.test_scoped_plan_launches_native_astra63) ... FAIL",
+          "test_standing_review_cannot_handoff_to_a_fallback (tests.test_dispatch.DispatchTest.test_standing_review_cannot_handoff_to_a_fallback) ... FAIL",
+          "test_standing_review_from_task_on_another_item (tests.test_dispatch.DispatchTest.test_standing_review_from_task_on_another_item) ... FAIL",
+          "test_standing_review_refuses_unrecognized_owner_reason (tests.test_dispatch.DispatchTest.test_standing_review_refuses_unrecognized_owner_reason) ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='print', state='ready') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='print', state='starting') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger', state='ready') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger', state='starting') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='guard', state='ready') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='guard', state='starting') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger+guard', state='ready') ... FAIL",
+          "test_standing_run_keeps_the_dispatch_when_later_steps_fail (tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail) (fault='ledger+guard', state='starting') ... FAIL",
+          "test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry (tests.test_dispatch.DispatchTest.test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry) (earlier_native=False) ... FAIL",
+          "test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry (tests.test_dispatch.DispatchTest.test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry) (earlier_native=True) ... FAIL"
+        ]
+      },
+      {
+        "shard": "core24-account-1.log",
+        "events": 28,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v7_approval_uses_blank_and_populated_config_copies (tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies) ... ERROR",
+          "test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids (tests.test_disk_gc_daily.DailySweepTests.test_v8_cli_real_lsof_removes_two_slots_but_keeps_other_pids) ... FAIL",
+          "test_n4_launchagent_locale_and_unicode_cwd (tests.test_disk_gc_sweep.SweepTests.test_n4_launchagent_locale_and_unicode_cwd) ... ERROR",
+          "test_astra63_xhigh_plan_launches_and_records_its_effort (tests.test_dispatch.DispatchTest.test_astra63_xhigh_plan_launches_and_records_its_effort) (selector='openai-codex/gpt-6.3-astra:xhigh') ... FAIL",
+          "test_delegate_omp_repair_closed_output_before_start_allows_same_receipt (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt) ... FAIL",
+          "test_delegate_omp_repair_unconfirmed_terminal_allows_same_receipt (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_unconfirmed_terminal_allows_same_receipt) ... FAIL",
+          "test_delegate_rechecks_after_omp_terminal_create_before_delivering_brief (tests.test_dispatch.DispatchTest.test_delegate_rechecks_after_omp_terminal_create_before_delivering_brief) ... FAIL",
+          "test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails (tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails) ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='anthropic/claude-sonnet-5-6:high', case='cleanup') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='anthropic/claude-sonnet-5-6:high', case='both') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='openai-codex/gpt-6.2-sol:high', case='cleanup') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup) (selector='openai-codex/gpt-6.2-sol:high', case='both') ... FAIL",
+          "test_delegated_run_records_a_refusal_when_the_start_receipt_is_not_text (tests.test_dispatch.DispatchTest.test_delegated_run_records_a_refusal_when_the_start_receipt_is_not_text) (selector='openai-codex/gpt-6.2-sol:high') ... FAIL",
+          "test_exact_override_previews_pinned_argv_and_adopts_only_owned_terminal (tests.test_dispatch.DispatchTest.test_exact_override_previews_pinned_argv_and_adopts_only_owned_terminal) ... FAIL",
+          "test_native_plan_mismatched_start_receipt_cannot_count_as_astra63 (tests.test_dispatch.DispatchTest.test_native_plan_mismatched_start_receipt_cannot_count_as_astra63) ... FAIL",
+          "test_owner_implement_handoff_never_stops_or_replaces_writer (tests.test_dispatch.DispatchTest.test_owner_implement_handoff_never_stops_or_replaces_writer) ... FAIL",
+          "test_standing_repair_checks_comment_and_expiry_again_before_start (tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start) ... FAIL",
+          "test_standing_repair_waits_for_quota_without_spending_the_round_or_switching (tests.test_dispatch.DispatchTest.test_standing_repair_waits_for_quota_without_spending_the_round_or_switching) ... FAIL",
+          "test_standing_review_does_not_change_ordinary_receipt (tests.test_dispatch.DispatchTest.test_standing_review_does_not_change_ordinary_receipt) ... FAIL",
+          "test_standing_review_pins_quota_and_blocks_changed_selector (tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector) (target='devin/gpt-6-3-astra:high') ... FAIL",
+          "test_standing_review_pins_quota_and_blocks_changed_selector (tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector) (target='anthropic/claude-opus-5-6:high') ... FAIL",
+          "test_standing_review_pins_quota_and_blocks_changed_selector (tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector) (target='openai-codex/gpt-6.3-astra:low') ... FAIL",
+          "test_standing_review_pins_quota_and_blocks_changed_selector (tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector) ... FAIL",
+          "test_standing_run_covers_history_and_judge_risk (tests.test_dispatch.DispatchTest.test_standing_run_covers_history_and_judge_risk) ... FAIL",
+          "test_standing_run_prohibits_handoff (tests.test_dispatch.DispatchTest.test_standing_run_prohibits_handoff) ... FAIL",
+          "test_standing_run_uses_the_native_process_without_fallback (tests.test_dispatch.DispatchTest.test_standing_run_uses_the_native_process_without_fallback) (task={'role': 'review', 'writer_model': 'anthropic/claude-fable-5-2:high'}) ... FAIL",
+          "test_standing_run_uses_the_native_process_without_fallback (tests.test_dispatch.DispatchTest.test_standing_run_uses_the_native_process_without_fallback) (task={'role': 'implement', 'tier': 'M', 'tags': ['backend']}) ... FAIL",
+          "test_standing_run_uses_the_native_process_without_fallback (tests.test_dispatch.DispatchTest.test_standing_run_uses_the_native_process_without_fallback) (task={'role': 'verify', 'writer_model': 'anthropic/claude-fable-5-2:high'}) ... FAIL"
+        ]
+      },
+      {
+        "shard": "core24-account-2.log",
+        "events": 25,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_v8_daily_run_removes_two_slots_with_real_lsof (tests.test_disk_gc_daily.DailySweepTests.test_v8_daily_run_removes_two_slots_with_real_lsof) ... FAIL",
+          "test_delegate_accepts_claude_writer_with_ordinary_gpt_review (tests.test_dispatch.DispatchTest.test_delegate_accepts_claude_writer_with_ordinary_gpt_review) ... FAIL",
+          "test_delegate_omp_repair_concurrent_starts_deliver_one_brief (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_concurrent_starts_deliver_one_brief) ... FAIL",
+          "test_delegated_omp_run_accepts_a_missing_or_null_launch_field (tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field) (env={}) ... FAIL",
+          "test_delegated_omp_run_accepts_a_missing_or_null_launch_field (tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field) (env={'FAKE_START_LAUNCH': 'null'}) ... FAIL",
+          "test_delegated_omp_run_accepts_a_missing_or_null_launch_field (tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field) (env={'FAKE_START_LAUNCH': '{}'}) ... FAIL",
+          "test_delegated_omp_run_accepts_a_missing_or_null_launch_field (tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field) (env={'FAKE_START_LAUNCH': '{\"effective\": null}'}) ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='anthropic/claude-sonnet-5-6:high', case='index') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='anthropic/claude-sonnet-5-6:high', case='nesting') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='anthropic/claude-sonnet-5-6:high', case='TypeError') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='openai-codex/gpt-6.2-sol:high', case='index') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='openai-codex/gpt-6.2-sol:high', case='nesting') ... FAIL",
+          "test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step) (selector='openai-codex/gpt-6.2-sol:high', case='TypeError') ... FAIL",
+          "test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model (tests.test_dispatch.DispatchTest.test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model) (selector='openai-codex/gpt-6.2-sol:high', launch=['claude']) ... FAIL",
+          "test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model (tests.test_dispatch.DispatchTest.test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model) (selector='openai-codex/gpt-6.2-sol:high', launch={'effective': 'claude'}) ... FAIL",
+          "test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal (tests.test_dispatch.DispatchTest.test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal) ... FAIL",
+          "test_native_astra63_plan_hands_off_to_devin (tests.test_dispatch.DispatchTest.test_native_astra63_plan_hands_off_to_devin) ... FAIL",
+          "test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal (tests.test_dispatch.DispatchTest.test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal) ... FAIL",
+          "test_owner_implement_review_applies_existing_gpt_writer_independence (tests.test_dispatch.DispatchTest.test_owner_implement_review_applies_existing_gpt_writer_independence) ... FAIL",
+          "test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff (tests.test_dispatch.DispatchTest.test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff) ... FAIL",
+          "test_standing_repair_refuses_owner_only_flags_and_other_reasons (tests.test_dispatch.DispatchTest.test_standing_repair_refuses_owner_only_flags_and_other_reasons) ... FAIL",
+          "test_standing_review_allows_sent_back_twice_note (tests.test_dispatch.DispatchTest.test_standing_review_allows_sent_back_twice_note) ... FAIL",
+          "test_standing_review_reuses_approval_and_keeps_write_gate (tests.test_dispatch.DispatchTest.test_standing_review_reuses_approval_and_keeps_write_gate) ... FAIL",
+          "test_standing_run_refuses_acts_on_data_or_live_systems (tests.test_dispatch.DispatchTest.test_standing_run_refuses_acts_on_data_or_live_systems) ... FAIL",
+          "test_standing_run_reserves_its_comment_for_good (tests.test_dispatch.DispatchTest.test_standing_run_reserves_its_comment_for_good) ... FAIL"
+        ]
+      },
+      {
+        "shard": "core24-account-3.log",
+        "events": 23,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_approval_pair_owner_only_merge_reason_blocks_both (tests.test_dispatch.DispatchTest.test_approval_pair_owner_only_merge_reason_blocks_both) ... FAIL",
+          "test_astra62_plan_lineage_continues_on_astra63 (tests.test_dispatch.DispatchTest.test_astra62_plan_lineage_continues_on_astra63) (prior='openai-codex/gpt-6.2-astra:high') ... FAIL",
+          "test_astra62_plan_lineage_continues_on_astra63 (tests.test_dispatch.DispatchTest.test_astra62_plan_lineage_continues_on_astra63) (prior='devin/gpt-6-2-astra:high') ... FAIL",
+          "test_delegate_omp_repair_failed_receipt_claim_frees_round (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch=[]) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch={'effective': []}) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch=False) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch={'effective': False}) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch='') ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch={'effective': ''}) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch=0) ... FAIL",
+          "test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object (tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object) (launch={'effective': 0}) ... FAIL",
+          "test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed) (selector='anthropic/claude-sonnet-5-6:high') ... FAIL",
+          "test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed (tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed) (selector='openai-codex/gpt-6.2-sol:high') ... FAIL",
+          "test_exact_override_refuses_unproved_or_spent_selector_quota (tests.test_dispatch.DispatchTest.test_exact_override_refuses_unproved_or_spent_selector_quota) ... FAIL",
+          "test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker (tests.test_dispatch.DispatchTest.test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker) (launched='openai-codex/gpt-6.2-astra:high', recorded=0) ... FAIL",
+          "test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker (tests.test_dispatch.DispatchTest.test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker) (launched='devin/gpt-6-2-astra:high', recorded=0) ... FAIL",
+          "test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker (tests.test_dispatch.DispatchTest.test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker) (launched='devin/gpt-6-2-astra:high', recorded=1) ... FAIL",
+          "test_owner_implement_accepts_first_repair_at_native_context_limit (tests.test_dispatch.DispatchTest.test_owner_implement_accepts_first_repair_at_native_context_limit) ... FAIL",
+          "test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota (tests.test_dispatch.DispatchTest.test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota) ... FAIL",
+          "test_standing_review_allows_table_deviation_note (tests.test_dispatch.DispatchTest.test_standing_review_allows_table_deviation_note) ... FAIL",
+          "test_standing_review_from_history (tests.test_dispatch.DispatchTest.test_standing_review_from_history) ... FAIL",
+          "test_standing_run_real_starts_record_the_approval_and_keep_the_flag (tests.test_dispatch.DispatchTest.test_standing_run_real_starts_record_the_approval_and_keep_the_flag) ... FAIL"
+        ]
+      },
+      {
+        "shard": "core24-account-4.log",
+        "events": 20,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_delegate_omp_repair_owner_answer_frees_round_for_owner (tests.test_dispatch.DispatchTest.test_delegate_omp_repair_owner_answer_frees_round_for_owner) ... FAIL",
+          "test_delegate_records_one_outcome_for_an_accepted_start (tests.test_dispatch.DispatchTest.test_delegate_records_one_outcome_for_an_accepted_start) (selector='openai-codex/gpt-6.2-sol:high', state='starting') ... FAIL",
+          "test_delegate_records_one_outcome_for_an_accepted_start (tests.test_dispatch.DispatchTest.test_delegate_records_one_outcome_for_an_accepted_start) (selector='openai-codex/gpt-6.2-sol:high', state='outcome_unknown') ... FAIL",
+          "test_delegated_run_does_not_confirm_a_malformed_start_receipt (tests.test_dispatch.DispatchTest.test_delegated_run_does_not_confirm_a_malformed_start_receipt) (selector='openai-codex/gpt-6.2-sol:high', env={'FAKE_START_IDS': '{\"dispatchId\": \" \"}'}) ... FAIL",
+          "test_delegated_run_does_not_confirm_a_malformed_start_receipt (tests.test_dispatch.DispatchTest.test_delegated_run_does_not_confirm_a_malformed_start_receipt) (selector='openai-codex/gpt-6.2-sol:high', env={'FAKE_START_IDS': '{\"taskId\": \" \"}'}) ... FAIL",
+          "test_delegated_run_does_not_confirm_a_malformed_start_receipt (tests.test_dispatch.DispatchTest.test_delegated_run_does_not_confirm_a_malformed_start_receipt) (selector='openai-codex/gpt-6.2-sol:high', env={'FAKE_START_OK': '\"false\"'}) ... FAIL",
+          "test_delegated_run_prints_a_clean_receipt_once (tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_clean_receipt_once) (selector='openai-codex/gpt-6.2-sol:high') ... FAIL",
+          "test_exact_override_closes_only_its_own_unready_terminal (tests.test_dispatch.DispatchTest.test_exact_override_closes_only_its_own_unready_terminal) ... FAIL",
+          "test_owner_implement_concurrent_replay_starts_only_one_terminal (tests.test_dispatch.DispatchTest.test_owner_implement_concurrent_replay_starts_only_one_terminal) ... FAIL",
+          "test_owner_implement_rejects_changed_quota_target (tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target) (target='devin/gpt-6-3-astra:high') ... FAIL",
+          "test_owner_implement_rejects_changed_quota_target (tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target) (target='anthropic/claude-sonnet-5-6:high') ... FAIL",
+          "test_owner_implement_rejects_changed_quota_target (tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target) (target='openai-codex/gpt-6.3-astra:low') ... FAIL",
+          "test_owner_implement_rejects_changed_quota_target (tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target) ... FAIL",
+          "test_owner_review_previews_and_consumes_only_at_pinned_launch (tests.test_dispatch.DispatchTest.test_owner_review_previews_and_consumes_only_at_pinned_launch) ... FAIL",
+          "test_standing_review_from_judge (tests.test_dispatch.DispatchTest.test_standing_review_from_judge) ... FAIL",
+          "test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief (tests.test_dispatch.DispatchTest.test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief) ... FAIL",
+          "test_standing_run_never_changes_provider_or_model (tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model) (target='devin/gpt-6-3-astra:high') ... FAIL",
+          "test_standing_run_never_changes_provider_or_model (tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model) (target='anthropic/claude-sonnet-5-6:high') ... FAIL",
+          "test_standing_run_never_changes_provider_or_model (tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model) (target='openai-codex/gpt-6.3-astra:low') ... FAIL",
+          "test_standing_run_never_changes_provider_or_model (tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model) ... FAIL"
+        ]
+      }
+    ]
+  ],
+  "differences": {
+    "tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies": [
+      "FAIL",
+      "ERROR"
+    ],
+    "tests.test_dispatch.DispatchTest.test_approval_pair_owner_only_merge_reason_blocks_both": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_astra62_plan_lineage_continues_on_astra63": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_astra63_xhigh_plan_launches_and_records_its_effort": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_accepts_claude_writer_with_ordinary_gpt_review": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_pins_model_and_disables_in_run_fallback": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_closed_output_before_start_allows_same_receipt": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_concurrent_starts_deliver_one_brief": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_failed_receipt_claim_frees_round": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_owner_answer_frees_round_for_owner": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_start_timeout_keeps_receipt_and_round": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_omp_repair_unconfirmed_terminal_allows_same_receipt": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_rechecks_after_omp_terminal_create_before_delivering_brief": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_records_one_outcome_for_an_accepted_start": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegate_waits_instead_of_switching_to_devin": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_claude_keeps_receipt_and_round_when_the_hook_mark_fails": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_omp_run_accepts_a_missing_or_null_launch_field": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_omp_run_confirms_no_model_when_a_launch_field_is_not_an_object": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_does_not_confirm_a_malformed_start_receipt": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_keeps_the_dispatch_when_later_steps_fail": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_cleanup": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_after_any_error_in_the_ledger_step": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_names_the_dispatch_when_the_ledger_policy_is_malformed": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_clean_receipt_once": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_prints_a_receipt_it_cannot_read": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_records_a_refusal_when_the_start_receipt_is_not_text": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_delegated_run_records_an_accepted_start_with_an_unreadable_launch_model": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_exact_override_closes_only_its_own_unready_terminal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_exact_override_previews_pinned_argv_and_adopts_only_owned_terminal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_exact_override_refuses_unpinned_runtime_and_unsafe_terminal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_exact_override_refuses_unproved_or_spent_selector_quota": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_in_flight_astra62_handoff_is_refused_without_stopping_the_worker": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_native_astra63_plan_hands_off_to_devin": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_native_plan_launch_failure_is_logged_and_never_retried": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_native_plan_mismatched_start_receipt_cannot_count_as_astra63": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_accepts_first_repair_at_native_context_limit": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_concurrent_replay_starts_only_one_terminal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_handoff_never_stops_or_replaces_writer": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_overrides_jev_exit_zero_in_one_pinned_terminal": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_rejects_changed_quota_target": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_review_applies_existing_gpt_writer_independence": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_implement_waits_without_fallback_on_short_or_unreadable_quota": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_owner_review_previews_and_consumes_only_at_pinned_launch": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_plan_owner_pin_does_not_share_the_exact_approval": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_recall_is_appended_after_route_hash_and_not_repeated_on_handoff": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_scoped_plan_launches_native_astra63": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_repair_checks_comment_and_expiry_again_before_start": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_repair_refuses_owner_only_flags_and_other_reasons": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_repair_waits_for_quota_without_spending_the_round_or_switching": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_allows_sent_back_twice_note": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_allows_table_deviation_note": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_cannot_handoff_to_a_fallback": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_does_not_change_ordinary_receipt": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_from_history": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_from_judge": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_from_task_on_another_item": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_pins_quota_and_blocks_changed_selector": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_refuses_unrecognized_owner_reason": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_review_reuses_approval_and_keeps_write_gate": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_covers_history_and_judge_risk": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_frees_the_repair_round_when_no_worker_got_the_brief": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_keeps_the_dispatch_when_later_steps_fail": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_never_changes_provider_or_model": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_prohibits_handoff": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_real_starts_record_the_approval_and_keep_the_flag": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_refuses_acts_on_data_or_live_systems": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_reserves_its_comment_for_good": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_standing_run_uses_the_native_process_without_fallback": [
+      "ok",
+      "FAIL"
+    ],
+    "tests.test_dispatch.DispatchTest.test_stopped_devin_plan_returns_to_the_native_lane_as_a_retry": [
+      "ok",
+      "FAIL"
+    ]
+  }
+}

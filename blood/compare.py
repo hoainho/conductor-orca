@@ -58,7 +58,7 @@ def main(candidate, count, native=False, public=False):
     library = candidate / "conductor_orca/_native.abi3.so"
     return dict(launch="public" if public else "native" if native else "compatibility", samples=count, warmups=2, machine=platform.machine(), system=platform.system(),
                 release=platform.release(), python=platform.python_version(), cpus=os.cpu_count(),
-                library_sha256=hashlib.sha256(library.read_bytes()).hexdigest(), cases=measured)
+                library_sha256=hashlib.sha256(library.read_bytes()).hexdigest() if library.exists() else None, cases=measured)
 
 
 if __name__ == "__main__":

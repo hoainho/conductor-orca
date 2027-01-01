@@ -16,8 +16,8 @@ fn dispatch_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std
     let c=parse_cli(name,rest,[],flags,vals,required)
     if c.stop is .Some(r) { return r.clone() }
     let why=""
-    if c.opts.contains("--credential-id") && (!c.opts.contains("--weekly-exhausted") || num(parsed(opt(c,"--credential-id")))<=0.0) { why="--credential-id requires --weekly-exhausted and a positive credential id" }
-    else if c.opts.contains("--running-credential") && num(parsed(opt(c,"--running-credential")))<=0.0 { why="--running-credential requires a positive credential id" }
+    if c.opts.contains("--credential-id") && (!c.opts.contains("--weekly-exhausted") || dispatch_credential(parsed(opt(c,"--credential-id")))=="") { why="--credential-id requires --weekly-exhausted and a positive credential id" }
+    else if c.opts.contains("--running-credential") && dispatch_credential(parsed(opt(c,"--running-credential")))=="" { why="--running-credential requires a positive credential id" }
     else if c.opts.contains("--selector") && !c.opts.contains("--decision") { why="--selector requires --decision" }
     if why!="" { return diagnostic(name,manual(name).split("\n\n")[0],why) }
     let d=Dispatch { c:c.clone(),dry:if recover { !c.opts.contains("--apply") } else { c.opts.contains("--dry-run") },profile:opt(c,"--profile"),item:opt(c,"--item"),worktree:setting_or_default(opt(c,"--worktree"),"new-child"),row:parsed("{}") }
@@ -35,8 +35,9 @@ fn dispatch_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std
     } catch {
         DispatchError { message,code,.. }=>(code,message),
         DecisionScope { message }=>{
-            if !handoff && !recover { out=dispatch_scope_report(d,message) }
-            (10u8,message)
+            let detail="scope refused: $message; correct the profile, repo, or worktree and retry"
+            if !handoff && !recover { out=dispatch_scope_report(d,detail) }
+            (10u8,detail)
         },
         DecisionError { message }=>(9u8,message),
         Problem { message }=>(2u8,message),

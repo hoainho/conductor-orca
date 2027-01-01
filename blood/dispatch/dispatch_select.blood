@@ -103,8 +103,10 @@ fn dispatch_select(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.
                     if (plan || owner || repair) && (code==3 || code==6) { fail DispatchError { code:5,message:"quota wait: $message; no alternate for $requested" } }
                     fail DispatchError { code,message }
                 }
+                let original=d.task.clone()
                 d.task=task.clone()
                 let r=dispatch_preview(d,rules)?
+                d.task=original
                 d.warning.push(r.err)
                 d.route=parse_json(r.out)?
                 dispatch_accept(r,d.route)?
@@ -135,7 +137,7 @@ fn dispatch_select(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.
         d.scope=dispatch_scope(d.task)?
         if !wt.is_null() && !local { fail DispatchError { message:"Claude hooks can only be installed in a local worktree" } }
         set_field(mut row,"claude_handoff_scope",val(parsed(d.scope),"files_in_scope").encode())
-    } else if requested.starts_with("anthropic/") && (route_truth(val(d.task,"scope")) || !hook_list(["implement","mechanical","chore"]).contains(role)) {
+    } else if requested.starts_with("anthropic/") && (route_truth(val(d.task,"scope")) || !hook_list(["implement","debug","mechanical","chore"]).contains(role)) {
         set_field(mut row,"claude_handoff_scope",val(parsed(dispatch_scope(d.task)?),"files_in_scope").encode())
     }
     if n>0 { set_field(mut row,"repair_round","$n") }

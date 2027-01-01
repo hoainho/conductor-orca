@@ -95,10 +95,15 @@ fn dispatch_scope_report(d:Dispatch,error:str) -> str needs { Codec,std.sys.Fs }
     let flags=Vec.new<str>()
     for k in ["prod","new_permission","waive_review"] { if tags.contains(k) { flags.push(k.clone()) } }
     if route_truth(val(task,"high_risk")) || intersects(tags,strings(val(d.rules,"high_risk_tags"))) { flags.push("high_risk") }
+    let raw_tags=val(task,"tags")
+    let valid=task.get_view("tags").is_none() || (raw_tags.is_array() && tags.len()==raw_tags.len())
+    for i in 0..raw_tags.len() { if !elem(raw_tags,i).is_str() { valid=false } }
+    if !valid { flags=[];task=parsed("{}") }
+    if task.get_view("lineage").is_some() && field(task,"lineage").trim()=="" { task=parsed("{}") }
     let history=try { audit_routes("${d.root}/route-decisions.jsonl",task,parsed(q(d.profile)),parsed(q(d.item)))?.flags.clone() } catch {
         Problem { .. } | std.sys.IoError { .. }=>Vec.new<str>()
     }
-    flags=union_keys(flags,history)
+    flags=unique_sorted(union_keys(flags,history))
     if flags.is_empty() { return "" }
     let info=object(["refusal_reasons",array([q("scope_refused")]),"error",q(error),"escalate_to","null","escalation_reasons",std.json.encode(flags),
         "approval_exit","4","approval_instructions",q("After correcting scope, use a valid scoped receipt or ask the owner on this bot's own item (needs-you); once approved, use route-decision record --approver owner --owner-ref <event ID>")])

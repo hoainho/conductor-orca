@@ -75,12 +75,13 @@ fn dispatch_launch(mut d:Dispatch,mut w:WorkerLaunch) needs { Codec,std.sys.Fs,s
     let cmd=Vec.new<str>()
     if !pinned {
         let (agent,model)=dispatch_harness(d.selected)?
-        cmd=dispatch_local("orchestration","worker-start",if d.retry.is_empty() { d.placement.clone() } else { d.retry.clone() })
+        cmd=if d.retry.is_empty() { d.placement.clone() } else { d.retry.clone() }
         if !d.retry.is_empty() { cmd.push("--worktree");cmd.push("id:${w.id}") }
         for a in ["--agent",agent,"--model",model] { cmd.push(a.clone()) }
         if d.retry.is_empty() {
             for a in ["--item",d.item.clone(),"--spec-file","-"] { cmd.push(a.clone()) }
         }
+        cmd=dispatch_local("orchestration","worker-start",cmd)
         cmd.push("--effort");cmd.push(dispatch_level(d.selected))
         dispatch_print(cmd)?
     } else if w.delegate { dispatch_omp(d,mut w)? }

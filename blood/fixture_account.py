@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-def adapt(work,base,repo):
+def adapt(work,base,repo,*,services=False):
     assert base.parent==Path("/private/tmp") and base.name.startswith("cb") and repo==base/"repo"
     assert not (repo/"native-bin/model-route").is_symlink()
     with tempfile.TemporaryDirectory(dir=base) as d:
@@ -35,6 +35,9 @@ def adapt(work,base,repo):
         if dispatch.exists():
             assert dispatch.read_text().count("protected_root()?")==1
             dispatch.write_text(dispatch.read_text().replace("protected_root()?","fixture_root()?"))
+        if services:
+            from dispatch_doubles import service_doubles
+            service_doubles(source,base,repo)
         exe=repo/"native-bin/model-route"
         exe.unlink()
         env=dict(HOME=str(base/"home"),TMPDIR=str(base/"tmp"),CLANG_MODULE_CACHE_PATH=str(source/"clang"),

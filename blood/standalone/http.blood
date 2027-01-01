@@ -33,6 +33,10 @@ fn unpack_chunks(data:[u8]) -> str fails { Problem } {
 // The read-only integrations use local HTTP. Do not follow redirects or
 // consult proxy variables, and never pass arguments through a shell.
 fn local_request(url:str,body:str,seconds:i64) -> HttpResult needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    loopback_http(url,body,seconds.to_u64()*1000000000,67108864,false)?
+}
+fn loopback_http(url:str,body:str,timeout:u64,limit:u64,strict:bool) -> HttpResult needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    let start_time=std.sys.Clock.now()
     if !url.starts_with("http://") || url.contains("\n") || url.contains("\r") {
         fail Problem { message:"invalid local HTTP URL" }
     }
@@ -45,7 +49,7 @@ fn local_request(url:str,body:str,seconds:i64) -> HttpResult needs { std.sys.Net
         fail Problem { message:"expected local loopback endpoint" }
     }
     let addr=try { std.sys.SocketAddr.parse(raw)? } catch { std.Malformed { .. } => fail Problem { message:"invalid local address" } }
-    let fd=std.sys.Net.connect(addr,.Some(std.os.Timespec { sec:seconds,nsec:0 }))?
+    let fd=std.sys.Net.connect(addr,.Some(std.os.Timespec { sec:(timeout/1000000000).to_i64(),nsec:(timeout%1000000000).to_i64() }))?
     defer std.sys.Net.close_quiet(move fd)
     std.sys.Net.set_nonblocking(fd,true)?
     let method=if body=="" { "GET" } else { "POST" }
@@ -53,16 +57,15 @@ fn local_request(url:str,body:str,seconds:i64) -> HttpResult needs { std.sys.Net
     let request="$method $path HTTP/1.1\r\nHost: $host\r\nContent-Type: application/json\r\n${content}Connection: close\r\n\r\n$body"
     std.sys.Net.send(fd,request)?
     let data=std.bytes.Bytes.new()
-    let clock=std.sys.Clock.now()
-    let timeout=seconds.to_u64()*1000000000
+    let clock=if strict { start_time } else { std.sys.Clock.now() }
     loop {
         let elapsed=std.sys.Clock.now()-clock
         if elapsed>=timeout { fail Problem { message:"timed out" } }
         let n=std.sys.read_fd_within(fd.borrow().raw_fd(),"http",mut data,timeout-elapsed,false)?
         if n==0 { break }
-        if data.len()>67108864 { fail Problem { message:"local response too large" } }
+        if data.len()>limit { fail Problem { message:"local response too large" } }
     }
-    let response=std.text.from_utf8_lossy(data)
+    let response=if strict { try { data.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:"invalid UTF-8" } } } else { std.text.from_utf8_lossy(data) }
     let start=locate(response,"\r\n\r\n")
     if start==response.len() { fail Problem { message:"Remote end closed connection without response" } }
     let header=piece(response,0,start)

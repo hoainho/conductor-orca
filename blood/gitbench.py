@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare import ROOT, distribution
 
 
-def main(candidate, count=31):
+def main(candidate, count=31,memory=None):
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="report cost ") as d:
         home = Path(d).resolve()
@@ -45,7 +45,7 @@ def main(candidate, count=31):
                    PYTHONNOUSERSITE="1", PYTHONUTF8="1")
         variants = [[ROOT / "bin/report-check"], [candidate / "bin/report-check"]]
         args = ["report.json", "spec.yaml", "--worktree", wt, "--base", "HEAD"]
-        samples = [[],[]]
+        samples = [[],[],[]] if memory else [[],[]]
         expected = None
         trace = home / "calls"
         shim = home / "git"
@@ -55,14 +55,16 @@ def main(candidate, count=31):
         index = wt / ".git/index"
         before = index.read_bytes()
         for i in range(count+3):
-            for j in [i%2, 1-i%2]:
+            for index_id in ([(i+k)%3 for k in range(3)] if memory else [i%2,1-i%2]):
+                j=min(index_id,1)
                 child = dict(env, PATH=f"{home}:{tools}:/usr/bin:/bin") if i == 0 else env
+                if index_id==2: child=dict(child,**memory)
                 start = perf_counter_ns()
                 proc = subprocess.run([*variants[j], *args], env=child, cwd=home, capture_output=True,
                                       stdin=subprocess.DEVNULL, timeout=20)
                 ms = (perf_counter_ns()-start)/1e6
                 if i == 0:
-                    calls[("v9","candidate")[j]] = trace.read_text().splitlines()
+                    calls[("v9","candidate","memory")[index_id]] = trace.read_text().splitlines()
                     trace.unlink()
                 observed = proc.returncode, proc.stdout, proc.stderr
                 if expected is None:
@@ -71,12 +73,13 @@ def main(candidate, count=31):
                 assert observed == expected, observed
                 assert before == index.read_bytes()
                 if i >= 3:
-                    samples[j].append(round(ms,4))
+                    samples[index_id].append(round(ms,4))
         assert calls["v9"].count("show") == len(paths)
         assert calls["candidate"].count("cat-file") == 1 and "show" not in calls["candidate"]
-        a,b = map(distribution,samples)
+        if memory: assert calls["memory"]==calls["candidate"]
+        a,b = map(distribution,samples[:2])
         print("report-git",a["p50"],b["p50"],a["p95"],b["p95"],file=sys.stderr)
-        return dict(launch="public", samples=count, warmups=2, traces=calls, paths=len(paths), v9=a, candidate=b,
+        return dict(**({"memory":distribution(samples[2])} if memory else {}),launch="public", samples=count, warmups=2, traces=calls, paths=len(paths), v9=a, candidate=b,
                     sha256=hashlib.sha256((candidate / "native-bin/report-check").read_bytes()).hexdigest(),
                     p50_delta_percent=round(100*(b["p50"]/a["p50"]-1),2))
 

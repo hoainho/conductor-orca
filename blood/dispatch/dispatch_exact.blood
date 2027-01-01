@@ -85,7 +85,7 @@ fn dispatch_exact(d:Dispatch,path:str) -> str needs { Codec,std.sys.Fs,std.sys.E
     let cwd=disk_resolve(path,0)?
     omp_registry(cwd)?
     omp_settings(binary,cwd,omp_exact_env(),"",true)?
-    let t=std.time.wall_ns().to_f64()/1e9
+    let t=gate_now()
     let usage=omp_query(binary,cwd,omp_exact_env(),["usage","--json","--provider",provider(d.selected),"--no-extensions"],30)
     let block=omp_quota(usage,d.selected,val(d.rules,"pacing"),t)?
     if block!="" { fail DispatchError { code:if block=="exhausted" { 6u8 } else { 5u8 },message:"exact selector quota $block; fallback prohibited" } }

@@ -66,6 +66,7 @@ fn dispatch_approval(d:Dispatch,raw:str) -> std.json.Value needs { Codec,std.sys
         for flag in audit.flags { if !flags.contains(flag) { fail DecisionError { message:"new risk flags require another decision" } } }
         return r
     }
+    if field(r,"approver")=="nho" { fail DecisionError { message:"deprecated: dùng owner hoặc luật xác định" } }
     if field(r,"approver")!="owner" { fail DecisionError { message:"invalid approver" } }
     if !matches("^\\S+\\z",owner) {
         let label=if flags.contains("high_risk") { "high_risk" } else { "owner approval" }

@@ -121,7 +121,9 @@ fn disk_files(mut refs:Protections,s:Storage,path:str,mode:str) needs { Codec,st
             let key="${info.dev}:${info.inode}"
             if seen.contains(key) { continue }
             seen.insert(key,true)
-            for child in std.sys.Fs.list(entry)? { if child.name!=".git" { todo.push("$entry/${child.name}") } }
+            let entries=std.sys.Fs.list_lossless(entry)?
+            if !entries.invalid.is_empty() { fail Problem { message:"undecodable inventory name" } }
+            for child in entries.entries { if child.name!=".git" { todo.push("$entry/${child.name}") } }
         } else if info.kind==.File {
             if mode!="policy" || entry.ends_with(".md") || after(entry,path.len()).split("/").contains("profiles") { disk_file(mut refs,s,entry,false)? }
         } else { fail Problem { message:"not a regular reference file: $entry" } }
@@ -158,11 +160,13 @@ fn protection_sources(s:Storage,inventory:Vec<TreeRow>) -> Protections needs { C
     let homes=Vec.new<str>()
     for row in inventory { if yes(val(row.raw,"botHome")) { homes.push(row.path.clone()) } }
     try {
-        for entry in std.sys.Fs.list(bots)? {
+        let entries=std.sys.Fs.list_lossless(bots)?
+        if !entries.invalid.is_empty() { fail Problem { message:"undecodable inventory name" } }
+        for entry in entries.entries {
             let path="$bots/${entry.name}"
             if kind_of(path,.Dir) { homes.push(path) }
         }
-    } catch { std.sys.IoError { kind }=>{ if kind!=.NotFound { refs.errors.push("$bots: ${disk_io(kind)}") } } }
+    } catch { std.sys.IoError { kind }=>{ if kind!=.NotFound { refs.errors.push("$bots: ${disk_io(kind)}") } },_=>? }
     for dir in unique_sorted(homes) {
         disk_scan_source(mut refs,s,"$dir/policy","policy")
         for name in ["profiles","ops","skills"] { disk_scan_source(mut refs,s,"$dir/$name","tree") }

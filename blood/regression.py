@@ -70,10 +70,19 @@ def main():
             if "--fixture-account" in sys.argv[4:]:
                 sys.path.insert(0,str(Path(__file__).resolve().parent))
                 from fixture_account import adapt
-                adapt(Path(sys.argv[sys.argv.index("--fixture-account")+1]).resolve(),base,repo)
+                adapt(Path(sys.argv[sys.argv.index("--fixture-account")+1]).resolve(),base,repo,services="--fixture-services" in sys.argv[4:])
         # Fixture-only equivalent: name the disposable file explicitly instead of --local.
         fixture = repo / "tests/test_claude_hooks.py"
         fixture.write_text(fixture.read_text().replace('"config", "--local",', '"config", "--file", ".git/config",'))
+        if "--uid-account" in sys.argv[4:]:
+            # Keep v9 code and assertions intact. Remove only the Python-only
+            # fixture substitution on the copy, under complete /Users denial.
+            assert source==ROOT and "--deny-host-inventory" in sys.argv[4:]
+            account=repo/"tests/route_cli_fixture.py"
+            line="    pwd.getpwuid = lambda _: SimpleNamespace(pw_dir=home)"
+            original=account.read_text()
+            assert original.count(line)==1
+            account.write_text(original.replace(line,"    pass"))
         if "--daily-package" in sys.argv[4:]:
             if "--deny-host-inventory" not in sys.argv[4:] or "daily" not in pattern or pattern==".":
                 raise ValueError("Only use the isolated daily subset")

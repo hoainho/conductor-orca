@@ -25,6 +25,7 @@ extern service Codec {
     fn mask(mode:u32) -> u32 = "conductor_umask"
     fn yaml(src: [u8], mut marks: [u64], mut detail: [u8]) -> u64 = "conductor_yaml"
     fn close_yaml(handle: u64) = "conductor_free_yaml"
+    fn node_tag(handle:u64,index:u64,mut dst:[u8]) -> u64 = "conductor_node_tag"
     fn node(handle: u64, index: u64, mut size: u64, mut style: u64) -> u64 = "conductor_node"
     fn scalar(handle: u64, index: u64, mut dst: [u8]) = "conductor_scalar"
     fn child(handle: u64, index: u64, slot: u64, mut key: u64) -> u64 = "conductor_child"
@@ -90,6 +91,11 @@ fn yaml_value(h: u64, id: u64, depth: u64, mut budget: u64) -> str needs { Codec
     if kind == 1 {
         let raw = Vec.filled<u8>(n,0)
         Codec.scalar(h,id,mut raw)
+        if n==0 {
+            let tag=Vec.filled<u8>(64,0)
+            let size=Codec.node_tag(h,id,mut tag)
+            if std.text.from_utf8_lossy(tag[..size])=="tag:yaml.org,2002:int" { fail Problem { message:"string index out of range" } }
+        }
         return yaml_scalar(std.text.from_utf8_lossy(raw),style)
     }
     let out = if kind == 2 { "[" } else { "{" }

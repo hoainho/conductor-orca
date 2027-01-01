@@ -99,6 +99,14 @@ uint64_t conductor_node(uint64_t h, uint64_t i, uint64_t *count, uint64_t *style
     }
     return v->type;
 }
+size_t conductor_node_tag(uint64_t h, uint64_t i, uint8_t *dst, size_t capacity) {
+    yaml_node_t *v = node(h,i);
+    if (!v || !v->tag) return 0;
+    size_t n = strlen((const char *)v->tag);
+    if (n > capacity) return 0;
+    memcpy(dst,v->tag,n);
+    return n;
+}
 void conductor_scalar(uint64_t h, uint64_t i, uint8_t *dst, size_t len) {
     yaml_node_t *v = node(h,i);
     if (len && v && v->type == YAML_SCALAR_NODE && len == v->data.scalar.length)

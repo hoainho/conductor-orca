@@ -1,3 +1,0 @@
-namespace conductor
-fn dispatch_recall(d:Dispatch) -> str { "\n\nNanoBrain không trả lời\n" }
-fn dispatch_recover(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } { fail DispatchError { code:7,message:"recovery unavailable" } }

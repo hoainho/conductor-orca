@@ -20,6 +20,8 @@ COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-p
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
+    for file in (HERE/"memory").glob("*.blood"):
+        shutil.copyfile(file,src/file.name)
     for file in (HERE/"dispatch").glob("*.blood"):
         shutil.copyfile(file,src/file.name)
     for file in (HERE/"guard").glob("*.blood"):
@@ -81,6 +83,8 @@ def build(archive):
         os.link(out,out.with_name(name))
     (work/"hooks/claude-code").mkdir(parents=True)
     os.link(out,work/"hooks/claude-code/conductor-guard")
+    (work/"libexec").mkdir()
+    os.link(out,work/"libexec/conductor-memory")
     print(work)
 
 

@@ -21,6 +21,7 @@ fn dispatch_standing(d:Dispatch,key:str) -> std.json.Value needs { Codec,std.sys
     let reasons=strings(val(route,"escalation_reasons"))
     let repair=key=="standing_repair_approval"
     if field(route,"escalate_to")!="owner" || route_truth(val(route,"refusal_reasons")) || !val(route,"escalation_reasons").is_array() || !task.is_object() { return .Null }
+    for i in 0..val(route,"escalation_reasons").len() { if !elem(val(route,"escalation_reasons"),i).is_str() { return .Null } }
     let valid=reasons.contains("high_risk") || (repair && reasons.contains("repair_rounds_exhausted"))
     for reason in reasons {
         if !(repair && reason=="repair_rounds_exhausted") && !hook_list(["high_risk","context_over_pool_limit","deviates_from_table","low_confidence","sent_back_twice"]).contains(reason) { return .Null }

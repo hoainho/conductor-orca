@@ -17,7 +17,11 @@ fn canonical_json(v: std.json.Value) -> str {
 fn provenance(v: std.json.Value) -> std.json.Value needs { std.sys.Fs, std.sys.Env, std.sys.Process, Codec } fails { Problem } {
     let dir = policy_dir()
     let raw = read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?
-    let cfg = try { yaml_parse(raw)? } catch { Problem { .. } => fail Problem { message:"invalid OMP YAML config" } }
+    let cfg = try { yaml_parse(raw)? } catch {
+        Problem { message } if message=="string index out of range"=>fail Problem { message },
+        Problem { message } if message=="excessive YAML nesting or aliases"=>fail Problem { message:"maximum recursion depth exceeded" },
+        Problem { .. }=>fail Problem { message:"invalid OMP YAML config" }
+    }
     let cmd = std.sys.command("git")
     let args: Vec<str> = ["-C",dir.clone(),"rev-parse","HEAD"]
     for a in args { std.sys.arg(mut cmd,a) }

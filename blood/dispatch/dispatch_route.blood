@@ -4,8 +4,13 @@ fn dispatch_rows(file:str,mut warning:str) -> Vec<std.json.Value> needs { Codec,
     let raw=try { std.sys.Fs.read(file)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return [],_=>? }
     let rows=Vec.new<std.json.Value>()
     let skipped=0u64
-    for line in std.text.from_utf8_lossy(raw).lines() {
-        if line.trim()=="" { continue }
+    let index=0u64
+    while index<raw.len() {
+        let start=index
+        while index<raw.len() && raw[index]!=10 { index+=1 }
+        let end=index
+        index+=1
+        let line=try { std.text.from_utf8_slice(raw[start..end])? } catch { std.Malformed { .. }=>{ skipped+=1;continue } }
         let row=parsed(line)
         if !valid_ledger_row(row) { skipped+=1;continue }
         rows.push(row)
@@ -23,7 +28,7 @@ fn dispatch_predecessor(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std
         key="profiles/${d.profile}.json: require_outcome_from"
         cutoff=field(d.company,"require_outcome_from")
     } else if cutoff=="" { return }
-    let time=sweep_stamp(parsed(iso_time(cutoff)))
+    let time=session_us(cutoff)
     if time<0 { fail DispatchError { message:"$key must be an ISO-8601 timestamp or date" } }
     if time>std.time.wall_ns()/1000 { d.warning.push("dispatch: warning: $key is in the future; gate inactive\n");return }
     let lineage=route_lineage(d.task)?
@@ -39,7 +44,7 @@ fn dispatch_predecessor(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std
         if final_result(row) { done.push(field(row,"dispatch")) }
         if !opening(row) || !hook_list(["implement","fix"]).contains(field(row,"role")) || dispatch_user_text(val(row,"item"))!=d.item { continue }
         let id=setting_or_default(field(row,"lineage"),setting_or_default(field(row,"quota_task"),setting_or_default(field(row,"task"),field(row,"dispatch"))))
-        let opened=sweep_stamp(parsed(iso_time(field(row,"ts"))))
+        let opened=session_us(field(row,"ts"))
         if id==lineage && opened>=time { latest=row.clone();time=opened }
     }
     let id=field(latest,"dispatch")
