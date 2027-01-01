@@ -1,0 +1,1 @@
+{'withheld correct winner': 8, 'raw lead below 0.08': 6, 'withheld incorrect winner': 1, 'raw lead at least 0.08': 2}

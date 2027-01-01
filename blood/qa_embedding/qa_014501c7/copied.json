@@ -1,0 +1,380 @@
+{
+  "binary": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+  "counts": {
+    "local": {
+      "source_path": 3,
+      "doc": 3,
+      "chunk": 3,
+      "mapping": 3,
+      "vector": 2,
+      "values": 2,
+      "content": 2
+    },
+    "combined": {
+      "source_path": 5,
+      "doc": 5,
+      "chunk": 5,
+      "mapping": 5,
+      "vector": 3,
+      "values": 3,
+      "content": 3
+    },
+    "equal_content": {
+      "source_path": 2,
+      "doc": 2,
+      "chunk": 2,
+      "mapping": 2,
+      "vector": 1,
+      "values": 1,
+      "content": 1
+    }
+  },
+  "tests": {
+    "unique_local": {
+      "cli_rc": 0,
+      "status": "matched",
+      "hit": true,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "unique_remote": {
+      "cli_rc": 0,
+      "status": "matched",
+      "hit": true,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "tie": {
+      "cli_rc": 0,
+      "status": "ambiguous",
+      "hit": false,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "receipt": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "receipt_same_subject": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "index": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "index_same_subject": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "both": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "both_same_subject": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "whole_memory": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "whole_memory_same_subject": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "restored": {
+      "cli_rc": 0,
+      "status": "matched",
+      "hit": true,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "after_restart": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "after_restart_same_subject": {
+      "cli_rc": 2,
+      "status": null,
+      "hit": false,
+      "cli_ok": true,
+      "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "tie_restart": {
+      "cli_rc": 0,
+      "status": "ambiguous",
+      "hit": false,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "healthy_restart": {
+      "cli_rc": 0,
+      "status": "matched",
+      "hit": true,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    },
+    "healthy_other_restart": {
+      "cli_rc": 0,
+      "status": "matched",
+      "hit": true,
+      "cli_ok": true,
+      "error": null,
+      "packs": [
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        },
+        {
+          "rc": 0,
+          "ok": true,
+          "foreign": false
+        }
+      ],
+      "unchanged": true
+    }
+  },
+  "raw_tie": [
+    0.7827021852491035,
+    0.7827021852491035,
+    0.3155022383495375
+  ],
+  "db_unchanged": true
+}

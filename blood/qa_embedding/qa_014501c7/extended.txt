@@ -1,0 +1,21 @@
+public receipts identical to b65a84b6 True
+extra receipts identical to b65a84b6 True
+paraphrase receipts identical to b65a84b6 True
+topics receipts identical to b65a84b6 True
+formats receipts identical to b65a84b6 True
+novel receipts identical to b65a84b6 True
+typed receipts identical to b65a84b6 True
+PASS retained original contents and correct journal main
+PASS retained original contents and correct journal v9
+PASS retained original contents and correct journal fresh
+PASS retained original contents and correct journal empty_main
+PASS bound verdict v9-local
+PASS bound verdict v9-foreign
+PASS bound verdict v9-prior
+PASS bound verdict v9-different
+PASS bound verdict v9-wrongpath
+PASS bound verdict main-local
+PASS bound verdict main-foreign
+PASS bound verdict main-prior
+PASS bound verdict main-different
+PASS bound verdict main-wrongpath

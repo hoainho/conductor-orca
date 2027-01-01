@@ -70,8 +70,8 @@ if __name__=='__main__':
         runpy.run_path(str(HERE.parent/'qa_7d1e583e'/(suite+'.py')),run_name='__main__')
     elif suite=='pack_blind':
         runpy.run_path(str(HERE.parent/'qa_a5555c2b'/'pack_blind.py'),run_name='__main__')
-    elif suite=='copied':
-        runpy.run_path(str(HERE/'copied.py'),run_name='__main__')
+    elif suite in ('copied','journal'):
+        runpy.run_path(str(HERE/(suite+'.py')),run_name='__main__')
     elif suite=='blind':
         observe()
         sys.argv=[sys.argv[0],'blind','--release',str(runner.SRC),'--sha',runner.BINARY,'--docs-sha',runner.GUIDE]

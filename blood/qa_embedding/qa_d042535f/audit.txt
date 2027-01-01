@@ -1,0 +1,13 @@
+.sealed/blind.log exit 1 removed /private/tmp/cbnb.OPqYc0HC 60522 60523
+extra.log exit 0 removed /private/tmp/cbnb.9WIeUtGL 63186 63187
+formats.log exit 0 removed /private/tmp/cbnb.sWIQWTfd 63417 63418
+novel.log exit 0 removed /private/tmp/cbnb.aKAYSy9V 59902 59903
+pack.log exit 0 removed /private/tmp/cbnb.SCq3Egam 63022 63023
+paraphrase.log exit 0 removed /private/tmp/cbnb.dLEoRamr 55794 55795
+public.log exit 0 removed /private/tmp/cbnb.XSDpFpFb 54053 54054
+reference/formats.log exit 0 removed /private/tmp/cbnb.WEe3a6NK 54894 54895
+reference/novel.log exit 0 removed /private/tmp/cbnb.j4rmdYWa 57401 57402
+reference/typed.log exit 0 removed /private/tmp/cbnb.ntiB4ZCh 58455 58456
+topics.log exit 0 removed /private/tmp/cbnb.lckhZc5r 59006 59007
+typed.log exit 0 removed /private/tmp/cbnb.94Qfd1CD 56383 56384
+removed 12 roots with 24 distinct listener ports of 24

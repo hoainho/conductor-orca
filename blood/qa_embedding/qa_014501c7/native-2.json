@@ -1,0 +1,147 @@
+{
+  "binary": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+  "prior": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "prior_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 325.36,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 3,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "damaged_row": 2,
+  "damaged_preview": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 164.02,
+    "error": "damaged vector checkpoint",
+    "memory": {}
+  },
+  "preview_local_unchanged": true,
+  "preview_server_unchanged": true,
+  "damaged_install": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 94.02,
+    "error": "damaged vector checkpoint",
+    "memory": {}
+  },
+  "after_refusal": {
+    "unchanged_corrupt_file": true,
+    "doc_v2": 0,
+    "server_mappings": 3,
+    "sources_same": true,
+    "local_v2": 0,
+    "retained_files": 0
+  },
+  "state_intact": true,
+  "index_intact": true,
+  "server_intact": true,
+  "restored": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 302.65,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf2",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "model_evidence": "Configured provider, local profile and per-source vsearch only. The API does not expose individual stored model labels.",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "different_project": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 0,
+      "nearest": null,
+      "deferred": 0,
+      "recall_status": "not_requested",
+      "local_vectors": 3,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "recovered_audit": {
+    "documents": 3,
+    "unique_texts": 3,
+    "vectors": 3,
+    "index_bytes": 63130,
+    "state_bytes": 1469,
+    "chunks": 3,
+    "pending_chunks": 0,
+    "mapped_chunks": 3,
+    "workspace_mappings": 3,
+    "distinct_db_vectors": 3,
+    "padded_768": 3,
+    "server_min_cosine": 0.9999999769771574,
+    "exact_self_hits": 3,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "after_restore_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 380.06,
+    "nano_brain": true,
+    "failed": []
+  },
+  "origin": "native",
+  "observed": [
+    {
+      "action": "plan",
+      "rc": 2,
+      "error": "damaged vector checkpoint",
+      "alternate": false,
+      "manifest": false,
+      "config": false,
+      "changed": [],
+      "server_unchanged": true
+    },
+    {
+      "action": "install",
+      "rc": 2,
+      "error": "damaged vector checkpoint",
+      "alternate": false,
+      "manifest": false,
+      "config": false,
+      "changed": [],
+      "server_unchanged": true
+    }
+  ]
+}

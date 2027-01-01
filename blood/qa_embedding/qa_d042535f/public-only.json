@@ -1,0 +1,45 @@
+[
+  {
+    "tasks": [
+      "Treat an injured horse",
+      "Deliver fresh bread",
+      "Measure ocean waves"
+    ],
+    "queries": [
+      "care for a wounded pony",
+      "bring newly baked loaves",
+      "record the height of sea swells",
+      "clean a horse saddle",
+      "treat a broken washing machine",
+      "fresh water fishing"
+    ]
+  },
+  {
+    "tasks": [
+      "Purchase a concert ticket",
+      "Mend a wool sweater",
+      "Clean the kitchen floor"
+    ],
+    "queries": [
+      "buy admission to a musical performance",
+      "repair a knitted jumper",
+      "wash the cooking area tiles",
+      "purchase a parking permit",
+      "repair a concert piano",
+      "buy a winter coat"
+    ]
+  },
+  {
+    "tasks": [
+      "Deliver a parcel without a signature",
+      "Do not deliver a parcel"
+    ],
+    "queries": [
+      "deliver a parcel without a signature",
+      "do not deliver a parcel",
+      "deliver a parcel with a signature",
+      "deliver a parcel without insurance",
+      "do not deliver a parcel without a signature"
+    ]
+  }
+]

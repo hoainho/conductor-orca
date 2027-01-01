@@ -1,0 +1,74 @@
+{
+  "binary": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+  "positive_probe": 1,
+  "healthy": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [
+      1
+    ],
+    "foreign": false,
+    "sources": 1,
+    "warning": true,
+    "summary": true,
+    "empty": false,
+    "unchanged": true
+  },
+  "without_index": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [],
+    "foreign": false,
+    "sources": 0,
+    "warning": false,
+    "summary": false,
+    "empty": false,
+    "unchanged": true
+  },
+  "foreign_binding": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [],
+    "foreign": false,
+    "sources": 0,
+    "warning": false,
+    "summary": false,
+    "empty": false,
+    "unchanged": true
+  },
+  "wrong_project": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [],
+    "foreign": false,
+    "sources": 0,
+    "warning": false,
+    "summary": false,
+    "empty": false,
+    "unchanged": true
+  },
+  "wrong_project_without_index": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [],
+    "foreign": false,
+    "sources": 0,
+    "warning": false,
+    "summary": false,
+    "empty": false,
+    "unchanged": true
+  },
+  "restored": {
+    "requests": 0,
+    "rc": 0,
+    "ids": [
+      1
+    ],
+    "foreign": false,
+    "sources": 1,
+    "warning": true,
+    "summary": true,
+    "empty": false,
+    "unchanged": true
+  }
+}

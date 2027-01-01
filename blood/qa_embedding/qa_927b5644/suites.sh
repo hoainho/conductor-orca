@@ -40,5 +40,5 @@ case "$3" in
  trial extra extra
  trial paraphrase paraphrase
  ;;
- copied) trial copied copied ;;
+ copied) trial copied copied; trial journal journal ;;
 esac

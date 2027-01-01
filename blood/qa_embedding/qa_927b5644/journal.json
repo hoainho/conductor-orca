@@ -1,0 +1,802 @@
+{
+  "binary": "927b5644da09eb8f9648745e08dde07a34870fdcf9fce757e08e0418e43ac75b",
+  "origins": {
+    "main": {
+      "install": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 1,
+          "new_vectors": 1,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "before_verify": 0,
+      "remove": {
+        "rc": 0,
+        "verdict": "uninstalled"
+      },
+      "archives": 1,
+      "archive_same": false,
+      "additional_entries": [
+        "removed-manifest"
+      ],
+      "original_files_intact": true,
+      "journal_is_old_live_manifest": true,
+      "retained": true,
+      "wrappers_removed": true,
+      "has_origin": true,
+      "missing_origin": {
+        "rc": 2,
+        "verdict": "refused",
+        "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall."
+      },
+      "refusal_unchanged": true,
+      "reinstall": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "active": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 1,
+        "mappings": 1,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "appended": {
+        "elapsed_ms": 151.63,
+        "complete": true,
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 975,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2
+      },
+      "prefix": true,
+      "restart": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 2,
+        "mappings": 2,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "audit": {
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 975,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2,
+        "workspace_mappings": 2,
+        "distinct_db_vectors": 2,
+        "padded_768": 2,
+        "server_min_cosine": 0.99999998003178,
+        "exact_self_hits": 2,
+        "vsearch_min_score": 1,
+        "models": [
+          "apple-en-512-r1"
+        ]
+      }
+    },
+    "v9": {
+      "install": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 1,
+          "new_vectors": 1,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "before_verify": 0,
+      "remove": {
+        "rc": 0,
+        "verdict": "uninstalled"
+      },
+      "archives": 1,
+      "archive_same": false,
+      "additional_entries": [
+        "removed-manifest"
+      ],
+      "original_files_intact": true,
+      "journal_is_old_live_manifest": true,
+      "retained": true,
+      "wrappers_removed": true,
+      "has_origin": false,
+      "reinstall": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "active": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 1,
+        "mappings": 1,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "appended": {
+        "elapsed_ms": 146.49,
+        "complete": true,
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 915,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2
+      },
+      "prefix": true,
+      "restart": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 2,
+        "mappings": 2,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "audit": {
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 915,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2,
+        "workspace_mappings": 2,
+        "distinct_db_vectors": 2,
+        "padded_768": 2,
+        "server_min_cosine": 0.99999998003178,
+        "exact_self_hits": 2,
+        "vsearch_min_score": 1,
+        "models": [
+          "apple-en-512-r1"
+        ]
+      }
+    },
+    "fresh": {
+      "automatic": {
+        "elapsed_ms": 162.58,
+        "complete": true,
+        "documents": 1,
+        "unique_texts": 1,
+        "vectors": 1,
+        "index_bytes": 10638,
+        "state_bytes": 457,
+        "chunks": 1,
+        "pending_chunks": 0,
+        "mapped_chunks": 1
+      },
+      "install": {
+        "rc": 0,
+        "verdict": "unchanged",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "before_verify": 0,
+      "remove": {
+        "rc": 0,
+        "verdict": "uninstalled"
+      },
+      "archives": 0,
+      "archive_same": true,
+      "retained": true,
+      "wrappers_removed": true,
+      "has_origin": false,
+      "reinstall": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 1,
+          "eligible": 1,
+          "indexed": 1,
+          "embedded": 1,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 1,
+          "server_embedded": 1,
+          "server_check": "vsearch"
+        }
+      },
+      "active": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 1,
+        "mappings": 1,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "appended": {
+        "elapsed_ms": 152.58,
+        "complete": true,
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 915,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2
+      },
+      "prefix": true,
+      "restart": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 2,
+        "mappings": 2,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "audit": {
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 915,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2,
+        "workspace_mappings": 2,
+        "distinct_db_vectors": 2,
+        "padded_768": 2,
+        "server_min_cosine": 0.99999998003178,
+        "exact_self_hits": 2,
+        "vsearch_min_score": 1,
+        "models": [
+          "apple-en-512-r1"
+        ]
+      }
+    },
+    "empty_main": {
+      "install": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 0,
+          "eligible": 0,
+          "indexed": 0,
+          "embedded": 0,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 0,
+          "server_embedded": 0,
+          "server_check": "vsearch"
+        }
+      },
+      "before_verify": 0,
+      "remove": {
+        "rc": 0,
+        "verdict": "uninstalled"
+      },
+      "archives": 1,
+      "archive_same": false,
+      "additional_entries": [
+        "removed-manifest"
+      ],
+      "original_files_intact": true,
+      "journal_is_old_live_manifest": true,
+      "retained": true,
+      "wrappers_removed": true,
+      "has_origin": true,
+      "reinstall": {
+        "rc": 0,
+        "verdict": "installed",
+        "memory": {
+          "discovered": 0,
+          "eligible": 0,
+          "indexed": 0,
+          "embedded": 0,
+          "excluded": 0,
+          "reasons": {
+            "unsafe_or_invalid": 0,
+            "different_project": 0,
+            "private_or_unknown_files": 0,
+            "duplicates": 0
+          },
+          "pending": 0,
+          "failed": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending_task_records": 0,
+          "nearest": null,
+          "deferred": 0,
+          "recall_status": "not_requested",
+          "local_vectors": 0,
+          "server_embedded": 0,
+          "server_check": "vsearch"
+        }
+      },
+      "first": {
+        "elapsed_ms": 153.17,
+        "complete": true,
+        "documents": 1,
+        "unique_texts": 1,
+        "vectors": 1,
+        "index_bytes": 10638,
+        "state_bytes": 487,
+        "chunks": 1,
+        "pending_chunks": 0,
+        "mapped_chunks": 1
+      },
+      "active": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 1,
+        "mappings": 1,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "appended": {
+        "elapsed_ms": 149.04,
+        "complete": true,
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 975,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2
+      },
+      "prefix": true,
+      "restart": {
+        "recall": 0,
+        "verify": 0,
+        "status": 0,
+        "hit": [
+          "first"
+        ],
+        "has_hit": true,
+        "reason": "matched",
+        "error": null,
+        "docs": 2,
+        "mappings": 2,
+        "unchanged": true,
+        "direct": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        },
+        "installed": {
+          "rc": 0,
+          "ids": [
+            "first"
+          ],
+          "exact": [
+            "first"
+          ],
+          "sources": 1,
+          "canary": false,
+          "warning": true,
+          "summaries": [
+            "first"
+          ]
+        }
+      },
+      "audit": {
+        "documents": 2,
+        "unique_texts": 2,
+        "vectors": 2,
+        "index_bytes": 21121,
+        "state_bytes": 975,
+        "chunks": 2,
+        "pending_chunks": 0,
+        "mapped_chunks": 2,
+        "workspace_mappings": 2,
+        "distinct_db_vectors": 2,
+        "padded_768": 2,
+        "server_min_cosine": 0.99999998003178,
+        "exact_self_hits": 2,
+        "vsearch_min_score": 1,
+        "models": [
+          "apple-en-512-r1"
+        ]
+      }
+    }
+  }
+}

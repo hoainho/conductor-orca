@@ -1,0 +1,16 @@
+places purchase a waterfront home want 1 raw [[1, 0.5001928080236945], [3, 0.3911880945563988], [2, 0.33629825256621493]] status no_informative_match product None
+places take pictures of a sparrow want 2 raw [[2, 0.5460859238525415], [1, 0.3860173444360353], [3, 0.36805866714427116]] status matched product 2
+places cook a broth with carrots want 3 raw [[3, 0.5814611382643182], [2, 0.5149926100544019], [1, 0.3340399954396158]] status matched product 3
+places buy a fishing rod want None raw [[3, 0.5902866177238374], [1, 0.5470451620320427], [2, 0.45386542879068426]] status no_informative_match product None
+places clean a bird cage want None raw [[2, 0.5211231310169375], [3, 0.47328679833856946], [1, 0.43416187842107634]] status no_informative_match product None
+places photograph the full moon want None raw [[2, 0.5026649747099967], [3, 0.28175400588965127], [1, 0.21374459935539758]] status no_informative_match product None
+chores cut the grass want 1 raw [[1, 0.6216646855333132], [3, 0.30808375893216544], [2, 0.2841947670906929]] status matched product 1
+chores fix a leaking tap want 2 raw [[1, 0.5122437226588672], [3, 0.5047026765231452], [2, 0.40268120251788886]] status ambiguous product None
+chores pick up the letters want 3 raw [[3, 0.5482737194966388], [2, 0.27694560644945765], [1, 0.2649400943809792]] status no_informative_match product None
+chores water the grass want None raw [[1, 0.5711182051104372], [3, 0.2891528331764026], [2, 0.2876855838878585]] status matched product 1
+chores collect vintage toys want None raw [[3, 0.5217264570743082], [2, 0.3908381104415428], [1, 0.2807538464781554]] status no_informative_match product None
+chores repair a computer monitor want None raw [[2, 0.5707490996670602], [3, 0.41640997924347334], [1, 0.15344191061245915]] status no_informative_match product None
+raw {'right': 5, 'candidate': 6, 'wrong': 1}
+cli {'miss': 3, 'right': 3, 'reject': 5, 'false': 1}
+direct {'miss': 3, 'right': 3, 'reject': 5, 'false': 1}
+pack {'miss': 3, 'right': 3, 'reject': 5, 'false': 1}

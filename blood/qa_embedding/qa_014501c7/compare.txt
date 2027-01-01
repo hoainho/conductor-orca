@@ -1,0 +1,50 @@
+novel 31 cases, invariant in both orders and phases
+reference novel raw {'right': 13, 'candidate': 17, 'wrong': 1}
+reference novel cli {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+reference novel direct {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+reference novel pack {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+candidate novel raw {'right': 13, 'candidate': 17, 'wrong': 1}
+candidate novel cli {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+candidate novel direct {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+candidate novel pack {'right': 11, 'false': 1, 'right-negative': 16, 'miss': 2, 'wrong': 1}
+('animals', 3) clean a horse saddle want None old pack 1 raw 2 CLI 1 matched direct 1 pack 1
+('music', 1) repair a knitted jumper want 2 old pack None raw 2 CLI None no_informative_match direct None pack None
+('music', 2) wash the cooking area tiles want 3 old pack 2 raw 2 CLI 2 matched direct 2 pack 2
+('condition', 0) deliver a parcel without a signature want 1 old pack None raw 1 CLI None unsupported direct None pack None
+pack gained 0 lost 0
+formats 19 cases, invariant in both orders and phases
+reference formats direct {'right': 3, 'miss': 8, 'right-negative': 8}
+reference formats pack {'right': 3, 'miss': 8, 'right-negative': 8}
+candidate formats direct {'right': 11, 'right-negative': 8}
+candidate formats pack {'right': 11, 'right-negative': 8}
+('format', 1) Repair a broken telescope want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('format', 2) Repair a broken telescope want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('format', 3) Repair a broken telescope want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('format', 4) Repair a broken telescope want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('format', 5) Repair a broken telescope want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('condition', 0) Repair a broken telescope without glue want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('condition', 1) Repair a broken telescope without glue want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('condition', 2) Do not repair a broken telescope want 2 old pack None raw 2 CLI 2 matched direct 2 pack 2
+pack gained 8 lost 0
+typed 25 cases, invariant in both orders and phases
+reference typed raw {'right': 13, 'candidate': 11, 'wrong': 1}
+reference typed cli {'miss': 12, 'right': 2, 'right-negative': 11}
+reference typed direct {'miss': 12, 'right': 2, 'right-negative': 11}
+reference typed pack {'miss': 12, 'right': 2, 'right-negative': 11}
+candidate typed raw {'right': 13, 'candidate': 11, 'wrong': 1}
+candidate typed cli {'right': 14, 'right-negative': 11}
+candidate typed direct {'right': 14, 'right-negative': 11}
+candidate typed pack {'right': 14, 'right-negative': 11}
+('single', 0) How should storage work want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('single', 1) How should storage work? want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('single', 2) Storage requirements want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('several', 0) Scheduling procedure want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('several', 1) How should permissions work want 2 old pack None raw 3 CLI 2 matched direct 2 pack 2
+('several', 2) Document permissions policy want 2 old pack None raw 2 CLI 2 matched direct 2 pack 2
+('several', 3) Quota requirements want 3 old pack None raw 3 CLI 3 matched direct 3 pack 3
+('several', 4) How does scheduling work want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('competing', 0) How should storage work want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('competing', 1) How should storage work? want 1 old pack None raw 1 CLI 1 matched direct 1 pack 1
+('competing', 2) How should routing work? want 2 old pack None raw 2 CLI 2 matched direct 2 pack 2
+('competing', 3) Recovery procedure want 3 old pack None raw 3 CLI 3 matched direct 3 pack 3
+pack gained 12 lost 0

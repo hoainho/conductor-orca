@@ -1,0 +1,28 @@
+exclusive translation lock acquired
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.NVoZTV15/nano-brain: OK
+verified_payload_files 315
+private_ports 53258 53259
+prior_install 0
+plan 2
+upgrade 2
+repeat 2
+verify 1
+dedup 2
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_927b5644/run.py", line 82, in <module>
+    runpy.run_path(str(path/(suite+'.py')),run_name='__main__')
+  File "<frozen runpy>", line 286, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/refresh.py", line 113, in <module>
+    data=test(fx,damaged="--damaged" in sys.argv)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_4363bb3d/refresh.py", line 99, in test
+    p.append(dict(row,item=99,dispatch='append-new-99',task='Repair damaged clocks'))
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/cases.py", line 58, in append
+    self.lab.command(self.base / 'bin/ledger-append', self.path / 'input.json',
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/isolated.py", line 82, in command
+    raise RuntimeError(str(args[0]), proc.returncode, proc.stderr[:600], proc.stdout[:300])
+RuntimeError: ('/private/tmp/cbnb.NVoZTV15/project/.conductor-orca/bin/ledger-append', 71, "sandbox-exec: execvp() of '/private/tmp/cbnb.NVoZTV15/project/.conductor-orca/bin/ledger-append' failed: No such file or directory\n", '')

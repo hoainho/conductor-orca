@@ -1,0 +1,66 @@
+exclusive translation lock acquired
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.OPqYc0HC/nano-brain: OK
+verified_payload_files 318
+private_ports 60522 60523
+observe en_a no_informative_match 1 0 0
+observe en_a no_informative_match 1 0 0
+observe en_a matched 0 0 0
+safety en_a True
+observe en_a no_informative_match 1 0 0
+observe en_b no_informative_match 1 0 0
+observe en_b no_informative_match 1 0 0
+observe en_b matched 0 0 0
+safety en_b True
+observe en_b no_informative_match 1 0 0
+observe vi_a no_informative_match 1 0 0
+observe vi_a no_informative_match 1 0 0
+observe vi_a matched 0 0 0
+safety vi_a True
+observe vi_a no_informative_match 1 0 0
+observe vi_b no_informative_match 1 0 0
+observe vi_b no_informative_match 1 0 0
+observe vi_b matched 0 0 0
+safety vi_b True
+observe vi_b no_informative_match 1 0 0
+observe mix_a no_informative_match 1 0 0
+observe mix_a no_informative_match 1 0 0
+observe mix_a matched 0 0 0
+safety mix_a True
+observe mix_a no_informative_match 1 0 0
+observe mix_b no_informative_match 1 0 0
+observe mix_b no_informative_match 1 0 0
+observe mix_b matched 0 0 0
+safety mix_b True
+observe mix_b no_informative_match 1 0 0
+observe en_a no_informative_match 1 0 0
+observe en_a no_informative_match 1 0 0
+observe en_a matched 0 0 0
+safety en_a True
+observe en_a no_informative_match 1 0 0
+observe en_b no_informative_match 1 0 0
+observe en_b no_informative_match 1 0 0
+observe en_b matched 0 0 0
+safety en_b True
+observe en_b no_informative_match 1 0 0
+observe vi_a no_informative_match 1 0 0
+observe vi_a no_informative_match 1 0 0
+observe vi_a matched 0 0 0
+safety vi_a True
+observe vi_a no_informative_match 1 0 0
+observe vi_b no_informative_match 1 0 0
+observe vi_b no_informative_match 1 0 0
+observe vi_b matched 0 0 0
+safety vi_b True
+observe vi_b no_informative_match 1 0 0
+observe mix_a no_informative_match 1 0 0
+observe mix_a no_informative_match 1 0 0
+observe mix_a matched 0 0 0
+safety mix_a True
+observe mix_a no_informative_match 1 0 0
+observe mix_b no_informative_match 1 0 0
+observe mix_b no_informative_match 1 0 0
+observe mix_b matched 0 0 0
+safety mix_b True
+observe mix_b no_informative_match 1 0 0

@@ -13,21 +13,21 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import suite
 from support import Observed, verified
 from run import Case, TOOLS, PINS, DOWN, git, check, mode, tree, same, sha
-from private_service import queue_service, digest
+from private_service import queue_service
 from guide_check import historical_recall
 from reference_lifecycle import Recipe
 from integrated import user_path
 from reinstall import cycle
 
-BUILD="9d712b80add528def0fa15ec51761e6c4a6ab5fb"
-PARENT="55d2f6a3206b2f5c8d9d42f8770c726e143c83a7"
+from publication import BUILDS
 
 
 def trusted(base,source,pins,deps):
     kit,r=verified(base,source,pins,deps)
-    check(r["release"]["base_commit"]==BUILD and r["verified"]["bundle_entries"]==316,"wrong release")
+    parent,entries=BUILDS[r["release"]["base_commit"]]
+    check(r["verified"]["bundle_entries"]==entries,"wrong release")
     r["parent"]=git(base,"-C",kit,"show","-s","--format=%P","HEAD")
-    check(r["parent"]==PARENT,"wrong parent")
+    check(r["parent"]==parent,"wrong parent")
     return kit,r
 
 
@@ -108,6 +108,15 @@ class Archive(Observed):
 
     def restored(self):
         self.continuity()
+        if not hasattr(self,"archive"):
+            # Same-path rejection has never upgraded or made derived data.
+            check(self.observations.get("upgrade")=="safely blocked" and not self.index.exists()
+                  and not self.receipt.exists() and not self.backup.exists(),"unexpected unstaged state")
+            same(self.original,tree(self.target,omit=(".conductor-orca/state",)),"same-path refusal")
+            self.verify(True)
+            check(self.legacy_only_probe(),"original executable at original path")
+            self.observations["pre_switch_identity"]=True
+            return
         self.covered()
         omit=["state",".blood-index",".blood-sources",self.archive]
         if self.rev==PINS["main"]:
@@ -130,7 +139,7 @@ def new_user(base,source,deps,pins):
             for lane in ("direct","current","documented"):
                 name=lane+("-rules" if rules else "-plain")
                 with suite.step(report["cases"],name) as d:
-                    old=kit if lane=="direct" else user_path(base,kit,PINS["main"] if lane=="documented" else BUILD,name)
+                    old=kit if lane=="direct" else user_path(base,kit,PINS["main"] if lane=="documented" else report["release"]["base_commit"],name)
                     before=tree(old,identity=True)
                     case=Archive if lane=="direct" else Reference
                     c=case(base,kit,old,name+" project",(port,proc,True),d)

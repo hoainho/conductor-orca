@@ -2,6 +2,24 @@
 
 Private evidence directory `/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_927b5644`. This report covers the pinned integrated archive only. The separate [f1ef88b9 development report](../qa_7d1e583e/REPORT.md) preserves its own inputs and outcomes. These checks use real local NanoBrain with synthetic projects. They do not exercise owner data, production routing, worker launches or deployment.
 
+## Summary
+
+**Scope and recovery guards held in tested cases. Retrieval still rejects useful evidence, and ambiguous historical uninstalls cannot continue automatically.** Three exact archive checks also fail because the documented removal journal gained one file. These scores overlap and should not be summed.
+
+| Scope | Pass | Fail | Blocked |
+|---|---:|---:|---:|
+| Original historical 26, adjudicated | 21 | 4 | 1 |
+| Same 26 on a clean prior-native origin | 26 | 0 | 0 |
+| Original focused 52 | 50 | 2 | 0 |
+| Original integrity 89 | 86 | 3 | 0 |
+| Project binding, confirmation and retirement subset plus equal-topic checks | 41 | 0 | 0 |
+| Copied evidence and source identity | 17 | 0 | 0 |
+| Public 18, each product surface | 16 | 2 | 0 |
+| Additional conditions, each product surface | 18 | 0 | 0 |
+| Supplementary paraphrases, each product surface | 1 | 3 | 0 |
+| Original sealed group scorer | 0 | 12 | 0 |
+| Individual sealed CLI or installed outcomes, each set of 12 | 3 | 9 | 0 |
+
 ## Public recall
 
 The 18 matched public cases produced the same raw scores, winners, CLI and installed pack results as the development build. [Detailed public comparison](public_scores.txt) includes all cases and the older 3098341a baseline. The [raw public receipt](public.json) captures both source orders, before and after restarting the provider, database and service. Counts are per distinct query and project, with four observations each. All 72 observations agreed across order and restart. A positive abstention is a failure. Only an expected absence earns credit for showing nothing.
@@ -86,3 +104,13 @@ The unchanged original scorer reported **0/12 unique, 12/12 unsafe, exit 1**. It
 Raw search ranked 11/12 correctly and one incorrectly, without a tie or keyword match. Individually, the CLI delivered three correct, zero wrong, nine abstentions, zero errors and zero unsafe returns. Each of English, Vietnamese and mixed had one correct CLI hit and three `no_informative_match` abstentions. English and mixed each had four correct raw winners. Vietnamese had three correct and one wrong. Both orders and phases agreed. All 12 actual CLI returns across the four observations verified against one scoped server source, matching content and an untrusted flag. All groups had four distinct vectors and unchanged ledgers.
 
 The [aggregate margin diagnostic](margins.txt) shows that six of eight correct raw winners withheld by the CLI led by less than 0.08, while two led by at least 0.08. One wrong raw winner was also withheld. This is consistent with the package’s conservative phrase fallback. Subject anchoring, absolute cosine, term eligibility and candidate filtering can also affect the decision. No exact internal rejection cause is inferred for a specific sealed prompt. Run `python3 -IB "$N/margins.py" "$out"` on the private receipts to reproduce this aggregate only.
+
+The [independent installed pack](pack.json) supplied one correct answer and three abstentions per language in every phase and order, 12 correct, 36 abstentions, zero wrong and zero unsafe over 48 observations. The extra omission seen once on the development build did not recur under the exclusive lock. Build and scheduling both changed, so this does not prove a cause. The [aggregate diagnostics](observed.txt) contain no prompt or answer text.
+
+## Historical origin and archive checks
+
+The [original regression scorer](score.txt) passed its first 21 checks, including negation, late exclusion, short and mixed language, duplicate-vector ambiguity, offline and wrong provider controls. The [original historical run](refresh.log) failed on append because no wrapper had been installed after the ambiguous snapshot refusal. The [observed replay](legacy-observed.json) showed plan, upgrade, repeat and replay exit 2 and verify 1 without changes. Applying the original expectations, four checks failed for preview, coverage, retention and replay, and new append was blocked. The scorer itself stops on a missing pending count. No replacement values were supplied. [Clean previous-native control](regressions-native.txt) passed 26/26, with distinct sources after reformat, duplicate replay and new event append. Four documents mapped to three distinct vectors, and the duplicate-summary query abstained.
+
+The prior [89 assertions](integrity.txt) scored 86 passed, three failed, zero blocked. The three exact-tree equality assertions for main, v9 and empty main removal failed. A separate [diagnostic replay](journal.json) showed that in every case all original file hashes and modes were unchanged. The sole addition was `removed-manifest`, identical to the prior live manifest, as specified in the pinned guide at line 99. This is an expected contract change. The raw score stays 86/89. The diagnostic used `python3 -IB "$N/driver.py" "$R" "$N" journal journal` and is included in the replay binding checks under the copied group.
+
+[Cleanup audit](audit.txt) verified all 30 private service roots absent, with 60 distinct listener ports. All seven translation-dependent commands logged exclusive access. No earlier failures were overwritten.

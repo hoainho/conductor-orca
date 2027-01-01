@@ -1,0 +1,32 @@
+[
+  {
+    "tasks": [
+      "Buy a house by the river",
+      "Photograph a wild bird",
+      "Prepare a vegetable soup"
+    ],
+    "queries": [
+      "purchase a waterfront home",
+      "take pictures of a sparrow",
+      "cook a broth with carrots",
+      "buy a fishing rod",
+      "clean a bird cage",
+      "photograph the full moon"
+    ]
+  },
+  {
+    "tasks": [
+      "Mow the lawn",
+      "Repair the bathroom faucet",
+      "Collect the mail"
+    ],
+    "queries": [
+      "cut the grass",
+      "fix a leaking tap",
+      "pick up the letters",
+      "water the grass",
+      "collect vintage toys",
+      "repair a computer monitor"
+    ]
+  }
+]

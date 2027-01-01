@@ -1,0 +1,457 @@
+{
+  "binary": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+  "results": {
+    "forward": {
+      "order": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "stored": {
+        "4": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted.",
+        "3": "Keywords v2 · plan, winter, concert, child. Task outcome. The implement task was accepted.",
+        "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted.",
+        "2": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted."
+      },
+      "before": [
+        {
+          "query": "morning meal at the inn",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.5223014001901004
+            ],
+            [
+              3,
+              0.47069632078872137
+            ],
+            [
+              4,
+              0.4190790323883463
+            ],
+            [
+              2,
+              0.40639067793535477
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "outdoor lunch hamper",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5360405918331068
+            ],
+            [
+              2,
+              0.4461673002677642
+            ],
+            [
+              3,
+              0.39322533910669444
+            ],
+            [
+              4,
+              0.3816560565544873
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "cold season musical performance",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6776473186414326
+            ],
+            [
+              1,
+              0.3685313052896819
+            ],
+            [
+              4,
+              0.30122483450629445
+            ],
+            [
+              2,
+              0.28328362191134093
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        },
+        {
+          "query": "accommodation reservation",
+          "want": 1,
+          "raw": [
+            [
+              3,
+              0.425431590964493
+            ],
+            [
+              1,
+              0.4119156197234499
+            ],
+            [
+              4,
+              0.2815698445345952
+            ],
+            [
+              2,
+              0.277314166000717
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "morning meal at the inn",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.5223014001901004
+            ],
+            [
+              3,
+              0.47069632078872137
+            ],
+            [
+              4,
+              0.4190790323883463
+            ],
+            [
+              2,
+              0.40639067793535477
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "outdoor lunch hamper",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5360405918331068
+            ],
+            [
+              2,
+              0.4461673002677642
+            ],
+            [
+              3,
+              0.39322533910669444
+            ],
+            [
+              4,
+              0.3816560565544873
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "cold season musical performance",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6776473186414326
+            ],
+            [
+              1,
+              0.3685313052896819
+            ],
+            [
+              4,
+              0.30122483450629445
+            ],
+            [
+              2,
+              0.28328362191134093
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        },
+        {
+          "query": "accommodation reservation",
+          "want": 1,
+          "raw": [
+            [
+              3,
+              0.425431590964493
+            ],
+            [
+              1,
+              0.4119156197234499
+            ],
+            [
+              4,
+              0.2815698445345952
+            ],
+            [
+              2,
+              0.277314166000717
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    },
+    "reverse": {
+      "order": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "stored": {
+        "2": "Keywords v2 · not, prepare, picnic, basket, cheese. Task outcome. The implement task was accepted.",
+        "1": "Keywords v2 · reserve, hotel, room, breakfast. Task outcome. The implement task was accepted.",
+        "3": "Keywords v2 · plan, winter, concert, child. Task outcome. The implement task was accepted.",
+        "4": "Keywords v2 · not, arrange, garden, party, peanut, butter. Task outcome. The implement task was accepted."
+      },
+      "before": [
+        {
+          "query": "morning meal at the inn",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.5223014001901004
+            ],
+            [
+              3,
+              0.47069632078872137
+            ],
+            [
+              4,
+              0.4190790323883463
+            ],
+            [
+              2,
+              0.40639067793535477
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "outdoor lunch hamper",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5360405918331068
+            ],
+            [
+              2,
+              0.4461673002677642
+            ],
+            [
+              3,
+              0.39322533910669444
+            ],
+            [
+              4,
+              0.3816560565544873
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "cold season musical performance",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6776473186414326
+            ],
+            [
+              1,
+              0.3685313052896819
+            ],
+            [
+              4,
+              0.30122483450629445
+            ],
+            [
+              2,
+              0.28328362191134093
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        },
+        {
+          "query": "accommodation reservation",
+          "want": 1,
+          "raw": [
+            [
+              3,
+              0.425431590964493
+            ],
+            [
+              1,
+              0.4119156197234499
+            ],
+            [
+              4,
+              0.2815698445345952
+            ],
+            [
+              2,
+              0.277314166000717
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ],
+      "after": [
+        {
+          "query": "morning meal at the inn",
+          "want": 1,
+          "raw": [
+            [
+              1,
+              0.5223014001901004
+            ],
+            [
+              3,
+              0.47069632078872137
+            ],
+            [
+              4,
+              0.4190790323883463
+            ],
+            [
+              2,
+              0.40639067793535477
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "outdoor lunch hamper",
+          "want": 2,
+          "raw": [
+            [
+              1,
+              0.5360405918331068
+            ],
+            [
+              2,
+              0.4461673002677642
+            ],
+            [
+              3,
+              0.39322533910669444
+            ],
+            [
+              4,
+              0.3816560565544873
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        },
+        {
+          "query": "cold season musical performance",
+          "want": 3,
+          "raw": [
+            [
+              3,
+              0.6776473186414326
+            ],
+            [
+              1,
+              0.3685313052896819
+            ],
+            [
+              4,
+              0.30122483450629445
+            ],
+            [
+              2,
+              0.28328362191134093
+            ]
+          ],
+          "rc": 0,
+          "status": "matched",
+          "cli": 3,
+          "pack": 3
+        },
+        {
+          "query": "accommodation reservation",
+          "want": 1,
+          "raw": [
+            [
+              3,
+              0.425431590964493
+            ],
+            [
+              1,
+              0.4119156197234499
+            ],
+            [
+              4,
+              0.2815698445345952
+            ],
+            [
+              2,
+              0.277314166000717
+            ]
+          ],
+          "rc": 0,
+          "status": "no_informative_match",
+          "cli": null,
+          "pack": null
+        }
+      ]
+    }
+  }
+}

@@ -163,3 +163,11 @@ The foreground maximum run had already begun when stored-value counts were reque
 
 After a single native append, with no other Conductor command, the first observer read at 0.079 seconds showed 513 and the next at 5.087 seconds showed 514. The 15- and 30-second reads confirmed the additional mapping persisted. There were three distinct vector values for 514 mappings, zero missing identities, healthy verification after a real restart and exact offline rollback. This separates automatic detached maintenance after installation from initial manual resumptions. It does not measure an exact transition timestamp between observations.
 
+
+### Paired final writes and result accounting
+
+[Main LF](edge-main-lf-3098341a.json), [main tail](edge-main-tail-3098341a.json), [v9 LF](edge-v9-lf-3098341a.json) and [v9 tail](edge-v9-tail-3098341a.json) all passed. Each started at 8,192 nonblank records, including 8,189 repetitions and five additional blank physical lines containing LF, space, tab, CR or a combination. Three distinct eligible events became four when the native writer inserted the correct separator where needed and committed record 8,193. Status, verification and exact server mappings survived restart. The writer refused record 8,194. The complete latest ledger survived offline rollback.
+
+3098341a had **52/52** expected offline pairs and **10/10** completed service scenarios, zero blocked. Counting the two earlier unsuccessful calibration attempts separately gives 10 passed, 2 failed, 0 blocked at the service-attempt level. Both attempts' downstream gaps were subsequently exercised. This does not change any of the old 58-case or paired scores. All private services and temporary fixtures from these tests were stopped or removed. The original frozen archive and checksum list matched their original digests again after the run.
+
+The available QA scope excluded host session history, so no workstation memory search or real user data was used. No local Harness CLI or Harness markers were present.

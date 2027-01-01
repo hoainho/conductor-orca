@@ -22,6 +22,7 @@ from run import PINS, UP, DOWN, check, checkout, git, sha, tree, same, mode
 MODEL="apple-en-512-r1"
 BUILD="3098341a59d2b6a2170088ad27839026aba8deac"
 BUILDS={BUILD:("8e93b16ec3e8738db0c1bc6f26a0081738dfcb43",312),
+        "32cf07a131a00e4d087d0f2dce284fbbb2ef9821":("1204f1a8867b04873090257f215105e8b8a716fb",321),
         "9d712b80add528def0fa15ec51761e6c4a6ab5fb":("55d2f6a3206b2f5c8d9d42f8770c726e143c83a7",316)}
 MIB=2**20
 EDGES={f"edge-{pin}-{ending}":pin for pin in PINS for ending in ("lf","tail")}
@@ -144,7 +145,7 @@ class Trial(Observed):
         self.observations["operations"].append(item)
         p=subprocess.Popen(**opts,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
         try:
-            out,err=p.communicate(timeout=min(480,left))
+            out,err=p.communicate(timeout=min(getattr(self,"command_limit",480),left))
         except subprocess.TimeoutExpired:
             os.killpg(p.pid,signal.SIGKILL)
             p.communicate()
@@ -413,6 +414,11 @@ def scenario(c,scope,n):
             d["final_hash"]=digest(c.ledger)
         finally:
             d["end_inventory"]=inventory(c)
+    rollback(c)
+
+
+def rollback(c):
+    d=c.observations
     d["stopped_before_rollback"]=True
     c.port=None
     c.check_backup()
