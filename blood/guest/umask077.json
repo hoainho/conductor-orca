@@ -1,0 +1,26 @@
+{
+  "test": "tests.test_dispatch.DispatchTest.test_handoff_storage_preflight_refuses_a_foreign_owner",
+  "process_umask": "0077",
+  "folder_requested": "0755",
+  "folder_actual": "0700",
+  "test_expected": "0755",
+  "status_differences": {},
+  "v9": {
+    "selected": 408,
+    "totals": {
+      "FAIL": 381,
+      "ok": 24,
+      "ERROR": 3
+    },
+    "id_status_sha256": "6ce357e0af60f6e5c09ec0fdb7bf6e2a617d345ad313f17e7abc89b4a879e6db"
+  },
+  "candidate": {
+    "selected": 408,
+    "totals": {
+      "FAIL": 381,
+      "ok": 24,
+      "ERROR": 3
+    },
+    "id_status_sha256": "6ce357e0af60f6e5c09ec0fdb7bf6e2a617d345ad313f17e7abc89b4a879e6db"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "utc": "2027-01-01T06:58:06.091939+00:00",
+  "host": {
+    "hw.model": "Mac17,16",
+    "hw.logicalcpu": "15",
+    "hw.memsize": "68719476736",
+    "machdep.cpu.brand_string": "Apple M5 Pro",
+    "kern.hv_support": "1",
+    "vm.loadavg": "{ 1.85 1.80 2.16 }",
+    "kern.memorystatus_vm_pressure_level": "1",
+    "vm.swapusage": "total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)",
+    "os": "27.2.1",
+    "arch": "arm64",
+    "pressure": "System-wide memory free percentage: 93%",
+    "samples": [
+      "CPU usage: 1.50% user, 6.26% sys, 92.23% idle",
+      "PhysMem: 44G used (2924M wired, 1288M compressor), 19G unused.",
+      "CPU usage: 0.89% user, 1.24% sys, 97.86% idle",
+      "PhysMem: 44G used (2845M wired, 1288M compressor), 19G unused.",
+      "CPU usage: 1.91% user, 1.55% sys, 96.53% idle",
+      "PhysMem: 44G used (2845M wired, 1288M compressor), 19G unused."
+    ],
+    "data_and_tmp_same_device": true
+  },
+  "apple_catalog": [
+    "VZVirtualMachine.supported=yes",
+    "config=1 scheme=https domain=updates.cdn-apple.com",
+    "version=27.3.1 build=26C91 min_vcpu=2 min_bytes=4294967296",
+    "https://updates.cdn-apple.com/2026FallFCS/b4fd2908-58c9-4027-b19b-0a631089ba22/UniversalMac_27.3.1_26C91_Restore.ipsw"
+  ],
+  "ipsw_head_bytes": 25731481818,
+  "free_bytes": 58914611200,
+  "planning_estimates": {
+    "ipsw_bytes": 25731481818,
+    "guest_disk_budget_bytes": 34359738368,
+    "install_temp_bytes": 6442450944,
+    "fixture_and_tool_staging_bytes": 2147483648,
+    "host_headroom_bytes": 12884901888
+  },
+  "budget_total_bytes": 81566056666,
+  "shortfall_bytes": 22651445466,
+  "vm_created": false
+}

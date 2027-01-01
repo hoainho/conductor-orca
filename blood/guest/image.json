@@ -1,0 +1,37 @@
+{
+  "version": "27.3.1",
+  "build": "26C91",
+  "image_bytes": 25731481818,
+  "zip_metadata_ranges": [
+    [
+      25731292702,
+      25731481817
+    ],
+    [
+      23927524090,
+      23929337489
+    ],
+    [
+      25275941189,
+      25275945284
+    ]
+  ],
+  "total_range_bytes": 2006612,
+  "verified_zip_crc": [
+    "Restore.plist",
+    "BuildManifest.plist"
+  ],
+  "whole_image_integrity": "not evaluated",
+  "raw_manifest_fields": {
+    "DeviceClass": "vma2macosap",
+    "MinimumSystemPartition": 13175,
+    "OSDiskImageSize": 13726,
+    "OSVarContentSize": 872865792,
+    "Cryptex1,AppOSSize": 50,
+    "Cryptex1,SystemOSSize": 2788,
+    "VirtualMachineMinMemorySizeMB": 4096
+  },
+  "sample_url": "https://docs-assets.developer.apple.com/published/bcec04487547/RunningMacOSInAVirtualMachineOnAppleSilicon.zip",
+  "sample_sha256": "6f59fe7e8e6d8eef98832f4e7b82556707f9a17e1d4c78c0d0b1c3daa8783a15",
+  "sample_line": "var result = ftruncate(diskFd, 128 * 1024 * 1024 * 1024)"
+}

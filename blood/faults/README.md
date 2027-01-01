@@ -1,5 +1,7 @@
 # Conductor v9, Blood và NanoBrain · 01/01/2027
 
+> **Cập nhật e16707** · [Kiểm tra tài nguyên MiniMac và 383 ca UID](../guest/README.md). Chưa tạo máy ảo. Kết quả và điểm bên dưới là của bộ dữ liệu tổng hợp.
+
 **Đã xử lý cả 9 ca tiêm lỗi. Chưa đủ bằng chứng thay v9.** Bản thử với tài khoản và dịch vụ tổng hợp qua 408/408, gồm 398 ca dispatch và 10 ca quota CLI. Bản phát hành chưa chứng minh được luồng ghi thành công dưới UID thật trong môi trường biệt lập. Không triển khai, không khởi chạy tác nhân thật. NanoBrain mặc định tắt. Máy chủ thử nghiệm và PostgreSQL riêng đã dừng.
 
 [Chín ca, quyền và khôi phục](details.md) · [Chạy lại và điều kiện máy ảo](reproduce.md) · [Mã băm từng bản](revisions.json) · [Môi trường](manifest.json) · [Các tệp đã đổi](files.txt) · [Xác minh](verification.txt)

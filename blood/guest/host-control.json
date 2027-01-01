@@ -1,0 +1,239 @@
+{
+  "archived_manifest_sha256": "a8df37b8d2a44280fd22e1d639fddb9f2853ab5166f6e334fe14e10b6a901f98",
+  "categories": {
+    "uid-receipts": {
+      "blocks": {
+        "history": 656,
+        "json": 4,
+        "other_assertion": 1,
+        "receipt": 2,
+        "repair": 107,
+        "status": 31
+      },
+      "method_counts": {
+        "history": 350,
+        "receipt": 2,
+        "repair": 11,
+        "secondary_only": 20
+      },
+      "modules": {
+        "test_dispatch": 382,
+        "test_quota_cli": 1
+      },
+      "status": {
+        "ERROR": 3,
+        "FAIL": 380,
+        "ok": 25
+      }
+    },
+    "uid-v9": {
+      "blocks": {
+        "absent_receipt": 2,
+        "history": 656,
+        "json": 4,
+        "other_assertion": 1,
+        "repair": 107,
+        "status": 31
+      },
+      "method_counts": {
+        "history": 350,
+        "repair": 11,
+        "secondary_only": 22
+      },
+      "modules": {
+        "test_dispatch": 382,
+        "test_quota_cli": 1
+      },
+      "status": {
+        "ERROR": 3,
+        "FAIL": 380,
+        "ok": 25
+      }
+    }
+  },
+  "classification_identical_to_archived": true,
+  "control": {
+    "candidate": {
+      "id_status_sha256": "2ff8443a88a1fd90ef8de090a7e13153a61a9ee8b6abfc76dc9a5f06b8ebfdaf",
+      "selected": 408,
+      "totals": {
+        "ERROR": 3,
+        "FAIL": 380,
+        "ok": 25
+      }
+    },
+    "v9": {
+      "id_status_sha256": "2ff8443a88a1fd90ef8de090a7e13153a61a9ee8b6abfc76dc9a5f06b8ebfdaf",
+      "selected": 408,
+      "totals": {
+        "ERROR": 3,
+        "FAIL": 380,
+        "ok": 25
+      }
+    }
+  },
+  "denied_checks": 26,
+  "denied_hash": "0072064c8f930bd2fa3db0b72e41fa76d9f5c15e072f105b35ff9cdd2d549d69",
+  "differing_messages": {
+    "tests.test_dispatch.DispatchTest.test_schema_one_unused_receipt_cannot_supply_missing_worktree_binding": [
+      {
+        "absent_receipt": 1
+      },
+      {
+        "receipt": 1
+      }
+    ],
+    "tests.test_dispatch.DispatchTest.test_schema_one_used_receipt_is_refused_as_replay": [
+      {
+        "absent_receipt": 1
+      },
+      {
+        "receipt": 1
+      }
+    ]
+  },
+  "environment": "host, sandbox denied /Users, synthetic providers only",
+  "guest_run": false,
+  "mismatched_methods": {},
+  "original_385_remaining": [
+    "tests.test_disk_gc_daily.DailySweepTests.test_daily_alerts_changed_real_observation_failures_once",
+    "tests.test_disk_gc_daily.DailySweepTests.test_v7_approval_uses_blank_and_populated_config_copies"
+  ],
+  "reference": "39f3e3b432c0abaca352bc638798f39101717fdb",
+  "release_sha256": {
+    "bin/alias-guard": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/context-pack": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/disk-gc": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/dispatch": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/install-claude-hooks": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/install-pre-push": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/jev-ask": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/ledger-append": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/ledger-span": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/model-route": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/new-profile": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/observer-check": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/observer-run": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/observer-scan": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/pick": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/policy-check": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/quota-alert": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/quota-gate": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/report-check": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/report-glue": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/reserve-override": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/route-decision": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "bin/session-report": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "native-bin/alias-guard": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/conductor-install": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/context-pack": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/disk-gc": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/dispatch": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/install-claude-hooks": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/install-pre-push": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/jev-ask": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/ledger-append": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/ledger-span": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/model-route": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/new-profile": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/observer-check": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/observer-run": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/observer-scan": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/pick": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/policy-check": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/quota-alert": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/quota-gate": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/report-check": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/report-glue": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/reserve-override": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/route-decision": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "native-bin/session-report": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f"
+  },
+  "same_383_ids_as_original": true,
+  "v9_git_blobs": {
+    "bin/alias-guard": "6cd7fc2665d8cca428a5eeaf1776ee0542e44125",
+    "bin/conductor-install": "525e21112ab6b2446295841c1cb42c9698540b67",
+    "bin/context-pack": "6e15e8d46c4cfd40fec8bf560a842d1914dfd010",
+    "bin/disk-gc": "dcd45a8be54277c629fc3339685a2387a6787dba",
+    "bin/dispatch": "6e4c60487017283c225f9024dd067a72608bb0f5",
+    "bin/install-claude-hooks": "f531973227ec3a8c185a2da8f63eceb1bab877f7",
+    "bin/install-pre-push": "f4d3d2b23598a223fd532c48076f109cdbc0c2a3",
+    "bin/jev-ask": "9e677cc3858bce52d602fedd53c59ef70c92885f",
+    "bin/ledger-append": "6bdfad9f017655e769a73c4f7cc364b09155678e",
+    "bin/ledger-span": "2aaee7289212dfc9a2ca6765b99846aa69428f20",
+    "bin/model-route": "83f4961f08a6fdd62ae41ad08dbf173bbaf8e54a",
+    "bin/new-profile": "9513c40e1fdb76d976045c017f920a681dabc960",
+    "bin/observer-check": "59488de8176741c39ee4214e8eac7193166c3b63",
+    "bin/observer-run": "02d29c34a3c0e928e4af5ee20e6e36ef19a8a279",
+    "bin/observer-scan": "5364c11f2bee26dab8c33d54c9af8aa152af2f16",
+    "bin/pick": "2df61b61c30c3438093f7a700907e7be66cdeb13",
+    "bin/policy-check": "d3a7e76ce2dd2322425dee64feed76c021c5be66",
+    "bin/quota-alert": "5c44df3497b99d0c43c428a4a477820e19c6e3a4",
+    "bin/quota-gate": "dda2bff2ea5f6f32d2db224cc60a980d28ed4240",
+    "bin/report-check": "5a89fbb4254b7f20f0254218d3634fb84464b095",
+    "bin/report-glue": "6d853d099b5bd3de7ea7d8806c46072a587d41f7",
+    "bin/reserve-override": "963efbcea42846716a3377ed85ac6a431a55aadc",
+    "bin/route-decision": "c39b463f422f8eeb6ebdf6dbb449a67524836de9",
+    "bin/session-report": "8e0a0a66ef80cd14f024ed30b1aea91ac9673309",
+    "conductor_orca/__init__.py": "73967fea861f8e992e2663aab201308185066539",
+    "conductor_orca/alias.py": "e79833fa527dfc9c1b169813ba76a1cd0bf8ab80",
+    "conductor_orca/cli_quota.py": "0a654887cb499ea3f0fa586ea8f94366222800d2",
+    "conductor_orca/common.py": "9d0e47041a0495d61942ccd0616440378126da82",
+    "conductor_orca/devin.py": "bbd9f507aaecd99672c9e3581f6bb8f14eee807c",
+    "conductor_orca/disk_gc.py": "1a015ceebf98c0dd4edceef00e5dbbd9a15e0f6c",
+    "conductor_orca/disk_gc_git.py": "f8093bd763e7d182f28243b873a1d2ac4697625e",
+    "conductor_orca/disk_gc_observe.py": "59d39415ca1aaca7d2f7e36e3f41b2a17a174f50",
+    "conductor_orca/disk_gc_references.py": "c54871dc1e1b84331a89b624b2400f19b31371e2",
+    "conductor_orca/disk_gc_stage.py": "afa6042f4bd9af34c3c55bd20a89c0ca7037412b",
+    "conductor_orca/disk_gc_sweep.py": "2514265007a412891b56e476336a98dd6fb8f35e",
+    "conductor_orca/dispatch.py": "a7bd511cffcaa8d8022c99b4c721ff0e8937305c",
+    "conductor_orca/glue.py": "c106319b129c8c1cd62f97ed5d6d1351fab04b03",
+    "conductor_orca/glue_templates/bot_to_bot.json": "cb0167de03e7e2cabfffb6cf034b82d0648310a5",
+    "conductor_orca/glue_templates/doc.json": "96912721b842aedeb21db18b2b823576192fb5f8",
+    "conductor_orca/glue_templates/notice.json": "2025e02a936bff2d94c232eae601708b20842ab9",
+    "conductor_orca/glue_templates/prompt.txt": "583939dac992b51399a3f90a37c04a760a574bdc",
+    "conductor_orca/glue_templates/worker_to_bot.json": "f83e3a5e39cbd8e30567a8cfa027ea199bea3c99",
+    "conductor_orca/install.py": "43498ba85ae30a267ca22a60ce9862e10107ff6b",
+    "conductor_orca/jev.py": "422137c70d92d206bdcfe3dff1a217ee94e884e2",
+    "conductor_orca/launch.py": "fd442504670c79d37d582f1637a5bdea780e1620",
+    "conductor_orca/ledger.py": "9855eb24fccac3da88c67ce698b35b69c3682c12",
+    "conductor_orca/ledger_span.py": "e039c9a460737e8fc230e7bdd2e0e70e41473142",
+    "conductor_orca/model_route.py": "9c376b0e4306c0017d7f0964cc809f48fdd6e664",
+    "conductor_orca/observer.py": "4919cd3fc576f5a7e43a10cd2fb63694b8f91169",
+    "conductor_orca/otel.py": "c678ab2829a565909008b13ba54b1854923c46a4",
+    "conductor_orca/pack.py": "ddd3b166bd481b093c20e3bbbe761caee5989886",
+    "conductor_orca/picker.py": "a6217eb8fc4a6554c14e33505f5d737f22b94aed",
+    "conductor_orca/policy.py": "41518754dcbf4960e0115618359034f4355f9f35",
+    "conductor_orca/profiles.py": "9b12cec3144d334bbdbe9ea74c4756daf97c0ed5",
+    "conductor_orca/quota.py": "c67254c24deb0f8d6120f09271fcd349ef921a34",
+    "conductor_orca/recall.py": "ceb430825ef0d3bd54e00f196705664b8de39cfb",
+    "conductor_orca/report.py": "90cb905247d529601135f3bb8c8c253b08a40eeb",
+    "conductor_orca/reserve_override.py": "0293eaa77d7c9c089c00b5051c177f34fb3a210c",
+    "conductor_orca/route_decision.py": "8292522aecf47f3ab6f66b9f9c413711181174df",
+    "conductor_orca/routing.py": "57065b4744227b46b58ae1bf78b4f4008f9ec9dc",
+    "conductor_orca/schema.py": "6adaf1940eeb086698a91094541a0d339d78a2c2",
+    "conductor_orca/scope.py": "5829998df70de40cf6104fcc8f6c2d0dd8591b72",
+    "conductor_orca/session_inventory.py": "b075115e3be5dd3e576f885695aa292c7b4e56f3",
+    "conductor_orca/session_report.py": "f1fb7508237afb0cf4d1e0db2d2190346420a6a9",
+    "config/jev-judge-overlay.yml": "7fb145df21f21eba1ca753c7fe2239d295358d54",
+    "config/protected-worktrees.txt": "a5b83f1b3ba1b9953ff0035804388259580c1efb",
+    "config/retention.json": "66492aa56e3030d0b8640e4fcedff3170c3a6564",
+    "config/routing-rules.json": "15c7c947a14cec73435d5b507a036fdbb06296e0",
+    "schemas/aliases.schema.json": "da181878511e2fb3e8fa1c2072e02b04652c1fc1",
+    "schemas/install-manifest.schema.json": "1418f0db57b31f7521258191fc592a5aa335ab19",
+    "schemas/judge-log-line.schema.json": "dea3857fc233ba7ca8f823809bde411aacf0e61a",
+    "schemas/ledger-line.schema.json": "9c6f2f61b1312cccac9d0b22abcbdc6ede016615",
+    "schemas/profile.schema.json": "671b6500a3462d4718866de797b4970784e4d418",
+    "schemas/providers.schema.json": "b0795e76fe82c6b9f30120306a07898c68430c9a",
+    "schemas/task-spec.schema.json": "92768cc46e80e30436d42084cf8d5851b30c1ccd",
+    "schemas/worker-report.schema.json": "af6f7da2f5b5b3ad55ff6216652508db0437535f",
+    "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "tests/fixtures/omp.yml": "f849d557a802b1c371183461a104100a1fae3eb4",
+    "tests/fixtures/policy/aliases.json": "ef0532890045d7a6269fda667d97ef3087e45893",
+    "tests/fixtures/policy/playbook.md": "892a4c22fbe96b474e11dc552bb67aaedf77f453",
+    "tests/fixtures/policy/profiles/personal.json": "e14930abf0df7b087b88654ce700de3e4a256f29",
+    "tests/fixtures/policy/providers.json": "eaa5c9e1195916972f4f1a9a538fef0e066d63e4",
+    "tests/quota_fixtures.py": "e73a2e9afb038edc7827040e19fe17cb407e3aa5"
+  }
+}

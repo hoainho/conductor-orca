@@ -1,0 +1,9 @@
+v9 tracked diff clean at 39f3e3b432c0abaca352bc638798f39101717fdb
+Source hashes and syntax OK, 24/24 manifest entries without CPython
+UID control 383 matched method IDs, 801 events per side, 2 different messages. Receipt refusal 8/8 exits, 7/8 messages
+Test-only 408/408. Faults 9/9, 67 launches, 26 stdout and 1 stderr difference after variable IDs
+Daily complete 2/2 per side, guard upgrades 6/6, guard assertions 178/178. Original command mismatch retained
+42 frozen, 24 help, 45 installed checks. Recomputed two series of 635 per arm, 33 writes, 11 queries, 21 isolation cases, lost ack and restart OK
+Replay matched 83 Git blob IDs, 48 command hashes, 26 focused observations, the same 383 method IDs and 801 events per side
+Replay matched 83 Git blob IDs, 48 command hashes, 26 focused observations, the same 383 method IDs and 801 events per side
+Guest verification not run. No account, guest state or VM created.
