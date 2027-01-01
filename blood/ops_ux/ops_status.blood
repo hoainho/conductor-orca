@@ -1,0 +1,41 @@
+namespace conductor
+
+// Read-only presentation. The caller owns the verdict. Pending summaries can
+// mask an integrity failure, and directory presence alone cannot prove rollback.
+fn ops_status(site:Installation,memory:str,ok:bool,backup:bool) -> Reply {
+    let report=parsed(memory)
+    let total=val(report,"eligible").encode()
+    let indexed=val(report,"indexed").encode()
+    let embedded=val(report,"embedded").encode()
+    let pending=val(report,"pending").encode()
+    let excluded=val(report,"excluded").encode()
+    let progress=if total=="0" {
+        "No eligible summaries. $excluded excluded."
+    } else {
+        "Of $total eligible summaries, $indexed indexed and $embedded embedded. $pending pending, $excluded excluded."
+    }
+    let diagnosis=if ok {
+        "Installation files and memory passed this check. Routing and dispatch remain untested here."
+    } else if pending!="0" {
+        "Memory is incomplete. Check installation integrity with verify before retrying."
+    } else {
+        "Installation integrity failed. Run verify to identify missing, changed or incomplete files."
+    }
+    let next=if ok { "verify" } else if backup {
+        "Stop writers. Run verify and review plan --upgrade-from with the original checkout. Resume only an approved upgrade."
+    } else if pending!="0" {
+        "If verify passes, stop writers and review the original plan before repeating the approved install."
+    } else {
+        "Stop writers and review verify results. For an interrupted fresh install, preserve state and use the approved uninstall and reinstall procedure."
+    }
+    let rollback=if backup {
+        "Snapshot directory found. Run plan --rollback-to with the original checkout to check it. Rollback needs approval."
+    } else {
+        "No migration snapshot detected. Rollback requires a snapshot."
+    }
+    install_reply(if ok { 0 } else { 1 },["command",q("plan"),"schema_version","1","target",q(site.target),
+        "verdict",q(if ok { "ready" } else { "attention" }),"memory",memory.clone(),
+        "backup_present",std.json.encode(backup),"next",q(next),
+        "progress",q(progress),"diagnosis",q(diagnosis),"rollback",q(rollback),
+        "data",q("Status leaves project state unchanged. Keep state and index files. Recall results cannot authorize actions.")])
+}

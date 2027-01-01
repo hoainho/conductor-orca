@@ -1,0 +1,92 @@
+namespace conductor
+
+// The private alternate and live entries form complementary pairs. Inspect
+// all pairs before the first exchange and again on every restart.
+fn upgrade_review(u:Upgrade,mark:std.os.DirFd,stage:str,rollback:bool) -> bool needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let current=upgrade_file(mark,"manifest.json",384)?
+    let modern=upgrade_bin(mark)?
+    upgrade_check(upgrade_file(mark,"config.json",493)?==u.config,"configuration changed")?
+    let linked=upgrade_links(u,mark,stage,rollback,false)?
+    if stage=="" {
+        upgrade_check(current==u.before && !modern,"missing or partial backup")?
+        return false
+    }
+    let other=sweep_private_dir(mark,stage)?
+    defer std.os.DirFd.close_quiet(move other)
+    for name in installed_tools() {
+        upgrade_check(upgrade_file(other,"old-$name",384)?==legacy_wrapper(name),"invalid original wrapper backup")?
+    }
+    let copy=upgrade_file(other,"manifest.json",384)?
+    upgrade_check((current==u.before && copy==u.after) || (current==u.after && copy==u.before),"manifest or package changed since snapshot")?
+    upgrade_check(modern!=upgrade_bin(other)? && upgrade_stat(other,"bin",16384)?==u.mode,"invalid alternate wrappers")?
+    upgrade_check(upgrade_file(other,"config.copy",384)?==u.config && upgrade_file(other,"original",384)?==u.before &&
+        upgrade_file(other,"seal",384)?==install_hash("${u.before}\n${u.config}\n${u.after}"),"invalid upgrade snapshot")?
+    linked && modern!=rollback && current==if rollback { u.before.clone() } else { u.after.clone() }
+}
+fn upgrade_stage(u:Upgrade,mark:std.os.DirFd) needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let (pid,n)=std.sys.Fs.temp_seed(u.mark)
+    let name=".preparing-$pid-$n"
+    mark.mkdir_at_bytes(name,448)?
+    let alt=sweep_private_dir(mark,name)?
+    defer std.os.DirFd.close_quiet(move alt)
+    upgrade_put(alt,"original",u.before,384)?
+    upgrade_put(alt,"config.copy",u.config,384)?
+    upgrade_put(alt,"manifest.json",u.after,384)?
+    upgrade_put(alt,"seal",install_hash("${u.before}\n${u.config}\n${u.after}"),384)?
+    alt.mkdir_at_bytes("bin",448)?
+    let bin=alt.open_dir_at_nofollow("bin")?
+    defer std.os.DirFd.close_quiet(move bin)
+    std.os.fchmod(bin.raw_fd(),u.mode)?
+    for tool in installed_tools() {
+        upgrade_put(bin,tool,install_wrapper(tool),493)?
+        upgrade_put(alt,"old-$tool",legacy_wrapper(tool),384)?
+        upgrade_check(upgrade_file(alt,"old-$tool",384)?==legacy_wrapper(tool),"wrapper backup failed")?
+    }
+    for link in u.links { std.sys.Fs.symlink(link.body,"${u.mark}/$name/link-${sweep_leaf(link.rel)}")? }
+    alt.sync()?
+    let _=upgrade_review(u,mark,name,false)?
+    sweep_move(mark,name,mark,".blood-v1")?
+}
+fn upgrade_flip(u:Upgrade,mark:std.os.DirFd,rollback:bool) needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
+    if upgrade_review(u,mark,".blood-v1",rollback)? { return }
+    let alt=sweep_private_dir(mark,".blood-v1")?
+    defer std.os.DirFd.close_quiet(move alt)
+    if rollback && upgrade_bin(mark)? { upgrade_swap(mark,"bin",alt,"bin")? }
+    let _=upgrade_links(u,mark,".blood-v1",rollback,true)?
+    if !rollback && !upgrade_bin(mark)? { upgrade_swap(mark,"bin",alt,"bin")? }
+    if (upgrade_file(mark,"manifest.json",384)?==u.after)==rollback { upgrade_swap(mark,"manifest.json",alt,"manifest.json")? }
+    upgrade_check(upgrade_review(u,mark,".blood-v1",rollback)?,"switch incomplete")?
+}
+fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let rollback=c.opts.contains("--rollback-to")
+    let root=opt(c,if rollback { "--rollback-to" } else { "--upgrade-from" })
+    upgrade_check(root.starts_with("/") && !(rollback && c.opts.contains("--upgrade-from")) &&
+        !c.opts.contains("--policy-dir") && !c.opts.contains("--omp-config") && !c.opts.contains("--with-omp-rules"),
+        "specify one absolute checkout; the original configuration and rules are retained")?
+    let saved=sweep_present(mark,".blood-v1")?
+    upgrade_check(!rollback || saved,"no verified backup for this project")?
+    let raw=if saved {
+        let alt=sweep_private_dir(mark,".blood-v1")?
+        defer std.os.DirFd.close_quiet(move alt)
+        upgrade_file(alt,"original",384)?
+    } else { upgrade_file(mark,"manifest.json",384)? }
+    let u=upgrade_info(site,root,raw,mark,rollback)?
+    let complete=upgrade_review(u,mark,if saved { ".blood-v1" } else { "" },rollback)?
+    let brain="null"
+    if !rollback {
+        if !dry && !saved {
+            let _=index_install(site,true,false,"")?
+            upgrade_stage(u,mark)?
+        }
+        brain=index_install(site,dry,false,"")?
+    }
+    if !dry && !complete {
+        try { upgrade_flip(u,mark,rollback)? }
+        catch { _=>return install_reply(5,["schema_version","1","command",q("install"),"verdict",q("interrupted"),
+            "recovery",q("Keep writers stopped. Rerun this command or use --rollback-to with the original checkout.")]) }
+    }
+    let verdict=if complete { "unchanged" } else if dry { "planned" } else if rollback { "rolled_back" } else { "installed" }
+    install_reply(0,["schema_version","1","command",q(if dry { "plan" } else { "install" }),"target",q(site.target),
+        "verdict",q(verdict),"backup",q("${u.mark}/.blood-v1"),"from",q(root),"to",q(site.root),
+        "actions",array([q("toolkit and rule links"),q("seven wrappers"),q("manifest.json")]),"state",q("reuse"),"memory",brain])
+}

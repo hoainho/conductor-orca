@@ -1,0 +1,66 @@
+namespace conductor
+
+// A successful ledger write is its own durable retry source. This child
+// never changes the install, wrappers or ledger and inherits no credentials.
+fn index_kick(project:str) -> bool needs { Codec,std.sys.Process,std.sys.Fs } {
+    let root=try { toolkit()? } catch { _=>return false }
+    let cmd=std.sys.command("$root/libexec/conductor-memory")
+    cmd.args=["refresh",install_hash(project)]
+    cmd.cwd=project.clone()
+    cmd.env=.Some(["PATH=/usr/bin:/bin","HOME=$project","GIT_CONFIG_GLOBAL=/dev/null","GIT_CONFIG_NOSYSTEM=1","GIT_OPTIONAL_LOCKS=0","GIT_ALLOW_PROTOCOL=none"])
+    let opts=std.sys.SpawnOptions.piped()
+    opts.stdin=.Null;opts.stdout=.Null;opts.stderr=.Null;opts.detached=true
+    let child=try { std.sys.spawn_io(cmd,opts)? } catch { std.sys.IoError { .. }=>return false }
+    match move std.sys.IoChild.detach(move child) {
+        .Ok(_) => true,
+        .Err(std.sys.IoDetachError { child:pending,.. }) => { pending.abort();false }
+    }
+}
+fn index_refresh(ws:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let project=std.sys.Fs.resolve(".")?
+    upgrade_check(ws==install_hash(project),"wrong workspace")?
+    let path="$project/.conductor-orca"
+    let parent=sweep_parent(path)?
+    defer std.os.DirFd.close_quiet(move parent)
+    let lock=parent.open_at_bytes(".",std.os.O_RDONLY|std.os.o_directory(),0)?
+    defer std.os.close_quiet(move lock)
+    std.os.flock(lock,.ExclusiveNonBlocking)?
+    let here=parent.open_dir_at_nofollow(".conductor-orca")?
+    defer std.os.DirFd.close_quiet(move here)
+    let inputs=parse_json(upgrade_file(here,"config.json",493)?)?
+    let site=Installation { root:toolkit()?,target:project,inputs }
+    upgrade_check(install_integrity(site)?.trusted && sweep_free(path)?>=33554432,"untrusted or low-space installation")?
+    index_install(site,false,true,"")?
+}
+// A query is encoded on device only. Fetch just the winning scoped document
+// and compare it byte-for-byte with its closed-vocabulary projection.
+fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let path="$project/.conductor-orca"
+    let ws=install_hash(project)
+    let parent=sweep_parent(path)?
+    defer std.os.DirFd.close_quiet(move parent)
+    let mark=parent.open_dir_at_nofollow(".conductor-orca")?
+    defer std.os.DirFd.close_quiet(move mark)
+    let dir=sweep_private_dir(mark,".blood-index")?
+    defer std.os.DirFd.close_quiet(move dir)
+    let cfg=parse_json(upgrade_file(dir,"service",384)?)?
+    let port=field(cfg,"port")
+    upgrade_check(field(cfg,"workspace")==ws && matches("^[1-9][0-9]{3,4}\\z",port) && num(parsed(port))<=65535.0,"wrong project endpoint")?
+    let work=index_discover(mark)?
+    let query=Vec.filled<f64>(512,0.0)
+    let model=index_model(term,mut query)?
+    let best = -2.0
+    let key=""
+    let body=""
+    for row in work.rows {
+        let vector=index_load(dir,model,ws,row)?
+        if vector.is_null() { continue }
+        let dot=index_score(vector,query)?
+        if dot>best { best=dot;key=row.key.clone();body=row.body.clone() }
+    }
+    if best<0.1 { return .Null }
+    let source="session://conductor/$ws/legacy/$key"
+    let doc=index_http(port,"/api/v1/get",object(["workspace",q(ws),"path",q(source)]))?
+    upgrade_check(index_match(doc,ws,source,body),"unconfirmed memory")?
+    parsed(object(["source",q(source),"text",q(body)]))
+}

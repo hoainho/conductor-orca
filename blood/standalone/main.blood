@@ -17,7 +17,16 @@ pub fn main() {
 
 fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Random,std.sys.Net,std.os.Libc,std.sys.Stdio } {
     match program {
-        "conductor-memory" => memory_cli(args),
+        "conductor-memory" => {
+            if args.len()==2 && args[0]=="refresh" {
+                for i in 0..4 {
+                    if i>0 { std.sys.Clock.sleep(std.time.Duration { ns:i.to_i64()*500000000 }) }
+                    try { return Reply { code:0,out:index_refresh(args[1])? } } catch { _=>continue }
+                }
+                return Reply { code:3,err:"Index refresh pending. Check conductor-install plan --status.\n" }
+            }
+            memory_cli(args)
+        },
         "dispatch" => dispatch_cli(args),
         "conductor-guard" => guard_cli(args),
         "report-check" => report(args),

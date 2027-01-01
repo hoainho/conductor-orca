@@ -276,3 +276,33 @@ int32_t conductor_arm64_darwin(void) {
     return 0;
 #endif
 }
+
+// Only the macOS ML ABI lives here. Load on demand so ordinary CLI calls
+// never start the language runtime. No model downloading API is called.
+#include <dlfcn.h>
+typedef void *(*objc_send)(void *,void *);
+uint64_t conductor_sentence(const uint8_t *bytes,size_t n,double *dst,size_t cap) {
+    static void *framework;
+    if (!framework) framework=dlopen("/System/Library/Frameworks/NaturalLanguage.framework/NaturalLanguage",RTLD_LOCAL|RTLD_LAZY);
+    if (!framework || cap!=512 || !n || n>1024) return 0;
+    void *(*cls)(const char *)=dlsym(framework,"objc_getClass");
+    void *(*sel)(const char *)=dlsym(framework,"sel_registerName");
+    objc_send send=(objc_send)dlsym(framework,"objc_msgSend");
+    if (!cls || !sel || !send) return 0;
+    void *pool=send(cls("NSAutoreleasePool"),sel("new"));
+    void *(*one)(void *,void *,const void *)=(void *)send;
+    void *lang=one(cls("NSString"),sel("stringWithUTF8String:"),"en");
+    void *str=((void *(*)(void *,void *,const void *,size_t,size_t))send)(send(cls("NSString"),sel("alloc")),sel("initWithBytes:length:encoding:"),bytes,n,4UL);
+    void *model=one(cls("NLEmbedding"),sel("sentenceEmbeddingForLanguage:"),lang);
+    uint64_t revision=0;
+    if (str && model && (uintptr_t)send(model,sel("dimension"))==cap) {
+        float buf[512];
+        if (((unsigned char (*)(void *,void *,float *,void *))send)(model,sel("getVector:forString:"),buf,str)) {
+            for (size_t i=0;i<cap;++i) dst[i]=buf[i];
+            revision=(uintptr_t)send(model,sel("revision"));
+        }
+    }
+    send(str,sel("release"));
+    send(pool,sel("drain"));
+    return revision;
+}

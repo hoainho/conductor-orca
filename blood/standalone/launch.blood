@@ -73,7 +73,16 @@ fn installed(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sy
     }
     if private_state { let _=Codec.mask(63) }
     let rest=args.slice(2,args.len())
-    provide { std.sys.Env.Overlay(move overlay) } {
+    let project=try { parent_dir(std.sys.Fs.resolve(here)?) } catch { _=>"" }
+    if tool=="context-pack" && project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) {
+        try { overlay=overlay.set("CONDUCTOR_INSTALLED_PROJECT",project)? }
+        catch { std.Malformed { .. }=>return Reply { code:3,err:"invalid installed project\n" } }
+    }
+    let result=provide { std.sys.Env.Overlay(move overlay) } {
         execute(tool,rest)
     }
+    if private_state && tool=="ledger-append" && result.code==0 && project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) {
+        let _=index_kick(project)
+    }
+    result
 }

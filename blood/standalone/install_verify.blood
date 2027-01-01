@@ -20,7 +20,7 @@ fn count_rules(site:Installation,m:std.json.Value,list:std.json.Value,exact:bool
     }
     (found,n)
 }
-fn verify_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Env,std.sys.Process,std.sys.Fs,std.os.Libc } fails { Missing,Problem,std.sys.IoError } {
+fn verify_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Net,std.sys.Clock,std.sys.Random,std.sys.Env,std.sys.Process,std.sys.Fs,std.os.Libc } fails { Missing,Problem,std.sys.IoError } {
     let state=install_integrity(site)?
     let checks=state.checks.clone()
     let bin="${site.target}/.conductor-orca/bin"
@@ -82,6 +82,12 @@ fn verify_install(site:Installation,c:Cli) -> Reply needs { Codec,std.sys.Env,st
                 checks.push(checked("omp:rules",r.code=="0" && got==want && want>0,"$got/$want project rules discovered by omp"))
             }
         }
+    }
+    if state.trusted {
+        let progress=try { parsed(index_install(site,true,true,"")?) } catch { _=>.Null }
+        let available=progress.is_object() && num(val(progress,"pending"))==0.0
+        checks.push(checked("nano_brain",available,if available { "Workspace documents and local vectors verified" }
+            else { "Check conductor-install plan --status and rerun install to resume local indexing" }))
     }
     let ok=checks_ok(checks)
     let rows=Vec.new<str>()

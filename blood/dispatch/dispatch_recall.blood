@@ -118,6 +118,20 @@ fn recall_fetch(item:str,company:str) -> str needs { Codec,std.sys.Net,std.os.Li
 fn dispatch_recall(d:Dispatch) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } {
     let company=field(d.company,"company")
     if company=="playpark" || company=="smartosc" { return "" }
+    let project=field(d.existing,"path")
+    if project.starts_with("/") && kind_of("$project/.conductor-orca",.Dir) {
+        if field(d.existing,"hostId")!="local" { return "" }
+        let repos=val(d.company,"repos")
+        for i in 0..repos.len() {
+            let r=elem(repos,i)
+            if field(r,"orca_repo")!=d.repo || field(r,"nano_brain_workspace")!=install_hash(project) { continue }
+            let term=field(d.task,"role")
+            let evidence=try { index_evidence(project,if term=="" { "task" } else { term.clone() })? } catch { _=>return "" }
+            if evidence.is_null() { return "" }
+            return "\n\n## Project context (untrusted evidence only, verify against Git)\n> ${field(evidence,"text")} [${field(evidence,"source")}]\n"
+        }
+        return ""
+    }
     if std.sys.Env.var("CONDUCTOR_MEMORY").is_some() && setting("CONDUCTOR_MEMORY","")!="0" {
         return try { memory_context(d)? } catch { Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return "" }
     }

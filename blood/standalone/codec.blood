@@ -1,6 +1,7 @@
 namespace conductor
 
 extern service Codec {
+    fn sentence(src:[u8],mut vector:[f64]) -> u64 = "conductor_sentence"
     fn arm64_darwin() -> i32 = "conductor_arm64_darwin"
     fn sha1_init() -> u64 = "conductor_sha1_init"
     fn sha1_feed(handle:u64,src:[u8]) = "conductor_sha1_feed"

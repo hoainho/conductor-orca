@@ -20,6 +20,7 @@ COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-p
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
+    shutil.copyfile(HERE/"ops_ux/ops_status.blood",src/"ops_status.blood")
     for file in (HERE/"memory").glob("*.blood"):
         shutil.copyfile(file,src/file.name)
     for file in (HERE/"dispatch").glob("*.blood"):

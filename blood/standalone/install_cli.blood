@@ -78,8 +78,11 @@ fn install_error(name:str,msg:str) -> Reply needs { std.sys.Env } {
     r.code=64
     r
 }
-fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Net,std.os.Libc,std.sys.Clock } {
+fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Random,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Net,std.os.Libc,std.sys.Clock } {
     let name="conductor-install"
+    if args.len()==1 && args[0]=="--help-management" {
+        return Reply { code:0,out:"conductor-install plan --target PROJECT [--status | --recall QUERY]\nconductor-install plan|install --target PROJECT [--upgrade-from OLD | --rollback-to OLD]\nSet CONDUCTOR_MEMORY_PORT to the trusted local serve-only port once. Stop writers first. Use verify after install. Never delete state to repair an interrupted upgrade.\n" }
+    }
     let modes:Vec<str> = ["plan","install","uninstall","verify","detect"]
     let sub=""
     let rest=Vec.new<str>()
@@ -90,10 +93,12 @@ fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.
     if sub=="" { return install_error(name,"the following arguments are required: cmd") }
     if !modes.contains(sub) { return install_error(name,"argument cmd: invalid choice: ${repr(sub)} (choose from 'plan', 'install', 'uninstall', 'verify', 'detect')") }
     let flags:Vec<str> = match sub {
-        "plan"|"install"=>["--with-omp-rules"],"verify"=>["--live","--require-routing","--rehearsal","--trust-override","--omp"],
+        "plan"=>["--with-omp-rules","--status"],"install"=>["--with-omp-rules"],"verify"=>["--live","--require-routing","--rehearsal","--trust-override","--omp"],
         "detect"=>["--probe","--trust-override"],_=>[]
     }
     let opts:Vec<str> = ["--target","--policy-dir","--omp-config"]
+    if sub=="plan" || sub=="install" { opts.push("--upgrade-from");opts.push("--rollback-to") }
+    if sub=="plan" { opts.push("--recall") }
     if sub=="verify" || sub=="detect" { opts.push("--profile") }
     if sub=="detect" { opts.push("--dispatch"); opts.push("--require") }
     let c=parse_cli("$name $sub",rest,[],flags,opts,if sub=="detect" { [] } else { ["--target"] })
@@ -105,17 +110,17 @@ fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.
         let cfg=opt(c,"--omp-config")
         let inputs=parsed(object(["policy_dir",q(absolute(if policy!="" { policy.clone() } else { policy_dir() })),
             "omp_config",q(absolute(if cfg!="" { cfg.clone() } else { setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml") }))]))
-        if sub=="plan" || sub=="install" { prereq(inputs)? }
+
         let raw=opt(c,"--target")
         let target=if sub=="detect" { if raw=="" { "" } else { install_real(raw) } } else { safe_target(raw,root,inputs)? }
         let site=Installation { root,target,inputs }
         match sub {
             "verify"=>verify_install(site,c)?,
             "detect"=>detect_install(site,c)?,
-            "uninstall"=>remove_install(site)?,
-            _=>apply_install(site,c,sub=="plan")?
+            _=>manage(site,c,sub)?
         }
     } catch {
+        std.os.Errno { code }=>{ base.push(q("refused"));base.push("error");base.push(q("Unsafe or inaccessible install files (errno $code); retain state and inspect ownership, links and permissions.")); install_reply(2,base) },
         Problem { message }=>{ base.push(q("refused"));base.push("error");base.push(q(message)); install_reply(2,base) },
         Missing { reason }=>{ base.push(q("missing_prerequisite"));base.push("error");base.push(q(reason)); install_reply(3,base) },
         std.sys.IoError { kind,path }=>{ base.push(q("refused"));base.push("error");base.push(q(run_io_message(kind,path))); install_reply(2,base) }
