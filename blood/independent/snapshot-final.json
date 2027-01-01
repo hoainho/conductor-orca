@@ -1,0 +1,80 @@
+{
+  "default": [
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    }
+  ],
+  "foreground": [
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    }
+  ],
+  "disabled": [
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    },
+    {
+      "v9": "ok",
+      "candidate": "ok"
+    },
+    {
+      "candidate": "ok",
+      "v9": "ok"
+    }
+  ]
+}

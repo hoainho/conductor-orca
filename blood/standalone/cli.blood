@@ -60,6 +60,7 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
     }
     let missing = Vec.new<str>()
     for j in c.pos.len()..fields.len() { missing.push(fields[j].clone()) }
+    if name == "ledger-append" && c.pos.is_empty() { missing.clear(); c.pos.push("-") }
     if name == "alias-guard" && c.pos.is_empty() { missing.push("push_args") }
     for key in required { if !c.opts.contains(key) { missing.push(key.clone()) } }
     if !missing.is_empty() {

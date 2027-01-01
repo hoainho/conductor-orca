@@ -2,6 +2,7 @@ namespace conductor
 
 extern service Codec {
     fn program(mut dst: [u8]) -> u64 = "conductor_program"
+    fn executable(mut dst: [u8]) -> u64 = "conductor_exe"
     fn compile(pattern: [u8]) -> u64 = "conductor_re"
     fn search(handle: u64, text: [u8], at: u64, mut start: u64, mut end: u64) -> i32 = "conductor_match"
     fn close_re(handle: u64) = "conductor_free_re"
@@ -140,7 +141,9 @@ fn issue(code: str, message: str, details: Vec<str>) -> str {
     object(pairs)
 }
 fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
-    let s = read(path)?
+    parse_json(read(path)?)?
+}
+fn parse_json(s: str) -> std.json.Value fails { Problem } {
     try { std.json.Value.parse(s)? } catch {
         std.json.Bad { .. } => {
             let at = 0u64

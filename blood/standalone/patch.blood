@@ -8,6 +8,7 @@ fn comment_re() -> str { "^\\s*(?://|#|/\\*|\\*|--|<!--)" }
 fn block_comment_re() -> str { "(?s)/\\*.*?\\*/" }
 fn header_re() -> str { "^diff --git (\"(?:[^\"\\\\]|\\\\.)*\"|\\S+) (\"(?:[^\"\\\\]|\\\\.)*\"|\\S+)$$" }
 
+@derive(Copy)
 struct Rules { path: u64, name: u64, assertion: u64, skip: u64, comment: u64, block: u64, header: u64 }
 fn compile_rules() -> Rules needs { Codec } {
     Rules { path: Codec.compile(test_path_re()), name: Codec.compile(test_name_re()),

@@ -49,6 +49,10 @@ def main():
         env = dict(HOME=str(base / "home"), TMPDIR=str(base / "tmp"), PATH=f"{base}/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                    PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", GIT_CONFIG_NOSYSTEM="1",
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_ALLOW_PROTOCOL="file", LC_ALL="C", PYTHONUTF8="1")
+        if "--isolate-maintenance" in sys.argv[4:]:
+            env.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
+                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto",
+                       GIT_CONFIG_VALUE_1="0")
         if "--sync-maintenance" in sys.argv[4:]:
             # Keep fixture commit maintenance in the foreground so snapshots
             # cannot race a Git repack. No Git settings persist.

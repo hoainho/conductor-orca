@@ -1,0 +1,336 @@
+namespace conductor
+
+fn vendor_of(selector: str, rules: std.json.Value) -> str needs { Codec } {
+    let base = selector.split(",")[0].split(":")[0].clone()
+    let model = std.text.lower(after(base,std.num.min<u64>(locate(base,"/")+1,base.len())))
+    if !base.contains("/") { model = std.text.lower(base) }
+    for k in keys(rules) { if matches(k,model) { return field(rules,k) } }
+    for pattern in ["^claude","^gpt","^o[0-9]","^grok","^swe-","^minimax","^jev"] {
+        if matches(pattern,model) {
+            return match pattern {
+                "^claude" => "anthropic", "^gpt" => "openai", "^o[0-9]" => "openai",
+                "^grok" => "xai", "^swe-" => "cognition", "^minimax" => "minimax", _ => "typesafe"
+            }
+        }
+    }
+    "unknown:${provider(selector)}"
+}
+fn independence(role: str) -> bool { role == "review" || role == "verify" }
+fn against_vendor(role: str, against: str, rules: std.json.Value) -> str needs { Codec } fails { Problem } {
+    if !independence(role) { return if against == "" { "" } else { vendor_of(against,rules) } }
+    if against == "" { fail Problem { message:"$role selection requires --against with the actual implementer model" } }
+    let values = selectors(against)
+    if values.len() == 1 {
+        let parts = values[0].split(":")[0].split("/")
+        if parts.len() == 2 && parts[0] != "" && parts[1] != "" {
+            let vendor = vendor_of(values[0],rules)
+            if !vendor.starts_with("unknown:") { return vendor }
+        }
+    }
+    fail Problem { message:"--against must be one recognized actual implementer model selector" }
+}
+fn route_match(pattern: str, name: str) -> bool needs { Codec } {
+    let regex = "(?s)\\A"
+    let pieces = Vec.new<str>()
+    for c in pattern.chars() { let unit = ""; std.text.push_char(mut unit,c); pieces.push(unit) }
+    let i = 0u64
+    while i < pieces.len() {
+        let ch = pieces[i].clone()
+        i += 1
+        if ch == "*" { regex.push(".*") }
+        else if ch == "?" { regex.push(".") }
+        else if ch == "[" {
+            let j = i
+            if j < pieces.len() && pieces[j] == "!" { j += 1 }
+            if j < pieces.len() && pieces[j] == "]" { j += 1 }
+            while j < pieces.len() && pieces[j] != "]" { j += 1 }
+            if j >= pieces.len() { regex.push("\\["); continue }
+            regex.push("[")
+            if pieces[i] == "!" { regex.push("^"); i += 1 }
+            while i < j {
+                if pieces[i] == "\\" || pieces[i] == "^" || pieces[i] == "[" { regex.push("\\") }
+                regex.push(pieces[i])
+                i += 1
+            }
+            regex.push("]")
+            i += 1
+        } else {
+            if "\\.^$$+{}()|".contains(ch) { regex.push("\\") }
+            regex.push(ch)
+        }
+    }
+    regex.push("\\z")
+    let h = Codec.compile(regex)
+    if h == 0 { return false }
+    defer Codec.close_re(h)
+    has(h,name)
+}
+fn routes(role: str, policy: std.json.Value, config: std.json.Value) -> Vec<str> needs { Codec } fails { Problem } {
+    let primary = field(val(config,"modelRoles"),role)
+    if primary == "" { fail Problem { message:"omp modelRoles has no selector for role $role" } }
+    let values = selectors(primary)
+    if !values.is_empty() {
+        let base = values[0].split(":")[0].clone()
+        let chains = val(val(config,"retry"),"fallbackChains")
+        for pattern in keys(chains) {
+            if route_match(pattern,base) {
+                for item in strings(val(chains,pattern)) { values.push(item.clone()) }
+            }
+        }
+    }
+    if independence(role) {
+        for item in strings(val(val(policy,"independence"),"review_selectors")) { values.push(item.clone()) }
+    }
+    unique(values)
+}
+fn cap(limits: std.json.Value, key: str) -> u64 fails { Problem } {
+    if limits.get_view(key).is_none() { return 0 }
+    let v = val(limits,key)
+    if v.as_u64() is .Some(n) { return n }
+    fail Problem { message:"provider policy limits.$key must be a non-negative integer, got ${py(v)}" }
+}
+struct Running { total: u64, counts: Map<str,u64>, providers: Vec<str> }
+fn running(workers: std.json.Value, ongoing: std.json.Value) -> Running {
+    let out = Running { total:0,counts:Map.new<str,u64>(),providers:[] }
+    count_rows(workers,true,mut out)
+    count_rows(ongoing,false,mut out)
+    out
+}
+fn count_rows(list: std.json.Value, filter: bool, mut out: Running) {
+        for i in 0..list.len() {
+            let row = elem(list,i)
+            if filter {
+                let live = field(row,"liveness")
+                if live != "" { if live != "live" { continue } }
+                else {
+                    let state = parsed(default_value(row,"status",val(row,"state").encode()))
+                    let active: Vec<str> = ["running","ready","queued","starting","in_progress"]
+                    if !state.is_null() && !active.contains(text(state)) { continue }
+                }
+            }
+            out.total += 1
+            let p = field(row,"provider")
+            if p == "" {
+                for k in ["model","model_actual","agent"] { if field(row,k) != "" { p = provider(field(row,k)); break } }
+                if p == "codex" { p = "openai-codex" } else if p == "claude" { p = "anthropic" }
+            }
+            if p == "" { continue }
+            if !out.counts.contains(p) { out.providers.push(p.clone()) }
+            let n = out.counts.lookup(p) ?? 0
+            out.counts.insert(p,n+1)
+        }
+}
+@derive(Copy)
+struct Availability { left: Option<f64> = .None, reset: Option<f64> = .None }
+fn outranks(a: Availability,b: Availability) -> bool {
+    let x = a.left ?? -1.0
+    let y = b.left ?? -1.0
+    x > y || (x == y && (a.reset ?? 1e300) < (b.reset ?? 1e300))
+}
+fn available(usage: std.json.Value, name: str) -> Availability {
+    let best = Availability {}
+    let reports = val(usage,"reports")
+    for i in 0..reports.len() {
+        let report = elem(reports,i)
+        if field(report,"provider") != name { continue }
+        let item = Availability {}
+        let limits = val(report,"limits")
+        for j in 0..limits.len() {
+            let limit = elem(limits,j)
+            if val(val(limit,"amount"),"remainingFraction").as_f64() is .Some(x) {
+                if x < (item.left ?? 1e300) { item.left = .Some(x) }
+            }
+            if val(val(limit,"window"),"resetsAt").as_f64() is .Some(x) {
+                if x < (item.reset ?? 1e300) { item.reset = .Some(x) }
+            }
+        }
+        if item.left.is_none() {
+            let meta = val(report,"metadata")
+            if yes(val(meta,"limitReached")) || !(val(meta,"allowed").as_bool() ?? true) { item.left = .Some(0.0) }
+            else if yes(val(meta,"allowed")) { item.left = .Some(1.0) }
+        }
+        if item.left.is_some() && (best.left.is_none() || outranks(item,best)) { best = item }
+    }
+    best
+}
+fn proven(all: Vec<Account>, state: std.json.Value, rules: std.json.Value) -> bool {
+    if !yes(val(state,"exhaustion_mode")) { return false }
+    let pacing = val(rules,"pacing")
+    let expected = val(state,"accounts")
+    for name in strings(val(pacing,"exhaustion_pools")) {
+        let pool = labels(all,val(val(rules,"pools"),name),name)
+        if pool.rows.is_empty() || pool.ambiguous || pool.left >= num(val(pacing,"reserve"))-1e-9 { return false }
+        let present = Vec.new<str>()
+        for row in pool.rows { present.push("$name/${row.id}") }
+        for key in keys(expected) {
+            if field(val(expected,key),"pool") == name && !present.contains(key) { return false }
+        }
+    }
+    true
+}
+fn pool_hard(all: Vec<Account>, name: str, pacing: std.json.Value, exhausted: bool) -> bool {
+    let found = false
+    let floor = if exhausted { 0.0 } else { num(val(pacing,"reserve")) }
+    for row in all {
+        if row.name != name { continue }
+        found = true
+        if row.left <= 1e-9 || row.left < floor-1e-9 { continue }
+        if (row.used ?? -1.0) < num(val(pacing,"window_5h_trigger"))-1e-9 { return false }
+    }
+    found
+}
+
+fn floating(x: Option<f64>) -> str {
+    if x is .Some(value) {
+        if value == std.f64.trunc(value) && std.f64.abs(value) < 1e16 { return "${value.to_i64()}.0" }
+        let out = ""
+        std.text.push_f64_shortest(mut out,value)
+        return out
+    }
+    "null"
+}
+fn pick_error(json: bool, code: u8, message: str, detail: str) -> Reply {
+    if !json { return Reply { code,err:"pick: $message\n" } }
+    let pairs: Vec<str> = ["schema_version","1","verdict",q(if code == 4 { "escalate_to_nho" } else { "error" }),"error",q(message)]
+    if code == 4 { pairs.push("detail"); pairs.push(detail.clone()) }
+    pairs.push("exit")
+    pairs.push("$code")
+    Reply { code,err:"${pretty(object(pairs),2)}\n" }
+}
+fn cap_text(n: u64) -> str { if n == 0 { "unlimited" } else { "$n" } }
+struct PickInput {
+    policy:std.json.Value, profile:std.json.Value, config:std.json.Value, workers:std.json.Value, status:std.json.Value, usage:std.json.Value, state:std.json.Value, rules:std.json.Value,
+    role:str, against:str, vendor:str, chain:bool, json:bool
+}
+fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
+    let limits = val(v.policy,"limits")
+    let live = running(v.workers,val(v.status,"running"))
+    let max_total = cap(limits,"max_workers_total")?
+    let full = max_total > 0 && live.total >= max_total
+    let capacity = "worker capacity reached: ${live.total}/$max_total total"
+    if full && !independence(v.role) { return pick_error(v.json,3,capacity,"") }
+    let max_provider = cap(limits,"max_workers_per_provider")?
+    let raw = accounts(v.usage,val(v.rules,"pools"))
+    let exhausted = proven(raw,v.state,v.rules)
+    let denied = Vec.new<str>()
+    let blocked = val(v.status,"blocked")
+    for i in 0..blocked.len() {
+        let entry = elem(blocked,i)
+        if !yes(val(entry,"expired")) { denied.push(field(entry,"provider")) }
+    }
+    let allowed = strings(val(v.profile,"providers_allowed"))
+    let caps = val(v.policy,"providers")
+    let considered = Vec.new<str>()
+    let reasons = Vec.new<str>()
+    let limited = false
+    let chosen = ""
+    let best = Availability {}
+    for selector in routes(v.role,v.policy,v.config)? {
+        let p = provider(selector)
+        let vendor = vendor_of(selector,val(v.policy,"vendors"))
+        let n = live.counts.lookup(p) ?? 0
+        let at_limit = max_provider > 0 && n >= max_provider
+        let reason = ""
+        if !allowed.contains(p) { reason = "access provider $p is not allowed by profile" }
+        else if caps.get_view(p).is_none() { reason = "access provider $p is absent from provider policy" }
+        else if !strings(val(val(caps,p),"allowed_roles")).contains(v.role) { reason = "access provider $p allowed_roles excludes ${v.role}" }
+        else if p == "minimax-code" && v.role != "chore" { reason = "MiniMax is allowed only for chore" }
+        else if v.vendor != "" && vendor == v.vendor { reason = "same model vendor $vendor as --against" }
+        else if denied.contains(p) { reason = "provider is blocked by conductor status" }
+        let quota = available(v.usage,p)
+        if reason == "" && (independence(v.role) || !at_limit) {
+            if (quota.left ?? 1.0) <= 0.0 { reason = "provider quota is exhausted" }
+            else if v.chain && pool_hard(raw,p,val(v.rules,"pacing"),exhausted) {
+                reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
+            }
+        }
+        if reason == "" && (full || at_limit) {
+            reason = if full { capacity.clone() } else { "provider capacity reached: $n/$max_provider" }
+            limited = true
+        }
+        let item = object(["selector",q(selector),"provider",q(p),"vendor",q(vendor),
+            "allowed",std.json.encode(reason == ""),"reason",nullable(reason),"remaining",floating(quota.left),"reset",floating(quota.reset)])
+        considered.push(item.clone())
+        if reason == "" && (chosen == "" || (!v.chain && outranks(quota,best))) {
+            chosen = item
+            best = quota
+        }
+        reasons.push("$selector: $reason")
+    }
+    let role = v.role.clone()
+    if chosen == "" {
+        if limited {
+            return pick_error(v.json,3,if full { capacity.clone() } else { "every policy-eligible provider is at per-provider capacity" },"")
+        }
+        let details = std.text.join(reasons,"; ")
+        if v.vendor != "" {
+            let msg = "no eligible $role of another model vendor than ${v.vendor}: needs Nho's decision ($details)"
+            let detail = object(["needs",q("nho_decision"),"role",q(role),"against",q(v.against),"against_vendor",q(v.vendor),
+                "exhaustion_mode",std.json.encode(yes(val(v.state,"exhaustion_mode"))),"exhaustion_proven",std.json.encode(exhausted),
+                "considered",array(considered)])
+            return pick_error(v.json,4,msg,detail)
+        }
+        return pick_error(v.json,2,"no allowed selector for $role ($details)","")
+    }
+    let selected = parsed(chosen)
+    let p = field(selected,"provider")
+    let selector = field(selected,"selector")
+    let remaining = if best.left is .Some(x) { std.text.fmt_f64_fixed_ties_even(x,3) } else { "unknown" }
+    let reset = if best.reset.is_none() { "None" } else { floating(best.reset) }
+    let n = live.counts.lookup(p) ?? 0
+    let notes: Vec<str> = ["role $role resolved from omp modelRoles and fallbacks"]
+    if v.vendor != "" { notes.push("model vendor ${field(selected,"vendor")} is independent from ${v.vendor}") }
+    notes.push("selected $p with remaining=$remaining reset=$reset; running=${live.total}/${cap_text(max_total)}, provider=$n/${cap_text(max_provider)}")
+    if !v.json { return Reply { code:0,out:"$selector\n- ${std.text.join(notes,"\n- ")}\n" } }
+    let by_provider = Vec.new<str>()
+    for key in live.providers { by_provider.push(key.clone()); by_provider.push("${live.counts.lookup(key) ?? 0}") }
+    let fields: Vec<str> = ["schema_version","1","verdict",q("selected")]
+    for key in keys(selected) { fields.push(key.clone()); fields.push(val(selected,key).encode()) }
+    let result = update_json(parsed(object(fields)),["role",q(role),"against",nullable(v.against),"reasons",std.json.encode(notes),
+        "considered",array(considered),"capacity",object(["total","${live.total}","per_provider",object(by_provider)]),
+        "ledger_flags","[]","tests_required","true"])
+    Reply { code:0,out:"${pretty(result,2)}\n" }
+}
+fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let c = parse_cli("pick",args,["profile","role"],["--json","--chain-order"],["--against"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let json = c.opts.contains("--json")
+    try {
+        let dir = policy_dir()
+        let policy = read_json("$dir/providers.json")?
+        let _ = read_json("$dir/aliases.json")?
+        let name = c.pos[0].clone()
+        let profile = std.json.Value.Null
+        if kind_of("$dir/profiles",.Dir) {
+            let files = Vec.new<str>()
+            for e in std.sys.Fs.list("$dir/profiles")? { if e.name.ends_with(".json") { files.push(e.name.clone()) } }
+            files.sort()
+            for f in files {
+                let data = read_json("$dir/profiles/$f")?
+                if f == "$name.json" { profile = data }
+            }
+        }
+        if kind_of("$dir/playbook.md",.File) { let _ = read("$dir/playbook.md")? }
+        if profile.is_null() { fail Problem { message:"unknown profile ${repr(name)}" } }
+        let role = c.pos[1].clone()
+        let against = opt(c,"--against")
+        let vendor = against_vendor(role,against,val(policy,"vendors"))?
+        let conductor = setting("CONDUCTOR","${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
+        let status = invoke_json([conductor,"status","--json"],"conductor status")?
+        let response = invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")?
+        let workers = if response.is_array() { response.clone() } else if val(response,"workers").is_array() { val(response,"workers") }
+                      else { val(val(response,"result"),"workers") }
+        let usage = read_usage("")?
+        let config = yaml_parse(read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?)?
+        let state = try { read_json(setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json"))? }
+                    catch { Problem { .. } => std.json.Value.Null }
+        if num(val(state,"schema")) != 2.0 { state = .Null }
+        let rules = read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+        let error = rule_error(rules)
+        if error != "" { fail Problem { message:error } }
+        select_model(PickInput { policy,profile,config,workers,status,usage,state,rules,role,against,vendor,chain:c.opts.contains("--chain-order"),json })?
+    } catch {
+        Problem { message } => pick_error(json,2,message,""),
+        std.sys.IoError { path,.. } => pick_error(json,2,"cannot read $path","")
+    }
+}

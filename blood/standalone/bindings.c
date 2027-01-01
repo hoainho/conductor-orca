@@ -94,3 +94,10 @@ uint64_t conductor_child(uint64_t h, uint64_t i, uint64_t j, uint64_t *key) {
     }
     return 0;
 }
+
+#include <mach-o/dyld.h>
+size_t conductor_exe(uint8_t *dst, size_t cap) {
+    uint32_t n = (uint32_t)cap;
+    if (_NSGetExecutablePath((char *)dst, &n) != 0) return 0;
+    return strlen((char *)dst);
+}

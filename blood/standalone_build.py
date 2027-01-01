@@ -14,16 +14,19 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override")
 
 
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
-    for file in ("scope.blood","findings.blood","decision.blood"):
+    for file in ("scope.blood","findings.blood","local.blood"):
         # Exports are FFI roots, not normal Blood-callable functions.
         lines = (HERE / "src" / file).read_text().splitlines(keepends=True)
-        (src / file).write_text("".join(line for line in lines if not line.startswith("@export(")))
+        if file == "local.blood":
+            lines = [lines[0], *lines[lines.index(next(line for line in lines if line.startswith("priv fn host_end"))):]]
+            lines = lines[:next(i for i,line in enumerate(lines) if line.startswith("test "))]
+        (src / file).write_text("".join(line.removeprefix("pub ") for line in lines if not line.startswith("@export(")))
     (src / "lib").mkdir(exist_ok=True)
     for package,header,archive in [("libyaml","yaml.h","libyaml.a"),("pcre2","pcre2.h","libpcre2-8.a")]:
         prefix = Path("/opt/homebrew/opt") / package
@@ -31,7 +34,7 @@ def prepare(work):
         shutil.copyfile(prefix / "lib" / archive,src / "lib" / archive)
     with (src / "data.blood").open("w") as stream:
         print("namespace conductor",file=stream)
-        for name in ("worker-report","task-spec","profile","aliases","providers"):
+        for name in ("worker-report","task-spec","profile","aliases","providers","ledger-line"):
             path = ROOT / "schemas" / (name+".schema.json")
             text = path.read_text().replace("$","$$")
             print(f'fn {name.replace("-","_")}_schema() -> str {{ {json.dumps(text,ensure_ascii=False)} }}',file=stream)

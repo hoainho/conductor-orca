@@ -1,0 +1,40 @@
+namespace conductor
+
+fn parent_dir(path: str) -> str {
+    try { std.path.parent(path)? } catch { std.NotFound { .. } => "." }
+}
+fn toolkit() -> str needs { std.sys.Fs, Codec } fails { std.sys.IoError } {
+    let dst = Vec.filled<u8>(4096,0)
+    let n = Codec.executable(mut dst)
+    let path = std.sys.Fs.resolve(std.text.from_utf8_lossy(dst[..n]))?
+    parent_dir(parent_dir(path))
+}
+fn save_hook(path: str, hook: str) needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError, std.os.Errno } {
+    std.sys.Fs.make_dir_all(parent_dir(path))?
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.Truncate,438)?
+    try {
+        std.sys.Fs.write_all(fd,hook)?
+        std.os.fchmod(fd.borrow().raw_fd(),493)?
+    } catch {
+        std.sys.IoError { kind,path } => { std.sys.Fs.close(move fd)?; fail std.sys.IoError { kind,path } },
+        std.os.Errno { code } => { std.sys.Fs.close(move fd)?; fail std.os.Errno { code } }
+    }
+    std.sys.Fs.close(move fd)?
+}
+fn hook_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Env, std.sys.Process, std.os.Libc } {
+    let c = parse_cli("install-pre-push",args,["worktree"],["--force"],["--profile"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let wt = absolute(c.pos[0])
+    let result = query(wt,["rev-parse","--git-path","hooks/pre-push"])
+    if !result.ok { return Reply { code: 3,err: "install-pre-push: not a git worktree: $wt\n" } }
+    let path = std.path.join(wt,result.body)
+    if kind_of(path,.File) && !c.opts.contains("--force") {
+        return Reply { code: 2,err:"install-pre-push: $path exists; use --force to overwrite\n" }
+    }
+    try {
+        let guard = "${toolkit()?}/bin/alias-guard"
+        let hook = "#!/bin/sh\n# installed by conductor-orca install-pre-push; do not edit\nPROFILE_DEFAULT=${quoted(opt(c,"--profile"))}\nPROFILE=\"$${CONDUCTOR_PROFILE:-$$PROFILE_DEFAULT}\"\nif [ -z \"$$PROFILE\" ]; then\n  echo \"pre-push: no CONDUCTOR_PROFILE set; refusing\" >&2\n  exit 3\nfi\nexec ${quoted(guard)} \"$$PROFILE\" ${quoted(wt)} --pre-push \"$$@\"\n"
+        save_hook(path,hook)?
+        Reply { code: 0, out: "$path\n" }
+    } catch { std.sys.IoError { .. } => Reply { code: 1, err:"install-pre-push: cannot write $path\n" }, std.os.Errno { .. } => Reply { code: 1, err:"install-pre-push: cannot chmod $path\n" } }
+}

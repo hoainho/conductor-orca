@@ -1,0 +1,64 @@
+{
+  "v9": {
+    "default": {
+      "before": {
+        "loose": 394,
+        "packs": 0
+      },
+      "after": {
+        "loose": 394,
+        "packs": 0
+      },
+      "git_children": [
+        "pack-objects",
+        "index-pack",
+        "rev-list",
+        "maintenance"
+      ]
+    },
+    "foreground": {
+      "before": {
+        "loose": 394,
+        "packs": 0
+      },
+      "after": {
+        "loose": 394,
+        "packs": 0
+      },
+      "git_children": [
+        "pack-objects",
+        "index-pack",
+        "rev-list",
+        "maintenance"
+      ]
+    }
+  },
+  "candidate": {
+    "default": {
+      "before": {
+        "loose": 395,
+        "packs": 0
+      },
+      "after": {
+        "loose": 395,
+        "packs": 0
+      },
+      "git_children": [
+        "maintenance"
+      ]
+    },
+    "foreground": {
+      "before": {
+        "loose": 395,
+        "packs": 0
+      },
+      "after": {
+        "loose": 395,
+        "packs": 0
+      },
+      "git_children": [
+        "maintenance"
+      ]
+    }
+  }
+}

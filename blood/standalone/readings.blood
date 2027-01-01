@@ -1,0 +1,187 @@
+namespace conductor
+
+fn token12(text: str) -> str { piece(std.enc.hex_32(std.crypto.sha256(text)),0,12) }
+fn num(v: std.json.Value) -> f64 { v.as_f64() ?? 0.0 }
+fn yes(v: std.json.Value) -> bool { v.as_bool() ?? false }
+fn literal(v: std.json.Value) -> str { if v.is_str() { text(v) } else { py(v) } }
+fn decimals(value: f64) -> str {
+    let s = std.text.fmt_f64_fixed_ties_even(value,4)
+    let end = s.len()
+    while end > 1 && s.byte(end-1) == 48 && s.byte(end-2) != 46 { end -= 1 }
+    piece(s,0,end)
+}
+fn unique_sorted(list: Vec<str>) -> Vec<str> {
+    let result = unique(list)
+    result.sort()
+    result
+}
+struct Account {
+    name: str, id: str, identity: str, email: str, anon: bool, left: f64, used: Option<f64>,
+    label: str = ""
+}
+struct Pool {
+    rows: Vec<Account>, left: f64, ambiguous: bool
+}
+fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
+    let result = Vec.new<Account>()
+    let count = Map.new<str,u64>()
+    let reports = val(raw,"reports")
+    for i in 0..reports.len() {
+        let report = elem(reports,i)
+        let p = field(report,"provider")
+        if cfg.get_view(p).is_none() || field(val(cfg,p),"bucket_of") != "" { continue }
+        let weekly: Option<f64> = .None
+        let special: Option<f64> = .None
+        let used: Option<f64> = .None
+        let limits = val(report,"limits")
+        for j in 0..limits.len() {
+            let limit = elem(limits,j)
+            let .Some(left) = val(val(limit,"amount"),"remainingFraction").as_f64() else { continue }
+            if !std.f64.is_finite(left) { continue }
+            let window = field(val(limit,"window"),"id")
+            if window == "" { window = field(val(limit,"scope"),"windowId") }
+            if window == "5h" { used = .Some(1.0-left) }
+            else if window == "7d" || window == "1w" {
+                if field(val(limit,"scope"),"tier") == "fable" || field(limit,"id").ends_with(":fable") { special = .Some(left) }
+                else if weekly.is_none() || left < (weekly ?? 0.0) { weekly = .Some(left) }
+            }
+        }
+        let meta = val(report,"metadata")
+        let stopped = yes(val(meta,"limitReached"))
+        if weekly.is_none() && !stopped && (val(meta,"allowed").as_bool() ?? true) { continue }
+        let email = if p == "devin" { "" } else { field(meta,"email") }
+        let account = val(meta,"accountId")
+        let credential = val(meta,"credentialId")
+        let identity = if account.is_str() || num(account) != 0.0 { literal(account) } else { "" }
+        if identity == "" { identity = email.clone() }
+        if identity == "" && !credential.is_null() { identity = "credential:${literal(credential)}" }
+        let anon = identity == ""
+        if anon {
+            let n = (count.lookup(p) ?? 0)+1
+            count.insert(p.clone(),n)
+            identity = if n == 1 { "anon" } else { "anon$n" }
+        }
+        let id = token12("$p|$identity")
+        let left = if stopped { 0.0 } else { std.f64.clamp(weekly ?? 0.0,0.0,1.0) }
+        result.push(Account { name:p.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,left,used })
+        if special is .Some(x) {
+            for other in keys(cfg) {
+                if field(val(cfg,other),"bucket_of") == p {
+                    result.push(Account { name:other.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,
+                                          left:std.f64.clamp(x,0.0,1.0),used })
+                }
+            }
+        }
+    }
+    result
+}
+fn labels(all: Vec<Account>, cfg: std.json.Value, name: str) -> Pool {
+    let source = field(cfg,"bucket_of")
+    if source == "" { source = name.clone() }
+    let anonymous = 0u64
+    for a in all { if a.name == source && a.anon { anonymous += 1 } }
+    let ambiguous = anonymous > 1
+    let prefixes = strings(val(cfg,"account_order"))
+    let labels = strings(val(cfg,"account_labels"))
+    let known = Vec.new<Vec<Account>>()
+    for _ in prefixes { known.push([]) }
+    let rest = Vec.new<Account>()
+    let total: f64 = 0.0
+    let size: f64 = 0.0
+    let hidden: f64 = 0.0
+    let hidden_count: f64 = 0.0
+    let all_short = true
+    let min_used: f64 = 0.0
+    for a in all {
+        if a.name != name { continue }
+        total += a.left
+        size += 1.0
+        if ambiguous && a.anon {
+            hidden += a.left
+            if a.used is .Some(x) {
+                if hidden_count == 0.0 || x < min_used { min_used = x }
+            } else { all_short = false }
+            hidden_count += 1.0
+            continue
+        }
+        let found = false
+        let local = a.email.split("@")[0].clone()
+        for i in 0..prefixes.len() {
+            if local.starts_with(prefixes[i]) {
+                let acc = a.clone()
+                acc.label = if i < labels.len() { labels[i].clone() } else { "A$i" }
+                known[i].push(acc)
+                found = true
+                break
+            }
+        }
+        if !found {
+            let i = rest.len()
+            rest.push(a.clone())
+            while i > 0 && rest[i].identity < rest[i-1].identity { rest.swap(i-1,i); i -= 1 }
+        }
+    }
+    let rows = Vec.new<Account>()
+    for group in known { for a in group { rows.push(a.clone()) } }
+    for i in 0..rest.len() {
+        let row = rest[i].clone()
+        if prefixes.is_empty() { std.text.push_char(mut row.label,std.text.Char((65+i).to_u32())) }
+        else { row.label = "X${i+1}" }
+        rows.push(row)
+    }
+    if hidden_count > 0.0 {
+        rows.push(Account { name:name.clone(),id:token12("$source|aggregate"),identity:"",email:"",anon:true,label:"?",
+                            left:hidden/hidden_count,used:if all_short { .Some(min_used) } else { .None } })
+    }
+    Pool { rows, left:if size == 0.0 { 0.0 } else { total/size }, ambiguous }
+}
+struct Reading {
+    left: std.json.Value, names: std.json.Value, low: Vec<str>, high: Vec<str>, weekly: Vec<str>, short: Vec<str>, unknown: Vec<str>, all_low: bool
+}
+fn reading(raw: std.json.Value, rules: std.json.Value) -> Reading fails { Problem } {
+    let cfg = val(rules,"pools")
+    let pacing = val(rules,"pacing")
+    let reserve = num(val(pacing,"reserve")) - 1e-9
+    let trigger = num(val(pacing,"window_5h_trigger")) - 1e-9
+    let required = strings(val(pacing,"exhaustion_pools"))
+    let all = accounts(raw,cfg)
+    if all.is_empty() { fail Problem { message:"omp usage reported no known pool" } }
+    let r = Reading { left:.Null,names:.Null,low:[],high:[],weekly:[],short:[],unknown:[],all_low:true }
+    let names = Vec.new<str>()
+    let left = Vec.new<str>()
+    let pools = keys(cfg)
+    pools.sort()
+    for p in required { if !pools.contains(p) { r.all_low = false } }
+    for p in pools {
+        let pool = labels(all,val(cfg,p),p)
+        if required.contains(p) && (pool.ambiguous || pool.rows.is_empty() || pool.left >= reserve) { r.all_low = false }
+        if pool.rows.is_empty() { r.unknown.push(p.clone()); continue }
+        let multiple = pool.rows.len() > 1 || !strings(val(val(cfg,p),"account_order")).is_empty()
+        for row in pool.rows {
+            let key = "$p:${row.id}"
+            let display = if multiple || row.label == "?" { q("$p:${row.label}") } else { q(p) }
+            names.push(key.clone())
+            names.push(display)
+            left.push(key.clone())
+            left.push(decimals(row.left))
+            r.weekly.push(key.clone())
+            if row.left < reserve { r.low.push(key.clone()) }
+            if row.used is .Some(x) {
+                r.short.push(key.clone())
+                if x >= trigger { r.high.push(key.clone()) }
+            }
+        }
+    }
+    r.names = parsed(object(names))
+    r.left = parsed(object(left))
+    r.low.sort()
+    r.high.sort()
+    r
+}
+fn seen(r: Reading) -> str {
+    object(["low",std.json.encode(r.weekly),"window_5h_high",std.json.encode(r.short)])
+}
+fn show_reading(r: Reading) -> str {
+    object(["left",r.left.encode(),"low",std.json.encode(r.low),"window_5h_high",std.json.encode(r.high),
+            "seen",seen(r),"names",r.names.encode(),"unknown",std.json.encode(r.unknown),"all_low",std.json.encode(r.all_low)])
+}
