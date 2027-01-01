@@ -26,21 +26,22 @@ NATIVE_SHA256={
 }
 
 
-def prepare(work):
+def prepare(work, checkout):
+    here = checkout / "blood"
     src = work / "src"
-    shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
-    shutil.copyfile(HERE/"ops_ux/ops_status.blood",src/"ops_status.blood")
-    for file in (HERE/"memory").glob("*.blood"):
+    shutil.copytree(here / "standalone",src,dirs_exist_ok=True)
+    shutil.copyfile(here/"ops_ux/ops_status.blood",src/"ops_status.blood")
+    for file in (here/"memory").glob("*.blood"):
         shutil.copyfile(file,src/file.name)
-    for file in (HERE/"dispatch").glob("*.blood"):
+    for file in (here/"dispatch").glob("*.blood"):
         shutil.copyfile(file,src/file.name)
-    for file in (HERE/"guard").glob("*.blood"):
+    for file in (here/"guard").glob("*.blood"):
         if file.name!="driver.blood":
             shutil.copyfile(file,src/file.name)
-    shutil.copyfile(HERE/"receipts/receipt_storage.blood",src/"receipt_storage.blood")
+    shutil.copyfile(here/"receipts/receipt_storage.blood",src/"receipt_storage.blood")
     for file in ("scope.blood","findings.blood","local.blood"):
         # Exports are FFI roots, not normal Blood-callable functions.
-        lines = (HERE / "src" / file).read_text().splitlines(keepends=True)
+        lines = (here / "src" / file).read_text().splitlines(keepends=True)
         if file == "local.blood":
             lines = [lines[0], *lines[lines.index(next(line for line in lines if line.startswith("priv fn host_end"))):]]
             lines = lines[:next(i for i,line in enumerate(lines) if line.startswith("test "))]
@@ -56,39 +57,45 @@ def prepare(work):
     env=dict(HOME=str(work/"home"),TMPDIR=str(work/"tmp"),CLANG_MODULE_CACHE_PATH=str(work/"clang"),
              SWIFT_MODULE_CACHE_PATH=str(work/"clang"),PATH="/usr/bin:/bin:/usr/sbin:/sbin")
     subprocess.run(["/usr/bin/swiftc","-parse-as-library","-O","-target","arm64-apple-macosx15.0",
-                    "-emit-object",HERE/"upgrade/TranslationBinding.swift","-o",work/"translation.o"],env=env,check=True)
+                    "-emit-object",here/"upgrade/TranslationBinding.swift","-o",work/"translation.o"],env=env,check=True)
     subprocess.run(["/usr/bin/libtool","-static","-o",src/"lib/libtranslate.a",work/"translation.o"],env=env,check=True)
     with (src / "data.blood").open("w") as stream:
         print("namespace conductor",file=stream)
-        params=json.loads((HERE/"portable/glue.json").read_text())
+        params=json.loads((here/"portable/glue.json").read_text())
         literal=json.dumps(json.dumps(params,ensure_ascii=False),ensure_ascii=False).replace("$","$$")
         print(f"fn glue_constants() -> std.json.Value {{ parsed({literal}) }}",file=stream)
         for name in ("worker-report","task-spec","profile","aliases","providers","ledger-line","install-manifest"):
-            root = HERE/"portable" if name in ("ledger-line","profile") else ROOT
+            root = here/"portable" if name in ("ledger-line","profile") else checkout
             path = root / "schemas" / (name+".schema.json")
             text = path.read_text().replace("$","$$")
             print(f'fn {name.replace("-","_")}_schema() -> str {{ {json.dumps(text,ensure_ascii=False)} }}',file=stream)
     return src
 
 
-def build(archive):
-    with archive.open("rb") as f:
-        if hashlib.file_digest(f,"sha256").hexdigest()!=SHA256:
-            sys.exit("Compiler archive mismatch")
-    scratch = ROOT / ".scratch"
+def build(archive, checkout=ROOT, scratch=None):
+    here = checkout / "blood"
+    scratch = scratch or ROOT / ".scratch"
     scratch.mkdir(exist_ok=True)
     if scratch.is_symlink():
         sys.exit("Refusing symlinked scratch")
     work=Path(tempfile.mkdtemp(dir=scratch,prefix="standalone-"))
     for d in ("home","tmp","bin"):
         (work / d).mkdir()
-    with tarfile.open(archive) as release:
-        release.extractall(work / "compiler",filter="data")
+    # Hash and unpack the same private copy, even if the caller replaces the archive.
+    pinned = work / "compiler.tar.gz"
+    shutil.copyfile(archive, pinned)
+    with pinned.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != SHA256:
+            sys.exit("Compiler archive mismatch")
+        f.seek(0)
+        with tarfile.open(fileobj=f) as release:
+            release.extractall(work / "compiler", filter="data")
+    pinned.unlink()
     env=dict(HOME=str(work/"home"),TMPDIR=str(work/"tmp"),CLANG_MODULE_CACHE_PATH=str(work/"clang"),
              BLOOD_OFFLINE="1",PATH="/usr/bin:/bin:/usr/sbin:/sbin")
     for name in ("config","ops"):
-        shutil.copytree(HERE/"portable"/name,work/name)
-    src=prepare(work)
+        shutil.copytree(here/"portable"/name,work/name)
+    src=prepare(work, checkout)
     compiler=work/"compiler/blood"
     out=work/"bin"/COMMANDS[0]
     for args in [["--version"],["check"],["test"],["lint"],["build","conductor.main","--offline","--release","-o",out]]:
@@ -99,8 +106,8 @@ def build(archive):
     os.link(out,work/"hooks/claude-code/conductor-guard")
     (work/"libexec").mkdir()
     os.link(out,work/"libexec/conductor-memory")
-    print(work)
+    return work
 
 
 if __name__=="__main__":
-    build(Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/".scratch/blood.tar.gz")
+    print(build(Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/".scratch/blood.tar.gz"))

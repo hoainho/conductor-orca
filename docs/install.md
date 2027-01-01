@@ -1,6 +1,21 @@
-> **Blood candidate** — Before updating Git, see the [separate-checkout upgrade and recovery guide](../blood/upgrade/guide.md). Packaged Blood adds `--upgrade-from`, `--rollback-to` and mandatory local vector indexing. The directions below describe the Python reference.
-
 # Installing conductor-orca (agent recipe)
+
+## Choose the toolkit before installing
+
+For Blood on macOS arm64, [build and verify the package](../blood/BUILD.md) and follow its [NanoBrain setup and recovery guide](../blood/upgrade/guide.md). Use the printed package path as TK. The source checkout's Python installer records its own Git revision. A fresh reference install from this branch or a new merge commit cannot be upgraded with Blood's two-pin migration command.
+
+For a **new Python installation with a future Blood upgrade**, use a separate clean checkout of the supported main revision. From a full trusted source clone containing that revision, set OLD to an unused, permanent absolute path outside the source clone and project. With Git supporting `clone --revision` run
+
+```sh
+PIN=844e5a0427026e605097df9c1ef7f3b1f6049fee
+git clone --no-local --no-tags --revision="$PIN" "$PWD" "$OLD" || exit 1
+test "$(git -C "$OLD" rev-parse HEAD)" = "$PIN" || exit 1
+TK="$OLD"
+```
+
+Use that TK for the Python steps below, including plan, install and verify. Keep OLD unchanged. When ready to migrate, verify again from OLD and use the separate Blood package for `plan --upgrade-from` and `install --upgrade-from` with the same target. A successful preflight still requires the dedicated NanoBrain service. Keep both checkouts for rollback.
+
+For an existing unsupported manifest, keep its original toolkit and state intact and continue using that Python version. Never change its recorded revision, reinstall over it to change ownership or substitute the pinned checkout. Wait for explicit compatibility. The rest of this document describes the Python reference.
 
 Entrypoint for agents: [`AGENTS.md`](../AGENTS.md). Tool: `bin/conductor-install` (stdlib Python, `conductor_orca/install.py`, launcher `conductor_orca/launch.py`). It adds no platform: it installs no package and reuses the existing gates, schemas and JSON outputs.
 

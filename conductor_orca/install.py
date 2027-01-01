@@ -467,6 +467,10 @@ def cmd_install(args, dry_run):
     report = {"schema_version": 1, "command": "plan" if dry_run else "install", "target": target,
               "actions": [{"path": e["path"], "kind": e["kind"], "action": a} for e, a in actions],
               "manifest": os.path.join(target, MANIFEST), "manifest_write": MANIFEST if changed else None}
+    if old is None:
+        report["blood_upgrade"] = ("Python reference only. This source revision is not a supported Blood upgrade "
+                                   "origin. For a new project use blood/BUILD.md or the pinned Python checkout "
+                                   "in docs/install.md before installing. Never relabel an existing manifest.")
     if dry_run or not changed:
         report["verdict"] = "planned" if changed else "unchanged"
         return report, 0
