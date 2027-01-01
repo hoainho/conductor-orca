@@ -100,8 +100,25 @@ fn yaml_parse(s: str) -> std.json.Value needs { Codec } fails { Problem } {
     parsed(yaml_value(h,1,0,mut budget)?)
 }
 
+// Decode failures are reported at the first byte of the invalid sequence.
+fn utf8_error(raw: [u8], at: u64) -> str {
+    if at >= raw.len() { return "invalid UTF-8 at $at" }
+    let first=raw[at]
+    let count=if first<194 || first>244 { 1u64 } else if first<224 { 2 } else if first<240 { 3 } else { 4 }
+    let n=1u64
+    while n<count && at+n<raw.len() {
+        let b=raw[at+n]
+        if b<128 || b>191 { break }
+        if n==1 && ((first==224 && b<160) || (first==237 && b>=160) ||
+            (first==240 && b<144) || (first==244 && b>=144)) { break }
+        n+=1
+    }
+    let kind=if count==1 { "invalid start byte" } else if at+n==raw.len() { "unexpected end of data" } else { "invalid continuation byte" }
+    let part=if n==1 { "byte 0x${std.enc.hex_str(raw[at..at+1])} in position $at" } else { "bytes in position $at-${at+n-1}" }
+    "'utf-8' codec can't decode $part: $kind"
+}
 fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
-    try { std.sys.Fs.read_text(path)? } catch {
+    let raw=try { std.sys.Fs.read(path)? } catch {
         std.sys.IoError { kind, .. } => {
             let why = match kind {
                 .NotFound => "[Errno 2] No such file or directory",
@@ -111,8 +128,10 @@ fn read(path: str) -> str needs { std.sys.Fs } fails { Problem } {
                 _ => "[Errno 5] Input/output error"
             }
             fail Problem { message: "$why: ${repr(path)}" }
-        },
-        std.Malformed { at } => fail Problem { message: "invalid UTF-8 at $at" }
+        }
+    }
+    try { std.text.from_utf8_slice(raw)? } catch {
+        std.Malformed { at } => fail Problem { message:utf8_error(raw,at) }
     }
 }
 fn keys(v: std.json.Value) -> Vec<str> {
@@ -145,18 +164,18 @@ fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Problem }
 }
 fn parse_json(s: str) -> std.json.Value fails { Problem } {
     try { std.json.Value.parse(s)? } catch {
-        std.json.Bad { .. } => {
-            let at = 0u64
-            let prev = 0u8
-            while at < s.len() && s.byte(at) <= 32 { at += 1 }
-            if at < s.len() && s.byte(at) == 123 {
-                prev = 123
-                at += 1
-                while at < s.len() && s.byte(at) <= 32 { at += 1 }
-            }
-            let reason = if prev == 123 { "Expecting property name enclosed in double quotes" } else { "Expecting value" }
-            let lines = piece(s,0,at).split("\n")
-            fail Problem { message: "$reason: line ${lines.len()} column ${lines[lines.len()-1].len()+1} (char $at)" }
+        std.json.Bad { at, expected, .. } => {
+            let pos = std.num.min<u64>(at,s.len())
+            let reason = "Expecting value"
+            if expected == "the end of the input" { reason = "Extra data" }
+            else if expected == "str" { reason = "Expecting property name enclosed in double quotes" }
+            else if expected.contains(",") { reason = "Expecting ',' delimiter" }
+            else if expected.contains(":") { reason = "Expecting ':' delimiter" }
+            else if pos < s.len() && s.byte(pos) == 34 { reason = "Unterminated string starting at" }
+            let prefix = piece(s,0,s.floor_char_boundary(pos))
+            let lines = prefix.split("\n")
+            let column = codes(lines[lines.len()-1]).len()+1
+            fail Problem { message: "$reason: line ${lines.len()} column $column (char ${codes(prefix).len()})" }
         }
     }
 }

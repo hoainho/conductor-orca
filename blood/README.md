@@ -1,4 +1,5 @@
-> **Current build and evidence** — [24 Blood command entrypoints](vertical/README.md). The following report describes the earlier 19-function experiment. Its timing files are historical. The source and build script now produce the newer hybrid candidate.
+> **Latest runtime evidence** — [11 independent Blood commands and 13 hybrid commands](independent/README.md). [Earlier 24-entrypoint build](vertical/README.md) and the 19-function experiment below are historical.
+
 
 # Conductor v9 → anomalyco/Blood · isolated migration evidence
 

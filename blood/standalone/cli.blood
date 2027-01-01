@@ -1,6 +1,6 @@
 namespace conductor
 
-struct Cli { pos: Vec<str>, opts: Map<str,str>, stop: Option<Reply> }
+struct Cli { roots: Vec<str> = [], pos: Vec<str>, opts: Map<str,str>, stop: Option<Reply> }
 fn opt(c: Cli, name: str) -> str {
     if c.opts.lookup(name) is .Some(v) { return v.clone() }
     ""
@@ -53,6 +53,13 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
             } else if key == "--help" {
                 c.stop = .Some(Reply { code: 0, out: help.clone() })
                 return c
+            }
+            if key == "--bot-root" {
+                if !matches("^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}=/",arg) {
+                    c.stop = .Some(diagnostic(name,usage,"argument --bot-root: expected BOT=/absolute/working/directory"))
+                    return c
+                }
+                c.roots.push(arg.clone())
             }
             c.opts.insert(key,arg)
         } else if c.pos.len() < fields.len() || name == "alias-guard" { c.pos.push(a) }

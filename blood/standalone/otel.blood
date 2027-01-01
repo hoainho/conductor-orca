@@ -1,0 +1,161 @@
+namespace conductor
+
+fn varint(mut out: std.bytes.Bytes, value: u64) {
+    let n = value
+    while n > 127 {
+        out.push_byte((128+n%128).to_u8())
+        n /= 128
+    }
+    out.push_byte(n.to_u8())
+}
+fn bytes_field(mut out: std.bytes.Bytes, field: u8, data: [u8]) {
+    out.push_byte(field*8+2)
+    varint(mut out,data.len())
+    out.push_bytes(data)
+}
+fn add_attrs(mut out: std.bytes.Bytes, attrs: std.json.Value, slot: u8) {
+    for k in keys(attrs) {
+        let v = val(attrs,k)
+        if v.is_null() { continue }
+        let pair = std.bytes.Bytes.new()
+        bytes_field(mut pair,1,k)
+        let data = std.bytes.Bytes.new()
+        if v.is_bool() {
+            data.push_byte(16)
+            data.push_byte(if yes(v) { 1 } else { 0 })
+        } else if type_name(v) == "int" {
+            data.push_byte(24)
+            let n = v.as_i64() ?? 0
+            varint(mut data,if n < 0 { std.u64.MAX-(-(n+1)).to_u64() } else { n.to_u64() })
+        } else if v.is_number() {
+            data.push_byte(33)
+            data.push_u64_le(num(v).to_bits())
+        } else if v.is_str() { bytes_field(mut data,1,text(v)) }
+        else { bytes_field(mut data,1,canonical_json(v)) }
+        bytes_field(mut pair,2,data)
+        bytes_field(mut out,slot,pair)
+    }
+}
+struct Span { name:str, profile:str, attrs:std.json.Value, start:i64, end:i64, error:bool }
+fn payload(s: Span, trace: [u8], id: [u8]) -> std.bytes.Bytes {
+    let resource = std.bytes.Bytes.new()
+    add_attrs(mut resource,parsed(object(["service.name",q("conductor-orca"),"conductor.profile",q(s.profile),
+        "conductor.capture_content",q("false")])),1)
+    let scope = std.bytes.Bytes.new()
+    bytes_field(mut scope,1,"conductor-orca.stdlib-otlp")
+    bytes_field(mut scope,2,"1")
+    let span = std.bytes.Bytes.new()
+    bytes_field(mut span,1,trace)
+    bytes_field(mut span,2,id)
+    bytes_field(mut span,5,s.name)
+    span.push_bytes([48,3,57])
+    span.push_u64_le(s.start.to_u64())
+    span.push_byte(65)
+    span.push_u64_le(s.end.to_u64())
+    add_attrs(mut span,s.attrs,9)
+    bytes_field(mut span,15,[24,if s.error { 2 } else { 1 }])
+    let inner = std.bytes.Bytes.new()
+    bytes_field(mut inner,1,scope)
+    bytes_field(mut inner,2,span)
+    let body = std.bytes.Bytes.new()
+    bytes_field(mut body,1,resource)
+    bytes_field(mut body,2,inner)
+    let out = std.bytes.Bytes.new()
+    bytes_field(mut out,1,body)
+    out
+}
+fn local_stamp(ns: i64) -> str needs { std.sys.Clock } {
+    let t = std.time.Timestamp { ns }
+    let time = try { std.time.local(t)? } catch { std.sys.IoError { .. } => std.time.utc(t) }
+    let civil = std.time.format_datetime_utc(time)
+    let as_utc = try { std.time.parse_rfc3339(civil)? } catch { std.Malformed { .. } => t }
+    let minutes = (as_utc.ns-ns)/60000000000
+    let sign = if minutes >= 0 { "+" } else { "-" }
+    let hours = if minutes >= 0 { minutes/60 } else { -minutes/60 }
+    let rem = if minutes >= 0 { minutes%60 } else { (-minutes)%60 }
+    let hh = if hours < 10 { "0$hours" } else { "$hours" }
+    let mm = if rem < 10 { "0$rem" } else { "$rem" }
+    "${piece(civil,0,19)}$sign$hh$mm"
+}
+fn append_text(path: str, line: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent_dir(absolute(path)))?
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.Append,438)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd,"$line\n")?
+}
+fn log_drop(error: str) -> bool needs { std.sys.Clock,std.sys.Env,std.sys.Fs } {
+    let path = setting("CONDUCTOR_OTEL_LOG","${home_dir()}/.conductor/otel.log")
+    let msg = first_chars(error.replace("\n"," "),240)
+    try { append_text(path,"${local_stamp(std.time.wall_ns())} OTLP span dropped: $msg")?; true }
+    catch { std.sys.IoError { .. } => false }
+}
+fn endpoint() -> str needs { std.sys.Env } {
+    let prefix = setting("OTEL_EXPORTER_OTLP_ENDPOINT","http://127.0.0.1:4318")
+    while prefix.ends_with("/") { prefix = piece(prefix,0,prefix.len()-1) }
+    setting("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT","$prefix/v1/traces")
+}
+fn destination(url: str) -> str fails { Problem } {
+    if url.trim() != url || url == "" { fail Problem { message:"endpoint is empty or malformed" } }
+    if !url.starts_with("http://") { fail Problem { message:"endpoint scheme must be http (loopback only)" } }
+    let authority = after(url,7).split("/")[0].clone()
+    if authority.contains("@") { fail Problem { message:"endpoint must not carry credentials" } }
+    if authority != "127.0.0.1:4318" && authority != "[::1]:4318" {
+        let host = authority.split(":")[0].clone()
+        if host == "127.0.0.1" || authority.starts_with("[::1]") { fail Problem { message:"endpoint port must be 4318" } }
+        fail Problem { message:"endpoint host must be a literal loopback address" }
+    }
+    if url != "http://$authority/v1/traces" { fail Problem { message:"endpoint path must be exactly /v1/traces" } }
+    authority
+}
+fn post_span(url: str, data: [u8]) needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    let host = destination(url)?
+    let addr = if host == "[::1]:4318" { std.sys.SocketAddr.localhost_v6(4318) } else { std.sys.SocketAddr.localhost(4318) }
+    let fd = std.sys.Net.connect(addr,.Some(std.os.Timespec { sec:0,nsec:750000000 }))?
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.set_nonblocking(fd,true)?
+    let msg = std.bytes.Bytes.new()
+    msg.push_str("POST /v1/traces HTTP/1.1\r\nHost: $host\r\nContent-Type: application/x-protobuf\r\nUser-Agent: conductor-orca/otel\r\nContent-Length: ${data.len()}\r\nConnection: close\r\n\r\n")
+    msg.push_bytes(data)
+    std.sys.Net.send(fd,msg)?
+    let reply = std.bytes.Bytes.new()
+    let start = std.sys.Clock.now()
+    loop {
+        let elapsed = std.sys.Clock.now()-start
+        if elapsed >= 750000000 { fail Problem { message:"timed out" } }
+        let n = std.sys.read_fd_within(fd.borrow().raw_fd(),"collector",mut reply,750000000-elapsed,false)?
+        if n == 0 { fail Problem { message:"Remote end closed connection without response" } }
+        if reply.len() > 65536 { fail Problem { message:"collector response too large" } }
+        let raw = std.text.from_utf8_lossy(reply)
+        if raw.contains("\r\n") { check_status(raw.split("\r\n")[0])?; break }
+    }
+}
+fn check_status(line: str) fails { Problem } {
+    let tokens = std.text.split_whitespace(line)
+    if tokens.len() < 2 || !tokens[0].starts_with("HTTP/") || tokens[1].len() != 3 {
+        fail Problem { message:"invalid HTTP response" }
+    }
+    let code = tokens[1].clone()
+    for i in 0..3 { if !std.text.is_ascii_digit(code.byte(i)) { fail Problem { message:"invalid HTTP response" } } }
+    if !code.starts_with("2") {
+        let parts = std.text.splitn(line," ",3)
+        let reason = if parts.len() == 3 { parts[2].clone() } else { "" }
+        fail Problem { message:"HTTP Error $code: $reason" }
+    }
+}
+test "loopback restrictions and response codes" {
+    for url in ["http://example.invalid:4318/v1/traces","http://127.0.0.1:4318/bad","http://x@127.0.0.1:4318/v1/traces"] {
+        let refused = try { let _ = destination(url)?; false } catch { Problem { .. } => true }
+        assert refused
+    }
+    for code in ["200","204","299","301","500","2xx"] {
+        let success = try { check_status("HTTP/1.1 $code status")?; true } catch { Problem { .. } => false }
+        assert success == (code == "200" || code == "204" || code == "299")
+    }
+}
+
+test "offline OTLP binary contract" {
+    let s = Span { name:"example",profile:"fixture",attrs:parsed("{\"usage\": 42, \"confidence\": 0.5, \"flag\": true, \"skip\": null, \"msg\": \"abc\"}"),start:12,end:34,error:false }
+    let body = payload(s,Vec.filled<u8>(16,0),Vec.filled<u8>(8,0))
+    assert std.enc.hex_str(body) == "0a8d020a680a200a0c736572766963652e6e616d6512100a0e636f6e647563746f722d6f7263610a1e0a11636f6e647563746f722e70726f66696c6512090a07666978747572650a240a19636f6e647563746f722e636170747572655f636f6e74656e7412070a0566616c736512a0010a1f0a1a636f6e647563746f722d6f7263612e7374646c69622d6f746c70120131127d0a1000000000000000000000000000000000120800000000000000002a076578616d706c653003390c000000000000004122000000000000004a0b0a0575736167651202182a4a170a0a636f6e666964656e6365120921000000000000e03f4a0a0a04666c6167120210014a0c0a036d736712050a036162637a021801"
+}
+

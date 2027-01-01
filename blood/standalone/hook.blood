@@ -9,9 +9,9 @@ fn toolkit() -> str needs { std.sys.Fs, Codec } fails { std.sys.IoError } {
     let path = std.sys.Fs.resolve(std.text.from_utf8_lossy(dst[..n]))?
     parent_dir(parent_dir(path))
 }
-fn save_hook(path: str, hook: str) needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError, std.os.Errno } {
-    std.sys.Fs.make_dir_all(parent_dir(path))?
-    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.Truncate,438)?
+fn save_hook(target: str, hook: str) needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError, std.os.Errno } {
+    std.sys.Fs.make_dir_all(parent_dir(target))?
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(target),.Truncate,438)?
     try {
         std.sys.Fs.write_all(fd,hook)?
         std.os.fchmod(fd.borrow().raw_fd(),493)?

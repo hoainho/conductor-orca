@@ -14,7 +14,7 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan")
 
 
 def prepare(work):
@@ -58,6 +58,8 @@ def build(archive):
         release.extractall(work / "compiler",filter="data")
     env=dict(HOME=str(work/"home"),TMPDIR=str(work/"tmp"),CLANG_MODULE_CACHE_PATH=str(work/"clang"),
              BLOOD_OFFLINE="1",PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+    (work/"config").mkdir()
+    shutil.copy2(ROOT/"config/routing-rules.json",work/"config/routing-rules.json")
     src=prepare(work)
     compiler=work/"compiler/blood"
     out=work/"bin"/COMMANDS[0]

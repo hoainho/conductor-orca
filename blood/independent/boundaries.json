@@ -1,0 +1,54 @@
+{
+  "escaped_surrogate": {
+    "match": false,
+    "v9": {
+      "code": 2,
+      "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"fail\",\n  \"errors\": [\n    {\n      \"code\": \"file_out_of_scope\",\n      \"message\": \"changed file outside/\\udcff is outside files_in_scope\",\n      \"path\": \"outside/\\udcff\"\n    }\n  ],\n  \"quality_flags\": []\n}\n",
+      "stderr": ""
+    },
+    "blood": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "env: python3: No such file or directory\n"
+    }
+  },
+  "invalid_utf8_input": {
+    "match": false,
+    "v9": {
+      "code": 3,
+      "stdout": "{\n  \"schema_version\": 1,\n  \"verdict\": \"error\",\n  \"error\": \"'utf-8' codec can't decode byte 0xff in position 6: invalid start byte\"\n}\n",
+      "stderr": ""
+    },
+    "blood": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "env: python3: No such file or directory\n"
+    }
+  },
+  "malformed_yaml": {
+    "match": false,
+    "v9": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "Traceback (most recent call last):\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/bin/report-check\", line 8, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/report.py\", line 271, in main\n    result = check_report(load_json(args.report), load_yaml(args.spec), args.worktree, args.base)\n                                                  ^^^^^^^^^^^^^^^^^^^^\n  File \"/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/conductor_orca/common.py\", line 77, in load_yaml\n    return yaml.safe_load(f)\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 125, in safe_load\n    return load(stream, SafeLoader)\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/__init__.py\", line 81, in load\n    return loader.get_single_data()\n           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/constructor.py\", line 49, in get_single_data\n    node = self.get_single_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 36, in get_single_node\n    document = self.compose_document()\n               ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 55, in compose_document\n    node = self.compose_node(None, None)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 84, in compose_node\n    node = self.compose_mapping_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 133, in compose_mapping_node\n    item_value = self.compose_node(node, item_key)\n                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 82, in compose_node\n    node = self.compose_sequence_node(anchor)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/composer.py\", line 110, in compose_sequence_node\n    while not self.check_event(SequenceEndEvent):\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 98, in check_event\n    self.current_event = self.state()\n                         ^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 474, in parse_flow_sequence_first_entry\n    return self.parse_flow_sequence_entry(first=True)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 495, in parse_flow_sequence_entry\n    return self.parse_flow_node()\n           ^^^^^^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 268, in parse_flow_node\n    return self.parse_node()\n           ^^^^^^^^^^^^^^^^^\n  File \"/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/yaml/parser.py\", line 369, in parse_node\n    raise ParserError(\"while parsing a %s node\" % node, start_mark,\nyaml.parser.ParserError: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"spec\", line 2, column 1\n"
+    },
+    "blood": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "env: python3: No such file or directory\n"
+    }
+  },
+  "nonexecutable_judge": {
+    "match": false,
+    "v9": {
+      "code": 0,
+      "stdout": "{\n  \"answers\": {},\n  \"_latency_s\": 0.1\n}\n",
+      "stderr": ""
+    },
+    "blood": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "env: python3: No such file or directory\n"
+    }
+  }
+}

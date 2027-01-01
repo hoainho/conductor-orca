@@ -36,11 +36,11 @@
   "candidate": {
     "default": {
       "before": {
-        "loose": 395,
+        "loose": 391,
         "packs": 0
       },
       "after": {
-        "loose": 395,
+        "loose": 391,
         "packs": 0
       },
       "git_children": [
@@ -49,11 +49,11 @@
     },
     "foreground": {
       "before": {
-        "loose": 395,
+        "loose": 391,
         "packs": 0
       },
       "after": {
-        "loose": 395,
+        "loose": 391,
         "packs": 0
       },
       "git_children": [

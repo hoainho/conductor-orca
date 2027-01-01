@@ -29,16 +29,29 @@ class Standalone:
             (deny file-write*)
             (allow file-write* (literal "/dev/null"))
             (deny file-read* (subpath "/Users") (subpath "/Library/Frameworks/Python.framework")
-                  (regex #"[Pp]ython") (regex #"\\.py[co]$"))
+                  (regex #"[Pp]ython") (regex #"\\.py[co]?$"))
             (deny process-exec (regex #"[Pp]ython") (subpath "/Applications/Orca.app"))'''
         for program in (sys.executable,"/usr/bin/python3"):
             result=subprocess.run(["/usr/bin/sandbox-exec","-p",self.profile,program,"-I","-S","-c","pass"],
                                   cwd=base,env={"PATH":str(self.bin)},capture_output=True)
             assert result.returncode and b"permitted" in result.stderr,result
+        for name in ("module.py","module.pyc","libpython3.12.dylib"):
+            denied=base/name
+            denied.write_bytes(b"negative control")
+            result=subprocess.run(["/usr/bin/sandbox-exec","-p",self.profile,"/bin/cat",denied],
+                                  cwd=base,env={"PATH":str(self.bin)},capture_output=True)
+            assert result.returncode and not result.stdout and b"permitted" in result.stderr,result
         print("no Python child or runtime library access, no network, bin links",dependencies.splitlines()[1:])
 
     def __call__(self,home,env,argv,write=False,stdin=None):
         profile=self.profile
+        if home.name.startswith("report parity "):
+            # Only the synthetic Git corpus contains .py blobs as input data.
+            profile+=f'(allow file-read* (subpath {json.dumps(str(home/"repo"))}))'
+            profile+=f'(deny process-exec (subpath {json.dumps(str(home/"repo"))}))'
+        if argv[0]=="observer-scan":
+            for tree in [".omp/agent/sessions",".claude/projects"]:
+                profile+=f'(deny file-read-data (regex #"{home}/{tree}/.*/.*[.]jsonl$"))'
         if write:
             profile+=f'(allow file-write* (subpath {json.dumps(str(home))}))'
         return subprocess.run(["/usr/bin/sandbox-exec","-p",profile,self.bin/argv[0],*argv[1:]],
@@ -381,10 +394,118 @@ esac
     print("reserve comparisons 13 incl refusal, owner pagination, replacement, removal, mode and symlink")
 
 
+def telemetry_cases(runner,home,env):
+    import re
+    judge=home/"judge-tool"
+    judge.write_text('''#!/bin/sh
+""":"
+[ "$1" = judge ] && [ "$2" = --questions ] || exit 77
+printf '%s\\n' "$@" >> judge.args
+exec /bin/cat answer
+":"""
+import sys
+assert sys.argv[1:3]==["judge","--questions"]
+with open("judge.args","a") as f: print(*sys.argv[1:],sep="\\n",file=f)
+print(open("answer").read())
+''')
+    judge.chmod(0o700)
+    log=home/"judge.log"
+    drops=home/"telemetry.log"
+    calls=home/"judge.args"
+    state=home/"exported.json"
+    env=dict(env,CONDUCTOR=str(judge),JEV_LOG=str(log),CONDUCTOR_OTEL_LOG=str(drops),
+             OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="invalid")
+    compare(home,env,runner,["jev-ask","--questions","missing"])
+    for run in [reference,lambda h,e,c:runner(h,e,c,True)]:
+        results=[]
+        for path in (log,drops,calls,state,home/"exported.json.lock"):
+            path.unlink(missing_ok=True)
+        for answer in ['{"answers":{"q":{"confidence":0.8}},"usage":{"input_tokens":12},"_latency_s":0.08}',
+                       "broken","[]",'{"answers":{},"_latency_s":1}']:
+            (home/"answer").write_text(answer)
+            args=["jev-ask","--questions",'{"q":"tôi"}',"--item","42","--purpose","fixture","--state","{}","--timeout","2"]
+            p=run(home,env,args)
+            assert log.is_file() and drops.is_file(),p
+            entry=json.loads(log.read_text().splitlines()[-1])
+            assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0000",entry.pop("ts")),entry
+            if "error" in entry: assert entry.pop("latency_s")>=0
+            results.append((p.returncode,p.stdout,p.stderr,entry,calls.read_text(),drops.read_text().splitlines()[-1][24:]))
+        inputs=home/"telemetry-input"
+        fixture.write(home/"fixture-result.json",{"duration_s":0.25,"model":"synthetic"})
+        for payload in ["",'{"event_type":"verdict"}\nbad\n{"harness":"omp"}\n',
+                        '{"role":"review","duration_s":1.5}\n', '{"run_id":"collision"}\n']:
+            inputs.write_text(payload)
+            args=["ledger-span","--ledger",str(inputs),"--results","fixture-*.json" if "review" in payload else "absent",
+                  "--endpoint","invalid","--state",str(state)]
+            p=run(home,env,args)
+            assert p.returncode==0,p
+            results.append((p.returncode,p.stdout,p.stderr,state.read_bytes(),state.stat().st_mode,
+                            (home/"exported.json.lock").stat().st_mode,len(drops.read_text().splitlines())))
+        if run==reference: baseline=results
+        else:
+            for i,(a,b) in enumerate(zip(baseline,results)): assert a==b,(i,a,b)
+    print("Jev comparisons 5, ledger-span comparisons 4 (disabled endpoint)")
+
+
+def scan_cases(runner, home):
+    import time
+    root = home/"observation"
+    root.mkdir()
+    env = dict(HOME=str(root), COLUMNS="160", ORCA_LEDGER=str(root/"records"),
+               CONDUCTOR_OBSERVER_SEEN=str(root/"journal"))
+    now = (time.time_ns()//1_000_000_000-60)*1_000_000_000
+    run = lambda i: f"aaaaaaaa-bbbb-4ccc-8ddd-{i:012d}"
+    omp = root/".omp/agent/sessions"
+    claude = root/".claude/projects"
+    (root/".orca/bots/example").mkdir(parents=True)
+    for index, parent, ts in [
+        (5,omp/"-.orca-bots-example",now),
+        (2,omp/"-clients-x",now+123456789),
+        (4,claude/"-work-a",now),
+        (4,omp/"-clients-x",now-1),
+        (6,omp/"-tmp-new",now),
+        (1,omp/"-tmp-new",now),
+        (3,claude/"-work-a",now),
+        (7,claude/"other",now-86400000000000),
+        (8,claude/"other",now+86400000000000),
+        (9,claude/"other",now),
+    ]:
+        parent.mkdir(parents=True,exist_ok=True)
+        p=parent/(("date_" if parent.parent==omp else "")+run(index)+".jsonl")
+        p.write_bytes(b"invalid transcript data\xff")
+        os.utime(p,ns=(ts,ts))
+    (claude/"other"/(run(10)+".jsonl")).symlink_to(p)
+    (claude/"other"/(run(11).upper()+".jsonl")).touch()
+    (claude/"other"/(run(12)+".jsonl")).mkdir()
+    (root/"journal").write_text(json.dumps(dict(bot="listed",start_ns=1,run_id=run(1)))+"\nnot JSON\n")
+    placement=dict(dispatch_event="dispatch",event_type="update",worktree_created=True,
+                   worktree_path="/tmp/new",bot="worker")
+    rows=[dict(run_id=run(3)),dict(run_id=run(2),event_type="verdict"),placement]
+    def set_ledger():
+        (root/"records").write_text("".join(json.dumps(r)+"\n" for r in rows))
+    set_ledger()
+    base=["observer-scan"]
+    args=base+["--bot-root","work=/work/a","--bot-root=operator=/clients/x"]
+    result=compare(root,env,runner,args)
+    records=[json.loads(line) for line in result.stdout.splitlines()]
+    assert [r["run_id"] for r in records]==[run(i) for i in (2,4,5,6,9)]
+    assert [r["bot"] for r in records]==["operator","work","example","worker","unknown"]
+    rows.append(placement)
+    set_ledger()
+    for extra in [[],["--bot-root","work=/work/a","--bot-root","rival=/work-a"],
+                  ["--bot-root","a=/tmp/new","--bot-root","b=/tmp/new"],
+                  ["--bot-root","bad"],["--bot-root","x=relative"],["--bot-root","!bad=/root"],
+                  ["--omp-sessions",str(omp),"--claude-projects","absent"],
+                  ["--seen","."],["--ledger","."]]:
+        compare(root,env,runner,base+extra)
+    print("observer-scan comparisons 10, metadata only, ownership, collisions, journal and ledger exclusions")
+
+
 def exercise(runner,home):
     env=fixture.setup(home)
     env["COLUMNS"]="160"
     for name in COMMANDS:
+        compare(home,dict(env,COLUMNS="80"),runner,[name,"--help"])
         for args in [["--help"],["--fixture-invalid-option"]]:
             compare(home,env,runner,[name,*args])
     for args in [[],["--json"],["--j"]]: compare(home,env,runner,["policy-check",*args])
@@ -397,6 +518,8 @@ def exercise(runner,home):
     pick_cases(runner,home,env)
     ledger_cases(runner,home,env)
     reserve_cases(runner,home,env)
+    telemetry_cases(runner,home,env)
+    scan_cases(runner,home)
     expected=json.loads((fixture.HERE/"expected.json").read_text())
     hits=0
     for label,row in expected.items():
@@ -406,6 +529,15 @@ def exercise(runner,home):
         hits+=1
     print("frozen report observations",hits)
     assert hits==13
+    for bad in ['{"x":','{"x": 1','{}{}','[1,]','[1 2]','{"đ" 3}', '"abc', '{"x":false,}', '[\n 1 2]']:
+        (home/"syntax.json").write_text(bad)
+        compare(home,env,runner,["report-check","syntax.json","task.yaml"])
+    print("malformed JSON diagnostics",9)
+    for bad in [b"\xff", b"\xc2", b"\xe1\x81", b"\xe1\x81.", b"\xed\xa0\x80",
+                b"\xf0\x90\x90.", b"\xf4\xbb", b"\x80"]:
+        (home/"encoding.json").write_bytes(b'{"x":"' + bad)
+        compare(home,env,runner,["report-check","encoding.json","task.yaml"])
+    print("malformed UTF-8 diagnostics 8")
     git_cases.exercise(None,runner)
 
 

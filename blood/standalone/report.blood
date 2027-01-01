@@ -153,7 +153,12 @@ fn report(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Process } 
     }
     try {
         let worker = read_json(pos[0])?
-        let spec = yaml_parse(read(pos[1])?)?
+        let raw_spec = read(pos[1])?
+        // v9 lets YAML parse exceptions escape. Keep status 1 and stderr
+        // distinct from file and JSON errors, without imitating a Python stack.
+        let spec = try { yaml_parse(raw_spec)? } catch {
+            Problem { message } => return Reply { code:1,err:"report-check: ${pos[1]}: $message\n" }
+        }
         report_check(worker,spec,root,base)
     } catch {
         Problem { message } => {

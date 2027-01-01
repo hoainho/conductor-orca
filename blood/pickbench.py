@@ -38,6 +38,8 @@ def main(candidate, count=201, native=False, public=False, case="pick"):
     a,b = map(distribution, samples)
     result = dict(launch="public" if public else "native" if native else "compatibility", pairs=count, warmups=6, v9=a, candidate=b,
                   library_sha256=hashlib.sha256((candidate / "conductor_orca/_native.abi3.so").read_bytes()).hexdigest())
+    command={"pick":"pick","alert-stub":"quota-alert","report":"report-check"}[case]
+    result["executable_sha256"]=hashlib.sha256((candidate / "native-bin" / command).read_bytes()).hexdigest()
     if case != "pick":
         result["case"] = case
     boot = {"p50": [], "p95": []}

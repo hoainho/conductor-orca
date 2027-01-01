@@ -1,0 +1,73 @@
+namespace conductor
+
+// Primary sessions are identified solely by directory entries and metadata.
+// Do not open the transcript, even for an unknown owner.
+struct Session { harness:str, bot:str, ns:i64 }
+struct Inventory { ids: Vec<str>, rows:Map<str,Session> }
+struct BotRoots { paths:Vec<str>, bots:Map<str,str> }
+fn owner_token(s:str) -> bool needs { Codec } {
+    matches("^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\\z",s)
+}
+fn put_root(mut roots:BotRoots, path:str, owner:str) {
+    if !roots.bots.contains(path) { roots.paths.push(path.clone()) }
+    roots.bots.insert(path.clone(),owner.clone())
+}
+fn cwd_keys(path:str, home:str, harness:str) -> Vec<str> {
+    if harness == "claude" {
+        let result = ""
+        for ch in path.chars() {
+            let u:u32=ch
+            if (u>=97 && u<=122) || (u>=65 && u<=90) || (u>=48 && u<=57) || u==45 {
+                std.text.push_char(mut result,ch)
+            } else { result.push("-") }
+        }
+        return [result]
+    }
+    let keys:Vec<str> = [path.replace("/","-")]
+    if path.starts_with("$home/") { keys.push(after(path,home.len()).replace("/","-")) }
+    if path==home { keys.push("-.") }
+    keys
+}
+fn inventory_owners(roots:BotRoots, home:str, harness:str) -> Map<str,str> {
+    let owners=Map.new<str,str>()
+    for path in roots.paths {
+        let bot=roots.bots.lookup(path) ?? "unknown"
+        for key in cwd_keys(path,home,harness) {
+            if (owners.lookup(key) ?? bot.clone())!=bot { owners.insert(key.clone(),"unknown") }
+            else { owners.insert(key.clone(),bot.clone()) }
+        }
+    }
+    owners
+}
+fn inventory_entries(path:str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
+    try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => [] }
+}
+fn discover_sessions(mut seen:Inventory, harness:str, root:str, owners:Map<str,str>, end:i64) needs { std.sys.Fs,Codec } fails { Problem } {
+    let uuid = Codec.compile("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\\z")
+    defer Codec.close_re(uuid)
+    for folder in inventory_entries(root) {
+        let dir="$root/${folder.name}"
+        if !kind_of(dir,.Dir) { continue }
+        let bot=owners.lookup(folder.name) ?? "unknown"
+        for file in inventory_entries(dir) {
+            if !file.name.ends_with(".jsonl") { continue }
+            let id=piece(file.name,0,file.name.len()-6)
+            if harness=="omp" {
+                let parts=id.split("_")
+                id=parts[parts.len()-1].clone()
+            }
+            if !has(uuid,id) { continue }
+            let path="$dir/${file.name}"
+            let meta=try { std.sys.Fs.lstat(path)? } catch {
+                std.sys.IoError { kind:.NotFound,.. } => continue,
+                std.sys.IoError { .. } => fail Problem { message:"[Errno 13] Permission denied: ${repr(path)}" }
+            }
+            let ns=meta.modified.ns
+            if meta.kind!=.File || ns<end-86400000000000 || ns>=end { continue }
+            if seen.rows.lookup(id) is .Some(prior) {
+                if prior.ns>=ns { continue }
+            } else { seen.ids.push(id.clone()) }
+            seen.rows.insert(id,Session { harness:harness.clone(),bot:bot.clone(),ns })
+        }
+    }
+}

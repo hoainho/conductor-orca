@@ -1,0 +1,17 @@
+namespace limits
+
+// Git -z permits non-UTF-8 names. CPython's surrogateescape can carry
+// these through a Unicode API. Blood str has no corresponding value.
+pub fn main() {
+    provide { std.sys.Host } {
+        let raw: Vec<u8> = [97,255,98]
+        try {
+            let path = std.text.from_utf8_slice(raw)?
+            std.sys.Stdio.eprintln("path: $path")
+        } catch { std.Malformed { at } => std.sys.Stdio.eprintln("path rejected at byte $at") }
+        try {
+            let v = std.json.Value.parse("\"\\udcff\"")?
+            std.sys.Stdio.eprintln("JSON: ${v.encode()}")
+        } catch { std.json.Bad { at,.. } => std.sys.Stdio.eprintln("JSON rejected at byte $at") }
+    }
+}

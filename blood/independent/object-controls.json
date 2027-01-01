@@ -1,0 +1,225 @@
+{
+  "v9": {
+    "before": {
+      "loose": 394,
+      "packs": 0
+    },
+    "after": {
+      "loose": 394,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "plus-extension": {
+    "before": {
+      "loose": 395,
+      "packs": 0
+    },
+    "after": {
+      "loose": 395,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "plus-mixed": {
+    "before": {
+      "loose": 395,
+      "packs": 0
+    },
+    "after": {
+      "loose": 395,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "plus-independent": {
+    "before": {
+      "loose": 395,
+      "packs": 0
+    },
+    "after": {
+      "loose": 395,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "without-executables": {
+    "before": {
+      "loose": 376,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "without-extension-either": {
+    "before": {
+      "loose": 375,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "v9-plus-inert-glue": {
+    "before": {
+      "loose": 395,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "restored-bin": {
+    "before": {
+      "loose": 398,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "restored-hooks": {
+    "before": {
+      "loose": 398,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "restored-conductor_orca": {
+    "before": {
+      "loose": 394,
+      "packs": 0
+    },
+    "after": {
+      "loose": 394,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "added-native-bin": {
+    "before": {
+      "loose": 397,
+      "packs": 0
+    },
+    "after": {
+      "loose": 397,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "added-bin": {
+    "before": {
+      "loose": 374,
+      "packs": 0
+    },
+    "after": {
+      "loose": 374,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  },
+  "added-conductor_orca": {
+    "before": {
+      "loose": 379,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "added-hooks": {
+    "before": {
+      "loose": 379,
+      "packs": 0
+    },
+    "after": {
+      "loose": 0,
+      "packs": 1
+    },
+    "git_children": [
+      "maintenance",
+      "repack",
+      "pack-objects",
+      "pack-objects",
+      "multi-pack-index"
+    ]
+  },
+  "v9-glue-only-restored": {
+    "before": {
+      "loose": 379,
+      "packs": 0
+    },
+    "after": {
+      "loose": 379,
+      "packs": 0
+    },
+    "git_children": [
+      "maintenance"
+    ]
+  }
+}

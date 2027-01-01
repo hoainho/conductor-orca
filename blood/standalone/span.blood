@@ -1,0 +1,179 @@
+namespace conductor
+
+struct Source { name:str, row:std.json.Value }
+struct Export {
+    path:str, sent:Vec<str>, exported:u64 = 0, skipped:u64 = 0, failed:u64 = 0,
+    unsaved:u64 = 0, logged:bool = false
+}
+fn progress(state: Export,error: str) -> Reply {
+    let raw = object(["exported","${state.exported}","skipped","${state.skipped}","failed","${state.failed}",
+        "state",q(state.path),"state_saved",std.json.encode(error == ""),"unsaved","${state.unsaved}","error",nullable(error)])
+    Reply { code:if error == "" { 0 } else { 2 },out:"${compact(parsed(raw))}\n" }
+}
+fn checkpoint(mut state: Export) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = state.path.clone()
+    let (pid,nonce) = std.sys.Fs.temp_seed(file)
+    let tmp = "$file.$pid-$nonce.tmp"
+    let raw = object(["version","1","sent",std.json.encode(unique_sorted(state.sent))])
+    exclusive(tmp,"${pretty(raw,2)}\n",438)?
+    try { std.sys.Fs.rename(tmp,file)? }
+    catch { std.sys.IoError { kind,path } => { remove_created(tmp)?; fail std.sys.IoError { kind,path } } }
+    state.unsaved = 0
+}
+fn file_matches(pattern: str) -> Vec<str> needs { Codec,std.sys.Fs } {
+    let dirs: Vec<str> = [if pattern.starts_with("/") { "/" } else { "" }]
+    for part in pattern.split("/") {
+        if part == "" { continue }
+        let next = Vec.new<str>()
+        for dir in dirs {
+            let prefix = if dir == "" || dir == "/" { dir.clone() } else { "$dir/" }
+            if part.contains("*") || part.contains("?") || part.contains("[") {
+                let root = if dir == "" { "." } else { dir.clone() }
+                let files = try { std.sys.Fs.list(root)? } catch { std.sys.IoError { .. } => continue }
+                for f in files {
+                    if f.name.starts_with(".") && !part.starts_with(".") { continue }
+                    if route_match(part,f.name) { next.push("$prefix${f.name}") }
+                }
+            } else { next.push("$prefix$part") }
+        }
+        dirs = next
+    }
+    dirs.sort()
+    dirs
+}
+fn span_sources(ledger: str, glob: str) -> Vec<Source> needs { Codec,std.sys.Fs } fails { Problem } {
+    let out = Vec.new<Source>()
+    if kind_of(ledger,.File) {
+        let number = 0u64
+        for line in read(ledger)?.split("\n") {
+            number += 1
+            let row = parsed(line)
+            if row.is_object() { out.push(Source { name:"$ledger:$number",row }) }
+        }
+    }
+    for file in file_matches(glob) {
+        let row = try { read_json(file)? } catch { Problem { .. } => continue }
+        if row.is_object() { out.push(Source { name:file.clone(),row }) }
+    }
+    out
+}
+fn fallback(v: std.json.Value, fields: Vec<str>) -> std.json.Value {
+    let last = std.json.Value.Null
+    for k in fields {
+        last = val(v,k)
+        if yes(last) || num(last) != 0.0 || text(last) != "" || last.len() > 0 { break }
+    }
+    last
+}
+fn numeric(v: std.json.Value) -> str { if v.is_number() { v.encode() } else { "null" } }
+fn ledger_attrs(row: std.json.Value) -> std.json.Value {
+    let usage = val(row,"usage")
+    let models = fallback(row,["resolved_models","models"])
+    let model = if models.is_array() && models.len() > 0 { elem(models,0) } else { val(row,"model") }
+    parsed(object(["conductor.ledger.id",fallback(row,["id","task_id","run_id"]).encode(),
+        "conductor.ledger.role",val(row,"role").encode(),"conductor.ledger.status",fallback(row,["status","outcome"]).encode(),
+        "gen_ai.request.model",model.encode(),"gen_ai.provider.name",fallback(row,["provider_slot","provider"]).encode(),
+        "gen_ai.usage.input_tokens",numeric(fallback(usage,["input","input_tokens"])),
+        "gen_ai.usage.output_tokens",numeric(fallback(usage,["output","output_tokens"])),
+        "conductor.requests",numeric(val(row,"requests")),"conductor.duration_s",numeric(fallback(row,["duration_s","latency_s"])),
+        "conductor.cost_api_equiv_usd",numeric(val(row,"cost_api_equiv_usd")),
+        "conductor.exit_code",numeric(val(row,"exit")),"conductor.stop_reason",fallback(row,["stopReason","stop_reason"]).encode()]))
+}
+fn run_attrs(row: std.json.Value) -> std.json.Value {
+    let data = Vec.new<str>()
+    for binding in ["conductor.ledger.id:run_id","conductor.bot:bot","conductor.item:item","conductor.task:task",
+            "conductor.dispatch:dispatch","conductor.harness:harness","conductor.account:account","conductor.ledger.role:role",
+            "conductor.ledger.status:run_status","conductor.duration_s:duration_s","conductor.exit_code:exit","conductor.retry_of:retry_of",
+            "conductor.virtual_day:virtual_day","conductor.route_switches:route_switches","attempt:attempt","gen_ai.request.model:model_requested",
+            "gen_ai.response.model:model_actual","gen_ai.provider.name:provider"] {
+        let pair = binding.split(":")
+        data.push(pair[0].clone())
+        if pair[1] == "model_actual" || pair[1] == "provider" { data.push(nullable(field(row,pair[1]))) }
+        else { data.push(val(row,pair[1]).encode()) }
+    }
+    let tokens = val(row,"tokens")
+    for binding in ["input_tokens:input","output_tokens:output","cache_read.input_tokens:cache_read","cache_creation.input_tokens:cache_write"] {
+        let pair = binding.split(":")
+        data.push("gen_ai.usage.${pair[0]}")
+        data.push(val(tokens,pair[1]).encode())
+    }
+    if type_name(tokens) == "int" { data.push("omp.gen_ai.usage.total_tokens"); data.push(tokens.encode()) }
+    parsed(object(data))
+}
+fn export_one(source: Source, profile: str, url: str, mut state: Export) needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Net,std.os.Libc } {
+    let row = source.row.clone()
+    if event_kind(row) != "run" { state.skipped += 1; return }
+    let run = row.get_view("harness").is_some()
+    if run {
+        if !validate(row,ledger_line_schema()).is_empty() { state.failed += 1; return }
+        if field(row,"run_status") == "unknown" { state.skipped += 1; return }
+    }
+    let bytes = if run { "observer-run\x00${field(row,"run_id")}" } else { "${source.name}\x00${canonical_json(row)}" }
+    let digest = std.crypto.sha256(bytes)
+    let key = std.enc.hex_32(digest)
+    if state.sent.contains(key) { state.skipped += 1; return }
+    let prefix = std.bytes.Bytes.new()
+    prefix.push_str("span")
+    prefix.push_bytes(digest)
+    let id = std.crypto.sha256(prefix)
+    let company = if run { field(row,"company") } else if profile != "" { profile.clone() } else { field(row,"profile") }
+    if company == "" { company = setting("CONDUCTOR_PROFILE","personal") }
+    let end = if run { val(row,"end_ns").as_i64() ?? 0 } else { std.time.wall_ns() }
+    let latency = num(fallback(row,["duration_s","latency_s"]))
+    let start = if run { val(row,"start_ns").as_i64() ?? 0 } else { end-std.f64.clamp(latency*1e9,0.0,end.to_f64()).to_i64() }
+    let status = field(row,"status")
+    let error = if run { field(row,"run_status") != "succeeded" }
+        else { field(row,"error") != "" || yes(val(row,"error")) || status == "failed" || status == "error" }
+    let span = Span { name:"conductor.ledger",profile:company,start,end,error,attrs:if run { run_attrs(row) } else { ledger_attrs(row) } }
+    let body = payload(span,digest[..16],id[..8])
+    let why = try { post_span(url,body)?; "" }
+            catch { Problem { message } => message, std.sys.IoError { .. } => "<urlopen error [Errno 61] Connection refused>" }
+    if why != "" {
+        state.failed += 1
+        if !state.logged { let _ = log_drop(why); state.logged = true }
+        return
+    }
+    state.sent.push(key)
+    state.exported += 1
+    state.unsaved += 1
+}
+fn with_default(c: Cli, key: str, other: str) -> str { if c.opts.contains(key) { opt(c,key) } else { other.clone() } }
+fn span_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Net,std.os.Libc } {
+    let c = parse_cli("ledger-span",args,[],[],["--ledger","--results","--state","--profile","--endpoint"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let root = "${home_dir()}/.conductor"
+    let file = with_default(c,"--state","$root/ledger-span-state.json")
+    let ledger = with_default(c,"--ledger","$root/orca-ledger.jsonl")
+    let pattern = with_default(c,"--results","$root/ledger/*/result.json")
+    let url = with_default(c,"--endpoint",endpoint())
+    let state = Export { path:file.clone(),sent:[] }
+    let stage = "lock"
+    try {
+        std.sys.Fs.make_dir_all(parent_dir(absolute(file)))?
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str("$file.lock"),.ReadWriteCreate,438)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let attempts = 0u64
+        loop {
+            let acquired = try { std.sys.Fs.lock(fd,.ExclusiveNonBlocking)?; true }
+                           catch { std.sys.IoError { .. } => false }
+            if acquired { break }
+            if attempts >= 600 { return progress(state,"lock: another ledger-span exporter holds $file.lock") }
+            std.time.sleep(std.time.millis(50))
+            attempts += 1
+        }
+        let prior = try { read_json(file)? } catch { Problem { .. } => std.json.Value.Null }
+        state.sent = unique_sorted(strings(val(prior,"sent")))
+        stage = "checkpoint not writable"
+        checkpoint(mut state)?
+        stage = "checkpoint write failed after accepted spans"
+        for source in span_sources(ledger,pattern)? {
+            export_one(source,opt(c,"--profile"),url,mut state)
+            if state.unsaved >= 20 { checkpoint(mut state)? }
+        }
+        if state.unsaved > 0 { checkpoint(mut state)? }
+        progress(state,"")
+    } catch {
+        std.sys.IoError { path,.. } => progress(state,"$stage: [Errno 13] Permission denied: ${repr(path)}"),
+        Problem { message } => progress(state,message)
+    }
+}

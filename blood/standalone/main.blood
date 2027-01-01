@@ -8,8 +8,11 @@ pub fn main() {
         let result = match program {
             "report-check" => report(args),
             "policy-check" => policy_cli(args),
+            "ledger-span" => span_cli(args),
+            "jev-ask" => judge_cli(args),
             "reserve-override" => override_cli(args),
             "ledger-append" => ledger_cli(args),
+            "observer-scan" => scan_cli(args),
             "pick" => pick_cli(args),
             "quota-alert" => alert_cli(args),
             "install-pre-push" => hook_cli(args),
