@@ -9,6 +9,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
     let seen=Map.new<str,str>()
     let trees:Vec<str>=[project.clone()]
     let checked=false
+    let launches=Map.new<str,std.json.Value>()
     for n in sweep_names(d)? {
         if !sources.contains(n) { work.private_files+=1;continue }
         let raw=if n=="orca-ledger.jsonl" { history_read(d)? } else {
@@ -25,21 +26,30 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
             let scope=IndexIntent {}
             let identity=""
             if n=="orca-ledger.jsonl" {
-                if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
+                let member=true
+                if marker(v)=="result" {
+                    // Older writers omitted worktree_path. Resolve the preceding
+                    // launch, never a note, a verdict or a path-wide permission.
+                    member=false
+                    if launches.lookup(dispatch_key(v)) is .Some(launch) {
+                        member=!launch.is_null() && launch_fields_match(launch,v)
+                    }
+                } else if !val(v,"worktree_path").is_null() {
                     let tree=field(v,"worktree_path")
                     if tree!=project && !checked { trees=history_trees(project);checked=true }
-                    if !trees.contains(tree) {
-                        let record=install_hash(canonical_json(v))
-                        let key=install_hash("$n\n$record\n${index_task(v)}")
-                        if !retained.contains(install_hash("$model\n$ws\n$key")) {
-                            work.foreign+=1;work.excluded+=1;continue
-                        }
-                    }
+                    member=trees.contains(tree) || retained.contains(history_vector_id(v,ws,model))
                 }
-                let main_row=validate(v,main_ledger_schema()).is_empty() &&
-                    (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
-                    !v.get_view("event_type").is_some() && !v.get_view("harness").is_some()
-                if ((main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v)) || (main_pin && history_plain(v)) {
+                let valid=history_protocol(v) || (main_pin && history_plain(v))
+                if opening(v) {
+                    let id=dispatch_key(v)
+                    let unique=true
+                    if launches.lookup(id) is .Some(previous) {
+                        unique=!previous.is_null() && launch_digest(previous)==launch_digest(v)
+                    }
+                    launches.insert(id,if member && valid && unique { v.clone() } else { .Null })
+                }
+                if !member { work.foreign+=1;work.excluded+=1;continue }
+                if valid {
                     let outcome=field(v,"outcome")
                     if outcome=="pending" { work.pending_tasks+=1 }
                     summary=index_domain(v,mut scope)?

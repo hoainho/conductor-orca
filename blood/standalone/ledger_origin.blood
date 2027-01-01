@@ -1,0 +1,64 @@
+namespace conductor
+
+// A dispatch ID is scoped to its profile. Repeated copies of one launch are
+// harmless. Two different launches for one ID cannot authorize a verdict.
+fn dispatch_key(v:std.json.Value) -> str {
+    array([q(field(v,"company")),q(field(v,"dispatch"))])
+}
+fn launch_digest(v:std.json.Value) -> str { install_hash(canonical_json(v)) }
+fn history_vector_id(v:std.json.Value,ws:str,model:str) -> str needs { Codec } {
+    let key=install_hash("orca-ledger.jsonl\n${launch_digest(v)}\n${index_task(v)}")
+    install_hash("$model\n$ws\n$key")
+}
+fn bind_launch(mut fields:Vec<str>,launch:std.json.Value) {
+    add_pair(mut fields,"launch_sha256",q(launch_digest(launch)))
+    if !val(launch,"worktree_path").is_null() { add_pair(mut fields,"worktree_path",val(launch,"worktree_path").encode()) }
+}
+fn launch_fields_match(launch:std.json.Value,result:std.json.Value) -> bool {
+    for key in ["item","task","bot","lineage","role","model_requested","model_launched","model_actual","provider","attempt"] {
+        if val(launch,key)!=val(result,key) { return false }
+    }
+    if !val(result,"worktree_path").is_null() && val(result,"worktree_path")!=val(launch,"worktree_path") { return false }
+    !result.get_view("launch_sha256").is_some() || field(result,"launch_sha256")==launch_digest(launch)
+}
+fn history_protocol(v:std.json.Value) -> bool needs { Codec } {
+    valid_ledger_row(v) && (validate(v,ledger_line_schema()).is_empty() ||
+        (!v.get_view("event_type").is_some() && !v.get_view("harness").is_some() &&
+        (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) && validate(v,main_ledger_schema()).is_empty()))
+}
+// A retired location never grants authority to another event at that path.
+// Only the canonical launch already in this project's sealed generation does.
+fn launch_allowed(project:str,v:std.json.Value) -> bool needs { Codec,std.sys.Process,std.os.Libc } {
+    if !history_protocol(v) { return false }
+    let tree=field(v,"worktree_path")
+    if val(v,"worktree_path").is_null() || tree==project || history_trees(project).contains(tree) { return true }
+    try {
+        let mark=std.os.DirFd.open_dir_nofollow("$project/.conductor-orca")?
+        defer std.os.DirFd.close_quiet(move mark)
+        let dir=sweep_private_dir(mark,".blood-index")?
+        defer std.os.DirFd.close_quiet(move dir)
+        let ws=install_hash(project)
+        let proof=source_prior(mark,dir,ws)?
+        proof.confirmed.contains(history_vector_id(v,ws,"apple-en-512-r1"))
+    } catch { Problem { .. } | std.os.Errno { .. }=>false }
+}
+// The receipt query runs outside the lock. Recheck the exact launch inside
+// append_line before deduplication or writing, including direct JSON input.
+fn result_history(path:str,key:std.json.Value,project:str) -> History needs { Codec,std.sys.Fs,std.sys.Process,std.os.Libc } fails { Problem,std.sys.IoError } {
+    let fd=std.sys.Fs.open(path,.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Shared)?
+    let buffer=std.bytes.Bytes.new()
+    while std.sys.Fs.read_some(fd,mut buffer)?>0 {
+        if project!="" && buffer.len()>16777216 { fail Problem { message:history_cap() } }
+    }
+    let h=scan_ledger(buffer,key,true)
+    upgrade_check(!h.launch.is_null(),"no gate launch for this profile and dispatch")?
+    if project!="" {
+        upgrade_check(!h.ambiguous && launch_allowed(project,h.launch),"dispatch launch is ambiguous or outside this project")?
+        if marker(h.current)=="result" {
+            upgrade_check(launch_fields_match(h.launch,h.current),"existing verdict does not match this launch")?
+        }
+    }
+    h
+}

@@ -190,6 +190,8 @@ fn history_main(mark:std.os.DirFd,project:str,active:bool) -> bool needs { std.o
         sweep_present(mark,".blood-removing")?) { return false }
     retained_main(mark,project)?
 }
+// Ledger capacity belongs to the installed project, even during loss of
+// the derived index. Main extensions and refresh retain their own gates.
 fn history_project(path:str) -> str needs { Codec,std.sys.Fs } {
     let suffix="/.conductor-orca/state/orca-ledger.jsonl"
     if !path.ends_with("/orca-ledger.jsonl") { return "" }
@@ -198,13 +200,13 @@ fn history_project(path:str) -> str needs { Codec,std.sys.Fs } {
     let project=piece(normalized,0,normalized.len()-suffix.len())
     let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return "" }
     let mark="$project/.conductor-orca"
-    if project=="" || install_real(normalized)!=normalized || !kind_of("$mark/.blood-index",.Dir) ||
+    if project=="" || install_real(normalized)!=normalized ||
         install_real("$mark/toolkit")!=root { return "" }
     project
 }
 fn history_main_writer(path:str) -> bool needs { Codec,std.sys.Fs,std.os.Libc } {
     let project=history_project(path)
-    if project=="" { return false }
+    if project=="" || !kind_of("$project/.conductor-orca/.blood-index",.Dir) { return false }
     try {
         let mark=std.os.DirFd.open_dir_nofollow("$project/.conductor-orca")?
         defer std.os.DirFd.close_quiet(move mark)

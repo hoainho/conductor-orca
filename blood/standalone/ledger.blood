@@ -88,7 +88,7 @@ fn valid_ledger_row(v: std.json.Value) -> bool needs { Codec } {
     }
     true
 }
-struct History { current:std.json.Value = .Null, launch:std.json.Value = .Null, line:u64 = 0, duplicate:bool = false, skipped:u64 = 0 }
+struct History { ambiguous:bool=false, current:std.json.Value = .Null, launch:std.json.Value = .Null, line:u64 = 0, duplicate:bool = false, skipped:u64 = 0 }
 fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool, ordinary:bool=false) -> History needs { Codec } {
     let history = History {}
     let at = 0u64
@@ -110,8 +110,11 @@ fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool, ordinary:bool=false) -
             if marker(v) != "result" { break }
         }
         if field(row,"company") == field(v,"company") && field(row,"dispatch") == field(v,"dispatch") {
-            if opening(row) { history.launch = row.clone() }
-            else if final_result(row) && valid_ledger_row(row) { history.current = row.clone(); history.line = number }
+            if opening(row) {
+                if !history.launch.is_null() && launch_digest(history.launch)!=launch_digest(row) { history.ambiguous=true }
+                history.launch = row.clone()
+            }
+            else if event_kind(row)!="note" && final_result(row) && valid_ledger_row(row) { history.current = row.clone(); history.line = number }
         }
     }
     history
@@ -132,7 +135,9 @@ fn same_result(h: History, v: std.json.Value) -> bool fails { Problem } {
     if same { fail Problem { message:"replacing a final outcome requires new evidence" } }
     false
 }
-fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) -> std.json.Value needs { std.sys.Fs, Codec, std.sys.Process } fails { std.sys.IoError, Problem } {
+fn append_line(path: str, v: std.json.Value,ordinary:bool=false) -> std.json.Value needs { std.sys.Fs, Codec, std.sys.Process } fails { std.sys.IoError, Problem } {
+    let project=history_project(path)
+    if project!="" && marker(v)=="result" { upgrade_check(kind_of(path,.File),"missing launch ledger")? }
     std.sys.Fs.make_dir_all(parent_dir(absolute(path)))?
     let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.ReadWriteCreate,438)?
     defer std.sys.Fs.close_quiet(move fd)
@@ -143,7 +148,12 @@ fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) 
     }
     let run = field(v,"run_id")
     if run != "" {
-        let h = scan_ledger(buffer,v,false,ordinary)
+        let managed=project!="" && marker(v)=="result"
+        let h = scan_ledger(buffer,v,managed,ordinary)
+        if managed {
+            upgrade_check(!h.ambiguous && !h.launch.is_null() && field(v,"launch_sha256")==launch_digest(h.launch) &&
+                launch_fields_match(h.launch,v),"dispatch launch changed; ledger unchanged")?
+        }
         if marker(v) == "result" && same_result(h,v)? { return h.current.clone() }
         if h.duplicate { fail Problem { message:"duplicate, kept existing ${event_kind(v)} event for run $run" } }
     }
@@ -155,7 +165,7 @@ fn append_line(path: str, v: std.json.Value,project:str="",ordinary:bool=false) 
     }
     std.sys.Fs.write_all(fd,entry)?
     std.sys.Fs.sync(fd,.Stable)?
-    if project!="" { let _=index_kick(project) }
+    if project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) { let _=index_kick(project) }
     v.clone()
 }
 
@@ -178,7 +188,7 @@ fn append_checked(path: str, record: std.json.Value,require:bool,legacy:bool=fal
             parsed(update_json(v,["policy_commit","null","playbook_version","null","model_roles_hash","null","flags",std.json.encode(flags)]))
         }
     }
-    append_line(path,stamped,history_project(path),ordinary && event_kind(v)!="run")?
+    append_line(path,stamped,ordinary && event_kind(v)!="run")?
 }
 fn iso_time(raw: str) -> str needs { Codec } {
     let s = raw.replace(" ","T")
@@ -232,7 +242,7 @@ fn receipt(row: std.json.Value, mut data: Vec<str>, include_active:bool) -> bool
 fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
     receipt(row,mut data,false)
 }
-fn result_record(path: str, c: Cli, mut warning: str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Random,std.sys.Clock } fails { Problem,std.sys.IoError } {
+fn result_record(path: str, c: Cli, mut warning: str) -> std.json.Value needs { Codec,std.os.Libc,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Random,std.sys.Clock } fails { Problem,std.sys.IoError } {
     let evidence = opt(c,"--evidence")
     if !matches("^(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}\\z",evidence) {
         fail Problem { message:"expected a review:, test:, or owner: evidence reference without free text" }
@@ -245,9 +255,12 @@ fn result_record(path: str, c: Cli, mut warning: str) -> std.json.Value needs { 
         pairs.push("$n")
     }
     let key = parsed(object(["company",q(opt(c,"--profile")),"dispatch",q(opt(c,"--dispatch"))]))
-    let history = scan_ledger(std.sys.Fs.read(path)?,key,true)
+    let project=history_project(path)
+    let history=result_history(path,key,project)?
     if history.skipped > 0 { warning.push("ledger: warning: skipped ${history.skipped} malformed or incomplete ledger rows\n") }
-    if history.launch.is_null() { fail Problem { message:"no gate launch for this profile and dispatch" } }
+    if project!="" {
+        bind_launch(mut pairs,history.launch)
+    }
     if same_result(history,parsed(object(pairs)))? { return history.current.clone() }
     let facts = Vec.new<str>()
     if !terminal(history.launch,mut facts) { fail Problem { message:"Orca did not confirm this dispatch has ended" } }
@@ -287,6 +300,16 @@ fn ledger_cli(args: Vec<str>) -> Reply needs { Codec,std.os.Libc,std.sys.Stdio,s
         let printed = if recording { result_record(path,c,mut warning)? }
             else {
                 let value = if c.pos[0] == "-" { parse_json(stdin_text()?)? } else { read_json(c.pos[0])? }
+                if marker(value)=="result" {
+                    let project=history_project(path)
+                    if project!="" {
+                        let h=result_history(path,value,project)?
+                        upgrade_check(launch_fields_match(h.launch,value),"verdict does not match this launch")?
+                        let origin=Vec.new<str>()
+                        bind_launch(mut origin,h.launch)
+                        value=parsed(update_json(value,origin))
+                    }
+                }
                 append_checked(path,value,true,history_main_writer(path))?
             }
         Reply { code:0, out:json_text(printed.encode()), err:warning }
