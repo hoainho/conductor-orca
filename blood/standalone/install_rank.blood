@@ -104,6 +104,19 @@ fn index_distance(noun:str,terms:Vec<str>) -> f64 needs { Codec } {
     }
     distance
 }
+// In a compound, a leading subject can be specific even if its head
+// describes a generic activity. Require two independent links to approved
+// terms in that case, never a lone shared word or an unsupported modifier.
+fn index_compound(subjects:IndexSubjects,terms:Vec<str>,weak:str) -> bool needs { Codec } {
+    if subjects.compound.len()!=2 || weak!=subjects.compound[1] { return false }
+    let links=0u64
+    for term in terms {
+        if term=="not" { continue }
+        let d=Codec.lexical_distance(subjects.compound[0],term)
+        if d>=0.0 && d<=0.95 { links+=1 }
+    }
+    links>=2
+}
 fn index_anchor(hit:str,subjects:IndexSubjects,exact:bool) -> bool needs { Codec } {
     let summary=field(parsed(hit),"summary")
     let terms=Vec.new<str>()
@@ -116,7 +129,7 @@ fn index_anchor(hit:str,subjects:IndexSubjects,exact:bool) -> bool needs { Codec
     let best=2.0
     for noun in subjects.words {
         let d=index_distance(noun,terms)
-        if d>0.95 && subjects.compound.contains(noun) { return false }
+        if d>0.95 && subjects.compound.contains(noun) && !index_compound(subjects,terms,noun) { return false }
         if d<best { best=d }
     }
     if exact { return best==0.0 }
