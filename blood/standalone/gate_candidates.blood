@@ -75,6 +75,7 @@ fn gate_rows(g:Gate,c:GChoice,a:Account) -> Vec<Account> {
     []
 }
 fn row_limit(a:Account,reserve:f64,floor:f64,trigger:f64) -> str {
+    if a.denied { return "weekly_reserve" }
     if a.used is .Some(v) && v>=trigger-1e-9 { return "window_5h" }
     if a.left<=1e-9 || (if floor<reserve { a.left<=floor+1e-9 } else if a.name=="devin" { a.left<=reserve+1e-9 } else { a.left<reserve-1e-9 }) { return "weekly_reserve" }
     ""

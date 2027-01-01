@@ -15,14 +15,18 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
         return upgrade_apply(site,c,mark,dry)?
     }
     if sub=="uninstall" {
-        if kind_of("$path/.blood-v1",.Dir) {
-            upgrade_check(install_integrity(site)?.trusted,"keep all files; finish the original upgrade or rollback before uninstall")?
-        }
-        return remove_install(site)?
+        if !kind_of(path,.Dir) { return remove_install(site,false)? }
+        let mark=std.os.DirFd.open_dir_nofollow(path)?
+        defer std.os.DirFd.close_quiet(move mark)
+        return remove_install(site,removal_begin(site,mark)?)?
     }
     if status {
-        let result=index_install(site,true,true,opt(c,"--recall"))?
         let integrity=install_integrity(site)?
+        if c.opts.contains("--recall") { upgrade_check(integrity.trusted,"Untrusted project. Verify the installed checkout before requesting evidence.")? }
+        let result=index_install(site,true,true,opt(c,"--recall"))?
+        if field(parsed(result),"server_check")=="selected_only" {
+            return index_selected_reply(site,result,kind_of("$path/.blood-v1",.Dir))
+        }
         let ok=integrity.trusted && num(val(parsed(result),"pending"))==0.0
         return ops_status(site,result,ok,kind_of("$path/.blood-v1",.Dir))
     }
@@ -55,10 +59,13 @@ fn manage_locks(site:Installation,c:Cli,sub:str,state:std.os.DirFd,idx:u64) -> R
     if idx==files.len() { return manage_operation(site,c,sub)? }
     let n=files[idx].clone()
     if !sweep_present(state,n)? { return manage_locks(site,c,sub,state,idx+1)? }
-    let _=upgrade_stat(state,n,32768)?
+    let before=upgrade_metadata(state,n,32768)?
     let f=state.open_at_bytes(n,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
     defer std.os.close_quiet(move f)
     try { std.os.flock(f,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail Problem { message:"active state writer; stop jobs and retry" } }
+    let locked=sweep_stamp_key(f.fstat()?)
+    upgrade_check(locked==sweep_stamp_key(before) && locked==sweep_stamp_key(upgrade_metadata(state,n,32768)?),
+        "state file changed while locking: $n")?
     manage_locks(site,c,sub,state,idx+1)?
 }
 fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
@@ -71,7 +78,9 @@ fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std
         let _=upgrade_stat(project,".conductor-orca",16384)?
         let mark=project.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move mark)
+        removal_guard(mark,sub)?
         if sweep_present(mark,"state")? {
+            let _=upgrade_stat(mark,"state",16384)?
             let state=mark.open_dir_at_nofollow("state")?
             defer std.os.DirFd.close_quiet(move state)
             return manage_locks(site,c,sub,state,0)?

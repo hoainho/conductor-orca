@@ -95,6 +95,12 @@ fn dispatch_approval(d:Dispatch,raw:str) -> std.json.Value needs { Codec,std.sys
     }
     if exact!="" && body.trim()!=exact { fail DecisionError { message:"owner launch comment must be exactly: $exact" } }
     if exact=="" && body.trim().starts_with("approve-exact-dispatch ") { fail DecisionError { message:"an exact launch comment cannot authorize an ordinary route" } }
+    if exact=="" && repair_count(d.task)?<=3 {
+        let issued=val(r,"issued_at").as_i64() ?? 0
+        let expiry=val(r,"expires_at").as_i64() ?? 0
+        if issued<=0 || issued>=expiry { fail DecisionError { message:"invalid owner receipt lifetime" } }
+        route_assent(route_terms(d.task,binding,sel,expiry-issued),event,std.time.wall_ns()/1000000)?
+    }
     let repair=decision_repair(d.root,binding,d.task,sel,d.rules,body,val(event,"at"))?
     for k in keys(repair) {
         if val(repair,k)!=val(r,k) || type_name(val(repair,k))!=type_name(val(r,k)) { fail DecisionError { message:"repair approval binding changed; record a fresh owner decision" } }

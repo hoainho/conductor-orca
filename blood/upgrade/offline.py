@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from standalone_build import COMMANDS
+from integrate import COMMANDS, assemble, compare
 
 
 def check(kit, root):
@@ -40,5 +40,11 @@ def check(kit, root):
 if __name__ == "__main__":
     if not __debug__:
         sys.exit("Run without -O to enable package assertions")
+    if len(sys.argv) != 3:
+        sys.exit("Usage: offline.py PACKAGE COMPILER_ARCHIVE (run from the clean source clone)")
+    kit = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory(prefix="cb-rebuild-") as stage:
+        compare(kit, assemble(Path(sys.argv[2]).resolve(), Path(stage)))
+    print("Package matches the clean source rebuild")
     with tempfile.TemporaryDirectory(prefix="cb-offline-") as directory:
-        check(Path(sys.argv[1]).resolve(), Path(directory))
+        check(kit, Path(directory))

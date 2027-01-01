@@ -1,0 +1,84 @@
+namespace conductor
+
+// Old removals left .blood-v1 behind without recording intent. An atomic
+// migration never removes the live config or leaves a pending manifest.
+fn removal_guard(mark:std.os.DirFd,sub:str) needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let active=sweep_present(mark,".blood-v1")?
+    let removing=sweep_present(mark,".blood-removing")?
+    if !active && !removing { return }
+    let inspect="Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner before retrying."
+    upgrade_check(!(active && removing),"Conflicting migration and removal markers. $inspect")?
+    let stage=if active { ".blood-v1" } else { ".blood-removing" }
+    let id=std.sys.stat_ino(upgrade_metadata(mark,stage,16384)?)
+    upgrade_check(!sweep_present(mark,".blood-retired-$id")?,"Conflicting snapshot archive. $inspect")?
+    upgrade_check(sweep_present(mark,"manifest.json")? &&
+        field(parsed(upgrade_file(mark,"manifest.json",384)?),"status")=="complete" &&
+        (removing || sweep_present(mark,"config.json")?),
+        "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. $inspect")?
+    upgrade_check(!removing || sub=="uninstall",
+        "unfinished removal; retain the backups and retry uninstall with the same checkout")?
+}
+
+// The private alternate itself is the journal. Move it without replacement
+// before the first unlink. Keep the sealed manifest until all owned leaves
+// are gone, then archive the whole alternate before deleting the manifest.
+fn removal_begin(site:Installation,mark:std.os.DirFd) -> bool needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let resume=sweep_present(mark,".blood-removing")?
+    if !resume && !sweep_present(mark,".blood-v1")? { return false }
+    let stage=if resume { ".blood-removing" } else { ".blood-v1" }
+    let alt=sweep_private_dir(mark,stage)?
+    defer std.os.DirFd.close_quiet(move alt)
+    let current=upgrade_file(mark,"manifest.json",384)?
+    let m=read_manifest(site,false)?
+    let original=upgrade_file(alt,"original",384)?
+    let cfg=config_body(val(m,"inputs"))
+    let conflict="keep all files; inspect the original upgrade and snapshot before uninstall"
+    upgrade_check(field(m,"status")=="complete" && field(val(m,"toolkit"),"root")==site.root &&
+        upgrade_file(alt,"manifest.json",384)?==original && upgrade_file(alt,"config.copy",384)?==cfg &&
+        upgrade_file(alt,"seal",384)?==install_hash("$original\n$cfg\n$current") && !upgrade_bin(alt)?,conflict)?
+    let id=std.sys.stat_ino(upgrade_metadata(mark,stage,16384)?)
+    upgrade_check(!sweep_present(mark,".blood-retired-$id")?,conflict)?
+    for tool in installed_tools() {
+        upgrade_check(upgrade_file(alt,"old-$tool",384)?==legacy_wrapper(tool),conflict)?
+    }
+    let prior=field(val(parsed(original),"toolkit"),"root")
+    let absent=false
+    for e in all_entries(m) {
+        let rel=field(e,"path")
+        let path=install_path(site.target,rel)?
+        let name=sweep_leaf(rel)
+        let owner=sweep_parent(path)?
+        defer std.os.DirFd.close_quiet(move owner)
+        let kind=field(e,"kind")
+        if kind=="dir" {
+            let mode=upgrade_stat(owner,name,16384)?
+            if rel==".conductor-orca/bin" { upgrade_check(mode==upgrade_stat(alt,"bin",16384)?,conflict)? }
+            continue
+        }
+        if kind=="symlink" {
+            let _=upgrade_stat(alt,"link-$name",40960)?
+            let target=std.sys.Fs.read_link("${site.target}/.conductor-orca/$stage/link-$name")?
+            let valid=if rel==".conductor-orca/toolkit" { target==prior } else { target==rule_path(prior,rel) }
+            upgrade_check(valid,conflict)?
+        }
+        // remove_install unlinks in reverse order. A gap before a remaining
+        // file cannot be one of its interruption points.
+        if resume && !sweep_present(owner,name)? { absent=true;continue }
+        upgrade_check(!absent,conflict)?
+        if kind=="file" { upgrade_check(upgrade_stat(owner,name,32768)?==493,conflict)? }
+        else { let _=upgrade_stat(owner,name,40960)? }
+        let have=disk_entry(path)?
+        upgrade_check(same_entry(have,e) && toolkit_owned(site,rel,have,m),conflict)?
+    }
+    if !resume {
+        upgrade_check(install_integrity(site)?.trusted,conflict)?
+        sweep_move(mark,stage,mark,".blood-removing")?
+    }
+    true
+}
+fn removal_retire(site:Installation) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let mark=sweep_parent("${site.target}/.conductor-orca/manifest.json")?
+    defer std.os.DirFd.close_quiet(move mark)
+    let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-removing",16384)?)
+    sweep_move(mark,".blood-removing",mark,".blood-retired-$id")?
+}

@@ -56,8 +56,7 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         subprocess.run(['git',*args],cwd=self.tmp,env=self.env,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     def clone(self,name,revision):
         dest=self.tmp/name
-        self.git('clone','--no-local','--no-checkout','-q','--single-branch',ROOT,dest)
-        self.git('-C',dest,'checkout','-q','--detach',revision)
+        self.git('clone','--no-local','--no-tags','-q','--revision='+revision,ROOT,dest)
         # Git may read every just-checked-out blob to resolve racy timestamps.
         # Advance the fixture's index into the next second before denying
         # Python source reads. No worktree file or release protection changes.

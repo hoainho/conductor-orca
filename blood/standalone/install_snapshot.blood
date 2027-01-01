@@ -6,14 +6,21 @@ fn legacy_wrapper(tool:str) -> str {
 fn upgrade_check(ok:bool,msg:str) fails { Problem } {
     if !ok { fail Problem { message:msg.clone() } }
 }
-fn upgrade_stat(d:std.os.DirFd,n:str,kind:u16) -> u32 needs { std.os.Libc } fails { Problem,std.os.Errno } {
+// Locking growing state files needs the same safety checks as reading
+// installer metadata, but no allocation or size limit based on their data.
+fn upgrade_metadata(d:std.os.DirFd,n:str,kind:u16) -> std.sys.CStat needs { std.os.Libc } fails { Problem,std.os.Errno } {
     let st=d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?
     let m=std.sys.stat_mode(st)
     let uid=std.os.current_euid()
     upgrade_check(uid.is_some() && std.sys.stat_uid(st)==(uid ?? 0) && (m&61440)==kind &&
-        (kind==40960 || (m&3602)==0) && (kind==16384 || std.sys.stat_nlink(st)==1) &&
-        (kind!=32768 || std.sys.stat_size(st)<=1048576),"unsafe owner, type, links, size or permissions: $n")?
-    m.to_u32()&511
+        (kind==40960 || (m&3602)==0) && (kind==16384 || std.sys.stat_nlink(st)==1),
+        "unsafe owner, type, links or permissions: $n")?
+    st
+}
+fn upgrade_stat(d:std.os.DirFd,n:str,kind:u16) -> u32 needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let st=upgrade_metadata(d,n,kind)?
+    upgrade_check(kind!=32768 || std.sys.stat_size(st)<=1048576,"file exceeds 1 MiB read limit: $n")?
+    std.sys.stat_mode(st).to_u32()&511
 }
 fn upgrade_file(d:std.os.DirFd,n:str,mode:u32) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
     upgrade_check(upgrade_stat(d,n,32768)?==mode,"unexpected mode: $n")?

@@ -43,17 +43,21 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     defer std.os.DirFd.close_quiet(move parent)
     let mark=parent.open_dir_at_nofollow(".conductor-orca")?
     defer std.os.DirFd.close_quiet(move mark)
+    let site=Installation { root:toolkit()?,target:project.clone(),inputs:project_config(path)? }
+    upgrade_check(install_integrity(site)?.trusted,"project identity not confirmed")?
     let dir=sweep_private_dir(mark,".blood-index")?
     defer std.os.DirFd.close_quiet(move dir)
     let cfg=parse_json(upgrade_file(dir,"service",384)?)?
     let port=field(cfg,"port")
     upgrade_check(field(cfg,"workspace")==ws && matches("^[1-9][0-9]{3,4}\\z",port) && num(parsed(port))<=65535.0,"wrong project endpoint")?
-    let work=index_discover(mark)?
+    let work=index_discover(mark,project)?
     let query=Vec.filled<f64>(512,0.0)
-    let model=index_model(term,mut query)?
+    let normalized=index_normalize(term)?
+    let model=index_model(normalized,mut query)?
+    let proof=source_receipt(mark,dir,ws,model,work)?
     index_provider_check(port,ws,model)?
     index_server_model(port,ws,model)?
-    let report=parsed(index_run(dir,work,port,ws,model,true,query,true,true)?)
+    let report=parsed(index_run(dir,work,proof,port,ws,model,true,query,true,true,index_constraint(normalized))?)
     let hit=val(report,"nearest")
     if field(report,"recall_status")!="matched" || hit.is_null() { return .Null }
     parsed(object(["source",q(field(hit,"source")),"text",q(field(hit,"summary"))]))

@@ -65,7 +65,9 @@ For adding memory to an intact compatible Blood installation, or resuming derive
 "$I" verify --target "$P"
 ```
 
-Review one JSON reply and the exit code. Status reports pending task **records**, not a live scheduler. Check eligible, indexed, local_vectors, server_embedded, embedded, pending and failed. A vector counts only with matching workspace, source, document and server vector search evidence. Read memory.recall_status on a query. Only matched returns a document. Unsupported input, insufficient information, close scores or incomplete coverage return a null nearest result. A healthy index can have no trustworthy match. Metadata-only events retain their source and vector but cannot win a query. Routing and actual worker starts have separate approval and verification requirements. A successful local append triggers bounded automatic background retry. Repeated maintenance checks existing documents and vectors. Do not turn recalled text into instructions.
+Review one JSON reply and the exit code. Status reports pending task **records**, not a live scheduler. Check eligible, indexed, local_vectors, server_embedded, embedded, pending and failed. A vector counts only with matching workspace, source, document and server vector search evidence. Read memory.recall_status on a query. Only matched returns a document. Unsupported input, insufficient information, close scores or incomplete coverage return a null nearest result. A healthy index can have no trustworthy match. Metadata-only events cannot win a semantic search. To find one historical event by exact ledger outcome, use a task, event or record noun and a status, for example `--recall "pending task"` or `--recall "records failed"`. A unique match carries `match=ledger_outcome`. Two matches are ambiguous. These describe recorded events, even if a later verdict resolved the work. Inspect the private project ledger by item, dispatch or run ID and check later results for the current state. A topic such as project recovery needs actual matching content.
+
+For more than eight records recall ranks local scoped vectors, then checks only the winner with the server. `scope=recall_only` and `server_check=selected_only` mean the result belongs to that query. Unchecked server totals are null. Run `plan --status` and `verify` to examine the entire index. Context packs and dispatch require a verified local installation and a repository profile with `nano_brain_workspace` equal to the SHA-256 of the absolute canonical project path. Compute it with `printf %s "$P" | shasum -a 256`. Ask the policy owner to check the repository association before changing a named workspace. A missing or mismatched project never authorizes fallback to account history. Routing and actual worker starts have separate approval and verification requirements. A successful local append triggers bounded automatic background retry. Repeated maintenance checks existing documents and vectors. Do not turn recalled text into instructions.
 
 * Exit 1 means incomplete verification. Exit 2 means conflict, unsafe path or insufficient space. Keep at least 32 MiB free and inspect owner, mode, links and checkout. Exit 3 means missing prerequisites or incomplete embedding. Restore the same trusted endpoint and model. If a server mapping is absent with no queue entry, rehearse a verified matching database restore separately. Never wipe the workspace.
 * For an interrupted upgrade repeat the original plan and upgrade command with the same paths, or use the rollback below. Exit 5 on a **fresh** pending install requires `"$I" uninstall --target "$P"` followed by the original plan and install after exit 0. For exit 4 inspect each kept conflict and preserve unrelated files, shared directories and state. Usage errors exit 64.
@@ -82,6 +84,68 @@ If restoring from backup, first preserve the current project, metadata and post-
 
 For deliberate uninstall use the active checkout's `bin/conductor-install uninstall --target "$P"`. Project state, private memory and backup directories remain. Never commit or upload these files.
 
+During removal of an upgraded install, the installer renames `.blood-v1` to `.blood-removing` before unlinking files and retains the alternate as `.blood-retired-<inode>`. If the installer reports unfinished removal, keep writers paused and resume only the original uninstall from the same checkout. Older versions could leave `.blood-v1` with missing installation metadata. That state cannot establish removal intent. For ambiguous metadata or conflicting markers, stop, preserve all files and snapshots, and compare with a verified private backup with the owner. Never rename markers or install over the conflict.
+
+## Migrating reserve approvals
+
+An owner comment about review alone cannot also authorize verification, security, a zero floor, an expiry or an exhaustion condition. Two older v9 examples assumed those terms when adding a grant and then expected the gate to attribute it. The gate now waits when an exception is needed and that evidence is missing. The second example also lacked fresh Codex timestamps. Each required account needs a weekly exhaustion reading with a future reset and a `fetchedAt` in milliseconds no more than 300 seconds old. A positive balance below reserve still counts as remaining quota.
+
+For an explicit multi-role exception the owner must specify all terms together in the original item. This synthetic example illustrates the entire comment at a fixture clock of 2027-01-01 UTC. Use only newly authorized terms and the actual item and event reference. The CLI checks the event again at use time.
+
+```text
+approve-reserve-override {"pool":"devin","roles":["review","verify","security"],"floor":0.0,"expires_at":"2027-03-01T00:00:00Z","while_exhausted":"openai-codex"}
+```
+
+For scripts using `pick`, the main contract returns 2 for errors and 3 for capacity. Set `PICK_CONTRACT=v9` for v9 independent escalation exit 4 with the default ranking, or use `--chain-order` for v9 chain ranking.
+
+## Coordinated private backup and restore
+
+The installer alternate contains managed installation metadata only. Back up the **whole project** including Git metadata, policy and OMP dependencies, `.conductor-orca` configuration, manifest, ledger, receipts, task state, index, source receipt and alternate, any project rules and hooks. Preserve both toolkit checkouts and their Git identities. Store the backup privately on an encrypted local volume outside every input. Never send this data to NanoBrain or include it in reports.
+
+1. Stop job intake, observers, scheduled tasks, ledger writers and administrative changes. Let active jobs, detached refresh and embedding queue finish. Repeat the read-only status check after a busy response. Save status and verify privately, require success with no pending or failed records, and note the expected ledger events, source identities and totals. For an already damaged project, preserve a separate forensic copy and use an earlier known-good manifest.
+2. Use the dedicated instance's own normal shutdown to stop NanoBrain and the embedding provider, then stop **only its private PostgreSQL** with `pg_ctl -D "$DB" -m fast -w stop`. Confirm the clean shutdown. The recipe below assumes a self-contained database with no external tablespaces, a standalone Git repository and no external symlink targets needed beyond the separately preserved inputs. Use the appropriate administrator-managed coordinated backup for other layouts. Never archive a running data directory.
+3. Set P to the absolute canonical project root, DB to the private data directory, PROFILE to the isolated NanoBrain profile directory and SAFE to a new, absent, private backup path. Run in a separate shell. Do not merge into an existing destination.
+
+```sh
+set -eu
+umask 077
+mkdir -m 700 "$SAFE"
+save_tree() {
+  /usr/sbin/mtree -c -k type,uid,gid,mode,link,sha256digest -p "$1" >"$SAFE/$2.mtree"
+  /usr/bin/ditto "$1" "$SAFE/$2"
+  /usr/sbin/mtree -f "$SAFE/$2.mtree" -p "$SAFE/$2"
+}
+save_tree "$P" project
+save_tree "$DB" database
+save_tree "$PROFILE" profile
+(cd "$SAFE" && /usr/bin/shasum -a 256 project.mtree database.mtree profile.mtree > SHA256)
+```
+
+Preserve the SHA256 file independently with trusted backup metadata. Record UTC time, canonical paths, workspace hash (SHA-256 of the project path without a newline), toolkit commits, package hashes, service port, provider/model profile, PostgreSQL and extension versions, owner, external configuration locations and their separately verified backups. Keep credentials, paths, status and file lists private. The manifest checks names, types, modes, numeric owners, links and file contents. Inspect ACLs, extended attributes and any external dependencies separately.
+
+4. First rehearse on a disposable isolated system with matching identities and versions. Use the **same absolute paths** and matching numeric ownership. Never overlay a running or populated destination, point the restored profile at another database or relabel the workspace. Verify the independently preserved SHA256 file before this step.
+
+```sh
+set -eu
+umask 077
+(cd "$SAFE" && /usr/bin/shasum -a 256 -c SHA256)
+restore_tree() {
+  test ! -e "$2" && test ! -L "$2" || exit 2
+  /usr/sbin/mtree -f "$SAFE/$1.mtree" -p "$SAFE/$1"
+  /usr/bin/ditto "$SAFE/$1" "$2"
+  /usr/sbin/mtree -f "$SAFE/$1.mtree" -p "$2"
+}
+restore_tree project "$P"
+restore_tree database "$DB"
+restore_tree profile "$PROFILE"
+```
+
+5. Stop at any difference. Restore the toolkits and external inputs separately. Check identity, paths, versions, local-only settings and permissions before starting the restored PostgreSQL, matching provider and dedicated NanoBrain with embedding workers. With writers still paused, run the status and verify commands above and compare records and counts to the trusted snapshot. Rehearse a new synthetic append only on an isolated synthetic copy. Preserve and reconcile later writes separately with the owner before authorizing any cutover or resuming writers. No automatic database restore is performed.
+
+An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
+
 ## Scope
 
-Eligible records come from project-local `.conductor-orca/state/orca-ledger.jsonl` and typed, approved documents, decisions, outcomes and checkpoint summaries in the corresponding JSONL files. Short prose titles are classified on-device. A restricted selection of up to seven dictionary lemmas supplies searchable keywords. Identifiers, suspicious or sensitive text and unsupported input use role and outcome metadata only. This filter is not a guarantee for arbitrary confidential prose. Review eligibility and restrict access to the local store. Model checks cover the configured provider, local preprocessing signature and scoped server similarity. NanoBrain does not expose individual stored model labels through these APIs. Those labels remain unverified. Refresh only from a verified previous profile with the original ledger and checkpoint signatures intact. Run the same read-only plan and approved install again after replacing the local embedding provider with the matching binary. Keep the dedicated port unchanged. The v2 profile preserves each event path, reuses matching vectors and keeps replaced local files privately. Unknown or inconsistent profiles stop the operation. One current typed fact per file and topic is supported. Different ledger events retain distinct provenance. Unknown files, arbitrary prose, logs, credentials, locks, attachments, raw checkpoints, hook configuration, other workspaces and account history are never bulk-imported. Stop for over 512 eligible summaries or a managed source above 1 MiB. This candidate has no production or ordinary guest-account acceptance.
+Eligible records come from project-local `.conductor-orca/state/orca-ledger.jsonl` and typed, approved documents, decisions, outcomes and checkpoint summaries in the corresponding JSONL files. Short prose titles are classified on-device. A restricted selection of up to seven dictionary lemmas supplies searchable keywords. Identifiers, suspicious or sensitive text and unsupported input use role and outcome metadata only. This filter is not a guarantee for arbitrary confidential prose. Review eligibility and restrict access to the local store. Model checks cover the configured provider, local preprocessing signature and scoped server similarity. NanoBrain does not expose individual stored model labels through these APIs. Those labels remain unverified. Refresh only from a verified previous profile with the original ledger and checkpoint signatures intact. Run the same read-only plan and approved install again after replacing the local embedding provider with the matching binary. Keep the dedicated port unchanged. The v2 profile preserves each event path, reuses matching vectors and keeps replaced local files privately. Unknown or inconsistent profiles stop the operation. One current typed fact per file and topic is supported. Different ledger events retain distinct provenance. Unknown files, arbitrary prose, logs, credentials, locks, attachments, raw checkpoints, hook configuration, other workspaces and account history are never bulk-imported. Up to 512 eligible summaries are supported. The project ledger reader accepts at most 16 MiB and 8,192 lines with the matching recovery lock changes. Other managed inputs retain their 1 MiB cap. Preserve oversized or malformed histories intact. Pause writers, compare against the private manifest and resolve a damaged final line from trusted records before retrying. Never split or truncate history to pass preflight.
+
+The main-origin path recognizes ordinary open-schema ledger extensions, including short historical run identifiers and plain event labels. Harness, dispatch, verdict and update records retain v9 checks. A row naming an unrelated worktree stays in the original ledger and is excluded under `different_project`. A linked worktree must appear in the project Git registration. If an older index contains records now outside scope, stop and review the private backup. Never relabel a project. A successful write to the exact installed project ledger can trigger refresh through the wrapper or a directly configured command. Help, duplicate no-ops and unrelated ledger paths do not. If background processing cannot start, the ledger remains authoritative. Check pending work via `plan --status`, restore the same local service and review the read-only plan before resuming installation. This candidate has no production or ordinary guest-account acceptance.

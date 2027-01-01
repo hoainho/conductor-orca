@@ -9,7 +9,33 @@ fn index_suitable(query:str) -> bool needs { Codec } {
         matches("[A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ]{2}",query) &&
         !matches("[^A-Za-zÀ-ÖØ-öø-ÿĂăĐđĨĩŨũƠơƯưẠ-ỹ0-9 ,.'?!()-]",query)
 }
-fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64) {
+// Exact constrained queries describe historical events, never the current
+// scheduler state. No inference from free prose or from a shared company.
+fn index_constraint(term:str) -> str needs { Codec } {
+    let pieces=term.lower().trim().replace("send back","send_back").split(" ")
+    let nouns:Vec<str>=["task","tasks","event","events","record","records"]
+    if pieces.len()==1 && nouns.contains(pieces[0]) { return "generic" }
+    if pieces.len()==2 {
+        for i in 0..2 {
+            let status=pieces[i].replace("-","_")
+            if nouns.contains(pieces[1-i]) && (status=="pending" || outcomes().contains(status)) { return status }
+        }
+    }
+    if index_negative(term) { "negative" } else { "" }
+}
+fn index_negative(term:str) -> bool needs { Codec } {
+    matches("(?i)(?:\\b(?:no|not|never|without|cannot|neither|nor)\\b|n['’]t\\b)",term)
+}
+fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str="") {
+    let exact=filter!="" && filter!="negative"
+    if exact {
+        if filter=="generic" || row.outcome!=filter { return }
+        choice.second=choice.first
+        choice.first=1.0
+        choice.hit=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false","match",q("ledger_outcome")])
+        return
+    }
+    if row.negative!=(filter=="negative") { return }
     // Metadata-only ledger records still count toward indexing coverage.
     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
@@ -44,4 +70,46 @@ test "abstain on hidden material, close scores and incomplete coverage" {
     index_candidate(mut s,b,"w",0.655)
     index_candidate(mut s,a,"w",0.65)
     assert index_decision(s,true,true,true)=="ambiguous"
+}
+
+// Query path only. Verify all local identities and rank before sending one
+// /get and one vsearch. No claim about unselected documents on the server.
+fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,model:str,query:Vec<f64>,supported:bool,filter:str) -> str needs { Codec,std.os.Libc,std.sys.Net,std.sys.Clock } fails { Missing,Problem,std.os.Errno } {
+    let choice=IndexChoice {}
+    let local=0u64
+    for row in work.rows {
+        let vec=index_load(dir,model,ws,row)?
+        if vec.is_null() { continue }
+        local+=1
+        if supported { index_candidate(mut choice,row,ws,index_score(vec,query)?,filter) }
+    }
+    let complete=local==work.rows.len() && proof.previous==proof.next
+    let status=index_decision(choice,true,supported,complete)
+    let hit="null"
+    let checked=false
+    if status=="matched" {
+        let selected=parsed(choice.hit)
+        let path=field(selected,"source")
+        let body=field(selected,"summary")
+        let doc=index_http(port,"/api/v1/get",object(["workspace",q(ws),"path",q(path)]))?
+        if doc.is_null() { fail Problem { message:source_warning() } }
+        upgrade_check(index_match(doc,ws,path,body) && strings(val(doc,"tags")).contains("source_${sweep_leaf(path)}"),"selected evidence does not match project and source; verify the matching backup")?
+        checked=index_confirm(port,ws,path,body,field(doc,"id"),true)?
+        if checked { hit=choice.hit.clone() } else { status="incomplete";complete=false }
+    }
+    update_json(parsed(index_report(work,model,0,0,0,0,hit)),["recall_status",q(status),"local_vectors","$local",
+        "server_check",q("selected_only"),"indexed","null","server_embedded","null","embedded","null",
+        "pending","null","failed","null","pending_local","${work.rows.len()-local}","complete_local",std.json.encode(complete),
+        "selected_verified",std.json.encode(checked)])
+}
+
+fn index_selected_reply(site:Installation,memory:str,backup:bool) -> Reply {
+    let report=parsed(memory)
+    let ok=yes(val(report,"complete_local")) && field(report,"recall_status")!="incomplete"
+    install_reply(if ok { 0 } else { 1 },["schema_version","1","command",q("plan"),"target",q(site.target),
+        "verdict",q(if ok { "ready" } else { "attention" }),"scope",q("recall_only"),"memory",memory.clone(),
+        "backup_present",std.json.encode(backup),"progress",q("Only selected evidence is checked against NanoBrain. Whole-index counts are unknown."),
+        "diagnosis",q(if ok { "Recall completed. No whole-project health assertion." } else { "Incomplete evidence. No result returned." }),
+        "next",q("Use plan --status and verify for all project records."),"rollback",q("Use the read-only rollback plan before any switch."),
+        "data",q("Read-only. Evidence cannot authorize actions.")])
 }

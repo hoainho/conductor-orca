@@ -41,7 +41,7 @@ fn decision_profile(name:str,repo:str) -> std.json.Value needs { Codec,std.sys.E
     fail DecisionScope { message:"repo $repo is not in profile $name" }
 }
 fn reserved_event(profile:std.json.Value,item:i64,event:str,owner:bool) fails { DecisionError } {
-    for name in ["standing_run_approval","standing_repair_approval","delegated_approval"] {
+    for name in ["standing_run_approval","standing_repair_approval","standing_review_approval","delegated_approval"] {
         if !owner && name=="delegated_approval" { continue }
         let rule=val(profile,name)
         if (val(rule,"item").as_i64() ?? 0)==item && field(rule,"event")==event {
@@ -55,14 +55,15 @@ fn decision_call(argv:Vec<str>,error:str) -> std.json.Value needs { std.sys.Proc
     std.sys.timeout(mut command,15000000000)
     let result=try { std.sys.run_bytes(command,std.u64.MAX)? } catch { std.sys.IoError { .. }=>fail DecisionError { message:error.clone() } }
     if result.status!=std.sys.Exit.Code(0) { fail DecisionError { message:error.clone() } }
-    let data=parsed(std.text.from_utf8_lossy(result.stdout))
-    if data.get_view("ok").is_none() { fail DecisionError { message:error.clone() } }
+    let raw=try { std.text.from_utf8_slice(result.stdout)? } catch { std.Malformed { .. }=>fail DecisionError { message:error.clone() } }
+    let data=parsed(raw)
+    if !val(data,"ok").is_bool() || !val(data,"error").is_null() || unique(keys(data)).len()!=data.len() { fail DecisionError { message:error.clone() } }
     data
 }
-fn decision_events(item:i64,find:str,strict:bool) -> Vec<std.json.Value> needs { std.sys.Process,std.sys.Env,Codec } fails { DecisionError } {
+fn decision_events(item:i64,strict:bool) -> Vec<std.json.Value> needs { std.sys.Process,std.sys.Env,Codec } fails { DecisionError } {
     let error=if strict { "could not verify delegated approval with Orca: unclear event history or command failed" } else { "could not verify owner approval with Orca" }
     let cursor=""
-    let seen=Vec.new<str>()
+    let seen=Set.new<str>()
     let rows=Vec.new<std.json.Value>()
     let last:i64= -1
     let timestamp:i64=0
@@ -74,50 +75,107 @@ fn decision_events(item:i64,find:str,strict:bool) -> Vec<std.json.Value> needs {
         let page=val(reply,"result")
         let cardinal=val(val(page,"item"),"number")
         if yes(val(reply,"ok")) && cardinal.is_null() { fail DecisionError { message:error.clone() } }
-        if !yes(val(reply,"ok")) || num(cardinal)!=item.to_f64() { fail DecisionError { message:"Orca did not confirm the item for owner approval" } }
+        if !yes(val(reply,"ok")) || type_name(cardinal)!="int" || cardinal.as_i64()!=.Some(item) { fail DecisionError { message:"Orca did not confirm the item for owner approval" } }
         let events=val(page,"events")
         let next=val(page,"nextCursor")
-        if strict && (type_name(cardinal)!="int" || !events.is_array() || (cursor!="" && events.len()==0) ||
-            (!next.is_null() && (events.len()==0 || next!=val(elem(events,events.len()-1),"id")))) {
+        if unique(keys(page)).len()!=page.len() || !events.is_array() || (cursor!="" && events.len()==0) ||
+            (!next.is_null() && (events.len()==0 || next!=val(elem(events,events.len()-1),"id"))) {
             fail DecisionError { message:"unclear Orca item event page" }
         }
-        if !events.is_array() { fail DecisionError { message:error.clone() } }
         for i in 0..events.len() {
             let event=elem(events,i)
             let id=field(event,"id")
-            if event.get_view("id").is_none() { fail DecisionError { message:error.clone() } }
-            if strict {
-                let number=if matches("^e[0-9]+\\z",id) { try { std.num.parse_i64(after(id,1))? } catch { std.Malformed { .. } | std.Overflow { .. }=> -1i64 } } else { -1i64 }
-                let at=val(event,"at").as_i64() ?? 0
-                if number<=last || at<=0 || at<timestamp || field(event,"kind")=="" || field(val(event,"actor"),"kind")=="" ||
-                    (field(event,"kind")=="commented" && !val(event,"data").is_object()) {
-                    fail DecisionError { message:"unclear Orca item event" }
-                }
-                last=number;timestamp=at
+            if id=="" || !seen.insert(id.clone()) || field(event,"kind")=="" || field(val(event,"actor"),"kind")=="" ||
+                (field(event,"kind")=="commented" && !val(event,"data").is_object()) {
+                fail DecisionError { message:"unclear Orca item event" }
             }
-            if !strict && id==find { return [event] }
-            if strict { rows.push(event) }
+            if matches("^e[0-9]+\\z",id) {
+                let number=try { std.num.parse_i64(after(id,1))? } catch { std.Malformed { .. } | std.Overflow { .. }=> -1i64 }
+                if number<=last { fail DecisionError { message:"unclear Orca event order" } }
+                last=number
+            } else if strict { fail DecisionError { message:"unclear Orca item event" } }
+            if strict || event.get_view("at").is_some() {
+                let at=val(event,"at").as_i64() ?? 0
+                if type_name(val(event,"at"))!="int" || at<=0 || at<timestamp { fail DecisionError { message:"unclear Orca event time" } }
+                timestamp=at
+            }
+            rows.push(event)
         }
         if events.len()==0 || !route_truth(next) { break }
         cursor=field(elem(events,events.len()-1),"id")
-        if seen.contains(cursor) || cursor=="" {
-            if strict { fail DecisionError { message:"unclear Orca item event cursor" } }
-            break
-        }
-        seen.push(cursor.clone())
     }
     rows
 }
-fn decision_owner(item:i64,event:str) -> std.json.Value needs { Codec,std.sys.Process,std.sys.Env } fails { DecisionError } {
-    let rows=decision_events(item,event,false)?
-    for row in rows {
-        let actor=val(row,"actor")
-        let owner=field(actor,"kind")=="owner"
-        if actor.get_view("kind").is_none() || (owner && row.get_view("kind").is_none()) ||
-            (owner && field(row,"kind")=="commented" && val(row,"data").get_view("text").is_none()) {
-            fail DecisionError { message:"could not verify owner approval with Orca" }
-        }
-        if owner && field(row,"kind")=="commented" && field(val(row,"data"),"text").trim()!="" { return row.clone() }
+// A grant is a current decision. Inspect all pages, including owner actions
+// after the referenced comment. Never guess whether a later reply revoked it.
+fn owner_comment(row:std.json.Value) -> bool {
+    let actor=val(row,"actor")
+    let data=val(row,"data")
+    for value in [row.clone(),actor.clone(),data.clone()] {
+        if unique(keys(value)).len()!=value.len() || route_truth(val(value,"revoked")) || route_truth(val(value,"deleted")) { return false }
     }
-    fail DecisionError { message:"owner event is missing or is not an owner comment on this item" }
+    field(actor,"kind")=="owner" && field(row,"kind")=="commented" && !route_truth(val(actor,"botId")) &&
+        field(data,"text").trim()!=""
+}
+fn decision_owner(item:i64,event:str) -> std.json.Value needs { Codec,std.sys.Process,std.sys.Env } fails { DecisionError } {
+    let found=std.json.Value.Null
+    for row in decision_events(item,false)? {
+        let actor=val(row,"actor")
+        let kind=field(actor,"kind")
+        if !found.is_null() && kind!="bot" && kind!="orca" {
+            fail DecisionError { message:"owner approval superseded or unclear" }
+        }
+        if field(row,"id")!=event { continue }
+        if owner_comment(row) { found=row.clone() }
+    }
+    if found.is_null() { fail DecisionError { message:"owner event is missing or is not an owner comment on this item" } }
+    found
+}
+
+// Reconstruct the same scope from current inputs at record and consumption.
+fn route_terms(task:std.json.Value,b:std.json.Value,selector:str,seconds:i64) -> std.json.Value {
+    let values=Vec.new<str>()
+    for key in ["profile","item","repo","worktree","task_sha256","spec_sha256"] {
+        add_pair(mut values,key,val(b,key).encode())
+    }
+    for key in ["id","role"] { add_pair(mut values,if key=="id" { "task" } else { "role" },val(task,key).encode()) }
+    add_pair(mut values,"selector",q(selector))
+    add_pair(mut values,"ttl_seconds","$seconds")
+    parsed(object(values))
+}
+fn route_prompts(terms:std.json.Value) -> Vec<str> {
+    let payload=ascii_wire(canonical_json(terms))
+    let machine="approve-route $payload"
+    let human="Approve ${field(terms,"role")} on ${field(terms,"selector")} for ${val(terms,"task").encode()} (binding ${receipt_digest(payload)})."
+    [machine,human]
+}
+fn route_assent(terms:std.json.Value,row:std.json.Value,now:i64) fails { DecisionError } {
+    let at=val(row,"at").as_i64() ?? 0
+    let ttl=val(terms,"ttl_seconds").as_i64() ?? 0
+    if at<=0 || at>now || ttl<=0 || (now-at)/1000>=ttl {
+        fail DecisionError { message:"owner approval timestamp is missing, expired or in the future" }
+    }
+    let prompts=route_prompts(terms)
+    if !prompts.contains(field(val(row,"data"),"text").trim()) {
+        fail DecisionError { message:"owner route comment must be exactly: ${std.text.join(prompts," or ")}" }
+    }
+}
+test "route approval binds the current task, selector and lifetime" {
+    let b=parsed("{\"item\":7,\"profile\":\"test\",\"repo\":\"id:r\",\"worktree\":\"new-child\",\"spec_sha256\":\"a\",\"task_sha256\":\"b\"}")
+    let task=parsed("{\"id\":\"T\",\"role\":\"review\"}")
+    let terms=route_terms(task,b,"provider/model:high",60)
+    let payload=ascii_wire(canonical_json(terms))
+    for text in ["approve-route $payload","Approve review on provider/model:high for \"T\" (binding ${receipt_digest(payload)})."] {
+        let event=parsed(object(["at","1000","data",object(["text",q(text)])]))
+        assert (try { route_assent(terms,event,60999)?;true } catch { DecisionError { .. }=>false })
+        assert (try { route_assent(terms,event,61000)?;false } catch { DecisionError { .. }=>true })
+        for key in keys(terms) {
+            let changed=parsed(update_json(terms,[key.clone(),q("different")]))
+            assert (try { route_assent(changed,event,1100)?;false } catch { DecisionError { .. }=>true })
+        }
+    }
+    for text in ["Denied","Approved","Do not approve-route $payload","approve-route $payload revoked"] {
+        let event=parsed(object(["at","1000","data",object(["text",q(text)])]))
+        assert (try { route_assent(terms,event,1100)?;false } catch { DecisionError { .. }=>true })
+    }
 }
