@@ -4,7 +4,7 @@ namespace conductor
 // task, document or tool can enter a request. The provenance key is a digest.
 struct IndexRow { key:str,body:str,mutable_record:bool=false,negative:bool=false,outcome:str="" }
 struct IndexWork { files:Vec<str>=[],rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,foreign:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
-fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool) needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
+fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retained:Set<str>,ws:str,model:str) needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
     let seen=Map.new<str,str>()
     let trees:Vec<str>=[project.clone()]
@@ -27,7 +27,13 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool) needs
                 if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
                     let tree=field(v,"worktree_path")
                     if tree!=project && !checked { trees=history_trees(project);checked=true }
-                    if !trees.contains(tree) { work.foreign+=1;work.excluded+=1;continue }
+                    if !trees.contains(tree) {
+                        let record=install_hash(canonical_json(v))
+                        let key=install_hash("$n\n$record\n${index_task(v)}")
+                        if !retained.contains(install_hash("$model\n$ws\n$key")) {
+                            work.foreign+=1;work.excluded+=1;continue
+                        }
+                    }
                 }
                 let main_row=validate(v,main_ledger_schema()).is_empty() &&
                     (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
@@ -61,13 +67,21 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool) needs
         }
     }
 }
-fn index_discover(mark:std.os.DirFd,project:str) -> IndexWork needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
+fn index_discover(mark:std.os.DirFd,project:str,ws:str,model:str) -> IndexWork needs { Codec,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.os.Errno } {
     let work=IndexWork {}
     if sweep_present(mark,"state")? {
         let _=upgrade_stat(mark,"state",16384)?
         let state=mark.open_dir_at_nofollow("state")?
         defer std.os.DirFd.close_quiet(move state)
-        index_read(state,mut work,project,history_main(mark,project,false)?)?
+        let retained=Set.new<str>()
+        if sweep_present(mark,".blood-sources")? {
+            upgrade_check(sweep_present(mark,".blood-index")?,source_warning())?
+            let dir=sweep_private_dir(mark,".blood-index")?
+            defer std.os.DirFd.close_quiet(move dir)
+            let prior=source_prior(mark,dir,ws)?
+            for id in prior.confirmed { let _=retained.insert(id.clone()) }
+        }
+        index_read(state,mut work,project,history_main(mark,project,false)?,retained,ws,model)?
     }
     work
 }
@@ -284,7 +298,7 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
         let _=upgrade_stat(parent,".conductor-orca",16384)?
         let m=parent.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move m)
-        work=index_discover(m,site.target)?
+        work=index_discover(m,site.target,ws,model)?
         known=sweep_present(m,".blood-index")?
         if !known {
             // A completed native installation always had an index. Losing
