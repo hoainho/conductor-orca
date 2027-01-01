@@ -1,0 +1,556 @@
+{
+  "binary": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+  "vi": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 1,
+      "vectors": 4,
+      "index_bytes": 41998,
+      "state_bytes": 1936,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 1,
+      "padded_768": 4,
+      "server_min_cosine": 0.9999999783896631,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 0,
+    "queries": {
+      "Khởi hành ở sân ga": {
+        "expected": 1,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.08975127717574316,
+          0.08975127717574316,
+          0.08975127717574316,
+          0.08975127717574316
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Cấp ẩm luống rau giống": {
+        "expected": 2,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.09070264027715758,
+          0.09070264027715758,
+          0.09070264027715758,
+          0.09070264027715758
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Điều trị vật nuôi gặp nạn": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.13218137320595258,
+          0.13218137320595258,
+          0.13218137320595258,
+          0.13218137320595258
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Khống chế hỏa hoạn": {
+        "expected": 4,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.13700675853025746,
+          0.13700675853025746,
+          0.13700675853025746,
+          0.13700675853025746
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      }
+    },
+    "texts": {
+      "2": "Task outcome. The implement task was accepted.",
+      "4": "Task outcome. The implement task was accepted.",
+      "1": "Task outcome. The implement task was accepted.",
+      "3": "Task outcome. The implement task was accepted."
+    }
+  },
+  "mix": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 2,
+      "vectors": 4,
+      "index_bytes": 42060,
+      "state_bytes": 1944,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 2,
+      "padded_768": 4,
+      "server_min_cosine": 0.9999999783896631,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 1,
+    "queries": {
+      "Khởi hành tại railway station": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          3,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.20196510935414658,
+          0.05782018144378587,
+          0.05782018144378587,
+          0.05782018144378587
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Train journeys, railway transportation and passenger tickets. Task outcome. The implement task was accepted."
+      },
+      "Cấp ẩm cho young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.07391652742785049,
+          0.07391652742785049,
+          0.07391652742785049,
+          0.06381336433896045
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Điều trị sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          -0.03109334640705974,
+          -0.03109334640705974,
+          -0.03109334640705974,
+          -0.046583032802498536
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Dập lửa tại burning house": {
+        "expected": 4,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.04146205873603437,
+          0.04146205873603437,
+          0.04146205873603437,
+          -0.0037866733708999956
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      }
+    },
+    "texts": {
+      "4": "Task outcome. The implement task was accepted.",
+      "3": "Task outcome. The implement task was accepted.",
+      "2": "Task outcome. The implement task was accepted.",
+      "1": "Train journeys, railway transportation and passenger tickets. Task outcome. The implement task was accepted."
+    }
+  },
+  "en": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 1,
+      "vectors": 4,
+      "index_bytes": 41998,
+      "state_bytes": 1922,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 1,
+      "padded_768": 4,
+      "server_min_cosine": 0.9999999783896631,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 0,
+    "queries": {
+      "Railway station departure": {
+        "expected": 1,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.1644011423897811,
+          0.1644011423897811,
+          0.1644011423897811,
+          0.1644011423897811
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Irrigation for young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.11050562219644666,
+          0.11050562219644666,
+          0.11050562219644666,
+          0.11050562219644666
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Medical care for sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.03657170606801852,
+          0.03657170606801852,
+          0.03657170606801852,
+          0.03657170606801852
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      },
+      "Putting out residential blazes": {
+        "expected": 4,
+        "raw_vector_order": [
+          3,
+          1,
+          4,
+          2
+        ],
+        "raw_scores": [
+          0.05748530924940165,
+          0.05748530924940165,
+          0.05748530924940165,
+          0.05748530924940165
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Task outcome. The implement task was accepted."
+      }
+    },
+    "texts": {
+      "1": "Task outcome. The implement task was accepted.",
+      "3": "Task outcome. The implement task was accepted.",
+      "4": "Task outcome. The implement task was accepted.",
+      "2": "Task outcome. The implement task was accepted."
+    }
+  },
+  "missing_model": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 327.93,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "no_change_on_denial": true,
+  "normal": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 436.39,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "provider": {
+    "model": "apple-en-512-r1",
+    "dimensions": 768,
+    "cosine": 0.9999999797326654,
+    "wrong_revision_returned_vector": false
+  },
+  "observed_model": "fixture-obsolete-r0",
+  "changed_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 106.62,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_recall": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 97.79,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Billing and financial transactions, expenses and refunds. Task outcome. The implement task was accepted.",
+        "cosine": 0.35017801672433935,
+        "trusted": false
+      },
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 376.19,
+    "nano_brain": true,
+    "failed": []
+  },
+  "changed_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 304.95,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "after_install_model": "fixture-obsolete-r0",
+  "source_preserved": true,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "libexec/conductor-memory": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+  }
+}

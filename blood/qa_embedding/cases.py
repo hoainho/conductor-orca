@@ -55,7 +55,8 @@ class Project:
 
     def append(self, row):
         lines(self.path / 'input.json', [row])
-        self.lab.command(self.base / 'bin/ledger-append', self.path / 'input.json', cwd=self.path)
+        self.lab.command(self.base / 'bin/ledger-append', self.path / 'input.json',
+                         cwd=self.path, extra=self.lab.client if self.index.exists() else '')
 
     def call(self, action='install', *args, block='', interrupt=False, use_port=True):
         fx = self.lab
@@ -63,6 +64,8 @@ class Project:
         if use_port:
             env['CONDUCTOR_MEMORY_PORT'] = str(fx.port)
         params = args or (['--upgrade-from', fx.old] if self.old else self.params)
+        if action == 'verify':
+            params = []
         cmd = [fx.kit / 'bin/conductor-install', action, '--target', self.path, *params]
         start = time.monotonic()
         proc = fx.command(*cmd, extra=fx.client + block, env=env, cwd=self.path, background=True)
@@ -74,8 +77,11 @@ class Project:
                         time.sleep(.0005)
                         continue
                     linked = any(f.stat().st_nlink == 2 for f in files)
-                    if (interrupt == 'published' and not linked and not list(self.index.glob('.record-*'))) or (
-                            interrupt == 'link' and linked):
+                    pending = list(self.index.glob('.vector-*'))
+                    if ((interrupt == 'published' and not linked and not pending
+                         and not list(self.index.glob('.record-*')))
+                            or (interrupt == 'link' and linked)
+                            or (interrupt == 'temp' and pending)):
                         proc.kill()
                         break
             out, err = proc.communicate(timeout=42)
@@ -90,6 +96,10 @@ class Project:
             if not out:
                 raise RuntimeError(proc.returncode, err[:250])
             report = json.loads(out)
+        if action == 'verify':
+            return dict(rc=proc.returncode, verdict=report['verdict'], ms=ms,
+                        nano_brain=next((c['ok'] for c in report['checks'] if c['name']=='nano_brain'), None),
+                        failed=[c['name'] for c in report['checks'] if c['ok'] is False])
         return dict(rc=proc.returncode, verdict=report['verdict'], ms=ms,
                     error=report.get('error', '').replace(str(fx.root), '$TMP').replace(str(fx.port), '$PORT'),
                     memory=report.get('memory', {}))
@@ -308,6 +318,18 @@ def run(fx, package):
         (controls.state/'orca-ledger.jsonl').write_text('{"task":"'+MARKER+'"}\n{broken\n')
         add('other_types_install',controls.call())
         add('other_types_inventory',validate_vectors(controls))
+        auto = Project(fx, 'automatic', old=False)
+        add('auto_install', auto.call())
+        incoming = json.loads((a.fx/'ledger-record.json').read_text())
+        start = time.monotonic()
+        auto.append(incoming)
+        append_ms = round(1000 * (time.monotonic()-start), 2)
+        while not index_files(auto) and time.monotonic() - start < 4:
+            time.sleep(.02)
+        add('live_append', dict(append_ms=append_ms, observed_ms=round(1000*(time.monotonic()-start),2),
+                                ledger_rows=len(auto.ledger.read_text().splitlines()), **inventory(auto)))
+        add('auto_status',auto.call('plan','--status',use_port=False))
+        add('auto_verify',auto.call('verify',use_port=False))
         outage = Project(fx,'outage')
         outage.append(json.loads((a.fx/'ledger-record.json').read_text()))
         unchanged = snapshot(outage.base)
@@ -316,11 +338,19 @@ def run(fx, package):
     with socket.socket() as guard:
         guard.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         guard.bind(('127.0.0.1',fx.port))
+        auto.append(dict(incoming, dispatch='queued', item=2, outcome='failed'))
         add('offline_upgrade', outage.call())
+        add('offline_verify',auto.call('verify',use_port=False))
         add('offline_recall', t.call('plan', '--recall', 'disk space', use_port=False))
         assert snapshot(outage.base) == unchanged and snapshot(t.index) == baseline
     with fx.running() as version:
         assert version == report['service'] and t.docs() == docs
+        add('restart_queue',dict(ledger_rows=len(auto.ledger.read_text().splitlines()),**inventory(auto)))
+        add('queue_status',auto.call('plan','--status',use_port=False))
+        add('queue_verify',auto.call('verify',use_port=False))
+        add('queue_retry',auto.call(use_port=False))
+        add('queue_fixed',auto.call('verify',use_port=False))
+        add('queue_inventory',validate_vectors(auto))
         add('restart_inventory', validate_vectors(t))
         add('restart_semantic', recall(t))
         add('outage_retry',outage.call())
@@ -328,6 +358,7 @@ def run(fx, package):
         victim.unlink()
         add('missing_vector', t.call('plan','--status',use_port=False))
         assert t.docs() == docs and not victim.exists()
+        add('missing_verify', t.call('verify',use_port=False))
         add('vector_repair', t.call())
         assert snapshot(t.index) == baseline and t.docs() == docs
         lines(t.state / 'outcomes.jsonl', rows[1:] + [dict(rows[0], fact='failed')])
@@ -370,6 +401,7 @@ def run(fx, package):
             state_unchanged=before_kill == snapshot(critical.state),
             original_link=(critical.base / 'toolkit').resolve() == fx.old))
         add('publication_status',critical.call('plan','--status',use_port=False))
+        add('publication_verify',critical.call('verify',use_port=False))
         add('publication_retry',critical.call())
         add('publication_retry_again',critical.call())
         add('publication_retry_names_alias', any(f.name in report['publication_retry']['error']
@@ -388,5 +420,9 @@ def run(fx, package):
 
 if __name__ == '__main__':
     with private(*map(Path, sys.argv[1:])) as (lab, package):
+        assert package['native-bin/conductor-install'] in {
+            '88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5',
+            '9cbdf0542f93380f9b90590ad058ce24e64febc408967c6a8c8bd50a9aa08c46'
+        }
         results = run(lab, package)
     print(json.dumps(results, indent=2))

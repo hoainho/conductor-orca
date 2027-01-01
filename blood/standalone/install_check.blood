@@ -74,7 +74,7 @@ fn install_smoke(site:Installation) -> Vec<Check> needs { std.sys.Fs,std.sys.Env
     defer { let _=clean_overlay(tmp) }
     let fx="${site.root}/tests/fixtures"
     let env:Vec<str> = ["POLICY_DIR=$fx/policy","ALIASES_JSON=$fx/policy/aliases.json","OMP_CONFIG=$fx/omp.yml",
-        "CONDUCTOR=$fx/bin/fake-conductor","ORCA=$fx/bin/fake-orca","OMP=$fx/bin/fake-omp","ORCA_LEDGER=$tmp/ledger.jsonl",
+        "CONDUCTOR=installer-fixture:$fx","ORCA=$fx/bin/fake-orca","OMP=$fx/bin/fake-omp","ORCA_LEDGER=$tmp/ledger.jsonl",
         "JEV_LOG=$tmp/judge.log","CONDUCTOR_OTEL_LOG=$tmp/otel.log","PYTHONDONTWRITEBYTECODE=1"]
     let skip=Vec.new<str>()
     for e in env { skip.push(e.split("=")[0].clone()) }

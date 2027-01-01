@@ -29,7 +29,7 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
     let m=read_manifest(site,false)?
     let active=site.clone()
     if !m.is_null() {
-        upgrade_check(field(m,"status")=="complete","incomplete installation; use documented recovery")?
+        upgrade_check(field(m,"status")=="complete","Incomplete installation. Run uninstall with the same target and checkout, keep state and inspect any conflicts, then repeat install and verify.")?
         let saved=val(m,"inputs")
         if !c.opts.contains("--policy-dir") && !c.opts.contains("--omp-config") {
             active.inputs=saved.clone()
@@ -45,6 +45,7 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
     prereq(active.inputs)?
     let preview=apply_install(active,c,true)?
     let memory=index_install(active,dry,false,"")?
+    if !dry && num(val(parsed(memory),"pending"))>0.0 { return index_pending(memory) }
     let report=if dry { preview } else { apply_install(active,c,false)? }
     report.out="${pretty(update_json(parsed(report.out),["memory",memory]),2)}\n"
     report

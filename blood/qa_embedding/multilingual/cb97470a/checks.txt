@@ -1,0 +1,42 @@
+PASS empty fresh install
+PASS regular queue and PostgreSQL
+PASS duplicate install no writes
+PASS literal search positive and semantic probes have zero keyword hits
+PASS online automatic refresh
+PASS both genuine event types retained
+PASS current-only Conductor recall
+PASS Vietnamese IDs unambiguous across restart
+PASS unseen English intents retain distinct representations
+PASS automatic recovery after 55s outage within 5s observation
+PASS long outage readiness matches coverage
+PASS long outage eventual coverage
+PASS missing server mapping fails both checks
+FAIL reinstall repairs missing mapping
+FAIL no orphan temporary file after recovery
+PASS serve-only blocked
+PASS unverified preview
+PASS legacy coverage
+PASS coverage persisted, padded, self-retrievable
+PASS typed_audit persisted, padded, self-retrievable
+PASS intent_audit persisted, padded, self-retrievable
+PASS vi_audit persisted, padded, self-retrievable
+PASS formatted_scope persisted, padded, self-retrievable
+PASS paired_scope persisted, padded, self-retrievable
+PASS restart_audit persisted, padded, self-retrievable
+PASS post_restart_audit persisted, padded, self-retrievable
+PASS cross-workspace exclusion
+PASS no excluded content markers
+PASS persisted across restart
+PASS typed_quality expected top results
+PASS restart_semantic expected top results
+PASS intent_quality expected top results
+PASS restart_intents expected top results
+FAIL vi_quality expected top results
+PASS stable normalized events
+PASS automatic recovery before any CLI operation
+PASS temp kill and resume
+PASS published kill and resume
+PASS model unavailable refused
+PASS one missing vector fails checks
+PASS edit retires outdated fact
+38/41 passed

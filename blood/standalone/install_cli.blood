@@ -81,7 +81,7 @@ fn install_error(name:str,msg:str) -> Reply needs { std.sys.Env } {
 fn install_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Random,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Net,std.os.Libc,std.sys.Clock } {
     let name="conductor-install"
     if args.len()==1 && args[0]=="--help-management" {
-        return Reply { code:0,out:"conductor-install plan --target PROJECT [--status | --recall QUERY]\nconductor-install plan|install --target PROJECT [--upgrade-from OLD | --rollback-to OLD]\nSet CONDUCTOR_MEMORY_PORT to the trusted local serve-only port once. Stop writers first. Use verify after install. Never delete state to repair an interrupted upgrade.\n" }
+        return Reply { code:0,out:"conductor-install plan --target PROJECT [--status | --recall QUERY]\nconductor-install plan|install --target PROJECT [--upgrade-from OLD | --rollback-to OLD]\nSet CONDUCTOR_MEMORY_PORT once to the private NanoBrain port. Run libexec/conductor-memory serve-embeddings PORT for the offline model and enable the local NanoBrain embed queue. Stop writers first. Use separate old and new checkouts. Verify after install. Never delete state during recovery.\n" }
     }
     let modes:Vec<str> = ["plan","install","uninstall","verify","detect"]
     let sub=""

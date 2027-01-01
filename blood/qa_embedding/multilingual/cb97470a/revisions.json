@@ -1,0 +1,437 @@
+{
+  "binary": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+  "first": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 571.14,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "both": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 256.41,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "source_tasks": {
+    "1": "Hoàn tiền giao dịch",
+    "2": "Khôi phục bản sao lưu"
+  },
+  "stored_texts": {
+    "1": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận.",
+    "2": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận."
+  },
+  "raw_apple_cosine": 0.8994948297000829,
+  "vi_mapping": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 20932,
+    "state_bytes": 899,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999769505736,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "vi_before": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.720481882401128,
+        0.6595066920240352
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.8375902975839329,
+        0.7587892671762193
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 2,
+      "conductor_text": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận."
+    }
+  },
+  "passed": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 358.9,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "failed": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 257.78,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_inventory": {
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 21172,
+    "state_bytes": 76,
+    "chunks": 1,
+    "pending_chunks": 0,
+    "mapped_chunks": 1,
+    "workspace_mappings": 1,
+    "distinct_db_vectors": 1,
+    "padded_768": 1,
+    "server_min_cosine": 0.9999999806822862,
+    "exact_self_hits": 1,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "edit_before": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5548446536623917
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "history_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 422.4,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "vi_after": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.720481882401128,
+        0.6595066920240352
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.8375902975839329,
+        0.7587892671762193
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 2,
+      "conductor_text": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận."
+    }
+  },
+  "edit_after": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5548446536623917
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "active_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 71.9,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "history_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 75.11,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "history_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21087,
+    "state_bytes": 995,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "history_texts": [
+    "Task outcome. The implement task was pending.",
+    "Task outcome. The implement task was pending. Progress update."
+  ],
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "libexec/conductor-memory": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+  }
+}

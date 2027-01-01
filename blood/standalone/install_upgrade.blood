@@ -79,6 +79,7 @@ fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply ne
             upgrade_stage(u,mark)?
         }
         brain=index_install(site,dry,false,"")?
+        if !dry && num(val(parsed(brain),"pending"))>0.0 { return index_pending(brain) }
     }
     if !dry && !complete {
         try { upgrade_flip(u,mark,rollback)? }

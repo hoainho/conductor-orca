@@ -48,7 +48,7 @@ class Fixture:
         self.root = root
         self.pg = pg / 'bin'
         self.home = root / 'home'
-        self.home.mkdir()
+        self.home.mkdir(exist_ok=True)
         self.old = root / 'original'
         self.kit = root / 'package'
         self.env = dict(HOME=str(self.home), TMPDIR=str(root), LANG='C', LC_ALL='C',
@@ -56,7 +56,8 @@ class Fixture:
                         GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
                         GIT_ALLOW_PROTOCOL='file', GIT_OPTIONAL_LOCKS='0',
                         PYTHONDONTWRITEBYTECODE='1', PYTHONNOUSERSITE='1')
-        shutil.copy2(nano, root / 'nano-brain')
+        if not (root / 'nano-brain').exists():
+            shutil.copy2(nano, root / 'nano-brain')
         assert sha((root / 'nano-brain').read_bytes()) == BRAIN_SHA
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))
@@ -67,6 +68,7 @@ class Fixture:
         self.client = f'(allow network-outbound (remote ip "localhost:{self.port}"))'
         self.db = f'(allow network* (local unix-socket (subpath "{root}")) (remote unix-socket (subpath "{root}")))'
         self.server = None
+        self.provider = None
 
     def command(self, *args, extra='', cwd=None, env=None, background=False, log=sp.PIPE):
         cmd = ['/usr/bin/sandbox-exec', '-p', self.policy + extra, *args]
@@ -106,6 +108,11 @@ unix_socket_permissions=0700
 shared_buffers='16MB'
 max_connections=20
 """)
+        with self.postgres():
+            yield
+
+    @contextlib.contextmanager
+    def postgres(self):
         with (self.root / 'postgres.log').open('w') as log:
             pg = self.command(self.pg / 'postgres', '-D', 'db', extra=self.db,
                               background=True, log=log)
@@ -118,6 +125,9 @@ max_connections=20
                     time.sleep(.05)
                 assert self.sql('show listen_addresses') == ''
                 assert self.sql('show unix_socket_directories') == str(self.root)
+                if (self.home / '.nano-brain/config.yml').exists():
+                    yield
+                    return
                 self.sql('CREATE EXTENSION vector; CREATE EXTENSION pg_trgm;')
                 username = self.sql('select current_user')
                 config = self.home / '.nano-brain/config.yml'
@@ -138,13 +148,57 @@ embedding:
                     pg.send_signal(2)
                     pg.wait(timeout=15)
 
+    @staticmethod
+    def listening(proc, port):
+        listeners = sp.run(['/usr/sbin/lsof', '-nP', '-a', '-p', str(proc.pid),
+                            '-iTCP', '-sTCP:LISTEN'], capture_output=True, text=True)
+        if listeners.returncode != 0:
+            return False
+        assert listeners.stdout.count('(LISTEN)') == 1
+        assert f'127.0.0.1:{port} (LISTEN)' in listeners.stdout
+        return True
+
     @contextlib.contextmanager
-    def running(self):
+    def embeddings(self):
+        """Only the packaged, local Ollama-compatible adapter, never a system daemon."""
+        assert self.provider_port != self.port
+        extra = (f'(deny file-read* (subpath "/private/tmp"))(allow file-read* (subpath "{self.root}"))'
+                 f'(allow network-bind network-inbound (local ip "localhost:{self.provider_port}"))')
+        with (self.root / 'provider.log').open('w') as log:
+            proc = self.command(self.kit / 'libexec/conductor-memory', 'serve-embeddings',
+                                str(self.provider_port), extra=extra, log=log, background=True)
+            self.provider = proc
+            try:
+                for _ in range(80):
+                    if proc.poll() is not None:
+                        raise RuntimeError('Embedding provider exited', proc.returncode)
+                    if self.listening(proc, self.provider_port):
+                        break
+                    time.sleep(.05)
+                else:
+                    raise RuntimeError('No private embedding listener')
+                yield
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=10)
+                self.provider = None
+
+
+    @contextlib.contextmanager
+    def running(self, queue=False):
         extra = f'''(allow network-bind network-inbound (local ip "localhost:{self.port}"))
             (allow network-outbound (remote unix-socket (subpath "{self.root}")))'''
+        extra += f'(deny file-read* (subpath "/private/tmp"))(allow file-read* (subpath "{self.root}"))'
+        if self.provider:
+            assert self.provider.poll() is None
+            extra += f'(allow network-outbound (remote ip "localhost:{self.provider_port}"))'
+        if queue:
+            assert self.provider
+        args = ['serve'] if queue else ['serve', '--serve-only']
         logpath = self.root / 'brain.log'
         with logpath.open('w') as log:
-            proc = self.command(self.root / 'nano-brain', 'serve', '--serve-only',
+            proc = self.command(self.root / 'nano-brain', *args,
                                 extra=extra, log=log, background=True)
             self.server = proc
             try:
@@ -152,17 +206,16 @@ embedding:
                     data = logpath.read_text()
                     if proc.poll() is not None:
                         raise RuntimeError('Private NanoBrain exited', proc.returncode)
-                    if 'serve_only mode enabled' in data and f'"addr":"127.0.0.1:{self.port}"' in data:
-                        listeners = sp.run(['/usr/sbin/lsof', '-nP', '-a', '-p', str(proc.pid),
-                                            '-iTCP', '-sTCP:LISTEN'], capture_output=True, text=True)
-                        if listeners.returncode == 0:
-                            assert listeners.stdout.count('(LISTEN)') == 1
-                            assert f'127.0.0.1:{self.port} (LISTEN)' in listeners.stdout
-                            break
+                    if (queue or 'serve_only mode enabled' in data) and self.listening(proc, self.port):
+                        break
                     time.sleep(.04)
                 else:
                     raise RuntimeError('Private listener not verified')
-                health = self.request('/health')[1]
+                for _ in range(80):
+                    health = self.request('/health')[1]
+                    if health.get('ready'):
+                        break
+                    time.sleep(.05)
                 assert health['ready'] and health['version'] == 'v2026.12.1504'
                 yield health['version']
             finally:
@@ -173,6 +226,8 @@ embedding:
 
     def request(self, path, body=None):
         assert self.server and self.server.poll() is None
+        if self.provider:
+            assert self.provider.poll() is None
         con = http.client.HTTPConnection('127.0.0.1', self.port, timeout=3)
         try:
             con.request('GET' if body is None else 'POST', path, None if body is None else

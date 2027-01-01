@@ -17,7 +17,7 @@ import time
 import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from private_service import api, environment, sandbox, service
+from private_service import api, environment, sandbox, service, queue_service, verify_dependencies
 
 PINS = dict(main="844e5a0427026e605097df9c1ef7f3b1f6049fee",
             v9="39f3e3b432c0abaca352bc638798f39101717fdb")
@@ -101,7 +101,9 @@ def stage(base, src):
         check(fingerprint[name] == (mode(dest), sha(dest.read_bytes())), "stage copy mismatch")
     return kit, dict(base_commit=head, files=len(fingerprint),
                      content_modes_sha256=sha(json.dumps(fingerprint, sort_keys=True).encode()),
-                     installer_sha256=fingerprint["native-bin/conductor-install"][1])
+                     installer_sha256=fingerprint["native-bin/conductor-install"][1],
+                     provider_sha256=fingerprint["libexec/conductor-memory"][1],
+                     shim_sha256=fingerprint["bin/conductor-install"][1])
 
 
 class Case:
@@ -120,11 +122,13 @@ class Case:
         self.index = self.mark / ".blood-index"
         self.backup = self.mark / ".blood-v1"
         self.ws = sha(str(self.target).encode())
-        self.port, self.proc = server
+        self.port, self.proc, self.queue = server
         self.env = environment(self.root)
         self.env["GIT_ALLOW_PROTOCOL"] = "none"
         self.record = json.loads((old / "tests/fixtures/ledger-record.json").read_bytes())
         self.rev = git(base, "-C", old, "rev-parse", "HEAD")
+        self.umask = 0o022 if name.endswith("-normal") else 0o077
+        self.historical_gate = sha((old / "bin/policy-check").read_bytes())
 
     def command(self, command, native, port=False, extra=None, allow_python=False):
         access = ""
@@ -137,7 +141,7 @@ class Case:
                 access = f'(allow network-outbound (remote ip "localhost:{self.port}"))'
             if port:
                 env["CONDUCTOR_MEMORY_PORT"] = str(self.port)
-        return dict(args=sandbox(self.root, access, native and not allow_python) + command, env=env, cwd=self.target)
+        return dict(args=sandbox(self.root, access, native and not allow_python) + command, env=env, cwd=self.target, umask=self.umask)
 
     def call(self, command, native, *, port=False, code=0, payload=None, extra=None, allow_python=False):
         result = subprocess.run(**self.command(command, native, port, extra, allow_python), input=payload or b"",
@@ -165,9 +169,9 @@ class Case:
               and "memory_summary" not in value, "unexpected stamped record")
         return value
 
-    def setup(self, rules=False):
+    def setup(self, rules=False, policy_source=None):
         # Leave the toolkit's tracked policy fixture untouched. Use original recorded inputs.
-        fx = self.old / "tests/fixtures"
+        fx = (policy_source or self.old) / "tests/fixtures"
         flags = ["--policy-dir", fx / "policy", "--omp-config", fx / "omp.yml"]
         if rules:
             flags.append("--with-omp-rules")
@@ -185,6 +189,7 @@ class Case:
         self.original = tree(self.target, omit=(MARK + "/state",))
         self.cfg = tree(self.mark, identity=True)["config.json"]
         self.home = tree(self.root / "home", identity=True)
+        self.observations["umask"] = oct(self.umask)
 
     def seed(self):
         self.append(self.record, False)
@@ -200,6 +205,7 @@ class Case:
                    "--profile", "personal", "--purpose", "review"], False,
                   extra={"CONDUCTOR": str(self.old / "tests/fixtures/bin/fake-conductor")})
         check("private-fixture" in (self.state / "judge.log").read_text(), "missing historical judge call")
+        check(mode(self.state) == 0o700 and mode(self.ledger) == 0o600, "legacy state permissions")
         self.prior = tree(self.state, identity=True)
         self.observations["legacy_rows_without_memory_summary"] = 2
 
@@ -213,6 +219,9 @@ class Case:
         same(self.prior, tree(self.state, identity=True), "authoritative state")
         same(self.home, tree(self.root / "home", identity=True), "account")
         check(self.cfg == tree(self.mark, identity=True)["config.json"], "config replaced")
+        check(self.original[MARK][:3] == tree(self.target)[MARK][:3]
+              and self.original[MARK + "/bin"][:3] == tree(self.target)[MARK + "/bin"][:3],
+              "directory permissions changed")
         check(json.loads(self.ledger.read_bytes().splitlines()[1]) == self.pending, "pending task changed")
 
     def check_backup(self):
@@ -251,6 +260,9 @@ class Case:
               and m["indexed"] == m["embedded"] == m["eligible"] == count
               and m["new_documents"] == m["new_vectors"] == writes
               and m["pending"] == m["failed"] == m["reasons"]["unsafe_or_invalid"] == 0, str(m))
+        if self.queue:
+            check(m["local_vectors"] == m["server_embedded"] == count and m["server_check"] == "vsearch",
+                  "unverified server embeddings")
         cfg = json.loads((self.index / "service").read_bytes())
         check(cfg["workspace"] == self.ws and int(cfg["port"]) == self.port, "unbound endpoint")
         vectors = [p for p in self.index.iterdir() if p.name != "service"]
@@ -261,14 +273,33 @@ class Case:
             check(mode(f) == 0o600 and len(data) == 512 and all(map(math.isfinite, data))
                   and any(data), "vector checkpoint")
         # Independently fetch each stored document. The fixture's free text must stay local.
+        scores = []
         for row in self.ledger.read_bytes().splitlines():
             r = json.loads(row)
-            summary = f"Task outcome. The project task was {r['outcome']}."
-            key = sha(f"orca-ledger.jsonl\n{r.get('run_id', sha(row))}\n{summary}".encode())
+            role = "implement" if self.queue else "project"
+            summary = f"Task outcome. The {role} task was {r['outcome']}."
+            if self.queue and r.get("event_type") == "update":
+                summary += " Progress update."
+            identity = (sha(json.dumps(r, sort_keys=True, separators=(",", ":")).encode())
+                        if self.queue else r.get("run_id", sha(row)))
+            key = sha(f"orca-ledger.jsonl\n{identity}\n{summary}".encode())
             path = f"session://conductor/{self.ws}/legacy/{key}"
             doc = api(self.port, "/api/v1/get", {"workspace": self.ws, "path": path})
             check(doc["workspace_hash"] == self.ws and doc["source_path"] == path and
                   doc["content"] == summary and doc["collection"] == "conductor_summary", "wrong document")
+            if self.queue:
+                hits = api(self.port, "/api/v1/vsearch", dict(workspace=self.ws, scope="workspace",
+                           query=summary, tags=["source_" + key], max_results=5))["results"]
+                check(1 <= len(hits) <= 5 and all(h["workspace_hash"] == self.ws for h in hits),
+                      "missing or cross-project vector results")
+                matched = [h for h in hits if h["source_path"] == path and h["document_id"] == doc["id"]
+                           and h["snippet"] == summary and h["collection"] == "conductor_summary"
+                           and 0.99 <= h["score"] <= 1.0001]
+                check(doc["id"] and len(matched) == 1, "expected a single confirmed server embedding")
+                scores.append(matched[0]["score"])
+        if scores:
+            self.observations.update(server_check="vsearch", server_confirmed=len(scores),
+                                     minimum_cosine=min(scores))
         self.observations.update(model=m["model"], confirmed_documents=count, vectors=count)
 
     def restored(self):
@@ -276,11 +307,17 @@ class Case:
         now = tree(self.target, omit=tuple(MARK + "/" + x for x in ("state", ".blood-index", ".blood-v1")))
         same(self.original, now, "rollback")
         self.verify(True)
+        check(self.legacy_only_probe(), "legacy identity failed after rollback")
+        self.observations["historical_policy_sha256"] = self.historical_gate
 
     def normal(self):
         self.seed()
         self.verify(True)
+        check(self.legacy_only_probe(), "old control failed")
         plan = self.installer("plan", UP, self.old, port=True)
+        if self.queue:
+            check(plan["memory"]["server_embedded"] is None and plan["memory"]["server_check"] == "unverified",
+                  "unverified dry run overstated embedding evidence")
         check(plan["verdict"] == "planned" and plan["memory"]["pending"] == 2
               and plan["backup"] == str(self.backup) and plan["state"] == "reuse", str(plan))
         result = self.installer("install", UP, self.old, port=True)
@@ -289,10 +326,13 @@ class Case:
         self.check_backup()
         self.check_memory(result, 2, 2)
         self.verify(False)
+        self.native_identity()
+        self.no_python()
         status = self.installer("plan", "--status")
         check(status["verdict"] == "ready" and status["backup_present"], "status")
         hit = self.installer("plan", "--recall", "pending task")["memory"]["nearest"]
-        check(hit["trusted"] is False and hit["summary"] == "Task outcome. The project task was pending."
+        role = "implement" if self.queue else "project"
+        check(hit["trusted"] is False and hit["summary"] == f"Task outcome. The {role} task was pending."
               and hit["source"].startswith(f"session://conductor/{self.ws}/legacy/"), "recall")
         before = tree(self.target, identity=True)
         repeated = self.installer("install", UP, self.old)
@@ -302,9 +342,7 @@ class Case:
         self.observations.update(repeat="unchanged", recall="pending", normal_verify="pass")
         self.append(dict(self.record, item=73, dispatch="ctx_new", outcome="failed"), True)
         self.prior = tree(self.state, identity=True)
-        status = self.installer("plan", "--status", code=1)
-        check(status["verdict"] == "attention" and status["memory"]["pending"] == 1,
-              "new write silently skipped")
+        pending = self.wait_after_write()
         index_before = tree(self.index, identity=True)
         check(self.installer("plan", DOWN, self.old)["verdict"] == "planned", "rollback plan")
         check(self.installer("install", DOWN, self.old)["verdict"] == "rolled_back", "rollback")
@@ -316,7 +354,410 @@ class Case:
         self.append(dict(self.record, item=74, dispatch="ctx_after", outcome="abandoned"), False)
         self.prior = tree(self.state, identity=True)
         again = self.installer("install", UP, self.old)
-        self.check_memory(again, 4, 2)
+        self.check_memory(again, 4, pending + 1)
         self.continuity()
         self.check_backup()
         self.observations.update(rollback="legacy verify and append passed", repeat_rollback="unchanged")
+
+    def no_python(self):
+        before = tree(self.target, identity=True)
+        result = subprocess.run(**self.command([self.kit / "bin/conductor-install", "verify",
+                                                "--target", self.target], True),
+                                capture_output=True, timeout=45)
+        same(before, tree(self.target, identity=True), "verify without Python")
+        failures = [q["name"] + " " + q["detail"] for q in json.loads(result.stdout)["checks"] if not q["ok"]]
+        self.observations.update(no_python_verify_rc=result.returncode, failures=failures)
+        return result.returncode == 0 and not failures
+
+    def legacy_only_probe(self):
+        launch = self.command([self.bin / "policy-check", "--json"], False)
+        launch["args"][2] += '(deny process-exec (regex #"/native-bin/") (regex #"/conductor_orca/launch$"))'
+        p = subprocess.run(**launch, capture_output=True, timeout=15)
+        actual = sha((self.mark / "toolkit/bin/policy-check").read_bytes())
+        self.observations.setdefault("old_controls", []).append(dict(rc=p.returncode, gate_sha256=actual))
+        return (p.returncode == 0 and json.loads(p.stdout)["verdict"] == "pass"
+                and actual == self.historical_gate)
+
+    def native_identity(self):
+        launch = self.mark / "toolkit/conductor_orca/launch"
+        actual = sha(launch.read_bytes())
+        check(actual == sha((self.kit / "native-bin/conductor-install").read_bytes()),
+              "wrong installed native launcher")
+        check(not self.legacy_only_probe() and self.observations["old_controls"][-1]["rc"] != 0,
+              "gate unexpectedly runs with native launcher denied")
+        self.observations["native_launcher_sha256"] = actual
+
+    def in_place(self):
+        """Swap only private clones. Keep the real old checkout offline until rollback completes."""
+        self.seed()
+        self.verify(True)
+        check(self.legacy_only_probe(), "historical control requires native binary")
+        self.observations["old_tool_before_update"] = True
+        original = self.old.with_name(self.old.name + " saved")
+        staged = self.kit
+        self.old.rename(original)
+        staged.rename(self.old)
+        self.kit = self.old
+        try:
+            before = tree(self.target, identity=True)
+            cmd = [self.kit / "bin/conductor-install", "plan", "--target", self.target, UP, self.old]
+            result = subprocess.run(**self.command(cmd, True, port=True), capture_output=True, timeout=45)
+            same(before, tree(self.target, identity=True), "in-place preview")
+            if result.returncode == 2:
+                error = json.loads(result.stdout)["error"]
+                check("checkout" in error.lower() and "path" in error.lower(), "unrelated preview refusal")
+                self.refused(UP, "same_path", phrase="checkout")
+                self.observations.update(upgrade="safely blocked")
+            else:
+                check(result.returncode == 0 and json.loads(result.stdout)["verdict"] == "planned",
+                      "same path plan")
+                self.switch_in_place()
+        finally:
+            self.old.rename(staged)
+            self.kit = staged
+            if self.observations.get("upgrade") == "safely blocked":
+                # Do not depend on the preserved checkout. Reconstruct the exact pin at its old path
+                # from local history, leaving the saved tree offline and untouched.
+                checkout(staged.parent, staged, self.old.name, self.rev)
+                self.observations["fresh_clone_at_recorded_path"] = True
+            else:
+                original.rename(self.old)
+        if self.observations.get("rollback") == "safely blocked":
+            return
+        self.restored()
+        check(self.legacy_only_probe(), "restored checkout still requires native binary")
+        self.append(dict(self.record, item=90, dispatch="ctx_restored", outcome="abandoned"), False)
+        self.observations.update(old_tool_after_checkout_restore=True, legacy_verify="pass",
+                                 retained_lines=len(self.ledger.read_bytes().splitlines()))
+        if self.observations.get("upgrade") == "safely blocked":
+            self.prior = tree(self.state, identity=True)
+            self.installer("plan", UP, self.old, port=True)
+            reply = self.installer("install", UP, self.old, port=True)
+            check(reply["verdict"] == "installed", "recovery requires working side-by-side upgrade")
+            self.continuity()
+            self.check_backup()
+            self.check_memory(reply, 3, 3)
+            self.verify(False)
+            self.native_identity()
+            self.no_python()
+            self.append(dict(self.record, item=91, dispatch="ctx_native", outcome="failed"), True)
+            self.prior = tree(self.state, identity=True)
+            self.wait_after_write(4)
+            check(self.installer("install", DOWN, self.old)["verdict"] == "rolled_back", "recovered rollback")
+            self.restored()
+            check(len(self.ledger.read_bytes().splitlines()) == 4, "post-recovery append missing")
+            self.observations.update(recovered_side_by_side="verified upgrade and historical rollback",
+                                     retained_lines=len(self.ledger.read_bytes().splitlines()))
+            return
+        check(self.observations["old_tool_before_checkout_restore"],
+              "rolled_back needs the original checkout restored at its exact path for historical execution")
+
+    def switch_in_place(self):
+        reply = self.installer("install", UP, self.old, port=True)
+        check(reply["verdict"] == "installed", "same path upgrade")
+        self.continuity()
+        self.check_memory(reply, 2, 2)
+        self.verify(False)
+        self.native_identity()
+        self.no_python()
+        self.observations["upgrade"] = "verified"
+        self.append(dict(self.record, item=89, dispatch="ctx_local", outcome="failed"), True)
+        self.prior = tree(self.state, identity=True)
+        self.wait_after_write()
+        before = tree(self.target, identity=True)
+        cmd = [self.kit / "bin/conductor-install", "install", "--target", self.target, DOWN, self.old]
+        result = subprocess.run(**self.command(cmd, True), capture_output=True, timeout=45)
+        down = json.loads(result.stdout)
+        if result.returncode in (2, 3) and down.get("error"):
+            same(before, tree(self.target, identity=True), "blocked in-place rollback")
+            self.verify(False)
+            self.continuity()
+            self.observations.update(rollback="safely blocked", reason=down["error"])
+            return
+        check(result.returncode == 0, "unexpected rollback exit")
+        self.observations["rollback"] = down["verdict"]
+        check(down["verdict"] == "rolled_back", "same path rollback")
+        self.continuity()
+        same(self.original, tree(self.target, omit=tuple(MARK + "/" + x for x in
+            ("state", ".blood-index", ".blood-v1"))), "same path restored files")
+        self.observations["old_tool_before_checkout_restore"] = self.legacy_only_probe()
+        cmd = [self.kit / "bin/conductor-install", "verify", "--target", self.target]
+        p = subprocess.run(**self.command(cmd, True, allow_python=True),
+                           capture_output=True, timeout=45)
+        self.observations["release_verify_after_rollback_rc"] = p.returncode
+        self.observations["release_verify_failed_checks"] = [
+            x["name"] for x in json.loads(p.stdout)["checks"] if not x["ok"]]
+
+    def wait_after_write(self, expected=3):
+        # New builds refresh in a detached child. Do not race maintenance with a writer.
+        until = time.monotonic() + 10
+        while len(list(self.index.iterdir())) < expected + 1 and time.monotonic() < until:
+            time.sleep(.025)
+        fd = os.open(self.target, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    check(time.monotonic() < until, "background refresh did not release project")
+                    time.sleep(.025)
+        finally:
+            os.close(fd)
+        count = len(list(self.index.iterdir())) - 1
+        pending = expected - count
+        check(pending in (0, 1), "unexpected refreshed index")
+        reply = self.installer("plan", "--status", code=pending)
+        check(reply["memory"]["pending"] == pending and reply["memory"]["embedded"] == count,
+              "unreported write")
+        if not pending:
+            self.check_memory(reply, expected, 0)
+        check(not self.queue or pending == 0, "unconfirmed queued write")
+        self.observations["pending_after_append"] = pending
+        return pending
+
+    def refused(self, action, label, *, code=2, phrase=""):
+        before = tree(self.target, identity=True)
+        for verb in ("plan", "install"):
+            reply = self.installer(verb, action, self.old, port=True, code=code)
+            same(before, tree(self.target, identity=True), label)
+            check(phrase in reply.get("error", "") and reply.get("verdict") in
+                  ("refused", "missing_prerequisite"), f"{label} {reply}")
+        self.observations[label] = reply["error"]
+
+    def conflicts(self):
+        self.seed()
+        with self.ledger.open("rb") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.refused(UP, "writer", phrase="active state writer")
+        wrapper = self.bin / "pick"
+        original = wrapper.read_bytes()
+        wrapper.write_bytes(b"#!/bin/sh\ntouch CUSTOM_WAS_RUN\nexit 99\n")
+        self.refused(UP, "custom_wrapper")
+        wrapper.write_bytes(original)
+        extra = self.bin / "custom"
+        extra.write_text("preserve this\n")
+        self.refused(UP, "custom_file")
+        extra.unlink()
+        cfg = self.mark / "config.json"
+        original = cfg.read_bytes()
+        cfg.write_bytes(original + b"\n")
+        self.refused(UP, "edited_config")
+        cfg.write_bytes(original)
+        wrapper.chmod(0o777)
+        self.refused(UP, "writable_wrapper")
+        wrapper.chmod(0o755)
+        rule = self.target / ".omp/rules/test-guard.md"
+        rule.unlink()
+        rule.symlink_to(self.target / "notes")
+        self.refused(UP, "changed_rule")
+
+    def missing_service(self):
+        # Use no configured endpoint at all. Network denied, including loopback.
+        self.port = None
+        self.refused(UP, "no_endpoint", code=3, phrase="CONDUCTOR_MEMORY_PORT")
+        self.verify(True)
+
+    def queue_required(self):
+        check(not self.queue and self.port, "needs a dedicated serve-only control")
+        self.seed()
+        before = tree(self.target, identity=True)
+        codes = []
+        for verb in ("plan", "install"):
+            cmd = [self.kit / "bin/conductor-install", verb, "--target", self.target, UP, self.old]
+            result = subprocess.run(**self.command(cmd, True, port=True), capture_output=True, timeout=45)
+            reply = json.loads(result.stdout)
+            codes.append(result.returncode)
+            self.observations[verb] = [result.returncode, reply["verdict"], reply.get("error")]
+            same(before, tree(self.target, identity=True), "serve-only control " + verb)
+        check(codes == [3, 3], "serve-only incorrectly accepted")
+        self.continuity()
+        self.verify(True)
+        check(self.legacy_only_probe(), "prerequisite failure changed execution")
+
+    def rollback_conflicts(self):
+        self.seed()
+        self.installer("install", UP, self.old, port=True)
+        self.append(dict(self.record, item=88, dispatch="ctx_third", outcome="failed"), True)
+        self.prior = tree(self.state, identity=True)
+        self.wait_after_write()
+        moved = self.old.with_name(self.old.name + " offline")
+        self.old.rename(moved)
+        try:
+            self.refused(DOWN, "missing_old")
+        finally:
+            moved.rename(self.old)
+        old_launcher = self.old / "bin/policy-check"
+        saved = old_launcher.read_bytes()
+        try:
+            old_launcher.write_bytes(saved + b"\n# synthetic change\n")
+            self.refused(DOWN, "changed_old")
+        finally:
+            old_launcher.write_bytes(saved)
+        protected = self.backup / "bin/policy-check"
+        saved = protected.read_bytes()
+        protected.write_bytes(saved + b"\n# modified backup\n")
+        self.refused(DOWN, "changed_alternate")
+        protected.write_bytes(saved)
+        self.continuity()
+        self.verify(False)
+        self.installer("install", DOWN, self.old)
+        self.restored()
+        check(self.legacy_only_probe(), "historical policy-check unavailable")
+        self.observations["after_repair"] = "historical verify and policy-check passed"
+
+    def interrupt(self, recover):
+        self.seed()
+        original = (self.mark / "manifest.json").read_bytes()
+        target = self.mark / "toolkit"
+        # Stop the actual process during its swap, before manifest commit. No manufactured snapshots.
+        cmd = [self.kit / "bin/conductor-install", "install", "--target", self.target, UP, self.old]
+        with subprocess.Popen(**self.command(cmd, True, port=True), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            deadline = time.monotonic() + 15
+            try:
+                while child.poll() is None and time.monotonic() < deadline:
+                    if os.readlink(target) == str(self.kit):
+                        child.kill()
+                        break
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                child.communicate(timeout=5)
+        check(child.returncode == -9 and self.backup.is_dir() and os.readlink(target) == str(self.kit)
+              and (self.mark / "manifest.json").read_bytes() == original,
+              "missed the interruption window; no recovery credit")
+        self.observations["interrupted"] = "SIGKILL after toolkit switch before manifest"
+        self.continuity()
+        self.installer("plan", recover, self.old)
+        result = self.installer("install", recover, self.old)
+        self.observations["recovery"] = result["verdict"]
+        if recover == UP:
+            check(result["verdict"] == "installed", "resume")
+            self.continuity()
+            self.check_backup()
+            self.verify(False)
+            self.check_memory(result, 2, 0)
+        else:
+            check(result["verdict"] == "rolled_back", "interrupted rollback")
+            self.restored()
+            check(self.legacy_only_probe(), "old launcher unavailable after interrupted upgrade")
+
+    def historical_id(self):
+        # Main's ledger_span.py consumes run_id without a UUID restriction.
+        # v9 dispatch.py uses a UUID and event_type=update for launch records.
+        main = self.rev == PINS["main"]
+        row = dict(self.record, run_id="legacy-73" if main else "e1000000-0000-4000-8000-000000000073",
+                   dispatch="ctx_73", outcome="pending", task="task_73")
+        if not main:
+            row.update(dispatch_event="dispatch", event_type="update", model_launched=row["model_actual"])
+        self.append(row, False)
+        before = tree(self.state, identity=True)
+        reply = self.installer("install", UP, self.old, port=True)
+        same(before, tree(self.state, identity=True), "real historical record")
+        status = self.installer("plan", "--status")
+        self.observations.update(status=status["verdict"], legacy_append="accepted", preserved=True,
+                                 eligible=reply["memory"]["eligible"],
+                                 excluded=reply["memory"]["reasons"]["unsafe_or_invalid"],
+                                 pending_tasks=reply["memory"]["pending_task_records"])
+        self.check_memory(reply, 1, 1)
+        self.no_python()
+
+
+CASES = {
+    "normal": (False, Case.normal),
+    "rules": (True, Case.normal),
+    "in_place": (True, Case.in_place),
+    "rollback_conflicts": (True, Case.rollback_conflicts),
+    "resume": (True, lambda c: c.interrupt(UP)),
+    "reverse": (True, lambda c: c.interrupt(DOWN)),
+    "historical_id": (False, Case.historical_id),
+    "conflicts": (True, Case.conflicts),
+    "missing_service": (False, Case.missing_service),
+    "queue_required": (True, Case.queue_required),
+}
+OFFLINE = {"conflicts", "missing_service"}
+
+
+def run(args, base):
+    for item in ("home", "tmp"):
+        (base / item).mkdir()
+    kit, release = stage(base, args.release.resolve())
+    check(release["installer_sha256"] == release["provider_sha256"] == args.sha256
+          and release["shim_sha256"] == "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "release identity mismatch")
+    if args.guide_sha256:
+        release["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
+        check(release["guide_sha256"] == args.guide_sha256, "staged guide identity mismatch")
+    report = dict(release=release, pins=PINS, cases={})
+    print(release, file=sys.stderr, flush=True)
+    provider = args.release.resolve() / "libexec/conductor-memory" if args.service == "queue" else None
+    server = None, None, False
+    with contextlib.ExitStack() as stack:
+        if set(args.cases) - OFFLINE:
+            try:
+                if not args.pg or not args.brain:
+                    raise RuntimeError("provide --pg and --brain for real service tests")
+                instance = base / "service"
+                for name in ("home", "tmp"):
+                    (instance / name).mkdir(parents=True)
+                report["dependency_sha256"] = verify_dependencies(args.pg, args.brain)
+                manager = (queue_service(base, args.pg, args.brain, provider) if provider
+                           else service(instance, args.pg, args.brain))
+                port, proc, versions = stack.enter_context(manager)
+                if provider:
+                    check(versions["provider_sha256"] == args.sha256, "provider changed")
+                server = port, proc, bool(provider)
+                report["service"] = versions
+            except Exception as exc:
+                report["service"] = dict(blocked=type(exc).__name__)
+                print(str(exc).replace(str(base), "$TMP"), file=sys.stderr)
+        for name, pin in PINS.items():
+            old = checkout(base, kit, name, pin)
+            policy = checkout(base, kit, name + " inputs", pin)
+            for label in args.cases:
+                key = f"{name}/{label}"
+                rules, exercise = CASES[label]
+                observation = report["cases"][key] = {}
+                if label not in OFFLINE and not server[0]:
+                    observation["result"] = "blocked"
+                    continue
+                try:
+                    c = Case(base, kit, old, name + "-" + label, server, observation)
+                    c.setup(rules, policy if label in ("in_place", "rollback_conflicts") else None)
+                    exercise(c)
+                    observation["result"] = "pass"
+                except Exception as exc:
+                    observation.update(result="fail", error=str(exc).replace(str(base), "$TMP"),
+                                       line=traceback.extract_tb(exc.__traceback__)[-2].lineno)
+                print(key, observation["result"], observation.get("error", ""),
+                      file=sys.stderr, flush=True)
+                if "no_python_verify_rc" in observation:
+                    report["cases"][key + "/verify_no_python"] = dict(
+                        result="pass" if observation["no_python_verify_rc"] == 0 else "fail",
+                        failures=observation["failures"])
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--release", type=Path, required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--guide-sha256", help="check the copied upgrade guide before running")
+    parser.add_argument("--pg", type=Path, help="existing PostgreSQL prefix with pgvector")
+    parser.add_argument("--brain", type=Path, help="pinned NanoBrain executable")
+    parser.add_argument("--service", choices=["serve-only", "queue"], default="serve-only")
+    parser.add_argument("--cases", nargs="+", choices=CASES,
+                        default=[c for c in CASES if c != "queue_required"])
+    args = parser.parse_args()
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="qamig-") as tmp:
+        report = run(args, Path(tmp))
+        summary = [c["result"] for c in report["cases"].values()]
+        report["summary"] = {s: summary.count(s) for s in ("pass", "fail", "blocked")}
+        print(json.dumps(report, indent=2, sort_keys=True).replace(tmp, "$TMP"))
+    return 1 if "fail" in summary else 2 if "blocked" in summary else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

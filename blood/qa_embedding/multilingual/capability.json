@@ -1,0 +1,643 @@
+{
+  "catalog": {
+    "contextual": [
+      {
+        "assets": true,
+        "dimension": 512,
+        "english": true,
+        "id": "5C45D94E-BAB4-4927-94B6-8B5745C46289",
+        "revision": 1,
+        "vietnamese": true
+      }
+    ],
+    "en": {
+      "sentence": [
+        1
+      ],
+      "word": [
+        1
+      ]
+    },
+    "vi": {
+      "sentence": [],
+      "word": []
+    }
+  },
+  "low": {
+    "status": "supported"
+  },
+  "high": {
+    "downloads": false,
+    "status": "installed",
+    "translations": [
+      "The train stops at the last station."
+    ]
+  },
+  "raw": {
+    "profile": "raw-apple-en-512-r1",
+    "status": "ran",
+    "normalized": {
+      "0": {
+        "en": [
+          "The locomotive pulled passenger carriages along steel tracks.",
+          "A greenhouse gardener watered tomato seedlings.",
+          "The veterinarian treated an injured puppy.",
+          "Firefighters extinguished flames inside a burning house."
+        ],
+        "vi": [
+          "Đoàn tàu chở khách băng qua đường ray.",
+          "Nhà vườn tưới nước cho cây cà chua non.",
+          "Bác sĩ thú y chữa chân bị gãy của chó con.",
+          "Lực lượng cứu hộ dập lửa trong căn nhà đang cháy."
+        ],
+        "mix": [
+          "Tuyến đường sắt vận chuyển hành khách bằng express train.",
+          "Nhân viên nhà kính đang tưới tomato seedlings.",
+          "Phòng khám thú y tiếp nhận injured puppies.",
+          "Đội chữa cháy khống chế residential fire."
+        ]
+      },
+      "1": {
+        "en": [
+          "Railway station departure",
+          "Irrigation for young vegetables",
+          "Medical care for sick pets",
+          "Putting out residential blazes"
+        ],
+        "vi": [
+          "Khởi hành ở sân ga",
+          "Cấp ẩm luống rau giống",
+          "Điều trị vật nuôi gặp nạn",
+          "Khống chế hỏa hoạn"
+        ],
+        "mix": [
+          "Khởi hành tại railway station",
+          "Cấp ẩm cho young vegetables",
+          "Điều trị sick pets",
+          "Dập lửa tại burning house"
+        ]
+      }
+    },
+    "results": {
+      "en_docs_en_queries": {
+        "hits": 3,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.406161,
+            "margin": 0.280915,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.439597,
+            "margin": 0.105668,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.457661,
+            "margin": 0.031664,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 1,
+            "cosine": 0.309045,
+            "margin": 0.050074,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "vi_docs_vi_queries": {
+        "hits": 1,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 4,
+            "cosine": 0.882513,
+            "margin": 0.015997,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 4,
+            "cosine": 0.891471,
+            "margin": 0.044809,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 4,
+            "cosine": 0.885301,
+            "margin": 0.038387,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.860362,
+            "margin": 0.047248,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "mix_docs_mix_queries": {
+        "hits": 4,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.690035,
+            "margin": 0.078929,
+            "raw_overlap": [
+              "hành"
+            ],
+            "normalized_overlap": [
+              "hành"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.603184,
+            "margin": 0.074558,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.637938,
+            "margin": 0.073752,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.689038,
+            "margin": 0.062638,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "vi_docs_en_queries": {
+        "hits": 1,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 4,
+            "cosine": 0.115522,
+            "margin": 0.006703,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 3,
+            "cosine": 0.117495,
+            "margin": 0.023236,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.042268,
+            "margin": 0.005745,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 1,
+            "cosine": 0.168966,
+            "margin": 0.052425,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "en_docs_vi_queries": {
+        "hits": 1,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 2,
+            "cosine": 0.208494,
+            "margin": 0.153886,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.194373,
+            "margin": 0.109259,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 2,
+            "cosine": 0.128495,
+            "margin": 0.077584,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 2,
+            "cosine": 0.120838,
+            "margin": 0.066217,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "mix_docs_vi_queries": {
+        "hits": 2,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.784755,
+            "margin": 0.025447,
+            "raw_overlap": [
+              "hành"
+            ],
+            "normalized_overlap": [
+              "hành"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 4,
+            "cosine": 0.821349,
+            "margin": 0.03516,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 1,
+            "cosine": 0.794442,
+            "margin": 0.040752,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.763515,
+            "margin": 0.011425,
+            "raw_overlap": [
+              "chế",
+              "khống"
+            ],
+            "normalized_overlap": [
+              "chế",
+              "khống"
+            ]
+          }
+        ]
+      }
+    },
+    "controls": {
+      "rejected_profiles": [
+        "raw-apple-en-512-r1-other-model",
+        "raw-apple-en-512-r2",
+        "new-preprocessor"
+      ],
+      "identical_vectors": "abstained"
+    }
+  },
+  "high_bridge": {
+    "profile": "high-apple-en-512-r1",
+    "status": "ran",
+    "normalized": {
+      "0": {
+        "en": [
+          "The locomotive pulled passenger carriages along steel tracks.",
+          "A greenhouse gardener watered tomato seedlings.",
+          "The veterinarian treated an injured puppy.",
+          "Firefighters extinguished flames inside a burning house."
+        ],
+        "vi": [
+          "The passenger train crosses the tracks.",
+          "The garden house waters the young tomato plants.",
+          "The veterinarian treated the broken leg of a puppy.",
+          "Firefighting rescue forces are battling the fire in the burning house."
+        ],
+        "mix": [
+          "The railway line transports passengers by express train.",
+          "The greenhouse staff are watering the tomato seedlings.",
+          "The veterinary clinic accepts injured puppies.",
+          "The firefighting team contained the residential fire."
+        ]
+      },
+      "1": {
+        "en": [
+          "Railway station departure",
+          "Irrigation for young vegetables",
+          "Medical care for sick pets",
+          "Putting out residential blazes"
+        ],
+        "vi": [
+          "Departure at the station",
+          "Provide moisture for seedlings of vegetables",
+          "Treatment for animals in distress",
+          "Controlling fires"
+        ],
+        "mix": [
+          "Departure at the railway station",
+          "Hydrate young vegetables",
+          "Treating sick pets",
+          "Put out the fire at the burning house"
+        ]
+      }
+    },
+    "results": {
+      "en_docs_en_queries": {
+        "hits": 3,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.406161,
+            "margin": 0.280915,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.439597,
+            "margin": 0.105668,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.457661,
+            "margin": 0.031664,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 1,
+            "cosine": 0.309045,
+            "margin": 0.050074,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "vi_docs_vi_queries": {
+        "hits": 4,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.309618,
+            "margin": 0.172641,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "the"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.395241,
+            "margin": 0.256489,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.416831,
+            "margin": 0.089159,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.422651,
+            "margin": 0.157515,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "mix_docs_mix_queries": {
+        "hits": 4,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.469408,
+            "margin": 0.137711,
+            "raw_overlap": [
+              "hành"
+            ],
+            "normalized_overlap": [
+              "railway",
+              "the"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.472009,
+            "margin": 0.137032,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.523253,
+            "margin": 0.122193,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.474137,
+            "margin": 0.184346,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "fire",
+              "the"
+            ]
+          }
+        ]
+      },
+      "vi_docs_en_queries": {
+        "hits": 2,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.398597,
+            "margin": 0.262303,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.388068,
+            "margin": 0.135365,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "young"
+            ]
+          },
+          {
+            "expected": 3,
+            "top": 2,
+            "cosine": 0.425546,
+            "margin": 0.069779,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 1,
+            "cosine": 0.276419,
+            "margin": 0.070414,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "en_docs_vi_queries": {
+        "hits": 4,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 1,
+            "cosine": 0.220261,
+            "margin": 0.02763,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "the"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.479391,
+            "margin": 0.301964,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "seedlings"
+            ]
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.45514,
+            "margin": 0.12797,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.420222,
+            "margin": 0.076918,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          }
+        ]
+      },
+      "mix_docs_vi_queries": {
+        "hits": 3,
+        "distinct": 4,
+        "rows": [
+          {
+            "expected": 1,
+            "top": 4,
+            "cosine": 0.243592,
+            "margin": 0.032283,
+            "raw_overlap": [
+              "hành"
+            ],
+            "normalized_overlap": [
+              "the"
+            ]
+          },
+          {
+            "expected": 2,
+            "top": 2,
+            "cosine": 0.428383,
+            "margin": 0.161465,
+            "raw_overlap": [],
+            "normalized_overlap": [
+              "seedlings"
+            ]
+          },
+          {
+            "expected": 3,
+            "top": 3,
+            "cosine": 0.443173,
+            "margin": 0.160844,
+            "raw_overlap": [],
+            "normalized_overlap": []
+          },
+          {
+            "expected": 4,
+            "top": 4,
+            "cosine": 0.429812,
+            "margin": 0.056939,
+            "raw_overlap": [
+              "chế",
+              "khống"
+            ],
+            "normalized_overlap": []
+          }
+        ]
+      }
+    },
+    "controls": {
+      "rejected_profiles": [
+        "high-apple-en-512-r1-other-model",
+        "high-apple-en-512-r2",
+        "new-preprocessor"
+      ],
+      "identical_vectors": "abstained"
+    }
+  }
+}

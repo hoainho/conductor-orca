@@ -2,11 +2,11 @@ namespace conductor
 
 // Local, project-owned vector side index. No opaque strings from a ledger,
 // task, document or tool can enter a request. The provenance key is a digest.
-struct IndexRow { key:str,body:str }
+struct IndexRow { key:str,body:str,mutable_record:bool=false }
 struct IndexWork { rows:Vec<IndexRow>=[],excluded:u64=0,private_files:u64=0,pending_tasks:u64=0,duplicates:u64=0 }
 fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
     let sources:Vec<str>=["orca-ledger.jsonl","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
-    let seen=Set.new<str>()
+    let seen=Map.new<str,str>()
     for n in sweep_names(d)? {
         if !sources.contains(n) { work.private_files+=1;continue }
         let _=upgrade_stat(d,n,32768)?
@@ -17,14 +17,14 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fai
             let summary=""
             let identity=""
             if n=="orca-ledger.jsonl" {
-                if validate(v,ledger_line_schema()).is_empty() && valid_ledger_row(v) {
+                let main_row=validate(v,main_ledger_schema()).is_empty() &&
+                    (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
+                    !v.get_view("event_type").is_some() && !v.get_view("harness").is_some()
+                if (main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v) {
                     let outcome=field(v,"outcome")
                     if outcome=="pending" { work.pending_tasks+=1 }
-                    let topic=field(v,"role")
-                    let subject=if memory_topics().contains(topic) { topic.clone() } else { "project" }
-                    summary="Task outcome. The $subject task was $outcome."
-                    identity=field(v,"run_id")
-                    if identity=="" { identity=install_hash(line) }
+                    summary=index_domain(v,index_task(v))
+                    identity=install_hash(canonical_json(v))
                 }
             } else {
                 let kind=field(v,"kind")
@@ -32,14 +32,19 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork) needs { Codec,std.os.Libc } fai
                     (kind=="outcome" && (n=="checkpoints.jsonl" || n=="outcomes.jsonl")) {
                     summary=try { memory_summary(v)? } catch { Problem { .. }=>"" }
                     if n=="checkpoints.jsonl" && summary!="" { summary="Checkpoint. $summary" }
-                    identity=install_hash(summary)
+                    if summary!="" { summary="${index_topic(field(v,"topic"))} $summary" }
+                    identity=install_hash("$kind\n${field(v,"topic")}")
                 }
             }
             if summary=="" { work.excluded+=1;continue }
-            let key=install_hash("$n\n$identity\n$summary")
-            if seen.contains(key) { work.duplicates+=1;continue }
-            seen.insert(key.clone())
-            work.rows.push(IndexRow { key,body:summary })
+            let ledger=n=="orca-ledger.jsonl"
+            let key=if ledger { install_hash("$n\n$identity\n${index_task(v)}") } else { install_hash("$n\n$identity") }
+            if seen.lookup(key) is .Some(previous) {
+                upgrade_check(previous==summary,"ambiguous typed summaries; keep a single current fact per topic and source")?
+                work.duplicates+=1;continue
+            }
+            seen.insert(key.clone(),summary.clone())
+            work.rows.push(IndexRow { key,body:summary,mutable_record:!ledger })
             upgrade_check(work.rows.len()<=512,"more than 512 eligible summaries; leave installation unchanged and request a larger batch migration")?
         }
     }
@@ -71,8 +76,9 @@ fn index_model(input:str,mut vector:Vec<f64>) -> str needs { Codec } fails { Mis
     let rev=Codec.sentence(input,mut vector)
     let norm=0.0
     for x in vector { norm+=x*x }
-    if rev==0 || !(norm>0.0 && norm<1000000.0) { fail Missing { reason:"Offline Apple English sentence model unavailable. Install the English language resources locally and retry." } }
-    "apple-en-512-r$rev"
+    if rev==0 || !(norm>0.0 && norm<1000000.0) { fail Missing { reason:"Offline Apple English sentence model unavailable. Check locally installed language resources before retrying." } }
+    if rev!=1 { fail Missing { reason:"Unsupported local embedding revision" } }
+    "apple-en-512-r1"
 }
 fn index_match(v:std.json.Value,ws:str,path:str,body:str) -> bool {
     field(v,"workspace_hash")==ws && field(v,"source_path")==path && field(v,"collection")=="conductor_summary" && field(v,"content")==body
@@ -100,12 +106,28 @@ fn index_load(dir:std.os.DirFd,model:str,ws:str,row:IndexRow) -> std.json.Value 
     if !sweep_present(dir,id)? { return .Null }
     let data=parse_json(upgrade_file(dir,id,384)?)?
     let vec=val(data,"vector")
-    upgrade_check(field(data,"digest")==install_hash("$id\n${vec.encode()}") && vec.len()==512,"damaged vector checkpoint")?
+    let content=field(data,"content_hash")
+    if content=="" {
+        upgrade_check(field(data,"digest")==install_hash("$id\n${vec.encode()}") && vec.len()==512,"damaged older checkpoint")?
+        if legacy_proof(dir,id,row.body)? { return vec }
+        return .Null
+    }
+    upgrade_check(field(data,"digest")==install_hash("$id\n$content\n${vec.encode()}") && vec.len()==512,"damaged vector checkpoint")?
+    if content!=install_hash(row.body) { return .Null }
     vec
+}
+fn legacy_proof(dir:std.os.DirFd,id:str,prior:str) -> bool needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    if !sweep_present(dir,id)? { return false }
+    let old=parse_json(upgrade_file(dir,id,384)?)?
+    let vector=Vec.filled<f64>(512,0.0)
+    if Codec.sentence(prior,mut vector)!=1 { return false }
+    field(old,"digest")==install_hash("$id\n${std.json.encode(vector)}")
 }
 fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,query:Vec<f64>,find:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let indexed=0u64
     let embedded=0u64
+    let server=0u64
+    let local=0u64
     let writes=0u64
     let vectors=0u64
     let score = -2.0
@@ -116,8 +138,19 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,
         let path="session://conductor/$ws/legacy/${row.key}"
         let request=object(["workspace",q(ws),"path",q(path)])
         let doc=index_http(port,"/api/v1/get",request)?
+        let vec=index_load(dir,model,ws,row)?
+        if !doc.is_null() && !index_match(doc,ws,path,row.body) {
+            let prior=field(doc,"content")
+            let previous=index_load(dir,model,ws,IndexRow { key:row.key.clone(),body:prior.clone() })?
+            let old=install_hash("apple-en-512-r1\n$ws\n${row.key}")
+            // Upsert only a known, scoped revision. Never overwrite a foreign
+            // or out-of-band edit even at the same document URI.
+            upgrade_check(index_match(doc,ws,path,prior) && strings(val(doc,"tags")).contains("source_${row.key}") &&
+                ((row.mutable_record && !previous.is_null()) || legacy_proof(dir,old,prior)?), "unverified document revision; restore original inputs and review")?
+            doc=.Null
+        }
         if doc.is_null() && !dry {
-            let body=object(["workspace",q(ws),"source_path",q(path),"content",q(row.body),"tags",array([q("conductor_summary")]),"collection",q("conductor_summary")])
+            let body=object(["workspace",q(ws),"source_path",q(path),"content",q(row.body),"tags",array([q("conductor_summary"),q("source_${row.key}")]),"collection",q("conductor_summary")])
             let result=index_http(port,"/api/v1/write",body)?
             upgrade_check(field(result,"workspace_hash")==ws && field(result,"hash")==install_hash(row.body),"unconfirmed NanoBrain write")?
             doc=index_http(port,"/api/v1/get",request)?
@@ -127,17 +160,21 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,
             upgrade_check(index_match(doc,ws,path,row.body),"NanoBrain document scope or content conflict")?
             indexed+=1
         } else if !dry { fail Problem { message:"NanoBrain write not readable, retry install" } }
-        let vec=index_load(dir,model,ws,row)?
         if vec.is_null() && !dry {
             let values=Vec.filled<f64>(512,0.0)
             upgrade_check(index_model(row.body,mut values)?==model,"model changed during migration")?
             let id=install_hash("$model\n$ws\n${row.key}")
             let data=std.json.encode(values)
-            upgrade_put_vector(dir,id,object(["digest",q(install_hash("$id\n$data")),"vector",data]))?
+            let content=install_hash(row.body)
+            upgrade_put_vector(dir,id,object(["content_hash",q(content),"digest",q(install_hash("$id\n$content\n$data")),"vector",data]))?
             vec=index_load(dir,model,ws,row)?
             vectors+=1
         }
-        if !vec.is_null() && !doc.is_null() {
+        if !vec.is_null() { local+=1 }
+        if !doc.is_null() && index_confirm(port,ws,path,row.body,field(doc,"id"),dry)? {
+            server+=1
+        } else { continue }
+        if !vec.is_null() {
             let dot=index_score(vec,query)?
             embedded+=1
             if find && dot>score {
@@ -146,14 +183,32 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,port:str,ws:str,model:str,dry:bool,
             }
         }
     }
-    index_report(work,model,indexed,embedded,writes,vectors,hit)
+    update_json(parsed(index_report(work,model,indexed,embedded,writes,vectors,hit)),
+        ["local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
 }
-fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { std.os.Libc,std.sys.Random } fails { std.os.Errno } {
-    receipt_publish(dir,id,data)?
+fn upgrade_put_vector(dir:std.os.DirFd,id:str,data:str) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+    let temp=".vector-${install_hash("$id\n$data")}"
+    if sweep_present(dir,temp)? {
+        let partial=upgrade_file(dir,temp,384)?
+        if partial!=data {
+            // A partial or unrelated file is never removed or used.
+            temp=".vector-${install_hash(std.sys.Random.bytes(16)?)}"
+            upgrade_put(dir,temp,data,384)?
+        }
+    } else { upgrade_put(dir,temp,data,384)? }
+    if sweep_present(dir,id)? {
+        let previous=upgrade_file(dir,id,384)?
+        let value=parse_json(previous)?
+        let hash=field(value,"content_hash")
+        let signature=if hash=="" { "$id\n${val(value,"vector").encode()}" } else { "$id\n$hash\n${val(value,"vector").encode()}" }
+        upgrade_check(field(value,"digest")==install_hash(signature),"unexpected checkpoint at publication")?
+        upgrade_swap(dir,temp,dir,id)?
+        sweep_move(dir,temp,dir,".prior-${install_hash(std.sys.Random.bytes(16)?)}")?
+    } else { sweep_move(dir,temp,dir,id)? }
 }
 fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vectors:u64,hit:str) -> str {
     let n=work.rows.len()
-    object(["model",q(model),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
+    object(["model",q(model),"supported_language",q("en"),"vietnamese_semantics",q("unverified"),"discovered","${n+work.excluded+work.duplicates+work.private_files}","eligible","$n","indexed","$indexed","embedded","$embedded",
         "excluded","${work.excluded+work.private_files+work.duplicates}","reasons",object(["unsafe_or_invalid","${work.excluded}","private_or_unknown_files","${work.private_files}","duplicates","${work.duplicates}"]),
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
@@ -185,18 +240,26 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
             upgrade_check(requested=="" || requested==port,"conflicting NanoBrain service port")?
         }
     }
-    if require && !known { fail Missing { reason:"Index missing. Run install with CONDUCTOR_MEMORY_PORT set to the trusted local serve-only service." } }
+    if require && !known { fail Missing { reason:"Index missing. Run install with CONDUCTOR_MEMORY_PORT set to the trusted local service." } }
     if !matches("^[1-9][0-9]{3,4}\\z",port) || num(parsed(port))<1024.0 || num(parsed(port))>65535.0 {
-        fail Missing { reason:"Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain serve-only port (1024-65535); cloud and global fallbacks are disabled." }
+        fail Missing { reason:"Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled." }
     }
     let status=index_http(port,"/health","")?
-    if !yes(val(status,"ready")) || field(status,"version")!="v2026.12.1504" { fail Missing { reason:"Start compatible NanoBrain v2026.12.1504 locally in serve-only mode." } }
-    if dry && !known { return index_report(work,model,0,0,0,0,"null") }
+    if !yes(val(status,"ready")) || field(status,"version")!="v2026.12.1504" { fail Missing { reason:"Start compatible NanoBrain v2026.12.1504 locally with a private embedding worker." } }
+    let server=index_http(port,"/api/status","")?
+    if field(server,"active_provider")!="ollama" || num(val(server,"queue_capacity"))<1.0 || field(server,"pg_status")!="healthy" {
+        fail Missing { reason:"Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors." }
+    }
+    if dry && !known {
+        return update_json(parsed(index_report(work,model,0,0,0,0,"null")),["local_vectors","0","server_embedded","null","server_check",q("unverified")])
+    }
     if !dry {
         let init=index_http(port,"/api/v1/init",object(["root_path",q(site.target)]))?
         upgrade_check(field(init,"workspace_hash")==ws && field(init,"root_path")==site.target,"local workspace mismatch")?
         if !exists { parent.mkdir_at_bytes(".conductor-orca",448)?;parent.sync()? }
     }
+    let probe=index_http(port,"/api/v1/vsearch",object(["workspace",q(ws),"scope",q("workspace"),"query",q("Local project information"),"tags",array([q("conductor_summary")]),"max_results","1"]))?
+    upgrade_check(val(probe,"results").is_array(),"NanoBrain embedding provider not ready")?
     let base=parent.open_dir_at_nofollow(".conductor-orca")?
     defer std.os.DirFd.close_quiet(move base)
     if !known {

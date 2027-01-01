@@ -5,7 +5,13 @@ import ctypes, fcntl, hashlib, json, math, os, platform, shutil, statistics, sub
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
 sys.path.insert(0,str(HERE.parent))
-from memory_cases import setup
+def setup(instance):
+    assert instance.parent==Path("/private/tmp") and instance.name.startswith("cbnb.")
+    assert (instance/"db/postmaster.pid").exists() and (instance/"provider.pid").exists()
+    port=int((instance/"port").read_text())
+    log=(instance/"brain.log").read_text()
+    assert "serve_only mode" not in log and "embed-queue" in log and f'"addr":"127.0.0.1:{port}"' in log
+    return port
 from standalone_build import BASE, COMMANDS
 MAIN='844e5a0427026e605097df9c1ef7f3b1f6049fee'
 def digest(p):
@@ -31,7 +37,13 @@ class Trial:
         self.old=self.clone('operational',BASE)
         self.kit=self.package('release',binary)
         self.cmd=self.kit/'bin/conductor-install'
-        fake=d/'orca'
+        print(self.kit,file=sys.stderr,flush=True)
+        guide=(self.kit/'docs/blood-upgrade.md').read_text()
+        helptext=self.call(self.cmd,'--help-management',raw=True,readonly=True)
+        for flag in ('--upgrade-from','--rollback-to','--status','--recall','serve-embeddings'):
+            assert flag in helptext and flag in guide
+        assert all('blood-upgrade.md' in (self.kit/p).read_text() for p in ('docs/install.md','AGENTS.md','README.md'))
+        fake=d/'orca' 
         fake.write_text("""#!/bin/sh
 [ "$*" = "orchestration worker-show --environment local --dispatch ctx_old --json --full" ] || exit 81
 echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","status":"completed","completedAt":"2026-12-29T12:00:00Z"},"worker":{"state":"succeeded"}}}'
@@ -52,7 +64,8 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         return dest
     def overlay(self,dest,binary):
         # Exact assembly payload from integrate.py, with isolated Git metadata.
-        from integrate import LAUNCH
+        from integrate import LAUNCH,install_guide
+        install_guide(dest)
         for folder in ('native-bin','libexec'): (dest/folder).mkdir()
         first=dest/'native-bin/report-check'
         shutil.copy2(binary,first)
@@ -63,7 +76,7 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
             os.link(first,dest/name)
         p=dest/'conductor_orca/install.py'
         p.write_text(p.read_text().replace('exec python3 -B "$D/../toolkit/conductor_orca/launch.py"','exec "$D/../toolkit/conductor_orca/launch"'))
-    def call(self,*args,code=0,native=True,offline=False,readonly=False,data='',port=True,raw=False):
+    def call(self,*args,code=0,native=True,offline=False,readonly=False,data='',port=True,raw=False,deny='',interrupt=None):
         profile=f'''(version 1)(allow default)(deny file-read* (subpath "/Users"))
          (deny process-exec (subpath "/Applications/Orca.app"))(deny network*)
          (deny file-write*)(allow file-write* (literal "/dev/null"))'''
@@ -72,10 +85,25 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         # Git inspects metadata for the previous launch.py without reading its content.
         if native:profile+=r'''(deny file-read-data (regex #"[Pp]ython") (regex #"\.py[co]?$"))
               (deny process-exec (regex #"[Pp]ython"))'''
+        profile+=deny
         env=dict(self.env)
         if not port:env.pop('CONDUCTOR_MEMORY_PORT')
         start=time.perf_counter_ns()
-        p=subprocess.run(['/usr/bin/sandbox-exec','-p',profile,*args],env=env,cwd=self.tmp,capture_output=True,text=True,input=data,timeout=45)
+        cmd=['/usr/bin/sandbox-exec','-p',profile,*args]
+        if interrupt:
+            proc=subprocess.Popen(cmd,env=env,cwd=self.tmp,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                while time.perf_counter_ns()-start<10_000_000_000 and proc.poll() is None:
+                    if interrupt():
+                        proc.kill()
+                        proc.wait()
+                        assert proc.returncode==-9
+                        return
+                    time.sleep(.001)
+                raise AssertionError("interruption window not reached")
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait()
+        p=subprocess.run(cmd,env=env,cwd=self.tmp,capture_output=True,text=True,input=data,timeout=45)
         self.ms=(time.perf_counter_ns()-start)/1e6
         assert p.returncode in (code if isinstance(code,tuple) else (code,)) and not p.stderr,(args,p.returncode,p.stderr[:180],p.stdout[:650])
         return p.stdout if raw else json.loads(p.stdout)
@@ -108,7 +136,13 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         # A read of a protected bytecode file by Git would invalidate the fixture.
         self.git('-C',old,'update-index','--refresh') if not same else None
         before=snapshot(target)
-        assert act('plan',*up,readonly=True)['verdict']=='planned'
+        if same:
+            refusal=act('plan',*up,readonly=True,code=2)
+            assert 'Same-path' in refusal['error'],refusal
+            assert 'Same-path' in act('install',*up,code=2)['error']
+            assert snapshot(target)==before
+            return dict(same_path_refused=True,unchanged=True)
+        assert act('plan',*up,readonly=True)['verdict']=='planned' 
         assert before==snapshot(target)
         assert act('install',*up,offline=True,code=3)['verdict']=='missing_prerequisite'
         assert before==snapshot(target)
@@ -135,7 +169,7 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         swap=ctypes.CDLL(None).renamex_np
         assert swap(os.fsencode(mk/'manifest.json'),os.fsencode(mk/'.blood-v1/manifest.json'),2)==0
         assert act('install',*up,port=False)['verdict']=='installed'
-        assert act('verify',native=False)['verdict']=='pass'  # shipped external fixtures are Python
+        assert act('verify')['verdict']=='pass'
         assert act('plan','--status',readonly=True,port=False)['memory']['new_vectors']==0
         # Old task reaches a terminal verdict through the actual result path.
         verdict=['result','--profile','fixture','--dispatch','ctx_old','--outcome','accepted','--evidence','test:finished']

@@ -1,0 +1,118 @@
+{
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "sha256": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+  "main": {
+    "initial_ms": 446.275916,
+    "initial": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 14,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    },
+    "after_result_and_new_task": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 16,
+      "eligible": 7,
+      "indexed": 7,
+      "embedded": 7,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 7,
+      "server_embedded": 7,
+      "server_check": "vsearch"
+    },
+    "before_rows": 1,
+    "after_rows": 3,
+    "rollback_rows": 3,
+    "after_legacy_write": 4
+  },
+  "v9": {
+    "initial_ms": 420.883,
+    "initial": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 14,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    },
+    "after_result_and_new_task": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 16,
+      "eligible": 7,
+      "indexed": 7,
+      "embedded": 7,
+      "excluded": 9,
+      "reasons": {
+        "unsafe_or_invalid": 4,
+        "private_or_unknown_files": 5,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 7,
+      "server_embedded": 7,
+      "server_check": "vsearch"
+    },
+    "before_rows": 1,
+    "after_rows": 3,
+    "rollback_rows": 3,
+    "after_legacy_write": 4
+  },
+  "same_path": {
+    "same_path_refused": true,
+    "unchanged": true
+  }
+}

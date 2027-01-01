@@ -1,0 +1,449 @@
+{
+  "cases": {
+    "main/conflicts": {
+      "changed_rule": "modified link: test-guard.md",
+      "custom_file": "unexpected bin contents",
+      "custom_wrapper": "modified or incomplete wrappers",
+      "edited_config": "preserve edited config manually before upgrade",
+      "legacy_rows_without_memory_summary": 2,
+      "result": "pass",
+      "writable_wrapper": "unsafe owner, type, links, size or permissions: pick",
+      "writer": "active state writer; stop jobs and retry"
+    },
+    "main/historical_id": {
+      "eligible": 0,
+      "error": "{'model': 'apple-en-512-r1', 'discovered': 1, 'eligible': 0, 'indexed': 0, 'embedded': 0, 'excluded': 1, 'reasons': {'unsafe_or_invalid': 1, 'private_or_unknown_files': 0, 'duplicates': 0}, 'pending': 0, 'failed': 0, 'new_documents': 0, 'new_vectors': 0, 'pending_task_records': 0, 'nearest': None}",
+      "excluded": 1,
+      "legacy_append": "accepted",
+      "line": 251,
+      "pending_tasks": 0,
+      "preserved": true,
+      "result": "fail",
+      "status": "ready"
+    },
+    "main/in_place": {
+      "confirmed_documents": 3,
+      "error": "rolled_back needs the original checkout restored at its exact path for historical execution",
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "line": 413,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_checkout_restore": false,
+      "old_tool_before_update": true,
+      "pending_after_append": 0,
+      "release_verify_after_rollback_rc": 1,
+      "release_verify_failed_checks": [
+        "entries_canonical",
+        "toolkit_commit",
+        "fixture:smoke"
+      ],
+      "result": "fail",
+      "retained_lines": 4,
+      "rollback": "rolled_back",
+      "upgrade": "verified",
+      "vectors": 3
+    },
+    "main/in_place/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "main/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain serve-only port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass"
+    },
+    "main/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "vectors": 4
+    },
+    "main/normal/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "main/resume": {
+      "backup_links": 7,
+      "confirmed_documents": 2,
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "recovery": "installed",
+      "result": "pass",
+      "vectors": 2
+    },
+    "main/reverse": {
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "recovery": "rolled_back",
+      "result": "pass"
+    },
+    "main/rollback_conflicts": {
+      "after_repair": "historical verify and policy-check passed",
+      "changed_alternate": "modified or incomplete wrappers",
+      "changed_old": "legacy checkout changed",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "missing_old": "keep the original and packaged toolkit checkouts available",
+      "model": "apple-en-512-r1",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "result": "pass",
+      "vectors": 3
+    },
+    "main/rules": {
+      "backup_links": 7,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "vectors": 4
+    },
+    "main/rules/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "v9/conflicts": {
+      "changed_rule": "modified link: test-guard.md",
+      "custom_file": "unexpected bin contents",
+      "custom_wrapper": "modified or incomplete wrappers",
+      "edited_config": "preserve edited config manually before upgrade",
+      "legacy_rows_without_memory_summary": 2,
+      "result": "pass",
+      "writable_wrapper": "unsafe owner, type, links, size or permissions: pick",
+      "writer": "active state writer; stop jobs and retry"
+    },
+    "v9/historical_id": {
+      "confirmed_documents": 1,
+      "eligible": 1,
+      "excluded": 0,
+      "legacy_append": "accepted",
+      "model": "apple-en-512-r1",
+      "pending_tasks": 1,
+      "preserved": true,
+      "result": "pass",
+      "status": "ready",
+      "vectors": 1
+    },
+    "v9/in_place": {
+      "confirmed_documents": 3,
+      "error": "rolled_back needs the original checkout restored at its exact path for historical execution",
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "line": 413,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_checkout_restore": false,
+      "old_tool_before_update": true,
+      "pending_after_append": 0,
+      "release_verify_after_rollback_rc": 1,
+      "release_verify_failed_checks": [
+        "entries_canonical",
+        "fixture:smoke"
+      ],
+      "result": "fail",
+      "retained_lines": 4,
+      "rollback": "rolled_back",
+      "upgrade": "verified",
+      "vectors": 3
+    },
+    "v9/in_place/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "v9/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain serve-only port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass"
+    },
+    "v9/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "vectors": 4
+    },
+    "v9/normal/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "v9/resume": {
+      "backup_links": 7,
+      "confirmed_documents": 2,
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "recovery": "installed",
+      "result": "pass",
+      "vectors": 2
+    },
+    "v9/reverse": {
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "recovery": "rolled_back",
+      "result": "pass"
+    },
+    "v9/rollback_conflicts": {
+      "after_repair": "historical verify and policy-check passed",
+      "changed_alternate": "modified or incomplete wrappers",
+      "changed_old": "legacy checkout changed",
+      "confirmed_documents": 3,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "missing_old": "keep the original and packaged toolkit checkouts available",
+      "model": "apple-en-512-r1",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "result": "pass",
+      "vectors": 3
+    },
+    "v9/rules": {
+      "backup_links": 7,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "vectors": 4
+    },
+    "v9/rules/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    }
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "base_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "content_modes_sha256": "eadd9853989f78d2323bc5b2afb78f8e10266e78e7b9b32220573c761f08d136",
+    "files": 397,
+    "installer_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5"
+  },
+  "service": {
+    "nanobrain": "v2026.12.1504",
+    "pgvector": "0.8.1",
+    "postgres": "16.16",
+    "sha256": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae"
+  },
+  "summary": {
+    "blocked": 0,
+    "fail": 9,
+    "pass": 15
+  }
+}

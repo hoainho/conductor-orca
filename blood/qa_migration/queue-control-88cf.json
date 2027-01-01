@@ -1,0 +1,258 @@
+{
+  "cases": {
+    "main/in_place": {
+      "confirmed_documents": 3,
+      "error": "rolled_back needs the original checkout restored at its exact path for historical execution",
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "line": 418,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_checkout_restore": false,
+      "old_tool_before_update": true,
+      "pending_after_append": 0,
+      "release_verify_after_rollback_rc": 1,
+      "release_verify_failed_checks": [
+        "entries_canonical",
+        "toolkit_commit",
+        "fixture:smoke"
+      ],
+      "result": "fail",
+      "retained_lines": 4,
+      "rollback": "rolled_back",
+      "umask": "0o77",
+      "upgrade": "verified",
+      "vectors": 3
+    },
+    "main/in_place/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "main/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "umask": "0o22",
+      "vectors": 4
+    },
+    "main/normal/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "main/queue_required": {
+      "error": "serve-only control install changed ['.conductor-orca', '.conductor-orca/.blood-index', '.conductor-orca/.blood-index/201e51fdf1e266234a49c9879c0853aab5d017590862fa71fb570574f9e7d176', '.conductor-orca/.blood-index/6d05b6f1df50ad4e9afb9a935ed805827cf0a8ea52a3f8f685b6e13162d1cab6', '.conductor-orca/.blood-index/service', '.conductor-orca/.blood-v1', '.conductor-orca/.blood-v1/bin', '.conductor-orca/.blood-v1/bin/alias-guard']",
+      "install": [
+        0,
+        "installed",
+        null
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "line": 61,
+      "plan": [
+        0,
+        "planned",
+        null
+      ],
+      "result": "fail",
+      "umask": "0o77"
+    },
+    "v9/in_place": {
+      "confirmed_documents": 3,
+      "error": "rolled_back needs the original checkout restored at its exact path for historical execution",
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "line": 418,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_checkout_restore": false,
+      "old_tool_before_update": true,
+      "pending_after_append": 0,
+      "release_verify_after_rollback_rc": 1,
+      "release_verify_failed_checks": [
+        "entries_canonical",
+        "fixture:smoke"
+      ],
+      "result": "fail",
+      "retained_lines": 4,
+      "rollback": "rolled_back",
+      "umask": "0o77",
+      "upgrade": "verified",
+      "vectors": 3
+    },
+    "v9/in_place/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "v9/normal": {
+      "backup_links": 1,
+      "confirmed_documents": 4,
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+      "no_python_verify_rc": 1,
+      "normal_verify": "pass",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "pending_after_append": 0,
+      "recall": "pending",
+      "repeat": "unchanged",
+      "repeat_rollback": "unchanged",
+      "result": "pass",
+      "rollback": "legacy verify and append passed",
+      "umask": "0o22",
+      "vectors": 4
+    },
+    "v9/normal/verify_no_python": {
+      "failures": [
+        "fixture:pick selects the best-quota allowed selector (exit 2, want 0)"
+      ],
+      "result": "fail"
+    },
+    "v9/queue_required": {
+      "error": "serve-only control install changed ['.conductor-orca', '.conductor-orca/.blood-index', '.conductor-orca/.blood-index/8f45121b98895cc20d077554843fc2c19ab0e7662e0446c016b8a4186af8896d', '.conductor-orca/.blood-index/adf8b25e1acbab25df0394b40c65e8e9de7cba91faaf632478a4b9eca336f8a4', '.conductor-orca/.blood-index/service', '.conductor-orca/.blood-v1', '.conductor-orca/.blood-v1/bin', '.conductor-orca/.blood-v1/bin/alias-guard']",
+      "install": [
+        0,
+        "installed",
+        null
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "line": 61,
+      "plan": [
+        0,
+        "planned",
+        null
+      ],
+      "result": "fail",
+      "umask": "0o77"
+    }
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "base_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "content_modes_sha256": "eadd9853989f78d2323bc5b2afb78f8e10266e78e7b9b32220573c761f08d136",
+    "files": 397,
+    "installer_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5"
+  },
+  "service": {
+    "mode": "serve-only",
+    "nanobrain": "v2026.12.1504",
+    "pgvector": "0.8.1",
+    "postgres": "16.16",
+    "queue_capacity": 0,
+    "sha256": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae"
+  },
+  "summary": {
+    "blocked": 0,
+    "fail": 8,
+    "pass": 2
+  }
+}

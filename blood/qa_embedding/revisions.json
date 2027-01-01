@@ -1,0 +1,432 @@
+{
+  "binary": "3da4e6d021708c9f689dc8e9ae3daf3421d13b516cc6f5dec8dbd7413c651d09",
+  "first": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 516.0,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "both": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 258.27,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "source_tasks": {
+    "1": "Hoàn tiền giao dịch",
+    "2": "Khôi phục bản sao lưu"
+  },
+  "stored_texts": {
+    "1": "Task outcome. The implement task was accepted.",
+    "2": "Task outcome. The implement task was accepted."
+  },
+  "raw_apple_cosine": 0.8994948297000829,
+  "vi_mapping": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20892,
+    "state_bytes": 899,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 1,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999783896631,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "vi_before": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.15961950054526275,
+        0.15961950054526275
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Task outcome. The implement task was accepted."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.17509550552743236,
+        0.17509550552743236
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Task outcome. The implement task was accepted."
+    }
+  },
+  "passed": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 395.97,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "failed": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 245.23,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21008,
+    "state_bytes": 76,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999791931867,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "edit_before": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4929765841817221,
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5646688185585905,
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [
+        "obsolete-passed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed",
+        "obsolete-passed"
+      ],
+      "raw_scores": [
+        0.5548446536623917,
+        0.36929421919910566
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "history_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 362.15,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "vi_after": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.15961950054526275,
+        0.15961950054526275
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Task outcome. The implement task was accepted."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        2,
+        1
+      ],
+      "raw_scores": [
+        0.17509550552743236,
+        0.17509550552743236
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Task outcome. The implement task was accepted."
+    }
+  },
+  "edit_after": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4929765841817221,
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "obsolete-passed",
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5646688185585905,
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [
+        "obsolete-passed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed",
+        "obsolete-passed"
+      ],
+      "raw_scores": [
+        0.5548446536623917,
+        0.36929421919910566
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "active_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 68.61,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "history_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 75.01,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "history_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 20923,
+    "state_bytes": 995,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "history_texts": [
+    "Task outcome. The implement task was pending.",
+    "Task outcome. The implement task was pending. Progress update."
+  ]
+}

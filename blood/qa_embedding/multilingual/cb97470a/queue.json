@@ -1,0 +1,940 @@
+{
+  "inputs": {
+    "installer": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "provider": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "nano": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg": "16.16"
+  },
+  "service": "v2026.12.1504",
+  "backend": {
+    "queue_capacity": 10000,
+    "active_provider": "ollama",
+    "pg_status": "healthy"
+  },
+  "plan": {
+    "rc": 0,
+    "verdict": "planned",
+    "ms": 365.35,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 5,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 0,
+      "server_embedded": null,
+      "server_check": "unverified"
+    }
+  },
+  "upgrade": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 476.1,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    }
+  },
+  "coverage": {
+    "documents": 5,
+    "unique_texts": 5,
+    "vectors": 5,
+    "index_bytes": 52674,
+    "state_bytes": 3086,
+    "chunks": 5,
+    "pending_chunks": 0,
+    "mapped_chunks": 5,
+    "workspace_mappings": 5,
+    "distinct_db_vectors": 5,
+    "padded_768": 5,
+    "server_min_cosine": 0.999999976043661,
+    "exact_self_hits": 5,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "local": {
+    "documents": 5,
+    "unique_texts": 5,
+    "vectors": 5,
+    "index_bytes": 52674,
+    "state_bytes": 3086,
+    "chunks": 5,
+    "pending_chunks": 0,
+    "mapped_chunks": 5,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 5,
+    "texts": [
+      "Agriculture, growing fruit trees and crops. Task outcome. The review task was send_back.",
+      "Billing and financial transactions, expenses and refunds. Task outcome. The fix task was accepted. Tests passed. Review accepted.",
+      "Recovery from saved copies and restoring data. Agriculture, growing fruit trees and crops. Task outcome. The implement task was failed. Final evaluation.",
+      "Recovery from saved copies and restoring data. Agriculture, growing fruit trees and crops. Task outcome. The implement task was pending.",
+      "Task outcome. The implement task was accepted."
+    ]
+  },
+  "repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 278.34,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    }
+  },
+  "verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 381.12,
+    "nano_brain": true,
+    "failed": []
+  },
+  "status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 105.03,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null,
+      "local_vectors": 5,
+      "server_embedded": 5,
+      "server_check": "vsearch"
+    }
+  },
+  "typed_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 433.66,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 4,
+      "new_vectors": 4,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "typed_audit": {
+    "documents": 4,
+    "unique_texts": 4,
+    "vectors": 4,
+    "index_bytes": 42181,
+    "state_bytes": 713,
+    "chunks": 4,
+    "pending_chunks": 0,
+    "mapped_chunks": 4,
+    "workspace_mappings": 4,
+    "distinct_db_vectors": 4,
+    "padded_768": 4,
+    "server_min_cosine": 0.9999999771375016,
+    "exact_self_hits": 4,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "typed_quality": {
+    "disk space": {
+      "expected": "storage",
+      "keyword_hits": 0,
+      "server": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is passed.",
+      "server_score": 0.3993729351215881,
+      "local": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is passed.",
+      "local_score": 0.39935901184168293,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "access rights": {
+      "expected": "permissions",
+      "keyword_hits": 0,
+      "server": "Authorization, security and control over privileges. Task outcome. The permissions check status is passed.",
+      "server_score": 0.4288496340424641,
+      "local": "Authorization, security and control over privileges. Task outcome. The permissions check status is passed.",
+      "local_score": 0.42884043909237113,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "speed latency": {
+      "expected": "performance",
+      "keyword_hits": 0,
+      "server": "Performance, throughput and response time. Task outcome. The performance check status is passed.",
+      "server_score": 0.4695038720860276,
+      "local": "Performance, throughput and response time. Task outcome. The performance check status is passed.",
+      "local_score": 0.4695026321223323,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "restore backups": {
+      "expected": "recovery",
+      "keyword_hits": 0,
+      "server": "Recovery, restoring data from saved copies after a failure. Task outcome. The recovery check status is passed.",
+      "server_score": 0.3831742969393813,
+      "local": "Recovery, restoring data from saved copies after a failure. Task outcome. The recovery check status is passed.",
+      "local_score": 0.3831966604947486,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    }
+  },
+  "foreign_get": 404,
+  "foreign_vector_hits": 0,
+  "intent_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 382.65,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "intent_audit": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21178,
+    "state_bytes": 989,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999797326654,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "intent_quality": {
+    "payment reimbursement": {
+      "expected": "billing",
+      "keyword_hits": 0,
+      "server": "Billing and financial transactions, expenses and refunds. Task outcome. The implement task was accepted.",
+      "server_score": 0.49948978127381083,
+      "local": "Billing and financial transactions, expenses and refunds. Task outcome. The implement task was accepted.",
+      "local_score": 0.49949235843684336,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "apple farming": {
+      "expected": "agriculture",
+      "keyword_hits": 0,
+      "server": "Agriculture, growing fruit trees and crops. Task outcome. The fix task was accepted.",
+      "server_score": 0.3863398741822395,
+      "local": "Agriculture, growing fruit trees and crops. Task outcome. The fix task was accepted.",
+      "local_score": 0.38634039073250587,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    }
+  },
+  "vi_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 408.87,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "vi_audit": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 20932,
+    "state_bytes": 899,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999769505736,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "vi_quality": {
+    "hoàn phí": {
+      "expected": "billing",
+      "keyword_hits": 0,
+      "server": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận.",
+      "server_score": 0.720481882401128,
+      "local": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận.",
+      "local_score": 0.7204704676155028,
+      "local_rc": 0,
+      "server_match": false,
+      "local_match": false
+    },
+    "phục hồi dữ liệu": {
+      "expected": "recovery",
+      "keyword_hits": 0,
+      "server": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+      "server_score": 0.8375902975839329,
+      "local": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+      "local_score": 0.8375838073404793,
+      "local_rc": 0,
+      "server_match": false,
+      "local_match": false
+    }
+  },
+  "no_id_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 371.64,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "no_id_before": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21029,
+    "state_bytes": 900,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "format_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 96.29,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "format_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 247.17,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "format_after": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21029,
+    "state_bytes": 958,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "stable_paths": true,
+  "replay_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 250.01,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 3,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "replay_after": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21029,
+    "state_bytes": 1410,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "event_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 385.83,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "event_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21087,
+    "state_bytes": 1057,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "event_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 239.04,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "formatted_scope": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21029,
+    "state_bytes": 1410,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999770197959,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "paired_scope": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21087,
+    "state_bytes": 1057,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.999999976225822,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "auto_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 159.98,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 0,
+      "server_embedded": 0,
+      "server_check": "vsearch"
+    }
+  },
+  "online_append": {
+    "elapsed_ms": 155.07,
+    "complete": true,
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 10585,
+    "state_bytes": 436,
+    "chunks": 1,
+    "pending_chunks": 0,
+    "mapped_chunks": 1
+  },
+  "auto_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 283.81,
+    "nano_brain": true,
+    "failed": []
+  },
+  "offline_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 2722.6,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "automatic_restart": {
+    "elapsed_ms": 18.15,
+    "complete": true,
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21030,
+    "state_bytes": 850,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "post_restart_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 108.7,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "supported_language": "en",
+      "vietnamese_semantics": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "post_restart_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 151.18,
+    "nano_brain": true,
+    "failed": []
+  },
+  "post_restart_audit": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21030,
+    "state_bytes": 850,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999766288136,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "db_unchanged": true,
+  "restart_audit": {
+    "documents": 4,
+    "unique_texts": 4,
+    "vectors": 4,
+    "index_bytes": 42181,
+    "state_bytes": 713,
+    "chunks": 4,
+    "pending_chunks": 0,
+    "mapped_chunks": 4,
+    "workspace_mappings": 4,
+    "distinct_db_vectors": 4,
+    "padded_768": 4,
+    "server_min_cosine": 0.9999999771375016,
+    "exact_self_hits": 4,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "restart_semantic": {
+    "disk space": {
+      "expected": "storage",
+      "keyword_hits": 0,
+      "server": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is passed.",
+      "server_score": 0.3993729351215881,
+      "local": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is passed.",
+      "local_score": 0.39935901184168293,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "access rights": {
+      "expected": "permissions",
+      "keyword_hits": 0,
+      "server": "Authorization, security and control over privileges. Task outcome. The permissions check status is passed.",
+      "server_score": 0.4288496340424641,
+      "local": "Authorization, security and control over privileges. Task outcome. The permissions check status is passed.",
+      "local_score": 0.42884043909237113,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "speed latency": {
+      "expected": "performance",
+      "keyword_hits": 0,
+      "server": "Performance, throughput and response time. Task outcome. The performance check status is passed.",
+      "server_score": 0.4695038720860276,
+      "local": "Performance, throughput and response time. Task outcome. The performance check status is passed.",
+      "local_score": 0.4695026321223323,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "restore backups": {
+      "expected": "recovery",
+      "keyword_hits": 0,
+      "server": "Recovery, restoring data from saved copies after a failure. Task outcome. The recovery check status is passed.",
+      "server_score": 0.3831742969393813,
+      "local": "Recovery, restoring data from saved copies after a failure. Task outcome. The recovery check status is passed.",
+      "local_score": 0.3831966604947486,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    }
+  },
+  "restart_intents": {
+    "payment reimbursement": {
+      "expected": "billing",
+      "keyword_hits": 0,
+      "server": "Billing and financial transactions, expenses and refunds. Task outcome. The implement task was accepted.",
+      "server_score": 0.49948978127381083,
+      "local": "Billing and financial transactions, expenses and refunds. Task outcome. The implement task was accepted.",
+      "local_score": 0.49949235843684336,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "apple farming": {
+      "expected": "agriculture",
+      "keyword_hits": 0,
+      "server": "Agriculture, growing fruit trees and crops. Task outcome. The fix task was accepted.",
+      "server_score": 0.3863398741822395,
+      "local": "Agriculture, growing fruit trees and crops. Task outcome. The fix task was accepted.",
+      "local_score": 0.38634039073250587,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    }
+  },
+  "restart_vi": {
+    "hoàn phí": {
+      "expected": "billing",
+      "keyword_hits": 0,
+      "server": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận.",
+      "server_score": 0.720481882401128,
+      "local": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận.",
+      "local_score": 0.7204704676155028,
+      "local_rc": 0,
+      "server_match": false,
+      "local_match": false
+    },
+    "phục hồi dữ liệu": {
+      "expected": "recovery",
+      "keyword_hits": 0,
+      "server": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+      "server_score": 0.8375902975839329,
+      "local": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+      "local_score": 0.8375838073404793,
+      "local_rc": 0,
+      "server_match": false,
+      "local_match": false
+    }
+  },
+  "marker_in_blobs": "0",
+  "serve_only": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 313.65,
+    "error": "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors.",
+    "memory": {}
+  },
+  "negative_unchanged": true,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "libexec/conductor-memory": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+  }
+}

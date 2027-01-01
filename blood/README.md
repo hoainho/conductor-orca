@@ -1,4 +1,6 @@
-> **Current rehearsal** — [Vietnamese report, the nine dispatch failures, UID and packaging controls](faults/README.md) · [Reproduction](faults/reproduce.md) · [All three configurations](faults/latest/paired.md).
+> **Current candidate** — [Mandatory local indexing, installation and rollback](upgrade/guide.md) · [Upgrade evidence](upgrade/README.md)
+>
+> **Historical rehearsal** — [Vietnamese report, the nine dispatch failures, UID and packaging controls](faults/README.md) · [Reproduction](faults/reproduce.md) · [All three configurations](faults/latest/paired.md).
 >
 > **Earlier rehearsal** — [24 standalone commands, native Claude guard, optional NanoBrain and open acceptance issues](parity/README.md). [Three-way measurements](parity/performance.md).
 >

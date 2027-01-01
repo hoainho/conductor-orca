@@ -1,0 +1,56 @@
+{
+  "en": [
+    [
+      "The locomotive pulled passenger carriages along steel tracks.",
+      "Railway station departure"
+    ],
+    [
+      "A greenhouse gardener watered tomato seedlings.",
+      "Irrigation for young vegetables"
+    ],
+    [
+      "The veterinarian treated an injured puppy.",
+      "Medical care for sick pets"
+    ],
+    [
+      "Firefighters extinguished flames inside a burning house.",
+      "Putting out residential blazes"
+    ]
+  ],
+  "vi": [
+    [
+      "Đoàn tàu chở khách băng qua đường ray.",
+      "Khởi hành ở sân ga"
+    ],
+    [
+      "Nhà vườn tưới nước cho cây cà chua non.",
+      "Cấp ẩm luống rau giống"
+    ],
+    [
+      "Bác sĩ thú y chữa chân bị gãy của chó con.",
+      "Điều trị vật nuôi gặp nạn"
+    ],
+    [
+      "Lực lượng cứu hộ dập lửa trong căn nhà đang cháy.",
+      "Khống chế hỏa hoạn"
+    ]
+  ],
+  "mix": [
+    [
+      "Tuyến đường sắt vận chuyển hành khách bằng express train.",
+      "Khởi hành tại railway station"
+    ],
+    [
+      "Nhân viên nhà kính đang tưới tomato seedlings.",
+      "Cấp ẩm cho young vegetables"
+    ],
+    [
+      "Phòng khám thú y tiếp nhận injured puppies.",
+      "Điều trị sick pets"
+    ],
+    [
+      "Đội chữa cháy khống chế residential fire.",
+      "Dập lửa tại burning house"
+    ]
+  ]
+}

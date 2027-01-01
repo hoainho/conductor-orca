@@ -59,9 +59,16 @@ fn upgrade_info(site:Installation,oldroot:str,raw:str,mark:std.os.DirFd,rollback
     if !rollback { prereq(inputs)? }
     upgrade_check(std.sys.Fs.resolve(oldroot)?==oldroot && kind_of("$oldroot/conductor_orca/launch.py",.File) &&
         kind_of("${site.root}/conductor_orca/launch",.File),"keep the original and packaged toolkit checkouts available")?
+    upgrade_check(oldroot!=site.root,"Same-path replacement cannot prove historical execution. Keep writers stopped and preserve this project. Restore the pristine original Git checkout at its recorded path and use a separate Blood checkout. Run historical verify before resuming work.")?
     let original=checkout_data(oldroot)?
     if oldroot!=site.root {
-        upgrade_check(field(original,"commit")==sha && !yes(val(original,"dirty")),"legacy checkout changed")?
+        upgrade_check(field(original,"commit")==sha && !yes(val(original,"dirty")) && !kind_of("$oldroot/native-bin",.Dir),"restore the pristine pinned legacy checkout before continuing")?
+        for name in installed_tools() {
+            let command="$oldroot/bin/$name"
+            let source=query("",["-C",oldroot.clone(),"rev-parse","${sha}:bin/$name"])
+            let actual=query("",["-C",oldroot.clone(),"hash-object","--no-filters",command.clone()])
+            upgrade_check(source.ok && actual.ok && source.body==actual.body && std.sys.Fs.lstat(command)?.kind==.File,"legacy executable differs from the recorded Git tree")?
+        }
     }
     let dest=Installation { root:site.root.clone(),target:site.target.clone(),inputs:inputs.clone() }
     let entries=desired(dest,yes(val(val(m,"options"),"with_omp_rules")))?

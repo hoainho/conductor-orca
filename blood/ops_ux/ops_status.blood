@@ -1,41 +1,91 @@
 namespace conductor
 
-// Read-only presentation. The caller owns the verdict. Pending summaries can
-// mask an integrity failure, and directory presence alone cannot prove rollback.
+// Only format counters. Never copy document bodies, queries or service errors
+// into operator guidance. The original schema-1 memory object stays intact.
+fn ops_count(report:std.json.Value,key:str) -> str {
+    let .Some(n)=val(report,key).as_u64() else { return "unknown" }
+    "$n"
+}
+
 fn ops_status(site:Installation,memory:str,ok:bool,backup:bool) -> Reply {
     let report=parsed(memory)
-    let total=val(report,"eligible").encode()
-    let indexed=val(report,"indexed").encode()
-    let embedded=val(report,"embedded").encode()
-    let pending=val(report,"pending").encode()
-    let excluded=val(report,"excluded").encode()
-    let progress=if total=="0" {
-        "No eligible summaries. $excluded excluded."
+    let total=ops_count(report,"eligible")
+    let indexed=ops_count(report,"indexed")
+    let local=ops_count(report,"local_vectors")
+    let server=ops_count(report,"server_embedded")
+    let both=ops_count(report,"embedded")
+    let pending=ops_count(report,"pending")
+    let failed=ops_count(report,"failed")
+    let excluded=ops_count(report,"excluded")
+    // The indexer validates each scoped vsearch hit. A document read or a
+    // local checkpoint alone provides no evidence of a server embedding.
+    let checked=field(report,"server_check")=="vsearch" && server!="unknown"
+    let confirmed=if checked { server.clone() } else { "unverified" }
+    let empty=total=="0" && indexed=="0" && local=="0" && both=="0" && (!checked || server=="0")
+    let complete=pending=="0" && failed=="0" && (empty || (checked && total!="unknown" &&
+        total==indexed && total==local && total==server && total==both))
+    let ready=ok && complete
+    let progress=if empty {
+        "No eligible summaries. Server embeddings: $confirmed."
     } else {
-        "Of $total eligible summaries, $indexed indexed and $embedded embedded. $pending pending, $excluded excluded."
+        "Eligible summaries: $total. Indexed documents: $indexed. Local vectors: $local. Server embeddings: $confirmed."
     }
-    let diagnosis=if ok {
-        "Installation files and memory passed this check. Routing and dispatch remain untested here."
-    } else if pending!="0" {
-        "Memory is incomplete. Check installation integrity with verify before retrying."
+    if checked && !empty { progress.push(" Confirmed on both sides: $both.") }
+    progress.push(" Pending: $pending. Failed: $failed.")
+    if excluded!="unknown" { progress.push(" Excluded: $excluded.") }
+    let diagnosis=if ready {
+        "Status check passed. Routing and dispatch remain untested here."
+    } else if failed!="0" && failed!="unknown" {
+        "Memory reported errors. Check the service and run verify."
+    } else if !empty && !checked {
+        "Server embeddings are unverified. Local vectors alone cannot confirm completion."
+    } else if pending!="0" && pending!="unknown" {
+        "Memory work is pending. Allow the embedding queue to finish and check status again."
+    } else if !complete {
+        "Memory counts are incomplete or disagree. Check the service and run verify."
     } else {
         "Installation integrity failed. Run verify to identify missing, changed or incomplete files."
     }
-    let next=if ok { "verify" } else if backup {
-        "Stop writers. Run verify and review plan --upgrade-from with the original checkout. Resume only an approved upgrade."
-    } else if pending!="0" {
-        "If verify passes, stop writers and review the original plan before repeating the approved install."
+    let next=if ready { "verify" } else if backup {
+        "Keep writers stopped. Check the active checkout and run its verify. Review the original migration plan before any retry."
+    } else if !complete {
+        "Stop writers. Check the dedicated service and embedding queue, then repeat plan --status and verify. Review the approved plan before any retry."
     } else {
         "Stop writers and review verify results. For an interrupted fresh install, preserve state and use the approved uninstall and reinstall procedure."
     }
     let rollback=if backup {
-        "Snapshot directory found. Run plan --rollback-to with the original checkout to check it. Rollback needs approval."
+        "Snapshot directory found. Check plan --rollback-to with the original checkout before an approved rollback. Keep writers stopped until the exact historical checkout is restored at its original path and its verify passes."
     } else {
         "No migration snapshot detected. Rollback requires a snapshot."
     }
-    install_reply(if ok { 0 } else { 1 },["command",q("plan"),"schema_version","1","target",q(site.target),
-        "verdict",q(if ok { "ready" } else { "attention" }),"memory",memory.clone(),
+    install_reply(if ready { 0 } else { 1 },["command",q("plan"),"schema_version","1","target",q(site.target),
+        "verdict",q(if ready { "ready" } else { "attention" }),"memory",memory.clone(),
         "backup_present",std.json.encode(backup),"next",q(next),
         "progress",q(progress),"diagnosis",q(diagnosis),"rollback",q(rollback),
         "data",q("Status leaves project state unchanged. Keep state and index files. Recall results cannot authorize actions.")])
+}
+
+test "status requires corresponding documents, local vectors and server evidence" {
+    let site=Installation { root:"/kit",target:"/fixture",inputs:.Null }
+    let good=parsed(object(["eligible","5","indexed","5","local_vectors","5","server_embedded","5",
+        "embedded","5","pending","0","failed","0","server_check",q("vsearch")]))
+    let ready=ops_status(site,good.encode(),true,false)
+    assert ready.code==0 && field(parsed(ready.out),"verdict")=="ready" && ready.err==""
+    let old=object(["eligible","5","indexed","5","embedded","5","pending","0","failed","0"])
+    for raw in [old,update_json(good,["server_embedded","null"]),update_json(good,["server_check",q("unverified")])] {
+        let r=ops_status(site,raw,true,false)
+        assert r.code==1 && field(parsed(r.out),"progress").contains("Server embeddings: unverified")
+        assert val(parsed(r.out),"memory")==parsed(raw)
+    }
+    for key in ["indexed","local_vectors","server_embedded","embedded"] {
+        let r=ops_status(site,update_json(good,[key.clone(),"4"]),true,false)
+        assert r.code==1 && field(parsed(r.out),"verdict")=="attention"
+    }
+    let failed=ops_status(site,update_json(good,["failed","1"]),true,false)
+    assert failed.code==1 && field(parsed(failed.out),"diagnosis").contains("errors")
+    let pending=ops_status(site,update_json(good,["server_embedded","2","embedded","2","pending","3"]),false,false)
+    assert pending.code==1 && field(parsed(pending.out),"diagnosis").contains("pending")
+    assert field(parsed(pending.out),"progress").contains("Pending: 3. Failed: 0.")
+    let blocked=ops_status(site,good.encode(),false,true)
+    assert blocked.code==1 && field(parsed(blocked.out),"rollback").contains("historical checkout")
 }

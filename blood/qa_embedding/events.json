@@ -1,0 +1,206 @@
+{
+  "binary": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+  "columns": [
+    "chunks|id|uuid",
+    "chunks|workspace_hash|text",
+    "embedding_vectors|embedding|halfvec",
+    "embedding_vectors|id|int8",
+    "embeddings|chunk_id|uuid",
+    "embeddings|id|uuid",
+    "embeddings|vector_id|int8",
+    "embeddings|workspace_id|int4",
+    "workspace_ids|short_id|int4",
+    "workspace_ids|workspace_hash|text"
+  ],
+  "no_id_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 404.81,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "no_id_before": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20906,
+    "state_bytes": 900,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0
+  },
+  "format_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 56.71,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 2,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "format_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 129.98,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "format_after": {
+    "documents": 4,
+    "unique_texts": 1,
+    "vectors": 4,
+    "index_bytes": 41698,
+    "state_bytes": 958,
+    "chunks": 4,
+    "pending_chunks": 4,
+    "mapped_chunks": 0
+  },
+  "stable_paths": false,
+  "replay_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 105.04,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "replay_after": {
+    "documents": 4,
+    "unique_texts": 1,
+    "vectors": 4,
+    "index_bytes": 41698,
+    "state_bytes": 1410,
+    "chunks": 4,
+    "pending_chunks": 4,
+    "mapped_chunks": 0
+  },
+  "event_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 198.79,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 2,
+      "nearest": null
+    }
+  },
+  "event_inventory": {
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 10545,
+    "state_bytes": 1057,
+    "chunks": 1,
+    "pending_chunks": 1,
+    "mapped_chunks": 0
+  },
+  "event_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 98.86,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 2,
+      "nearest": null
+    }
+  }
+}

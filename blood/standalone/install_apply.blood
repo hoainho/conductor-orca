@@ -108,7 +108,7 @@ fn apply_install(site:Installation,c:Cli,dry:bool) -> Reply needs { Codec,std.sy
         if !wrote && !existed { let _=try std.os.rmdir(mark) }
         report.push(q("interrupted"))
         report.push("error"); report.push(q(problem)); report.push("recovery")
-        report.push(q(if wrote { "manifest is pending; rerun install to finish, or uninstall to roll back" }
+        report.push(q(if wrote { "Keep writers stopped. Run conductor-install uninstall --target with this same project and checkout. If exit 4, preserve state and resolve only the reported conflicts. After exit 0 repeat the original install and verify." }
             else { "nothing was installed; fix the cause and rerun install" }))
         return install_reply(5,report)
     }

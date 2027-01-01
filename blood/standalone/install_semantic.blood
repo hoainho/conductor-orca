@@ -1,0 +1,64 @@
+namespace conductor
+
+// Only generated terms. Never include free text, record IDs, filenames or
+// credentials. The vocabulary is intentionally finite, including the role.
+fn index_topic(topic:str) -> str {
+    match topic {
+        "permissions"=>"Authorization, security and control over privileges.",
+        "storage"=>"Storage, hard drive capacity and filesystem usage.",
+        "performance"=>"Performance, throughput and response time.",
+        "scheduling"=>"Scheduling, calendar appointments and deadlines.",
+        "recovery"=>"Recovery, restoring data from saved copies after a failure.",
+        "quota"=>"Quota, allowance and usage limits.",
+        "ledger"=>"Ledger, audit history and accounting entries.",
+        "routing"=>"Routing and selection of available providers.",
+        "checkpoint"=>"Checkpoint and resuming work in progress.",
+        "installer"=>"Installation, upgrades and setup.",
+        "verification"=>"Verification, testing and evidence.",
+        "reporting"=>"Reporting and findings.",
+        _=>""
+    }
+}
+fn index_task(v:std.json.Value) -> str needs { Codec } {
+    let role=field(v,"role")
+    let kind=if hook_list(["plan","implement","fix","review","verify","security","chore","research","design"]).contains(role) { role.clone() } else { "project" }
+    let terms=field(v,"task").lower()
+    let topic=index_topic(role)
+    if matches("\\b(refunds?|pay|payments?|billing|bills?|invoice|transaction|charges?)\\b",terms) {
+        topic="Billing and financial transactions, expenses and refunds."
+    } else if matches("\\b(orchard|crop|fruit|garden|harvest|agriculture|farms?)\\b",terms) {
+        topic="Agriculture, growing fruit trees and crops."
+    } else {
+        for name in memory_topics() {
+            if matches("\\b$name\\b",terms) { topic=index_topic(name);break }
+        }
+    }
+    let outcome=field(v,"outcome")
+    let summary="Task outcome. The $kind task was $outcome."
+    if topic!="" { summary="$topic $summary" }
+    if event_kind(v)=="update" { summary.push(" Progress update.") }
+    if event_kind(v)=="verdict" { summary.push(" Final evaluation.") }
+    if yes(val(val(v,"tests"),"green")) { summary.push(" Tests passed.") }
+    if field(v,"review")=="accept" { summary.push(" Review accepted.") }
+    summary
+}
+fn index_confirm(port:str,ws:str,path:str,body:str,id:str,dry:bool) -> bool needs { std.sys.Net,std.os.Libc,std.sys.Clock } fails { Missing,Problem } {
+    let req=object(["workspace",q(ws),"scope",q("workspace"),"query",q(body),"max_results","5","tags",array([q("source_${sweep_leaf(path)}")])])
+    for i in 0..7 {
+        let hits=val(index_http(port,"/api/v1/vsearch",req)?,"results")
+        upgrade_check(hits.is_array() && hits.len()<=5,"invalid NanoBrain vector response")?
+        for j in 0..hits.len() {
+            let hit=elem(hits,j)
+            upgrade_check(field(hit,"workspace_hash")==ws,"cross-project vector response")?
+            if id!="" && field(hit,"document_id")==id && field(hit,"source_path")==path &&
+                field(hit,"snippet")==body && field(hit,"collection")=="conductor_summary" && num(val(hit,"score"))>=0.99 { return true }
+        }
+        if dry { break }
+        std.sys.Clock.sleep(std.time.Duration { ns:(i.to_i64()+1)*25000000 })
+    }
+    false
+}
+fn index_pending(memory:str) -> Reply {
+    install_reply(3,["schema_version","1","command",q("install"),"verdict",q("missing_prerequisite"),"memory",memory.clone(),
+        "error",q("NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.")])
+}

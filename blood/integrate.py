@@ -25,6 +25,15 @@ os.execv(program, [program, *sys.argv[1:]])
 '''
 
 
+def install_guide(candidate):
+    guide=candidate/"docs/blood-upgrade.md"
+    shutil.copyfile(HERE/"upgrade/guide.md",guide)
+    for name in ("AGENTS.md","README.md","docs/install.md"):
+        p=candidate/name
+        link="blood-upgrade.md" if name.startswith("docs/") else "docs/blood-upgrade.md"
+        p.write_text(f"> **Blood package** — [Required local NanoBrain setup and recovery]({link}). Run `bin/conductor-install --help-management`. Use separate checkouts for `--upgrade-from` and `--rollback-to`. The Python recipe below is historical.\n\n"+p.read_text())
+
+
 def assemble(work):
     if not (ROOT/".scratch/blood.tar.gz").is_file():
         sys.exit("Stage the verified archive before this offline build")
@@ -53,6 +62,7 @@ def assemble(work):
     old='exec python3 -B "$D/../toolkit/conductor_orca/launch.py"'
     assert source.count(old)==1
     installer.write_text(source.replace(old,'exec "$D/../toolkit/conductor_orca/launch"'))
+    install_guide(candidate)
     print(candidate)
 
 

@@ -110,6 +110,7 @@ def service(base, pg, brain):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
+        restricted = f'(deny file-read* (subpath "/private/tmp"))(allow file-read* (subpath "{base}"))'
         config = base / "home/.nano-brain"
         config.mkdir()
         (config / "config.yml").write_text(f'''server:
@@ -126,9 +127,84 @@ embedding:
                      (allow network-outbound (remote unix-socket (subpath "{base}")))'''
         def ready(log):
             return "serve_only mode enabled" in log and f'"addr":"127.0.0.1:{port}"' in log
-        with child(sandbox(base, access) + [exe, "serve", "--serve-only"], base,
+
+        with child(sandbox(base, restricted + access) + [exe, "serve", "--serve-only"], base,
                    base / "brain.log", ready, signal.SIGTERM) as proc:
             health = api(port, "/health")
             if health.get("ready") is not True or health.get("version") != "v2026.12.1504":
                 raise RuntimeError("unexpected NanoBrain health or version")
-            yield port, proc, dict(versions, nanobrain=health["version"], sha256=BRAIN_SHA)
+            status = api(port, "/api/status")
+            versions["queue_capacity"] = status.get("queue_capacity")
+            yield port, proc, dict(versions, nanobrain=health["version"], sha256=BRAIN_SHA,
+                                   mode="serve-only")
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def verify_dependencies(pg, brain):
+    files = {pg / "bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+             pg / "bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+             brain: BRAIN_SHA}
+    for path, value in files.items():
+        if digest(path) != value:
+            raise RuntimeError("dependency mismatch " + path.name)
+    return {path.name: value for path, value in files.items()}
+
+
+@contextlib.contextmanager
+def queue_service(base, pg, brain, provider):
+    """The project launcher creates its own database, ports and sandboxed pair."""
+    import re
+    if pg.name != "pg" or brain.resolve() != pg.parent / "nano-brain":
+        raise RuntimeError("queue launcher expects the pinned binary prefix")
+    root = Path(__file__).resolve().parents[2]
+    cmd = ["/bin/sh", "blood/upgrade/instance.sh", pg.parent, provider]
+    instance = None
+    with subprocess.Popen(cmd, cwd=root, env=environment(base), stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
+        try:
+            path = proc.stdout.readline().strip()
+            if not re.fullmatch(r"/private/tmp/cbnb\.[A-Za-z0-9]{8}", path) or path == str(pg.parent):
+                raise RuntimeError("no fresh private service path")
+            instance = Path(path)
+            if instance.is_symlink() or instance.stat().st_uid != os.getuid() or instance.stat().st_mode & 0o077:
+                instance = None
+                raise RuntimeError("unsafe instance")
+            until = time.monotonic() + 30
+            while proc.poll() is None and time.monotonic() < until:
+                try:
+                    port = int((instance / "port").read_text())
+                    local = int((instance / "provider.port").read_text())
+                    log = (instance / "brain.log").read_text()
+                    if (port != local and f'"addr":"127.0.0.1:{port}"' in log
+                            and "serve_only mode enabled" not in log):
+                        status = api(port, "/api/status")
+                        health = api(port, "/health")
+                        if (health.get("ready") and health["version"] == "v2026.12.1504"
+                                and status.get("queue_capacity", 0) > 0
+                                and status.get("active_provider") == "ollama"
+                                and status.get("pg_status") == "healthy"):
+                            break
+                except (OSError, ValueError, http.client.HTTPException):
+                    pass
+                time.sleep(.1)
+            else:
+                raise RuntimeError("private queue instance failed readiness")
+            if digest(instance / "libexec/conductor-memory") != digest(provider):
+                raise RuntimeError("wrong private embedding provider")
+            yield port, proc, dict(mode="queue", distinct_ports=True, nanobrain=health["version"],
+                                   provider_sha256=digest(provider), queue_capacity=status["queue_capacity"],
+                                   pg_status=status["pg_status"], active_provider=status["active_provider"])
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            proc.wait(timeout=30)
+            if instance:
+                if (instance / "db/postmaster.pid").exists():
+                    raise RuntimeError(f"private PG still running in {instance}")
+                if proc.returncode != 0 and (instance / "brain.pid").exists():
+                    raise RuntimeError(f"unconfirmed service stop in {instance}")
+                shutil.rmtree(instance)

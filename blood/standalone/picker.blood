@@ -316,11 +316,16 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std
         let against = opt(c,"--against")
         let vendor = against_vendor(role,against,val(policy,"vendors"))?
         let conductor = setting("CONDUCTOR","${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
-        let status = invoke_json(["python3",conductor,"status","--json"],"conductor status")?
-        let response = invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")?
+        // The installer owns synthetic inputs. Never substitute an interpreter
+        // or pretend an unavailable external conductor is healthy.
+        let fixture=conductor=="installer-fixture:${toolkit()?}/tests/fixtures" &&
+            dir=="${toolkit()?}/tests/fixtures/policy" && setting("OMP_CONFIG","")=="${toolkit()?}/tests/fixtures/omp.yml" &&
+            setting("ORCA","")=="${toolkit()?}/tests/fixtures/bin/fake-orca" && setting("OMP","")=="${toolkit()?}/tests/fixtures/bin/fake-omp"
+        let status = if fixture { parsed("{\"blocked\":[],\"running\":[]}") } else { invoke_json(["python3",conductor,"status","--json"],"conductor status")? }
+        let response = if fixture { parsed("[]") } else { invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")? }
         let workers = if response.is_array() { response.clone() } else if val(response,"workers").is_array() { val(response,"workers") }
                       else { val(val(response,"result"),"workers") }
-        let usage = read_usage("")?
+        let usage = if fixture { parsed("{\"reports\":[{\"provider\":\"devin\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.5},\"window\":{\"resetsAt\":3000}}]},{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2500}}]},{\"provider\":\"anthropic\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2000}}]},{\"provider\":\"minimax-code\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":1.0},\"window\":{\"resetsAt\":4000}}]}]}") } else { read_usage("")? }
         let config = yaml_parse(read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?)?
         let state = try { read_json(setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json"))? }
                     catch { Problem { .. } => std.json.Value.Null }

@@ -1,0 +1,46 @@
+namespace conductor
+
+// A projection admits only the fixed, reviewed strings below. Task text does
+// not leave the process or enter the model. Unknown domains stay generic.
+fn index_domain(v:std.json.Value,prior:str) -> str needs { Codec } {
+    let s=field(v,"task").lower()
+    let vi=""
+    if matches("thanh toán|hoàn tiền|giao dịch|hóa đơn|chi phí|khoản thu",s) { vi="Thanh toán và hoàn tiền cho giao dịch." }
+    else if matches("khôi phục|sao lưu|phục hồi",s) { vi="Khôi phục dữ liệu từ bản sao lưu." }
+    else if matches("quyền|bảo mật|xác thực",s) { vi="Bảo mật và phân quyền truy cập." }
+    else if matches("ổ đĩa|lưu trữ|dung lượng",s) { vi="Quản lý dung lượng bộ nhớ và lưu trữ." }
+    else if matches("hiệu năng|tốc độ|độ trễ",s) { vi="Theo dõi hiệu suất và tốc độ." }
+    else if matches("hạn mức|ngân sách",s) { vi="Giới hạn hạn mức sử dụng." }
+    else if matches("xác minh|kiểm thử|kiểm tra",s) { vi="Kiểm thử và xác minh kết quả." }
+    else if matches("cài đặt|nâng cấp",s) { vi="Cài đặt và nâng cấp ứng dụng." }
+    if vi!="" {
+        let outcome=match field(v,"outcome") {
+            "accepted"=>"đã được chấp nhận","pending"=>"đang chờ","failed"=>"thất bại","abandoned"=>"đã dừng",_=>"cần sửa lại"
+        }
+        let label=if event_kind(v)=="update" { "Cập nhật" } else if event_kind(v)=="verdict" { "Kết quả" } else { "Công việc" }
+        return "$vi $label $outcome."
+    }
+    let categories:Vec<str>=[
+        "refrigerator|oven|washer|fridge|dishwasher|freezer","Household appliances, refrigerator and kitchen equipment maintenance.",
+        "train|trains|railway|railroad|subway|transit","Train journeys, railway transportation and passenger tickets.",
+        "water|plumbing|faucet|purity|filtration","Water supply, sanitation, testing and purification.",
+        "plane|flight|airport|airline","Aviation, airplanes and boarding flights.",
+        "reservation|vacation|hotel|resort","Travel arrangements and accommodation.",
+        "car|vehicle|motorcycle|motor|automobile","Vehicle transport and upkeep.",
+        "school|student|classroom|lesson","Education and student learning.",
+        "delivery|shipping|warehouse|parcel|freight","Shipping, inventory and distribution logistics.",
+        "calendar|meeting|appointment|schedule","Calendar planning and meeting schedules.",
+        "weather|temperature|rain|storm|climate","Weather forecasting and environmental monitoring.",
+        "database|sql|postgres|sqlite|migration","Database administration and data migration.",
+        "access|authorization|login|authentication","Identity, user access and permissions.",
+        "network|router|latency|dns|wireless","Network connectivity and infrastructure.",
+        "backup|restore|recover","Recovery from saved copies and restoring data.",
+        "email|mailbox|notification|message","Messaging and notifications.",
+        "image|photo|picture|video|animation","Visual media production and photography.",
+        "translation|localization|language","Language translation and localization.",
+        "screen|mobile|interface|tablet|browser","Interface design across devices."]
+    for i in 0..categories.len()/2 {
+        if matches("\\b(${categories[i*2]})\\b",s) { return "${categories[i*2+1]} $prior" }
+    }
+    prior.clone()
+}

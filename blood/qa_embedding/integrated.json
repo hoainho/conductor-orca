@@ -1,0 +1,1081 @@
+{
+  "inputs": {
+    "revision": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "installer_sha256": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+    "wrapper_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "nano_sha256": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "overlay_sha256": "d6c9e027af8e44483331ff3841b669d65e2ea6fa164a1ab28456d1e261117203",
+    "pg": "16.16",
+    "pgvector": "0.8.1"
+  },
+  "service": "v2026.12.1504",
+  "legacy_plan": {
+    "rc": 0,
+    "verdict": "planned",
+    "ms": 287.21,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 5,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null
+    }
+  },
+  "legacy_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 362.17,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 5,
+      "new_vectors": 5,
+      "pending_task_records": 1,
+      "nearest": null
+    }
+  },
+  "legacy_inventory": {
+    "documents": 5,
+    "unique_texts": 4,
+    "vectors": 5,
+    "index_bytes": 52165,
+    "state_bytes": 3086,
+    "chunks": 5,
+    "pending_chunks": 5,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 5,
+    "texts": [
+      "Task outcome. The project task was accepted.",
+      "Task outcome. The project task was failed.",
+      "Task outcome. The project task was pending.",
+      "Task outcome. The project task was send_back."
+    ]
+  },
+  "legacy_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 109.1,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null
+    }
+  },
+  "legacy_payment reimbursement": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 57.41,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": {
+        "summary": "Task outcome. The project task was accepted.",
+        "cosine": 0.43503215319001437,
+        "trusted": false
+      }
+    }
+  },
+  "legacy_fruit harvest": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 58.08,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 7,
+      "eligible": 5,
+      "indexed": 5,
+      "embedded": 5,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": {
+        "summary": "Task outcome. The project task was send_back.",
+        "cosine": 0.1827615138409724,
+        "trusted": false
+      }
+    }
+  },
+  "append_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 56.76,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 8,
+      "eligible": 6,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 3,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 1,
+      "nearest": null
+    }
+  },
+  "append_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 138.19,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 8,
+      "eligible": 6,
+      "indexed": 6,
+      "embedded": 6,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 1,
+      "nearest": null
+    }
+  },
+  "append_inventory": {
+    "documents": 8,
+    "unique_texts": 5,
+    "vectors": 8,
+    "index_bytes": 83352,
+    "state_bytes": 3901,
+    "chunks": 8,
+    "pending_chunks": 8,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 8,
+    "texts": [
+      "Task outcome. The project task was abandoned.",
+      "Task outcome. The project task was accepted.",
+      "Task outcome. The project task was failed.",
+      "Task outcome. The project task was pending.",
+      "Task outcome. The project task was send_back."
+    ]
+  },
+  "logs_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 256.33,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "logs_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 65.32,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 2,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 2,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "fresh_missing_port": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 58.51,
+    "error": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain serve-only port (1024-65535); cloud and global fallbacks are disabled.",
+    "memory": {}
+  },
+  "fresh_model_denied": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 58.5,
+    "error": "Offline Apple English sentence model unavailable. Install the English language resources locally and retry.",
+    "memory": {}
+  },
+  "fresh_empty": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 139.1,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "empty_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 89.18,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "empty_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 62.04,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "typed_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 288.6,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 4,
+      "new_vectors": 4,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "typed_inventory": {
+    "documents": 4,
+    "unique_texts": 4,
+    "vectors": 4,
+    "index_bytes": 41712,
+    "state_bytes": 713,
+    "chunks": 4,
+    "pending_chunks": 4,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 4,
+    "texts": [
+      "Task outcome. The performance check status is passed.",
+      "Task outcome. The permissions check status is passed.",
+      "Task outcome. The recovery check status is passed.",
+      "Task outcome. The storage check status is passed."
+    ]
+  },
+  "semantic": {
+    "disk space": {
+      "expected": "storage",
+      "nearest": "Task outcome. The performance check status is passed.",
+      "cosine": 0.3403894032626918,
+      "matches": false,
+      "keyword_hits": 0,
+      "ms": 59.19
+    },
+    "access rights": {
+      "expected": "permissions",
+      "nearest": "Task outcome. The permissions check status is passed.",
+      "cosine": 0.4395923057957926,
+      "matches": true,
+      "keyword_hits": 0,
+      "ms": 58.06
+    },
+    "speed latency": {
+      "expected": "performance",
+      "nearest": "Task outcome. The performance check status is passed.",
+      "cosine": 0.409901635074978,
+      "matches": true,
+      "keyword_hits": 0,
+      "ms": 57.59
+    },
+    "restore backups": {
+      "expected": "recovery",
+      "nearest": "Task outcome. The permissions check status is passed.",
+      "cosine": 0.32141338766617245,
+      "matches": false,
+      "keyword_hits": 0,
+      "ms": 56.64
+    }
+  },
+  "boundary": {
+    "cross_get": 404,
+    "foreign_keyword_hits": 0,
+    "own_keyword_hits": 1
+  },
+  "wrong_workspace": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 32.49,
+    "error": "wrong project for local index",
+    "memory": {}
+  },
+  "model_denied": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 120.08,
+    "error": "Offline Apple English sentence model unavailable. Install the English language resources locally and retry.",
+    "memory": {}
+  },
+  "other_types_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 234.72,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 8,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 5,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "other_types_inventory": {
+    "documents": 3,
+    "unique_texts": 3,
+    "vectors": 3,
+    "index_bytes": 31373,
+    "state_bytes": 405,
+    "chunks": 3,
+    "pending_chunks": 3,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 3,
+    "texts": [
+      "Checkpoint. Task outcome. The recovery check status is blocked.",
+      "Decision. Project reviewers voted to retain the permissions change.",
+      "Document summary. The storage requirements are recorded for review."
+    ]
+  },
+  "auto_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 133.22,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "live_append": {
+    "append_ms": 89.32,
+    "observed_ms": 154.75,
+    "ledger_rows": 1,
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 10510,
+    "state_bytes": 436,
+    "chunks": 1,
+    "pending_chunks": 1,
+    "mapped_chunks": 0
+  },
+  "auto_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 56.51,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "auto_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 472.61,
+    "nano_brain": true,
+    "failed": []
+  },
+  "offline_upgrade": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 2719.4,
+    "error": "NanoBrain /health failed on loopback. Start the isolated local service on port $PORT and retry the same command.",
+    "memory": {}
+  },
+  "offline_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 2773.11,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "offline_recall": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 2655.44,
+    "error": "NanoBrain /health failed on loopback. Start the isolated local service on port $PORT and retry the same command.",
+    "memory": {}
+  },
+  "restart_queue": {
+    "ledger_rows": 2,
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 10510,
+    "state_bytes": 850,
+    "chunks": 1,
+    "pending_chunks": 1,
+    "mapped_chunks": 0
+  },
+  "queue_status": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 19.14,
+    "error": "project busy; retry after current maintenance",
+    "memory": {}
+  },
+  "queue_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 145.42,
+    "nano_brain": true,
+    "failed": []
+  },
+  "queue_retry": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 98.63,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "queue_fixed": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 139.42,
+    "nano_brain": true,
+    "failed": []
+  },
+  "queue_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 20899,
+    "state_bytes": 850,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 2,
+    "texts": [
+      "Task outcome. The project task was accepted.",
+      "Task outcome. The project task was failed."
+    ]
+  },
+  "restart_inventory": {
+    "documents": 4,
+    "unique_texts": 4,
+    "vectors": 4,
+    "index_bytes": 41712,
+    "state_bytes": 713,
+    "chunks": 4,
+    "pending_chunks": 4,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 4,
+    "texts": [
+      "Task outcome. The performance check status is passed.",
+      "Task outcome. The permissions check status is passed.",
+      "Task outcome. The recovery check status is passed.",
+      "Task outcome. The storage check status is passed."
+    ]
+  },
+  "restart_semantic": {
+    "disk space": {
+      "expected": "storage",
+      "nearest": "Task outcome. The performance check status is passed.",
+      "cosine": 0.3403894032626918,
+      "matches": false,
+      "keyword_hits": 0,
+      "ms": 59.01
+    },
+    "access rights": {
+      "expected": "permissions",
+      "nearest": "Task outcome. The permissions check status is passed.",
+      "cosine": 0.4395923057957926,
+      "matches": true,
+      "keyword_hits": 0,
+      "ms": 59.38
+    },
+    "speed latency": {
+      "expected": "performance",
+      "nearest": "Task outcome. The performance check status is passed.",
+      "cosine": 0.409901635074978,
+      "matches": true,
+      "keyword_hits": 0,
+      "ms": 58.85
+    },
+    "restore backups": {
+      "expected": "recovery",
+      "nearest": "Task outcome. The permissions check status is passed.",
+      "cosine": 0.32141338766617245,
+      "matches": false,
+      "keyword_hits": 0,
+      "ms": 60.49
+    }
+  },
+  "outage_retry": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 243.77,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "missing_vector": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 60.9,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 3,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "missing_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 406.25,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "vector_repair": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 125.11,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "edit_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 61.38,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "edit_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 116.91,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "edit_inventory": {
+    "documents": 5,
+    "unique_texts": 5,
+    "vectors": 5,
+    "index_bytes": 52098,
+    "state_bytes": 339,
+    "chunks": 5,
+    "pending_chunks": 5,
+    "mapped_chunks": 0
+  },
+  "edit_retention": {
+    "prior_get": 200,
+    "keyword_hits": 2,
+    "texts": [
+      "Task outcome. The storage check status is failed.",
+      "Task outcome. The storage check status is passed."
+    ]
+  },
+  "edit_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 108.76,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "interrupt": {
+    "rc": -9,
+    "verdict": "killed",
+    "ms": 248.27,
+    "error": "",
+    "memory": {}
+  },
+  "partial": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20906,
+    "state_bytes": 7708,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0
+  },
+  "after_kill": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 66.14,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 24,
+      "eligible": 24,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 22,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "resume": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 379.06,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 24,
+      "eligible": 24,
+      "indexed": 24,
+      "embedded": 24,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 22,
+      "new_vectors": 22,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "resumed_inventory": {
+    "documents": 24,
+    "unique_texts": 1,
+    "vectors": 24,
+    "index_bytes": 249618,
+    "state_bytes": 7708,
+    "chunks": 24,
+    "pending_chunks": 24,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 24,
+    "texts": [
+      "Task outcome. The project task was accepted."
+    ]
+  },
+  "resumed_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 107.56,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 24,
+      "eligible": 24,
+      "indexed": 24,
+      "embedded": 24,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "publication_kill": {
+    "rc": -9,
+    "verdict": "killed",
+    "ms": 249.88,
+    "error": "",
+    "memory": {}
+  },
+  "publication_inventory": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 31302,
+    "state_bytes": 7708,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0,
+    "alias_pairs": 1,
+    "nlinks": [
+      2
+    ],
+    "state_unchanged": true,
+    "original_link": true
+  },
+  "publication_status": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 37.16,
+    "error": "unsafe owner, type, links, size or permissions: f0939f25355393433c3a83129ff70a8fece72a3c98d0a5a2af1a5c6b94e9887a",
+    "memory": {}
+  },
+  "publication_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 48.75,
+    "nano_brain": null,
+    "failed": [
+      "entries_canonical",
+      "fixture:smoke"
+    ]
+  },
+  "publication_retry": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 106.31,
+    "error": "unsafe owner, type, links, size or permissions: f0939f25355393433c3a83129ff70a8fece72a3c98d0a5a2af1a5c6b94e9887a",
+    "memory": {}
+  },
+  "publication_retry_again": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 105.51,
+    "error": "unsafe owner, type, links, size or permissions: f0939f25355393433c3a83129ff70a8fece72a3c98d0a5a2af1a5c6b94e9887a",
+    "memory": {}
+  },
+  "publication_retry_names_alias": true,
+  "totals": {
+    "documents": 45,
+    "chunks": 45,
+    "embeddings": 0,
+    "embedding_vectors": 0,
+    "pending_chunks": 45
+  },
+  "marker_in_body_or_index": false
+}

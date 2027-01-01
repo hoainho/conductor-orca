@@ -1,0 +1,477 @@
+{
+  "binary": "3da4e6d021708c9f689dc8e9ae3daf3421d13b516cc6f5dec8dbd7413c651d09",
+  "temp_kill": {
+    "rc": -9,
+    "verdict": "killed",
+    "ms": 534.21,
+    "error": "",
+    "memory": {}
+  },
+  "temp_partial": {
+    "documents": 3,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 31281,
+    "state_bytes": 3844,
+    "chunks": 3,
+    "pending_chunks": 0,
+    "mapped_chunks": 3,
+    "state_preserved": true,
+    "original_link": true,
+    "temp_files": 1,
+    "hardlinks": 0
+  },
+  "temp_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 82.29,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 3,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 10,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "temp_retry": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 458.82,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 12,
+      "embedded": 12,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 9,
+      "new_vectors": 10,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 12,
+      "server_embedded": 12,
+      "server_check": "vsearch"
+    }
+  },
+  "temp_recovered": {
+    "documents": 12,
+    "unique_texts": 1,
+    "vectors": 12,
+    "index_bytes": 135171,
+    "state_bytes": 3844,
+    "chunks": 12,
+    "pending_chunks": 0,
+    "mapped_chunks": 12,
+    "workspace_mappings": 12,
+    "distinct_db_vectors": 1,
+    "padded_768": 12,
+    "server_min_cosine": 0.9999999783896631,
+    "exact_self_hits": 12,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "temp_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 291.56,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 12,
+      "embedded": 12,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 12,
+      "server_embedded": 12,
+      "server_check": "vsearch"
+    }
+  },
+  "temp_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 460.2,
+    "nano_brain": true,
+    "failed": []
+  },
+  "temp_leftovers": 1,
+  "published_kill": {
+    "rc": -9,
+    "verdict": "killed",
+    "ms": 393.4,
+    "error": "",
+    "memory": {}
+  },
+  "published_partial": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20892,
+    "state_bytes": 3844,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "state_preserved": true,
+    "original_link": true,
+    "temp_files": 0,
+    "hardlinks": 0
+  },
+  "published_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 82.96,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 10,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "published_retry": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 470.33,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 12,
+      "embedded": 12,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 10,
+      "new_vectors": 10,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 12,
+      "server_embedded": 12,
+      "server_check": "vsearch"
+    }
+  },
+  "published_recovered": {
+    "documents": 12,
+    "unique_texts": 1,
+    "vectors": 12,
+    "index_bytes": 124782,
+    "state_bytes": 3844,
+    "chunks": 12,
+    "pending_chunks": 0,
+    "mapped_chunks": 12,
+    "workspace_mappings": 12,
+    "distinct_db_vectors": 1,
+    "padded_768": 12,
+    "server_min_cosine": 0.9999999783896631,
+    "exact_self_hits": 12,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "published_repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 291.07,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 12,
+      "eligible": 12,
+      "indexed": 12,
+      "embedded": 12,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 12,
+      "server_embedded": 12,
+      "server_check": "vsearch"
+    }
+  },
+  "published_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 425.1,
+    "nano_brain": true,
+    "failed": []
+  },
+  "published_leftovers": 0,
+  "install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 509.88,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 4,
+      "new_vectors": 4,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "model_denied": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 251.58,
+    "error": "Offline Apple English sentence model unavailable. Install the English language resources locally and retry.",
+    "memory": {}
+  },
+  "missing_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 95.03,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 3,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 3,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 387.37,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "repair": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 279.32,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 9,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 5,
+      "reasons": {
+        "unsafe_or_invalid": 3,
+        "private_or_unknown_files": 1,
+        "duplicates": 1
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 83.82,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 3,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 281.23,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_audit": {
+    "documents": 5,
+    "unique_texts": 5,
+    "vectors": 5,
+    "index_bytes": 52282,
+    "state_bytes": 339,
+    "chunks": 5,
+    "pending_chunks": 0,
+    "mapped_chunks": 5,
+    "workspace_mappings": 5,
+    "distinct_db_vectors": 5,
+    "padded_768": 5,
+    "server_min_cosine": 0.9999999771375016,
+    "exact_self_hits": 5,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "edit_visible": {
+    "queries": 2,
+    "summaries": [
+      "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed.",
+      "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is passed."
+    ]
+  },
+  "repeat": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 249.8,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 5,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  }
+}

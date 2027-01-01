@@ -30,7 +30,9 @@ fn index_refresh(ws:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Pro
     let inputs=parse_json(upgrade_file(here,"config.json",493)?)?
     let site=Installation { root:toolkit()?,target:project,inputs }
     upgrade_check(install_integrity(site)?.trusted && sweep_free(path)?>=33554432,"untrusted or low-space installation")?
-    index_install(site,false,true,"")?
+    let report=index_install(site,false,true,"")?
+    upgrade_check(num(val(parsed(report),"pending"))==0.0,"vectors pending")?
+    report
 }
 // A query is encoded on device only. Fetch just the winning scoped document
 // and compare it byte-for-byte with its closed-vocabulary projection.
@@ -62,5 +64,6 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     let source="session://conductor/$ws/legacy/$key"
     let doc=index_http(port,"/api/v1/get",object(["workspace",q(ws),"path",q(source)]))?
     upgrade_check(index_match(doc,ws,source,body),"unconfirmed memory")?
+    upgrade_check(index_confirm(port,ws,source,body,field(doc,"id"),true)?,"unconfirmed server vector")?
     parsed(object(["source",q(source),"text",q(body)]))
 }

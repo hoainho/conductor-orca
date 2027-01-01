@@ -1,0 +1,87 @@
+{
+  "cases": {
+    "main/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "main/queue_required": {
+      "install": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "v9/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "v9/queue_required": {
+      "install": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "result": "pass",
+      "umask": "0o77"
+    }
+  },
+  "dependency_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "base_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "content_modes_sha256": "a008b827a7bfc2cc9926cd02be01b9dcf2749e5ddc6f40118e71a3ca5f73d856",
+    "files": 398,
+    "guide_sha256": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e",
+    "installer_sha256": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "provider_sha256": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "service": {
+    "mode": "serve-only",
+    "nanobrain": "v2026.12.1504",
+    "pgvector": "0.8.1",
+    "postgres": "16.16",
+    "queue_capacity": 0,
+    "sha256": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae"
+  },
+  "summary": {
+    "blocked": 0,
+    "fail": 0,
+    "pass": 4
+  }
+}

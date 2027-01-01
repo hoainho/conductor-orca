@@ -1,0 +1,253 @@
+{
+  "binary": "88cfe19d67f4a5b43d110dffd6d000447a450dd5f17f423e83876ecd783e7fd5",
+  "service": "v2026.12.1504",
+  "two_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 713.5,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "two_inventory": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20906,
+    "state_bytes": 989,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 2,
+    "texts": [
+      "Task outcome. The project task was accepted."
+    ]
+  },
+  "payment reimbursement": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 59.67,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Task outcome. The project task was accepted.",
+        "cosine": 0.43503215319001437,
+        "trusted": false
+      }
+    }
+  },
+  "apple farming": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 56.78,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Task outcome. The project task was accepted.",
+        "cosine": 0.10602785557574357,
+        "trusted": false
+      }
+    }
+  },
+  "collision": {
+    "distinct_paths": 2,
+    "distinct_vectors": 1,
+    "distinct_winners": 1
+  },
+  "before": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 1908.41,
+    "nano_brain": true,
+    "failed": []
+  },
+  "offline": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 2752.25,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "at_restart": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20906,
+    "state_bytes": 1403,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0,
+    "ledger_rows": 3
+  },
+  "pending_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 59.65,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "pending_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 137.0,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "after_verify": {
+    "documents": 2,
+    "unique_texts": 1,
+    "vectors": 2,
+    "index_bytes": 20906,
+    "state_bytes": 1403,
+    "chunks": 2,
+    "pending_chunks": 2,
+    "mapped_chunks": 0
+  },
+  "repair": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 114.92,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "recovered_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 60.47,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null
+    }
+  },
+  "recovered_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 137.9,
+    "nano_brain": true,
+    "failed": []
+  },
+  "recovered": {
+    "documents": 3,
+    "unique_texts": 2,
+    "vectors": 3,
+    "index_bytes": 31295,
+    "state_bytes": 1403,
+    "chunks": 3,
+    "pending_chunks": 3,
+    "mapped_chunks": 0,
+    "model": "apple-en-512-r1",
+    "max_abs_error": 0,
+    "verified_get_and_vectors": 3,
+    "texts": [
+      "Task outcome. The project task was accepted.",
+      "Task outcome. The project task was failed."
+    ]
+  }
+}

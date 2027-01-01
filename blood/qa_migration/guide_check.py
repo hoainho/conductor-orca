@@ -1,0 +1,131 @@
+"""Exercise the shipped cb97470a upgrade guide and its offline rollback claim."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run import Case, PINS, UP, DOWN, check, checkout, same, sha, stage, tree
+from private_service import queue_service, verify_dependencies
+
+NATIVE = "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee"
+SHIM = "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+GUIDE = "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+
+
+def prepare(c):
+    # The project-local hook is intentionally unrelated and never executed.
+    hooks = c.target / ".claude"
+    hooks.mkdir()
+    (hooks / "settings.json").write_text('{"hooks":{},"fixture":true}\n')
+    hook_before = tree(hooks, identity=True)
+    c.setup(rules=True)
+    c.seed()
+    snapshot = c.root / "private backup"
+    shutil.copytree(c.state, snapshot)
+    same(tree(c.state), tree(snapshot), "separate backup")
+    c.env["CONDUCTOR_MEMORY_PORT"] = str(c.port)
+    report = c.observations
+    before = tree(c.target, identity=True)
+    help_cmd = c.command([c.kit / "bin/conductor-install", "--help-management"], True)
+    p = subprocess.run(**help_cmd, capture_output=True, timeout=10)
+    check(p.returncode == 0 and all(flag in p.stdout.decode() for flag in
+                                  (UP, DOWN, "--status", "--recall")), "management help")
+    same(before, tree(c.target, identity=True), "help")
+    report["management_help"] = "pass"
+    c.verify(True)
+    plan = c.installer("plan", UP, c.old)
+    check(plan["verdict"] == "planned" and plan["memory"]["pending_task_records"] == 1,
+          "upgrade preview")
+    install = c.installer("install", UP, c.old)
+    check(install["verdict"] == "installed", "upgrade")
+    c.check_backup()
+    c.check_memory(install, 2, 2)
+    c.continuity()
+    status = c.installer("plan", "--status")
+    check(status["verdict"] == "ready", "status")
+    hit = c.installer("plan", "--recall", "project recovery")["memory"]["nearest"]
+    check(hit and hit["trusted"] is False and hit["source"].startswith(f"session://conductor/{c.ws}/"),
+          "recall project recovery")
+    report["project_recovery_recall"] = "scoped untrusted hit"
+    c.verify(False)
+    c.native_identity()
+    same(hook_before, tree(hooks, identity=True), "independent hook")
+    report["independent_hook"] = "unchanged"
+    # Test the guide's unflagged maintenance path on an installation with rule links.
+    del c.env["CONDUCTOR_MEMORY_PORT"]
+    before = tree(c.target, identity=True)
+    report["saved_inputs_maintenance"] = []
+    for verb in ("plan", "install"):
+        reply = c.installer(verb)
+        report["saved_inputs_maintenance"].append(reply["verdict"])
+        check(reply["verdict"] == "unchanged", "maintenance did not reuse inputs")
+    same(before, tree(c.target, identity=True), "maintenance")
+    c.append(dict(c.record, item=111, dispatch="ctx_after_upgrade", outcome="failed"), True)
+    c.prior = tree(c.state, identity=True)
+    # Observe the first read-only rollback preview immediately after the writer exits.
+    rollback = [c.kit / "bin/conductor-install", "plan", "--target", c.target, DOWN, c.old]
+    p = subprocess.run(**c.command(rollback, True), capture_output=True, timeout=20)
+    r = json.loads(p.stdout)
+    report["immediate_rollback_preview"] = dict(rc=p.returncode, verdict=r["verdict"], error=r.get("error"))
+    check((p.returncode == 0 and r["verdict"] == "planned") or
+          (p.returncode == 2 and "busy" in r.get("error", "")), "unexpected immediate plan")
+    c.wait_after_write()
+    c.continuity()
+    report["before_offline_rollback"] = "pass"
+
+
+def offline(c):
+    # Service exited and all network is denied, even though the saved port is exported.
+    c.env["CONDUCTOR_MEMORY_PORT"] = str(c.port)
+    c.port = None
+    before = tree(c.index, identity=True)
+    check(c.installer("plan", DOWN, c.old)["verdict"] == "planned", "offline rollback plan")
+    check(c.installer("install", DOWN, c.old)["verdict"] == "rolled_back", "offline rollback")
+    c.restored()
+    same(before, tree(c.index, identity=True), "derived index")
+    c.append(dict(c.record, item=112, dispatch="ctx_historical", outcome="abandoned"), False)
+    check(len(c.ledger.read_bytes().splitlines()) == 4, "post-rollback records")
+    c.observations.update(offline_rollback="pass", historical_verify="pass", ledger_lines=4)
+
+
+def run(base, release, deps):
+    for name in ("home", "tmp"):
+        (base / name).mkdir()
+    kit, identity = stage(base, release.resolve())
+    identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
+    check(identity["installer_sha256"] == identity["provider_sha256"] == NATIVE
+          and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDE, "wrong release")
+    pg, brain = deps / "pg", deps / "nano-brain"
+    report = dict(release=identity, dependencies=verify_dependencies(pg, brain), cases={})
+    waiting = []
+    with queue_service(base, pg, brain, release.resolve() / "libexec/conductor-memory") as (port, proc, cfg):
+        report["service"] = cfg
+        for name, revision in PINS.items():
+            data = report["cases"][name] = {}
+            old = checkout(base, kit, name, revision)
+            c = Case(base, kit, old, name + "-guide", (port, proc, True), data)
+            try:
+                prepare(c)
+                waiting.append(c)
+            except Exception as exc:
+                data.update(result="fail", error=str(exc))
+    report["service_stopped"] = proc.returncode == 0
+    for c in waiting:
+        try:
+            offline(c)
+            c.observations["result"] = "pass"
+        except Exception as exc:
+            c.observations.update(result="fail", error=str(exc))
+    return report
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="qamig-") as temp:
+        evidence = run(Path(temp), *map(Path, sys.argv[1:]))
+        print(json.dumps(evidence, indent=2, sort_keys=True).replace(temp, "$TMP"))
+        sys.exit(int(any(r["result"] != "pass" for r in evidence["cases"].values())))
