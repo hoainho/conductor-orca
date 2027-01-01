@@ -32,6 +32,14 @@ class Standalone:
             (deny file-read* (subpath "/Users") (subpath "/Library/Frameworks/Python.framework")
                   (regex #"[Pp]ython") (regex #"\\.py[co]?$"))
             (deny process-exec (regex #"[Pp]ython") (subpath "/Applications/Orca.app"))'''
+        # Test double for the *external* Python command only. The reviewed
+        # shell script accepts exactly the supplied fixture judge/status tool.
+        # No interpreter, runtime library, .py or .pyc is readable by the child.
+        shim=self.bin/"python3"
+        shim.write_text('#!/bin/sh\n[ "$1" = "$CONDUCTOR" ] && [ -n "$1" ] || exit 90\ncase "$2" in judge|status) exec "$@" ;; *) exit 91 ;; esac\n')
+        shim.chmod(0o500)
+        location=json.dumps(str(shim))
+        self.profile+=f'(allow file-read* (literal {location}))(allow process-exec (literal {location}))'
         for program in (sys.executable,"/usr/bin/python3"):
             result=subprocess.run(["/usr/bin/sandbox-exec","-p",self.profile,program,"-I","-S","-c","pass"],
                                   cwd=base,env={"PATH":str(self.bin)},capture_output=True)

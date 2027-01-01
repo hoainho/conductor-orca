@@ -1,0 +1,191 @@
+namespace conductor
+
+// Keys for the meter retain only a hashed seat or a numeric credential ID.
+fn seat_key(id:str,key:str) -> str {
+    let aid=if id.trim()=="" { "" } else { id.clone() }
+    let kid=if key.starts_with("account:") { after(key,8) } else { "" }
+    if aid!="" && kid!="" && aid!=kid { return "!" }
+    if aid=="" && kid=="" { return "" }
+    token12("devin|${if aid!="" { aid.clone() } else { kid.clone() }}")
+}
+fn weekly_empty(status:str,used:std.json.Value) -> bool {
+    status=="exhausted" || status=="overage" || num(used)>=1.0
+}
+struct SeatWeek { at:f64,reset:f64,left:f64,balance:std.json.Value }
+struct SeatReports { reports:Vec<std.json.Value>,ids:Vec<Vec<str>>,claims:Map<str,str>,conflict:Set<str> }
+fn seat_claims(raw:std.json.Value,inventory:std.json.Value,now:f64) -> SeatReports {
+    let result=SeatReports { reports:[],ids:[],claims:Map.new<str,str>(),conflict:Set.new<str>() }
+    let allowed=Set.new<str>()
+    for i in 0..inventory.len() { let _=allowed.insert(val(elem(inventory,i),"id").encode()) }
+    let reports=val(raw,"reports")
+    for i in 0..reports.len() {
+        let r=elem(reports,i)
+        let at=num(val(r,"fetchedAt"))/1000.0
+        if field(r,"provider")!="devin" || at<now-900.0 || at>now { continue }
+        let meta=val(r,"metadata")
+        let seat=seat_key(field(meta,"accountId"),field(meta,"accountKey"))
+        let ids=Vec.new<str>()
+        let aliases=val(meta,"credentialIds")
+        for j in 0..aliases.len()+1 {
+            if j!=0 && (seat=="" || !aliases.is_array()) { break }
+            let v=if j==0 { val(meta,"credentialId") } else { elem(aliases,j-1) }
+            if type_name(v)!="int" || num(v)<=0.0 || num(v)>=9007199254740992.0 || !allowed.contains(v.encode()) { continue }
+            let id=v.encode()
+            if seat=="!" { let _=result.conflict.insert(id); continue }
+            if seat!="" {
+                if result.claims.lookup(id) is .Some(prev) && prev!=seat { let _=result.conflict.insert(id.clone()) }
+                result.claims.insert(id.clone(),seat.clone())
+            }
+            if !ids.contains(id) { ids.push(id) }
+        }
+        if !ids.is_empty() { result.ids.push(ids); result.reports.push(r) }
+    }
+    result
+}
+fn seat_history(file:str,now:f64) -> Map<str,SeatWeek> needs { std.sys.Fs,std.sys.Process } {
+    let weeks=Map.new<str,SeatWeek>()
+    let columns=metadata_query(file,"PRAGMA table_info(usage_history)")
+    let labels=Vec.new<str>()
+    for i in 0..columns.len() { labels.push(field(elem(columns,i),"name")) }
+    if labels.is_empty() { return weeks }
+    let account=if labels.contains("account_id") { "account_id" } else { "NULL" }
+    let status=if labels.contains("status") { "status" } else { "NULL" }
+    let lo=((now-5400.0)*1000.0).to_i64()
+    let hi=(now*1000.0).to_i64()
+    let rows=metadata_query(file,"SELECT account_key,$account AS seat,used_fraction,resets_at,recorded_at,$status AS status FROM usage_history WHERE provider='devin' AND limit_id='devin:quota:weekly' AND recorded_at BETWEEN $lo AND $hi ORDER BY recorded_at DESC,id DESC")
+    let seen=Set.new<str>()
+    for i in 0..rows.len() {
+        let row=elem(rows,i)
+        let k=seat_key(field(row,"seat"),field(row,"account_key"))
+        if k=="" || k=="!" || !seen.insert(k.clone()) { continue }
+        let used=val(row,"used_fraction")
+        let reset=num(val(row,"resets_at"))/1000.0
+        let at=num(val(row,"recorded_at"))/1000.0
+        if reset<=now || at<now-5400.0 || at>now { continue }
+        let empty=weekly_empty(field(row,"status"),used)
+        if !empty && (!used.is_number() || num(used)<0.0) { continue }
+        weeks.insert(k,SeatWeek { at,reset,left:if empty { 0.0 } else { 1.0-num(used) },balance:.Null })
+    }
+    weeks
+}
+struct MeterSample { seats:Map<str,str>,keys:Vec<str>,weeks:Map<str,SeatWeek>,blocked:Map<str,f64> }
+fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> MeterSample {
+    let s=MeterSample { seats:Map.new<str,str>(),keys:[],weeks:Map.new<str,SeatWeek>(),blocked:Map.new<str,f64>() }
+    for i in 0..src.reports.len() {
+        let r=src.reports[i].clone()
+        let m=val(r,"metadata")
+        let cid=val(m,"credentialId").encode()
+        if src.conflict.contains(cid) { continue }
+        let key=""
+        for id in src.ids[i] {
+            if src.conflict.contains(id) { continue }
+            if key=="" {
+                key=if src.claims.lookup(id) is .Some(x) { x.clone() } else { "credential:$cid" }
+                if !s.keys.contains(key) { s.keys.push(key.clone()) }
+            }
+            s.seats.insert(id.clone(),key.clone())
+        }
+        if key=="" { continue }
+        if !s.weeks.contains(key) && history.lookup(key) is .Some(h) { s.weeks.insert(key.clone(),h.clone()) }
+        let at=num(val(r,"fetchedAt"))/1000.0
+        let balance=val(m,"overageBalanceUsd")
+        if !m.get_view("overageBalanceUsd").is_some() && field(m,"source")=="seat-management" { balance=parsed("0") }
+        if !balance.is_number() { balance=.Null }
+        let blocked=weekly_empty(field(r,"status"),.Null) || num(balance)<0.0
+        let limits=val(r,"limits")
+        for j in 0..limits.len() {
+            let lim=elem(limits,j)
+            let w=val(lim,"window")
+            let a=val(lim,"amount")
+            let remaining=val(a,"remainingFraction")
+            let stopped=weekly_empty(field(lim,"status"),val(a,"usedFraction")) || (remaining.is_number() && num(remaining)<=0.0)
+            if field(lim,"id")=="devin:quota:daily" && stopped && num(balance)>0.0 { blocked=true }
+            if field(lim,"id")!="devin:quota:weekly" || field(w,"id")!="7d" { continue }
+            if stopped { blocked=true; remaining=parsed("0") }
+            let left=num(remaining)
+            let reset=num(val(w,"resetsAt"))/1000.0
+            if !remaining.is_number() || left<0.0 || left>1.0 || reset<=now { continue }
+            if s.weeks.lookup(key) is .Some(old) && (old.at>at || (old.at==at && (old.left<left || (old.left==left && old.reset<=reset)))) { continue }
+            s.weeks.insert(key.clone(),SeatWeek { at,reset,left,balance:balance.clone() })
+        }
+        if blocked {
+            if s.blocked.lookup(key) is .Some(prev) && prev>at { continue }
+            s.blocked.insert(key,at)
+        }
+    }
+    s
+}
+fn seat_meter(s:MeterSample,meter:std.json.Value,now:f64,failed:str) -> std.json.Value {
+    let fields=Vec.new<str>()
+    for k in keys(meter) {
+        let row=val(meter,k)
+        if val(row,"reset").is_null() || num(val(row,"reset"))>now { fields.push(k.clone()); fields.push(row.encode()) }
+    }
+    let result=parsed(object(fields))
+    for key in s.keys {
+        let old=val(result,key)
+        let prior=num(val(old,"at"))
+        let row=old.clone()
+        if s.weeks.lookup(key) is .Some(w) {
+            let balance=val(old,"balance")
+            let stop=s.blocked.contains(key) || w.left<=1e-9 || yes(val(old,"stopped")) || key==failed ||
+                (!w.balance.is_null() && !balance.is_null() && w.at>=prior && num(w.balance)<num(balance))
+            if old.is_null() || w.at>prior {
+                let reset=if yes(val(old,"stopped")) && !val(old,"reset").is_null() { val(old,"reset").encode() } else { floating(.Some(w.reset)) }
+                row=parsed(object(["at",floating(.Some(w.at)),"reset",reset,"stopped",std.json.encode(stop),
+                    "balance",if w.balance.is_null() { balance.encode() } else { w.balance.encode() }]))
+            } else if stop { row=parsed(update_json(old,["stopped","true"])) }
+        } else if s.blocked.lookup(key) is .Some(at) {
+            row=parsed(object(["at",floating(.Some(if prior>at { prior } else { at })),"reset",val(old,"reset").encode(),
+                "stopped","true","balance",val(old,"balance").encode()]))
+        }
+        if !row.is_null() { result=parsed(update_json(result,[key.clone(),row.encode()])) }
+    }
+    result
+}
+fn observe_stops(raw:std.json.Value,id:str) -> bool needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock } fails { std.sys.IoError } {
+    let path=setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json")
+    let dir=parent_dir(absolute(path))
+    let mask=Codec.mask(63)
+    try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { kind,path }=>{ let _=Codec.mask(mask); fail std.sys.IoError { kind,path } } }
+    let _=Codec.mask(mask)
+    let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str("$path.lock"),.Append,438)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Exclusive)?
+    let now=if setting("QUOTA_NOW","")=="" { std.time.wall_ns().to_f64()/1e9 } else { num(parsed(setting("QUOTA_NOW",""))) }
+    let state=try { read_json(path)? } catch { Problem { .. }=>std.json.Value.Null }
+    if num(val(state,"schema"))!=2.0 {
+        state=parsed("{\"schema\":2,\"day\":null,\"virtual_day\":0,\"exhaustion_mode\":false,\"accounts\":{},\"sweep\":null,\"tasks\":{},\"notices\":{},\"anonymous_sets\":{},\"unmeasured\":{}}")
+    }
+    let file=quota_database()
+    let inventory=metadata_query(file,"SELECT c.id AS id,c.disabled_cause IS NOT NULL AS disabled,MAX(b.blocked_until_ms) AS until_ms FROM auth_credentials c LEFT JOIN auth_credential_blocks b ON b.credential_id=c.id AND b.provider_key IN (c.provider,c.provider || ':' || c.credential_type) WHERE c.provider='devin' AND c.credential_type IN ('oauth','api_key') GROUP BY c.id")
+    let s=seat_measurements(seat_claims(raw,inventory,now),seat_history(file,now),now)
+    let old=val(state,"devin_meter")
+    if !old.is_object() { old=parsed("{}") }
+    let meter=seat_meter(s,old,now,"")
+    if canonical_json(meter)!=canonical_json(old) {
+        replace_private(dir,path,pretty(canonical_json(parsed(update_json(state,["devin_meter",meter.encode()]))),1))?
+    }
+    if s.seats.lookup(id) is .Some(key) {
+        return s.blocked.contains(key) || (s.weeks.contains(key) && yes(val(val(meter,key),"stopped")))
+    }
+    false
+}
+fn sample_warning(kind:str) needs { std.sys.Stdio } {
+    let _=try std.sys.Stdio.write_err_bytes("observer-run: Devin quota sample unavailable: $kind\n")
+}
+fn poll_seat(paths:Vec<str>) -> str needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Clock,std.sys.Stdio } {
+    let s=try { run_usage(paths,false,"")? } catch { Problem { .. }=>{ sample_warning("ValueError"); return "" } }
+    if s.provider!="devin" || s.account=="null" { return "" }
+    let id=text(parsed(s.account))
+    if num(parsed(id))<=0.0 || num(parsed(id))>=9007199254740992.0 { return "" }
+    if s.reason!="" { return id }
+    let cmd=std.sys.command(setting("OMP","omp"))
+    for arg in ["usage","--json","--provider","devin","--no-extensions"] { std.sys.arg(mut cmd,arg) }
+    std.sys.timeout(mut cmd,10000000000)
+    let r=try { std.sys.run_bytes(cmd,16777216)? } catch { std.sys.IoError { .. }=>{ sample_warning("UsageError"); return "" } }
+    let raw=parsed(std.text.from_utf8_lossy(r.stdout))
+    if r.status!=std.sys.Exit.Code(0) || r.truncated || !raw.is_object() { sample_warning("UsageError"); return "" }
+    let stopped=try { observe_stops(raw,id)? } catch { std.sys.IoError { .. }=>{ sample_warning("OSError"); return "" } }
+    if stopped { id } else { "" }
+}

@@ -1,0 +1,169 @@
+namespace conductor
+
+fn run_error(s:str) -> Reply needs { std.sys.Env } {
+    diagnostic("observer-run",manual("observer-run").split("\n\n")[0],s)
+}
+fn run_uuid(raw:str,given:bool) -> str needs { Codec,std.sys.Random } {
+    let hex=raw.replace("urn:","").replace("uuid:","").replace("{","").replace("}","").replace("-","").lower()
+    if !given {
+        let bytes=try { std.sys.Random.bytes(16)? } catch { std.os.Errno { .. }=>return "" }
+        bytes[6]=(bytes[6]&15)|64
+        bytes[8]=(bytes[8]&63)|128
+        for b in bytes {
+            let a=(b/16).to_u64()
+            let c=(b%16).to_u64()
+            hex.push(piece("0123456789abcdef",a,a+1))
+            hex.push(piece("0123456789abcdef",c,c+1))
+        }
+    }
+    if !matches("^[a-f0-9]{32}\\z",hex) { return "" }
+    "${piece(hex,0,8)}-${piece(hex,8,12)}-${piece(hex,12,16)}-${piece(hex,16,20)}-${after(hex,20)}"
+}
+fn run_env(c:Cli,id:str,claude:bool) -> Vec<str> needs { std.sys.Env } {
+    let profile=opt(c,"--profile")
+    let bot=opt(c,"--bot")
+    let env:Vec<str> =["OTEL_SDK_DISABLED=false","OTEL_TRACES_EXPORTER=otlp","OTEL_LOGS_EXPORTER=none","OTEL_METRICS_EXPORTER=none",
+        "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf","OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf",
+        "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318","OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces",
+        "OTEL_RESOURCE_ATTRIBUTES=conductor.profile=$profile,conductor.bot=$bot,conductor.run_id=$id",
+        "CONDUCTOR_PROFILE=$profile","CONDUCTOR_OBSERVER_RUN_ID=$id"]
+    if claude {
+        for entry in ["CLAUDE_CODE_ENABLE_TELEMETRY=1","CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1","OTEL_LOG_USER_PROMPTS=0",
+            "OTEL_LOG_TOOL_DETAILS=0","OTEL_LOG_TOOL_CONTENT=0","OTEL_LOG_ASSISTANT_RESPONSES=0"] { env.push(entry.clone()) }
+    }
+    for key in ["NO_PROXY","no_proxy"] {
+        let prev=setting(key,"")
+        env.push("$key=${if prev=="" { "" } else { "$prev," }}127.0.0.1,::1")
+    }
+    let skip:Vec<str> =["OTEL_EXPORTER_OTLP_HEADERS","OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+        "OTEL_EXPORTER_OTLP_CERTIFICATE","OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE"]
+    for e in env { skip.push(e.split("=")[0].clone()) }
+    for pair in std.sys.Env.vars() {
+        let (k,v)=pair
+        if !skip.contains(k) { env.push("$k=$v") }
+    }
+    env
+}
+fn run_wait(pid:i32,limit:u64,mut code:i32) -> bool needs { Codec,std.sys.Clock } {
+    let until=std.sys.Clock.now()+limit
+    loop {
+        let done=Codec.wait_child(pid,if limit==0 { 1 } else { 0 },mut code)
+        if done!=0 { if done<0 { code=127 }; return true }
+        if std.sys.Clock.now()>=until { return false }
+        std.sys.Clock.sleep(std.time.Duration { ns:10000000 })
+    }
+}
+fn run_child(c:Cli,command:Vec<str>,claude:bool,id:str,mut stopped:str,mut err:str) -> i32
+    needs { Codec,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc,std.sys.Stdio } {
+    let argv:Vec<str> =[command[0].clone(),"--session-id",id.clone()]
+    if !claude {
+        argv.push("--config")
+        let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return 127 }
+        argv.push("$root/ops/observability/omp-telemetry-on.yml")
+    }
+    for i in 1..command.len() { argv.push(command[i].clone()) }
+    let info=Vec.filled<u8>(512,0)
+    let pid=Codec.spawn("${std.text.join(argv,"\x00")}\x00","${std.text.join(run_env(c,id,claude),"\x00")}\x00",mut info)
+    if pid<=0 {
+        let reason=std.text.from_utf8_lossy(info[..(-pid).to_u64()])
+        err.push("observer-run: could not launch ${opt(c,"--harness")}: $reason\n")
+        return 127
+    }
+    let signals:Vec<i32>=[2,15,1]
+    for sig in signals { Codec.forward(pid,sig) }
+    let check=!claude && opt(c,"--model-requested").starts_with("devin/")
+    let code=0i32
+    while !run_wait(pid,if check { 30000000000 } else { 0 },mut code) {
+        stopped=poll_seat(run_transcripts(command,false,id))
+        if stopped=="" { continue }
+        let _=try std.sys.Process.kill(pid.to_u64(),15)
+        if !run_wait(pid,5000000000,mut code) {
+            let _=try std.sys.Process.kill(pid.to_u64(),9)
+            let _=run_wait(pid,0,mut code)
+        }
+        break
+    }
+    for sig in signals { Codec.forward(0,sig) }
+    code
+}
+fn run_io_message(kind:std.sys.IoKind,path:str) -> str {
+    let reason=match kind {
+        .NotFound=>"[Errno 2] No such file or directory",.Denied=>"[Errno 13] Permission denied",
+        .NotDir=>"[Errno 20] Not a directory",.IsDir=>"[Errno 21] Is a directory",
+        .Exists=>"[Errno 17] File exists",_=>"[Errno 5] Input/output error"
+    }
+    "$reason: ${repr(path)}"
+}
+fn observer_run_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Random,std.sys.Clock,std.sys.Env,std.sys.Fs,std.sys.Process,std.os.Libc,std.sys.Stdio,std.sys.Net } {
+    let prefix=Vec.new<str>()
+    let command=Vec.new<str>()
+    let consume=false
+    let rest=false
+    for a in args {
+        if rest { command.push(a.clone()); continue }
+        if consume { prefix.push(a.clone()); consume=false; continue }
+        if a=="--" { rest=true; continue }
+        if !bad_arg(a) { rest=true; command.push(a.clone()); continue }
+        prefix.push(a.clone())
+        consume=!a.contains("=") && a!="-h" && a!="--help"
+    }
+    let c=parse_cli("observer-run",prefix,[],[],["--bot","--item","--task","--role","--profile","--model-requested",
+        "--dispatch","--account","--retry-of","--virtual-day","--attempt","--harness","--run-id"],
+        ["--bot","--item","--task","--role","--profile","--model-requested","--harness"])
+    if c.stop is .Some(r) { return r.clone() }
+    let profile=opt(c,"--profile")
+    let harness=opt(c,"--harness")
+    let model=opt(c,"--model-requested")
+    let id=run_uuid(opt(c,"--run-id"),c.opts.contains("--run-id"))
+    if id=="" { return run_error("argument --run-id: invalid UUID value: ${repr(opt(c,"--run-id"))}") }
+    if harness!="claude" && harness!="omp" { return run_error("argument --harness: invalid choice: ${repr(harness)} (choose from 'omp', 'claude')") }
+    if command.is_empty() || !matches("^[a-z0-9][a-z0-9-]{0,31}\\z",profile) || !model_token(model) {
+        return run_error("expected a command, a lowercase profile, and a model selector")
+    }
+    if !matches("^[a-z][a-z_-]{0,31}\\z",opt(c,"--role")) { return run_error("expected a lowercase role") }
+    let forbidden:Vec<str> =["--session-id","--continue","-c","--resume","-r","--restore","--no-session","--no-session-persistence"]
+    for i in 1..command.len() {
+        if command[i]=="--" { break }
+        if forbidden.contains(command[i].split("=")[0]) { return run_error("observer-run owns the new session ID and requires session persistence") }
+    }
+    let start=std.time.wall_ns()
+    let clock=std.sys.Clock.now()
+    let initial=parsed(object(["run_id",q(id),"bot",q(opt(c,"--bot")),"company",q(profile),"start_ns","$start"]))
+    let journal=setting("CONDUCTOR_OBSERVER_SEEN","${home_dir()}/.conductor/observer-seen.jsonl")
+    try { let _=append_line(journal,initial)? } catch {
+        Problem { message }=>return run_error(message),
+        std.sys.IoError { kind,path }=>return Reply { code:2,err:"observer-run: cannot write run journal: ${run_io_message(kind,path)}\n" }
+    }
+    let claude=harness=="claude"
+    let stopped=""
+    let err=""
+    let code=run_child(c,command,claude,id,mut stopped,mut err)
+    let result=if code<0 { (128-code).to_u8() } else { code.to_u8() }
+    let duration=std.sys.Clock.now()-clock
+    let end=start+duration.to_i64()
+    let summary=try { run_usage(run_transcripts(command,claude,id),claude,opt(c,"--account"))? } catch {
+        Problem { message }=>{
+            let why=if message.contains("decode") { "UnicodeDecodeError" } else if message.contains("directory") { "IsADirectoryError" } else { "PermissionError" }
+            err.push("observer-run: cannot read transcript metadata: $why\n")
+            RunUsage { totals:Map.new<str,u64>() }
+        }
+    }
+    if stopped!="" { summary.reason="devin_seat_stopped"; summary.credential=stopped; summary.provider="devin" }
+    let status=if summary.reason!="" { "quota" } else if code<0 { "aborted" } else if code!=0 { "failed" } else { "succeeded" }
+    let data=parsed(update_json(initial,["ts",q(observed_at(end)),"end_ns","$end","duration_s",floating(.Some(duration.to_f64()/1e9)),
+        "harness",q(harness),"task",q(opt(c,"--task")),"item",q(opt(c,"--item")),"role",q(opt(c,"--role")),
+        "dispatch",nullable(opt(c,"--dispatch")),"attempt",with_default(c,"--attempt","1"),"model_requested",q(model),
+        "retry_of",nullable(opt(c,"--retry-of")),"virtual_day",with_default(c,"--virtual-day","null"),
+        "exit","$code","run_status",q(status),"outcome",q("pending")]))
+    let record=parsed(update_json(data,run_summary(summary)))
+    let ledger=setting("ORCA_LEDGER","${home_dir()}/.conductor/orca-ledger.jsonl")
+    let failure=if result==0 { 2u8 } else { result }
+    let row=try { append_record(ledger,record)? } catch {
+        Problem { message }=>return Reply { code:failure,err:"${err}observer-run: cannot append run ledger: $message\n" },
+        std.sys.IoError { kind,path }=>return Reply { code:failure,err:"${err}observer-run: cannot append run ledger: ${run_io_message(kind,path)}\n" }
+    }
+    let state=Export { path:"",sent:[] }
+    export_one(Source { name:"",row },"",endpoint(),mut state)
+    if state.exported!=1 { err.push("observer-run: OTLP send failed; run is in the ledger for replay\n") }
+    Reply { code:result,err }
+}

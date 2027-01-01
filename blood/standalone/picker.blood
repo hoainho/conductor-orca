@@ -316,7 +316,7 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std
         let against = opt(c,"--against")
         let vendor = against_vendor(role,against,val(policy,"vendors"))?
         let conductor = setting("CONDUCTOR","${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
-        let status = invoke_json([conductor,"status","--json"],"conductor status")?
+        let status = invoke_json(["python3",conductor,"status","--json"],"conductor status")?
         let response = invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")?
         let workers = if response.is_array() { response.clone() } else if val(response,"workers").is_array() { val(response,"workers") }
                       else { val(val(response,"result"),"workers") }

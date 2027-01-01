@@ -58,6 +58,16 @@ uint64_t conductor_yaml(const uint8_t *src, size_t n, uint64_t *marks, size_t co
         yaml_document_t extra;
         int ok = yaml_parser_load(&parser,&extra);
         if (!ok || yaml_document_get_root_node(&extra)) {
+            if (count >= 5) {
+                yaml_node_t *first = yaml_document_get_root_node(document);
+                yaml_mark_t a = ok && first ? first->start_mark : parser.context_mark;
+                yaml_mark_t b = ok ? extra.start_mark : parser.problem_mark;
+                marks[0] = b.line + 1; marks[1] = b.column + 1;
+                marks[2] = a.line + 1; marks[3] = a.column + 1;
+                marks[4] = ok ? YAML_COMPOSER_ERROR : parser.error;
+            }
+            if (!ok && capacity) snprintf((char *)detail,capacity,"%s\n%s",
+                parser.context ? parser.context : "", parser.problem ? parser.problem : "");
             yaml_document_delete(document);
             free(document);
             document = NULL;
@@ -111,4 +121,69 @@ size_t conductor_exe(uint8_t *dst, size_t cap) {
     uint32_t n = (uint32_t)cap;
     if (_NSGetExecutablePath((char *)dst, &n) != 0) return 0;
     return strlen((char *)dst);
+}
+
+#include <unistd.h>
+#include <pwd.h>
+size_t conductor_account_home(uint8_t *dst, size_t cap) {
+    struct passwd record, *result = NULL;
+    char buf[16384];
+    if (getpwuid_r(getuid(), &record, buf, sizeof buf, &result) || !result || !result->pw_dir)
+        return 0;
+    size_t n = strlen(result->pw_dir);
+    if (!n || n > cap) return 0;
+    memcpy(dst, result->pw_dir, n);
+    return n;
+}
+
+// Darwin's POSIX process ABI. Blood supplies complete argv, environment,
+// signal set, deadlines and exit handling. No shell command construction.
+#include <spawn.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <errno.h>
+
+static char **nul_vector(const uint8_t *raw, size_t size) {
+    if (!size || raw[size-1]) return NULL;
+    size_t count=0, offset=0;
+    for(size_t i=0;i<size;i++) count+=!raw[i];
+    char **items=calloc(count+1,sizeof(*items));
+    if (!items) return NULL;
+    for(size_t i=0;i<count;i++) {
+        items[i]=(char *)raw+offset;
+        offset+=strlen(items[i])+1;
+    }
+    return items;
+}
+int32_t conductor_spawn(const uint8_t *args,size_t n,const uint8_t *env,size_t m,uint8_t *error,size_t cap) {
+    char **av=nul_vector(args,n),**ep=nul_vector(env,m);
+    pid_t pid=0;
+    int e=av && ep ? posix_spawnp(&pid,av[0],NULL,NULL,av,ep) : EINVAL;
+    free(av); free(ep);
+    if (e) return -(int32_t)strlcpy((char *)error,strerror(e),cap);
+    return pid;
+}
+int32_t conductor_wait(int32_t pid,int32_t blocking,int32_t *status) {
+    int w=0;
+    pid_t r;
+    do r=waitpid(pid,&w,blocking ? 0 : WNOHANG); while (r<0 && errno==EINTR);
+    if (r>0) *status=WIFSIGNALED(w) ? -WTERMSIG(w) : WEXITSTATUS(w);
+    return r;
+}
+static volatile sig_atomic_t relay_pid;
+static struct sigaction saved[NSIG];
+static void relay(int sig) {
+    int old=errno;
+    if (relay_pid>0) kill(relay_pid,sig);
+    errno=old;
+}
+void conductor_forward(int32_t pid,int32_t sig) {
+    if (sig<1 || sig>=NSIG) return;
+    relay_pid=pid;
+    if (pid>0) {
+        struct sigaction sa={0};
+        sigemptyset(&sa.sa_mask);
+        sa.sa_handler=relay;
+        sigaction(sig,&sa,&saved[sig]);
+    } else sigaction(sig,&saved[sig],NULL);
 }

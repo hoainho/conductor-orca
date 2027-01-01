@@ -1,6 +1,10 @@
 namespace conductor
 
 extern service Codec {
+    fn spawn(args:[u8],env:[u8],mut error:[u8]) -> i32 = "conductor_spawn"
+    fn wait_child(pid:i32,blocking:i32,mut status:i32) -> i32 = "conductor_wait"
+    fn forward(pid:i32,sig:i32) = "conductor_forward"
+    fn account_home(mut dst:[u8]) -> u64 = "conductor_account_home"
     fn program(mut dst: [u8]) -> u64 = "conductor_program"
     fn executable(mut dst: [u8]) -> u64 = "conductor_exe"
     fn compile(pattern: [u8]) -> u64 = "conductor_re"
@@ -199,26 +203,47 @@ fn yaml_diagnostic(raw:str,path:str,marks:[u64],detail:str) -> str {
     let parts=detail.split("\n")
     let context=parts[0].clone()
     let reason=if parts.len()>1 { parts[1].clone() } else { "invalid YAML" }
-    let kind=if marks[4]==3 { "yaml.scanner.ScannerError" } else { "yaml.parser.ParserError" }
+    let kind=if marks[4]==5 { "yaml.composer.ComposerError" } else if marks[4]==3 { "yaml.scanner.ScannerError" } else { "yaml.parser.ParserError" }
     let mark="  in \"${path}\", line ${marks[0]}, column ${marks[1]}"
     let lines=raw.split("\n")
     let token="<stream end>"
+    let label=""
     if marks[0]>0 && marks[0]<=lines.len() && marks[1]>0 {
         let line=lines[marks[0]-1].clone()
         let chars=codes(line)
         if marks[1]<=chars.len() {
             token=""
             std.text.push_char(mut token,std.text.Char(chars[marks[1]-1]))
+            for i in marks[1]..chars.len() {
+                let ch=std.text.Char(chars[i])
+                if chars[i]<=32 || chars[i]==93 || chars[i]==91 || chars[i]==125 || chars[i]==123 || chars[i]==44 { break }
+                std.text.push_char(mut label,ch)
+            }
         }
     }
-    if reason=="did not find expected node content" {
+    if marks[4]==5 && detail=="" {
+        context="expected a single document in the stream"
+        reason="but found another document"
+    } else if reason=="found undefined alias" {
+        reason.push(" ${repr(label)}")
+    } else if context=="found duplicate anchor; first occurrence" {
+        context="found duplicate anchor ${repr(label)}; first occurrence"
+    } else if reason=="mapping values are not allowed in this context" {
+        reason="mapping values are not allowed here"
+    } else if reason=="found unknown escape character" {
+        context="while scanning a double-quoted scalar"
+        reason.push(" ${repr(first_chars(label,1))}")
+        mark="  in \"${path}\", line ${marks[0]}, column ${marks[1]+1}"
+    } else if reason=="did not find expected <document start>" {
+        reason="expected '<document start>', but found '<scalar>'"
+    } else if reason=="did not find expected node content" {
         reason="expected the node content, but found '$token'"
     } else if reason.starts_with("did not find expected ") {
         reason="expected ${after(reason,22)}, but got '$token'"
     } else if reason.contains("cannot start any token") {
         reason="found character ${repr(token)} that cannot start any token"
     }
-    if context!="" && (marks[0]!=marks[2] || marks[1]!=marks[3]) && marks[4]!=3 {
+    if context!="" && (marks[0]!=marks[2] || marks[1]!=marks[3]) {
         context.push("\n  in \"${path}\", line ${marks[2]}, column ${marks[3]}")
     }
     if context!="" { context.push("\n") }

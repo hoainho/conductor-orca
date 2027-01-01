@@ -1,0 +1,23 @@
+ok: built conductor.main -> /private/tmp/tmprr6zktm7/bin/model-route
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+v9 46 {0: 18, 4: 8, 2: 19, 11: 1} []
+bad-tag-element 0 2 VS 0
+bad-tag-element 1  VS {
+ "schema": 1,
+ "question": "model_route",
+ "ts": "<utc>",
+ "task": {
+  "id": "fixture",
+  "role": "implement",
+  "tags": [
+   1
+  ]
+ },
+ "role"
+bad-tag-element 2 model-route: tags must be an array of strings
+ VS 
+bad-tag-element 3 (33152, '{"choice": "claude-opus-5-6", "confidence": 0.91, "decided_by": "jev", "default": "claude-opus-5-6", "escalate_to": null, "escalation_reasons": [], "fallback VS (33152, '{"choice": "gpt-6.2-sol", "confidence": 0.91, "decided_by": "jev", "default": "gpt-6.2-sol", "escalate_to": null, "escalation_reasons": [], "fallback_chain":
+bad-tag-element 4 None VS (33152, '{"schema_version": 1, "ts": "<utc>", "profile": "personal", "item": "27", "purpose": "model_route", "questions": {"model_route": {"type"
+bad-tag-element 5 None VS (33152, 'judge\n--questions\n{"model_route": {"type": "choice", "criteria": {"gpt-6.2-sol": "clear spec with tests as the oracle; backend, algori
+bad-tag-element 6 None VS (33152, 'OTLP span dropped: endpoint scheme must be http (loopback only)\n')
+blood 46 {0: 19, 4: 8, 2: 18, 11: 1} ['bad-tag-element']

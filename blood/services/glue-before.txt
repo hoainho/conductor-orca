@@ -1,0 +1,47 @@
+no Python child or runtime library access, no network, bin links ['\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)']
+Difference format 0 0 []
+--- 
+
++++ 
+
+@@ -104,4 +104,4 @@
+
+   "pointer": "Bản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)",
+-  "status": "formatted",
+-  "text": "Báo cáo worker\n\nKết quả:\n- Task task_e4f1a0178747 (dispatch ctx_a3811a7c8199, item 201) is done: ACCEPT.\n\nĐã làm:\n(không có)\n\nBằng chứng:\n- Changed bin/report-glue and tests/test_glue.py; 24 tests pass, 0 fail, coverage 93%, took 30m.\n\nLiên kết:\n- PR https://github.com/hoainho/conductor-orca/pull/12 and hoainho/conductor-orca#12 merged at 79dfe2a.\n\nCòn lại hoặc rủi ro:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)\n"
++  "text": "Báo cáo worker\n\nKết quả:\n- Task task_e4f1a0178747 (dispatch ctx_a3811a7c8199, item 201) is done: ACCEPT.\n\nĐã làm:\n(không có)\n\nBằng chứng:\n- Changed bin/report-glue and tests/test_glue.py; 24 tests pass, 0 fail, coverage 93%, took 30m.\n\nLiên kết:\n- PR https://github.com/hoainho/conductor-orca/pull/12 and hoainho/conductor-orca#12 merged at 79dfe2a.\n\nCòn lại hoặc rủi ro:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)\n",
++  "status": "formatted"
+ }
+Difference debug 0 0 []
+--- 
+
++++ 
+
+@@ -104,4 +104,4 @@
+
+   "pointer": "Bản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)",
+-  "status": "formatted",
+-  "text": "Báo cáo worker\n\nKết quả:\n- Task task_e4f1a0178747 (dispatch ctx_a3811a7c8199, item 201) is done: ACCEPT.\n\nĐã làm:\n(không có)\n\nBằng chứng:\n- Changed bin/report-glue and tests/test_glue.py; 24 tests pass, 0 fail, coverage 93%, took 30m.\n\nLiên kết:\n- PR https://github.com/hoainho/conductor-orca/pull/12 and hoainho/conductor-orca#12 merged at 79dfe2a.\n\nCòn lại hoặc rủi ro:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)\n"
++  "text": "Báo cáo worker\n\nKết quả:\n- Task task_e4f1a0178747 (dispatch ctx_a3811a7c8199, item 201) is done: ACCEPT.\n\nĐã làm:\n(không có)\n\nBằng chứng:\n- Changed bin/report-glue and tests/test_glue.py; 24 tests pass, 0 fail, coverage 93%, took 30m.\n\nLiên kết:\n- PR https://github.com/hoainho/conductor-orca/pull/12 and hoainho/conductor-orca#12 merged at 79dfe2a.\n\nCòn lại hoặc rủi ro:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/bf2606bfbe875b58759565f17f9c83011f3b3affe297efb203295e4d670f99f4.txt (từ stdin, sha256 bf2606bfbe87, 277 bytes)\n",
++  "status": "formatted"
+ }
+Difference plan 9 0 0 []
+--- 
+
++++ 
+
+@@ -24,4 +24,4 @@
+
+   "pointer": "Bản gốc: /private/tmp/layout qchv9mo8/case/glue/e75e79fa49b1e5b5abb091149c97e9c3ae7f0c8c6a6f25a16880028bca68ce5d.txt (từ stdin, sha256 e75e79fa49b1, 8 bytes)",
+-  "status": "formatted",
+-  "text": "Thông báo\n\nNội dung:\n- hello #1\n\nLiên kết:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/e75e79fa49b1e5b5abb091149c97e9c3ae7f0c8c6a6f25a16880028bca68ce5d.txt (từ stdin, sha256 e75e79fa49b1, 8 bytes)\n"
++  "text": "Thông báo\n\nNội dung:\n- hello #1\n\nLiên kết:\n(không có)\n\n---\nBản gốc: /private/tmp/layout qchv9mo8/case/glue/e75e79fa49b1e5b5abb091149c97e9c3ae7f0c8c6a6f25a16880028bca68ce5d.txt (từ stdin, sha256 e75e79fa49b1, 8 bytes)\n",
++  "status": "formatted"
+ }
+direct 43 / 46 failed ['format', 'debug', 'plan 9']
+Traceback (most recent call last):
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/glue_cases.py", line 111, in <module>
+    run(*(Path(x).resolve() for x in sys.argv[1:]))
+  File "/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/glue_cases.py", line 108, in run
+    assert not failures,failures
+AssertionError: ['format', 'debug', 'plan 9']

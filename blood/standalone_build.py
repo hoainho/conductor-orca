@@ -14,7 +14,7 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","context-pack")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","context-pack")
 
 
 def prepare(work):
@@ -34,6 +34,8 @@ def prepare(work):
         shutil.copyfile(prefix / "lib" / archive,src / "lib" / archive)
     with (src / "data.blood").open("w") as stream:
         print("namespace conductor",file=stream)
+        from glue_data import export
+        export(stream)
         for name in ("worker-report","task-spec","profile","aliases","providers","ledger-line"):
             path = ROOT / "schemas" / (name+".schema.json")
             text = path.read_text().replace("$","$$")
@@ -60,6 +62,8 @@ def build(archive):
              BLOOD_OFFLINE="1",PATH="/usr/bin:/bin:/usr/sbin:/sbin")
     (work/"config").mkdir()
     shutil.copy2(ROOT/"config/routing-rules.json",work/"config/routing-rules.json")
+    (work/"ops/observability").mkdir(parents=True)
+    shutil.copyfile(ROOT/"ops/observability/omp-telemetry-on.yml",work/"ops/observability/omp-telemetry-on.yml")
     src=prepare(work)
     compiler=work/"compiler/blood"
     out=work/"bin"/COMMANDS[0]

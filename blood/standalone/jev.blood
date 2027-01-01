@@ -73,7 +73,10 @@ fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,s
     }
     let qlog = if questions.trim().starts_with("{") { parsed(questions).encode() } else { q(questions) }
     let external = setting("CONDUCTOR","${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
-    let cmd = std.sys.command(external)
+    // Like v9, invoke the configured script as Python input even when it is
+    // mode 0600. Never attempt to execute the file or to change its mode.
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd,external)
     for arg in ["judge","--questions",questions.clone()] { std.sys.arg(mut cmd,arg) }
     for k in ["--state","--model"] {
         if c.opts.contains(k) && (k == "--state" || opt(c,k) != "") { std.sys.arg(mut cmd,k); std.sys.arg(mut cmd,opt(c,k)) }
@@ -98,8 +101,8 @@ fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,s
         }
     } catch {
         std.sys.IoError { kind:.TimedOut,.. } => failure = "judge call failed: timed out",
-        std.sys.IoError { kind:.Denied,.. } => failure = "judge call failed: [Errno 13] Permission denied: ${repr(external)}",
-        std.sys.IoError { .. } => failure = "judge call failed: [Errno 2] No such file or directory: ${repr(external)}"
+        std.sys.IoError { kind:.Denied,.. } => failure = "judge call failed: [Errno 13] Permission denied: 'python3'",
+        std.sys.IoError { .. } => failure = "judge call failed: [Errno 2] No such file or directory: 'python3'"
     }
     let wall = std.text.fmt_f64_fixed_ties_even((std.time.wall_ns()-start).to_f64()/1e9,2)
     let elapsed = floating(parsed(wall).as_f64())

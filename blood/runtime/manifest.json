@@ -281,7 +281,7 @@
     "blood/native/main.blood": "3ccd240c5824d2aa6f0739b3280f6ab44cbaf84091cc365df6b3fd16c4feb752",
     "blood/native/package.blood": "88b23fc5376fd1001c45341e9e522889c83627b6a838696f3e7e61f18f44e4bc",
     "blood/native/runtime.c": "a81b1d3c8f57d39560a827845b8a09de7d1e0da6327a30bd18d9b2c51934b0e6",
-    "blood/observer_cases.py": "929f32beef2b0860f856bb9bbcdce9f13ac9eafeb0cf299cc312fab02e26c7c1",
+    "blood/observer_cases.py": "c57dcecb0bfb862e335bd01b160fe8a5735fc5a4fadbd218c92051fa19068ce8",
     "blood/overlay/_blood.py": "43184eeaeada01bef16d09da6996179de64ff3848825346130efa67c05088a6e",
     "blood/overlay/_command.py": "1d65ab14cf7f5c061877c39f9a3c198153e5b3fe1ad96f6d19975050c848d036",
     "blood/overlay/_options.py": "4f77f9e1aab97569a0ed06ce1bca762ad78b010934721f1f947a707531211cc5",
