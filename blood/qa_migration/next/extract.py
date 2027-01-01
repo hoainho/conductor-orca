@@ -15,7 +15,8 @@ try:
             check(m.name.split("/")[0]=="toolkit" and ".." not in m.name.split("/") and
                   (m.isdir() or m.isfile() or (m.islnk() and m.linkname.startswith("toolkit/")
                    and ".." not in m.linkname.split("/"))),"member type")
-        if pins["base_commit"]=="32cf07a131a00e4d087d0f2dce284fbbb2ef9821":
+        if pins["base_commit"] in ("32cf07a131a00e4d087d0f2dce284fbbb2ef9821",
+                                    "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a"):
             subprocess.run(["/usr/bin/tar","-xpf","toolkit.tar"],cwd=root,
                            env=dict(HOME=str(root),PATH="/usr/bin:/bin",TMPDIR=str(root)),check=True)
         else:
@@ -24,7 +25,8 @@ try:
         kit,r=verified(Path(tmp),root/"toolkit",trusted,deps)
         count={"3098341a59d2b6a2170088ad27839026aba8deac":312,
                "9d712b80add528def0fa15ec51761e6c4a6ab5fb":316,
-               "32cf07a131a00e4d087d0f2dce284fbbb2ef9821":321}[pins["base_commit"]]
+               "32cf07a131a00e4d087d0f2dce284fbbb2ef9821":321,
+               "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a":326}[pins["base_commit"]]
         check(r["verified"]["bundle_entries"]==count,"entries")
         parent=git(Path(tmp),"-C",kit,"show","-s","--format=%P","HEAD")
         check(parent==pins["parent"],"parent")

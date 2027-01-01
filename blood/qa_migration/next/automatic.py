@@ -18,6 +18,7 @@ from qualify import trusted
 from values import examine, complete
 
 BUILD="32cf07a131a00e4d087d0f2dce284fbbb2ef9821"
+LIFECYCLE="fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a"
 
 
 def observe_one(c):
@@ -127,7 +128,7 @@ def probe(c,phase):
         d["after_retry"]=examine(c)
         check(complete(d["after_retry"]) and d["after_return"]["sorted_mappings_sha256"]==
               d["after_retry"]["sorted_mappings_sha256"],"duplicate or changed mapping after retry")
-        if phase=="calibration":
+        if phase in ("calibration","main-calibration"):
             c.append(dict(c.record,item=99100,dispatch="ctx_detached",outcome="failed"),True)
             c.prior=tree(c.state,identity=True)
             samples=d["after_append"]=[]
@@ -137,10 +138,10 @@ def probe(c,phase):
                 x=examine(c)
                 x["elapsed"]=round(time.monotonic()-start,3)
                 samples.append(x)
-                if complete(x) and x["eligible"]==514 and delay>=15:
+                if complete(x) and x["eligible"]==count+1 and delay>=15:
                     break
-            check(complete(samples[-1]) and samples[-1]["eligible"]==514,"detached append incomplete")
-            health(c,514)
+            check(complete(samples[-1]) and samples[-1]["eligible"]==count+1,"detached append incomplete")
+            health(c,count+1)
         d["final_queue"]=idle(c)
         d["final_hash"]=digest(c.ledger)
     rollback(c)
@@ -148,7 +149,8 @@ def probe(c,phase):
 
 def execute(base,kit,deps,pins,phase,gate=None):
     private,r=trusted(base,kit,pins,deps)
-    check(r["release"]["base_commit"]==BUILD and phase in ("calibration","maximum","interrupt"),"build or phase")
+    phases={BUILD:("calibration","maximum","interrupt"),LIFECYCLE:("calibration","main-calibration","interrupt")}
+    check(phase in phases[r["release"]["base_commit"]],"build or phase")
     free=shutil.disk_usage(base).free
     check(free>4*1024**3,"low space")
     if phase=="maximum":
@@ -156,16 +158,29 @@ def execute(base,kit,deps,pins,phase,gate=None):
         check(test["phase"]=="calibration" and test["result"]=="pass" and test["release"]==r["release"] and
               test["service_stopped"] and test["cases"]["v9"]["no_manual_continuation"] and
               test["elapsed_s"]<300 and test["cases"]["v9"]["after_return"]["mapping_ids"]==513,"calibration")
-    old=checkout(base,private,"v9",PINS["v9"])
+    pin="main" if phase=="main-calibration" else "v9"
+    old=checkout(base,private,pin,PINS[pin])
     source=tree(old,identity=True)
     r.update(phase=phase,free_start=free,result="blocked")
-    d=r["cases"]["v9"]=dict(provider=r["release"]["provider_sha256"],operations=[])
+    d=r["cases"][pin]=dict(provider=r["release"]["provider_sha256"],operations=[])
     pg=deps/"pg"
     ready=False
     def after(n):
         if ready:
             c.instance=n
             probe(c,phase)
+            if r["release"]["base_commit"]==LIFECYCLE:
+                # Only write with the restored original after an explicit separator check.
+                before=c.ledger.read_bytes()
+                inode=c.ledger.stat().st_ino
+                check(before.endswith(b"\n"),"no final LF after rollback")
+                stamped=c.append(dict(c.record,item=99101,dispatch="ctx_follow",outcome="accepted"),False)
+                c.prior=tree(c.state,identity=True)
+                c.continuity()
+                c.verify(True)
+                check(c.legacy_only_probe() and c.ledger.stat().st_ino==inode,"post-rollback identity")
+                d["historical_follow"]=dict(pin=stamped["policy_commit"],rows=len(c.ledger.read_bytes().splitlines()),
+                                            prefix_preserved=True,verified=True)
     start=time.monotonic()
     try:
         with queue_service(base,pg,deps/"nano-brain",private/"libexec/conductor-memory",after_shutdown=after) as (port,proc,cfg):
@@ -174,7 +189,8 @@ def execute(base,kit,deps,pins,phase,gate=None):
             c.pg=pg
             c.until=start+5400
             c.command_limit=3600 if phase=="maximum" else 240
-            setup(c,8193 if phase=="maximum" else 513,"maximum" if phase=="maximum" else "unattended")
+            setup(c,8193 if phase=="maximum" else 513,
+                  {"maximum":"maximum","main-calibration":"sample"}.get(phase,"unattended"))
             ready=True
         same(source,tree(old,identity=True),"historical checkout changed")
         check(ready and d.get("exact_rollback") and not d.get("monitor_failure"),"incomplete observations")

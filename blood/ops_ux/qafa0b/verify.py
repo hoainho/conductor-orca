@@ -127,7 +127,11 @@ def main():
             subprocess.run([sys.executable,"-IB",harness.QA/"comparison/score.py",frozen_run.OUT],check=True)
         return 0
     harness.audit()
-    if mode in ("mixed","intent","incomplete"):
+    if mode in ("protocol-current","queue-current"):
+        import transitions
+        transitions.current_status(fx)
+        return fx.main(mode.split("-")[0])
+    if mode in ("mixed","intent","incomplete","initial"):
         import transitions
         return bare.exercise(fx,getattr(transitions,mode))
     if mode=="upgraded-original":

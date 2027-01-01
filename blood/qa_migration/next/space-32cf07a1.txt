@@ -1,0 +1,9 @@
+Fri Jan  1 10:03:10 UTC 2027
+/dev/disk3s5   482746452 436598764  20587956    96% 8432815 205879560    4%   /System/Volumes/Data
+228968	/private/tmp/cbnb.BtmO2Tm9
+116660	/private/tmp/qamig-rer476t5
+16760	/private/tmp/qamig-release-dtuuj9gh
+1220	/private/tmp/qamig-pr-lkvivtu8/public-old
+Fri Jan  1 10:08:08 UTC 2027
+/dev/disk3s5   482746452 437712756  19473964    96% 8461677 194739640    4%   /System/Volumes/Data
+Maximum service and project roots removed

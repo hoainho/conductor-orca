@@ -1,0 +1,321 @@
+{
+  "cases": {
+    "main": {
+      "archive_count": 2,
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 5,
+      "damaged": [
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "rc": 2,
+          "verdict": "refused"
+        }
+      ],
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 5,
+          "witnesses": 3
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 5,
+          "witnesses": 3
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 5,
+          "witnesses": 3
+        }
+      ],
+      "kind": "large",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+      "old_commit": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        }
+      ],
+      "old_rows": 3,
+      "original_bytes": 1050411,
+      "oversize": [
+        {
+          "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        {
+          "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        }
+      ],
+      "pending_after_append": 0,
+      "plain_main_note": true,
+      "prefix_inode_permissions": true,
+      "result": "pass",
+      "retained_bytes": 1051256,
+      "retained_main_proof": [
+        "after Python uninstall",
+        "fresh Blood reinstall",
+        "after Blood uninstall",
+        "v9 migration with retained main event"
+      ],
+      "retained_rows": 5,
+      "reupgrade": "verified",
+      "second_archive": ".blood-rollback-dab20f040cf4e50edbb027ca1f9d9ace083cbf020c2e397730796fa3b4fad8aa-99195292",
+      "second_recorded_pin": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "server_check": "vsearch",
+      "server_confirmed": 5,
+      "service": {
+        "active_provider": "ollama",
+        "distinct_ports": true,
+        "mode": "queue",
+        "nanobrain": "v2026.12.1504",
+        "pg_status": "healthy",
+        "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+        "queue_capacity": 10000
+      },
+      "status_reads": {
+        "append-4": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "stopped": true,
+      "umask": "0o77",
+      "v9_append_rejected": true,
+      "vectors": 5
+    },
+    "v9": {
+      "archive_inode": true,
+      "archive_wrappers": 7,
+      "archived_links": 7,
+      "authoritative_state_exact": true,
+      "confirmed_documents": 5,
+      "damaged": [
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        {
+          "error": "Incomplete restore or mismatched project/index backup. Previously verified records may be missing. Pause writers, preserve both copies and check the matching private backup manifest in isolation before retrying. Do not reset or reinstall.",
+          "rc": 2,
+          "verdict": "refused"
+        }
+      ],
+      "exact_rollback": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "index_layout": [
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 3,
+          "witnesses": 1
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 4,
+          "witnesses": 2
+        },
+        {
+          "current_witness_verified": true,
+          "other_files": 1,
+          "private": true,
+          "receipt_mode": "0o600",
+          "vectors": 5,
+          "witnesses": 3
+        }
+      ],
+      "kind": "large",
+      "legacy_rows_without_memory_summary": 2,
+      "main_origin": false,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+      "old_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_rows": 3,
+      "original_bytes": 1050453,
+      "oversize": [
+        {
+          "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        },
+        {
+          "error": "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.",
+          "rc": 2,
+          "verdict": "refused"
+        }
+      ],
+      "pending_after_append": 0,
+      "plain_main_note": false,
+      "prefix_inode_permissions": true,
+      "result": "pass",
+      "retained_bytes": 1051298,
+      "retained_rows": 5,
+      "reupgrade": "verified",
+      "server_check": "vsearch",
+      "server_confirmed": 5,
+      "service": {
+        "active_provider": "ollama",
+        "distinct_ports": true,
+        "mode": "queue",
+        "nanobrain": "v2026.12.1504",
+        "pg_status": "healthy",
+        "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+        "queue_capacity": 10000
+      },
+      "status_reads": {
+        "append-4": [
+          {
+            "error": "project busy; retry after current maintenance",
+            "rc": 2,
+            "verdict": "refused"
+          },
+          {
+            "eligible": 4,
+            "embedded": 4,
+            "error": null,
+            "failed": 0,
+            "indexed": 4,
+            "pending": 0,
+            "pending_task_records": 1,
+            "rc": 0,
+            "server_check": "vsearch",
+            "verdict": "ready"
+          }
+        ]
+      },
+      "stopped": true,
+      "umask": "0o77",
+      "vectors": 5
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "parent": "1204f1a8867b04873090257f215105e8b8a716fb",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "base_commit": "32cf07a131a00e4d087d0f2dce284fbbb2ef9821",
+    "git_tree": "7507aef50f734c1d3c548a0404d295cb0e07b467",
+    "guide_sha256": "e8e4bc2a31c7cd175e9dc7205f7466e98380f22c4810acd5d6a0366d2b9555ba",
+    "installer_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb",
+    "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "release_record_sha256": "be6036e3dc05802281a60ce799db7b1eb06b228bafe0c25dc57dd583f575554b",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "verified": {
+    "bundle_archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "bundle_entries": 321,
+    "bundle_manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb"
+  }
+}

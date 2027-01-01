@@ -1,0 +1,1269 @@
+{
+  "cases": {
+    "guide/main": {
+      "backup_links": 7,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "management_help": "pass",
+      "original_hit_assertion": "blocked",
+      "requested_query": "project recovery",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "guide/v9": {
+      "backup_links": 7,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "management_help": "pass",
+      "original_hit_assertion": "blocked",
+      "requested_query": "project recovery",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "negative/main/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "negative/main/queue_required": {
+      "install": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "negative/v9/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "negative/v9/queue_required": {
+      "install": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": [
+        3,
+        "missing_prerequisite",
+        "Enable the dedicated NanoBrain embed queue with the isolated local provider. Serve-only mode cannot persist vectors."
+      ],
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "public/different_path": {
+      "historical_verify_after": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "public_tree": "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b",
+      "recorded_commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "public/missing": {
+      "historical_verify_after": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "public_tree": "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b",
+      "recorded_commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "public/original": {
+      "historical_verify_after": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "public_tree": "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b",
+      "recorded_commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "public/substituted_v9": {
+      "historical_verify_after": true,
+      "install": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "error": "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.",
+        "rc": 2,
+        "verdict": "refused"
+      },
+      "public_tree": "c3ed2d7f9bac3911c1d751c38b0bc50518f9913b",
+      "recorded_commit": "809c20f4ec81d464e9ec4474e11685ceeae48a18",
+      "result": "pass",
+      "umask": "0o77",
+      "unchanged": true
+    },
+    "queue/main/conflicts": {
+      "changed_rule": "modified link: test-guard.md",
+      "custom_file": "unexpected bin contents",
+      "custom_wrapper": "modified or incomplete wrappers",
+      "edited_config": "preserve edited config manually before upgrade",
+      "legacy_rows_without_memory_summary": 2,
+      "result": "pass",
+      "umask": "0o77",
+      "writable_wrapper": "unsafe owner, type, links or permissions: pick",
+      "writer": "active state writer; stop jobs and retry"
+    },
+    "queue/main/historical_id": {
+      "eligible": 1,
+      "error": "index files",
+      "excluded": 0,
+      "legacy_append": "accepted",
+      "location": "run.py:289",
+      "pending_tasks": 1,
+      "preserved": true,
+      "result": "fail",
+      "status": "ready",
+      "structure": {
+        "memory": {
+          "historical_count": 2,
+          "receipt": true,
+          "service": 1,
+          "vectors": 1,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/main/historical_id/verify_no_python": {
+      "parent": "queue/main/historical_id",
+      "result": "blocked"
+    },
+    "queue/main/in_place": {
+      "backup_links": 7,
+      "error": "index files",
+      "extra_top_level": [],
+      "fresh_clone_at_recorded_path": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_update": true,
+      "result": "fail",
+      "retained_lines": 3,
+      "same_path": "Same-path replacement cannot prove historical execution. Keep writers stopped and preserve this project. Restore the pristine original Git checkout at its recorded path and use a separate Blood checkout. Run historical verify before resuming work.",
+      "structure": {
+        "memory": {
+          "historical_count": 4,
+          "receipt": true,
+          "service": 1,
+          "vectors": 3,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77",
+      "upgrade": "safely blocked"
+    },
+    "queue/main/in_place/verify_no_python": {
+      "parent": "queue/main/in_place",
+      "result": "blocked"
+    },
+    "queue/main/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "queue/main/normal": {
+      "backup_links": 1,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_hit_assertion": "blocked",
+      "requested_query": "pending task",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o22"
+    },
+    "queue/main/normal/verify_no_python": {
+      "parent": "queue/main/normal",
+      "result": "blocked"
+    },
+    "queue/main/resume": {
+      "backup_links": 7,
+      "error": "index files",
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "recovery": "installed",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/main/reverse": {
+      "error": "rollback changed ['.conductor-orca/.blood-main-origin', '.conductor-orca/.blood-rollback-ebc86952e27fa133f246307b5504b3288fef036a92610e87ff4bd385061d143a-99097458', '.conductor-orca/.blood-rollback-ebc86952e27fa133f246307b5504b3288fef036a92610e87ff4bd385061d143a-99097458/bin', '.conductor-orca/.blood-rollback-ebc86952e27fa133f246307b5504b3288fef036",
+      "extra_top_level": [
+        ".blood-main-origin",
+        ".blood-rollback-ebc86952e27fa133f246307b5504b3288fef036a92610e87ff4bd385061d143a-99097458",
+        ".blood-sources"
+      ],
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:61",
+      "recovery": "rolled_back",
+      "result": "fail",
+      "structure": {
+        "rollback": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/main/rollback_conflicts": {
+      "error": "conductor-install ['plan', '--target'] expected 0, got 2: b'{\\n  \"schema_version\": 1,\\n  \"command\": \"plan\",\\n  \"verdict\": \"refused\",\\n  \"error\": \"project busy; retry after current maintenance\"\\n}\\n'",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:166",
+      "result": "fail",
+      "structure": {
+        "refresh": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/main/rules": {
+      "backup_links": 7,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_hit_assertion": "blocked",
+      "requested_query": "pending task",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/main/rules/verify_no_python": {
+      "parent": "queue/main/rules",
+      "result": "blocked"
+    },
+    "queue/v9/conflicts": {
+      "changed_rule": "modified link: test-guard.md",
+      "custom_file": "unexpected bin contents",
+      "custom_wrapper": "modified or incomplete wrappers",
+      "edited_config": "preserve edited config manually before upgrade",
+      "legacy_rows_without_memory_summary": 2,
+      "result": "pass",
+      "umask": "0o77",
+      "writable_wrapper": "unsafe owner, type, links or permissions: pick",
+      "writer": "active state writer; stop jobs and retry"
+    },
+    "queue/v9/historical_id": {
+      "eligible": 1,
+      "error": "index files",
+      "excluded": 0,
+      "legacy_append": "accepted",
+      "location": "run.py:289",
+      "pending_tasks": 1,
+      "preserved": true,
+      "result": "fail",
+      "status": "ready",
+      "structure": {
+        "memory": {
+          "historical_count": 2,
+          "receipt": true,
+          "service": 1,
+          "vectors": 1,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/v9/historical_id/verify_no_python": {
+      "parent": "queue/v9/historical_id",
+      "result": "blocked"
+    },
+    "queue/v9/in_place": {
+      "backup_links": 7,
+      "error": "index files",
+      "extra_top_level": [],
+      "fresh_clone_at_recorded_path": true,
+      "historical_policy_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+      "legacy_rows_without_memory_summary": 2,
+      "legacy_verify": "pass",
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "old_tool_after_checkout_restore": true,
+      "old_tool_before_update": true,
+      "result": "fail",
+      "retained_lines": 3,
+      "same_path": "Same-path replacement cannot prove historical execution. Keep writers stopped and preserve this project. Restore the pristine original Git checkout at its recorded path and use a separate Blood checkout. Run historical verify before resuming work.",
+      "structure": {
+        "memory": {
+          "historical_count": 4,
+          "receipt": true,
+          "service": 1,
+          "vectors": 3,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77",
+      "upgrade": "safely blocked"
+    },
+    "queue/v9/in_place/verify_no_python": {
+      "parent": "queue/v9/in_place",
+      "result": "blocked"
+    },
+    "queue/v9/missing_service": {
+      "no_endpoint": "Set CONDUCTOR_MEMORY_PORT once to a trusted local NanoBrain embedding port (1024-65535); cloud and global fallbacks are disabled.",
+      "result": "pass",
+      "umask": "0o77"
+    },
+    "queue/v9/normal": {
+      "backup_links": 1,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_hit_assertion": "blocked",
+      "requested_query": "pending task",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o22"
+    },
+    "queue/v9/normal/verify_no_python": {
+      "parent": "queue/v9/normal",
+      "result": "blocked"
+    },
+    "queue/v9/resume": {
+      "backup_links": 7,
+      "error": "index files",
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "recovery": "installed",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/v9/reverse": {
+      "error": "rollback changed ['.conductor-orca/.blood-rollback-9c8c53e579c386504655eb2707efedc6bcf553d1c933a13ee180afa45d819ff0-99112029', '.conductor-orca/.blood-rollback-9c8c53e579c386504655eb2707efedc6bcf553d1c933a13ee180afa45d819ff0-99112029/bin', '.conductor-orca/.blood-rollback-9c8c53e579c386504655eb2707efedc6bcf553d1c933a13ee180afa45d819ff0-99112029/bin",
+      "extra_top_level": [
+        ".blood-rollback-9c8c53e579c386504655eb2707efedc6bcf553d1c933a13ee180afa45d819ff0-99112029",
+        ".blood-sources"
+      ],
+      "interrupted": "SIGKILL after toolkit switch before manifest",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:61",
+      "recovery": "rolled_back",
+      "result": "fail",
+      "structure": {
+        "rollback": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/v9/rollback_conflicts": {
+      "error": "conductor-install ['plan', '--target'] expected 0, got 2: b'{\\n  \"schema_version\": 1,\\n  \"command\": \"plan\",\\n  \"verdict\": \"refused\",\\n  \"error\": \"project busy; retry after current maintenance\"\\n}\\n'",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:166",
+      "result": "fail",
+      "structure": {
+        "refresh": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/v9/rules": {
+      "backup_links": 7,
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "original_hit_assertion": "blocked",
+      "requested_query": "pending task",
+      "result": "fail",
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "queue/v9/rules/verify_no_python": {
+      "parent": "queue/v9/rules",
+      "result": "blocked"
+    },
+    "reinstall/main/fresh": {
+      "error": "unexpected refreshed index",
+      "location": "run.py:537",
+      "result": "fail",
+      "structure": {
+        "refresh": {
+          "historical_count": 2,
+          "receipt": true,
+          "service": 1,
+          "vectors": 1,
+          "witnesses": 1
+        }
+      }
+    },
+    "reinstall/main/legacy": {
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "manifest_inputs_identity_and_options": true,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "fail",
+      "shared_rule_unchanged": true,
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "reinstall/v9/fresh": {
+      "error": "unexpected refreshed index",
+      "location": "run.py:537",
+      "result": "fail",
+      "structure": {
+        "refresh": {
+          "historical_count": 2,
+          "receipt": true,
+          "service": 1,
+          "vectors": 1,
+          "witnesses": 1
+        }
+      }
+    },
+    "reinstall/v9/legacy": {
+      "error": "index files",
+      "legacy_rows_without_memory_summary": 2,
+      "location": "run.py:289",
+      "manifest_inputs_identity_and_options": true,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "fail",
+      "shared_rule_unchanged": true,
+      "structure": {
+        "memory": {
+          "historical_count": 3,
+          "receipt": true,
+          "service": 1,
+          "vectors": 2,
+          "witnesses": 1
+        }
+      },
+      "umask": "0o77"
+    },
+    "sources/main/broken_git": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/different_clean_pin": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 562,
+      "umask": "0o77"
+    },
+    "sources/main/incomplete_manifest": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/malformed_manifest": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/missing": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/missing_launcher": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 135,
+      "umask": "0o77"
+    },
+    "sources/main/moved": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/tracked_edit": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 136,
+      "umask": "0o77"
+    },
+    "sources/main/untracked_file": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 137,
+      "umask": "0o77"
+    },
+    "sources/v9/broken_git": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/different_clean_pin": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 562,
+      "umask": "0o77"
+    },
+    "sources/v9/incomplete_manifest": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/malformed_manifest": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/missing": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/missing_launcher": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 425,
+      "umask": "0o77"
+    },
+    "sources/v9/moved": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/tracked_edit": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 426,
+      "umask": "0o77"
+    },
+    "sources/v9/untracked_file": {
+      "historical_verify_after": true,
+      "install": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "legacy_rows_without_memory_summary": 2,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "plan": {
+        "actionable": true,
+        "error": "Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout.",
+        "rc": 2,
+        "recovery": null,
+        "unchanged": true,
+        "verdict": "refused"
+      },
+      "project_entries": 54,
+      "result": "pass",
+      "source_entries": 427,
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "group": "frozen",
+  "negative": {
+    "mode": "serve-only",
+    "nanobrain": "v2026.12.1504",
+    "pgvector": "0.8.1",
+    "postgres": "16.16",
+    "queue_capacity": 0,
+    "sha256": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae"
+  },
+  "negative_stopped": true,
+  "parent": "1204f1a8867b04873090257f215105e8b8a716fb",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "queue": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "queue_capacity": 10000
+  },
+  "queue_stopped": true,
+  "release": {
+    "archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "base_commit": "32cf07a131a00e4d087d0f2dce284fbbb2ef9821",
+    "git_tree": "7507aef50f734c1d3c548a0404d295cb0e07b467",
+    "guide_sha256": "e8e4bc2a31c7cd175e9dc7205f7466e98380f22c4810acd5d6a0366d2b9555ba",
+    "installer_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb",
+    "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "release_record_sha256": "be6036e3dc05802281a60ce799db7b1eb06b228bafe0c25dc57dd583f575554b",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "summary": {
+    "blocked": 8,
+    "fail": 20,
+    "pass": 30
+  },
+  "verified": {
+    "bundle_archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "bundle_entries": 321,
+    "bundle_manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb"
+  }
+}

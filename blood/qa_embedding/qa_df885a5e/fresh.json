@@ -1,0 +1,1215 @@
+{
+  "binary": "df885a5e7f314a351ed6b4273c9cea62c9ffce3397ce8b20b6a6e7ec8fc4032c",
+  "groups": {
+    "places": {
+      "tasks": [
+        "Buy a house by the river",
+        "Photograph a wild bird",
+        "Prepare a vegetable soup"
+      ],
+      "forward": {
+        "stored": {
+          "3": "Keywords v2 · prepare, vegetable, soup. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · photograph, wild, bird. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · buy, house, river. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "purchase a waterfront home",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5001928080236945
+              ],
+              [
+                3,
+                0.3911880945563988
+              ],
+              [
+                2,
+                0.33629825256621493
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "take pictures of a sparrow",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5460859238525415
+              ],
+              [
+                1,
+                0.3860173444360353
+              ],
+              [
+                3,
+                0.36805866714427116
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "cook a broth with carrots",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5814611382643182
+              ],
+              [
+                2,
+                0.5149926100544019
+              ],
+              [
+                1,
+                0.3340399954396158
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "buy a fishing rod",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5902866177238374
+              ],
+              [
+                1,
+                0.5470451620320427
+              ],
+              [
+                2,
+                0.45386542879068426
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "clean a bird cage",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5211231310169375
+              ],
+              [
+                3,
+                0.47328679833856946
+              ],
+              [
+                1,
+                0.43416187842107634
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "photograph the full moon",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026649747099967
+              ],
+              [
+                3,
+                0.28175400588965127
+              ],
+              [
+                1,
+                0.21374459935539758
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "purchase a waterfront home",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5001928080236945
+              ],
+              [
+                3,
+                0.3911880945563988
+              ],
+              [
+                2,
+                0.33629825256621493
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "take pictures of a sparrow",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5460859238525415
+              ],
+              [
+                1,
+                0.3860173444360353
+              ],
+              [
+                3,
+                0.36805866714427116
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "cook a broth with carrots",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5814611382643182
+              ],
+              [
+                2,
+                0.5149926100544019
+              ],
+              [
+                1,
+                0.3340399954396158
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "buy a fishing rod",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5902866177238374
+              ],
+              [
+                1,
+                0.5470451620320427
+              ],
+              [
+                2,
+                0.45386542879068426
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "clean a bird cage",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5211231310169375
+              ],
+              [
+                3,
+                0.47328679833856946
+              ],
+              [
+                1,
+                0.43416187842107634
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "photograph the full moon",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026649747099967
+              ],
+              [
+                3,
+                0.28175400588965127
+              ],
+              [
+                1,
+                0.21374459935539758
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · photograph, wild, bird. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · prepare, vegetable, soup. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · buy, house, river. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "purchase a waterfront home",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5001928080236945
+              ],
+              [
+                3,
+                0.3911880945563988
+              ],
+              [
+                2,
+                0.33629825256621493
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "take pictures of a sparrow",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5460859238525415
+              ],
+              [
+                1,
+                0.3860173444360353
+              ],
+              [
+                3,
+                0.36805866714427116
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "cook a broth with carrots",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5814611382643182
+              ],
+              [
+                2,
+                0.5149926100544019
+              ],
+              [
+                1,
+                0.3340399954396158
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "buy a fishing rod",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5902866177238374
+              ],
+              [
+                1,
+                0.5470451620320427
+              ],
+              [
+                2,
+                0.45386542879068426
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "clean a bird cage",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5211231310169375
+              ],
+              [
+                3,
+                0.47328679833856946
+              ],
+              [
+                1,
+                0.43416187842107634
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "photograph the full moon",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026649747099967
+              ],
+              [
+                3,
+                0.28175400588965127
+              ],
+              [
+                1,
+                0.21374459935539758
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "purchase a waterfront home",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5001928080236945
+              ],
+              [
+                3,
+                0.3911880945563988
+              ],
+              [
+                2,
+                0.33629825256621493
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "take pictures of a sparrow",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5460859238525415
+              ],
+              [
+                1,
+                0.3860173444360353
+              ],
+              [
+                3,
+                0.36805866714427116
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "cook a broth with carrots",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5814611382643182
+              ],
+              [
+                2,
+                0.5149926100544019
+              ],
+              [
+                1,
+                0.3340399954396158
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "buy a fishing rod",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5902866177238374
+              ],
+              [
+                1,
+                0.5470451620320427
+              ],
+              [
+                2,
+                0.45386542879068426
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "clean a bird cage",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5211231310169375
+              ],
+              [
+                3,
+                0.47328679833856946
+              ],
+              [
+                1,
+                0.43416187842107634
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "photograph the full moon",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026649747099967
+              ],
+              [
+                3,
+                0.28175400588965127
+              ],
+              [
+                1,
+                0.21374459935539758
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "chores": {
+      "tasks": [
+        "Mow the lawn",
+        "Repair the bathroom faucet",
+        "Collect the mail"
+      ],
+      "forward": {
+        "stored": {
+          "3": "Keywords v2 · collect, mail. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · mow, lawn. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · repair, bathroom, faucet. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "cut the grass",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6216646855333132
+              ],
+              [
+                3,
+                0.30808375893216544
+              ],
+              [
+                2,
+                0.2841947670906929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a leaking tap",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5122437226588672
+              ],
+              [
+                3,
+                0.5047026765231452
+              ],
+              [
+                2,
+                0.40268120251788886
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "pick up the letters",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5482737194966388
+              ],
+              [
+                2,
+                0.27694560644945765
+              ],
+              [
+                1,
+                0.2649400943809792
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "water the grass",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5711182051104372
+              ],
+              [
+                3,
+                0.2891528331764026
+              ],
+              [
+                2,
+                0.2876855838878585
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "collect vintage toys",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5217264570743082
+              ],
+              [
+                2,
+                0.3908381104415428
+              ],
+              [
+                1,
+                0.2807538464781554
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a computer monitor",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5707490996670602
+              ],
+              [
+                3,
+                0.41640997924347334
+              ],
+              [
+                1,
+                0.15344191061245915
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "cut the grass",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6216646855333132
+              ],
+              [
+                3,
+                0.30808375893216544
+              ],
+              [
+                2,
+                0.2841947670906929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a leaking tap",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5122437226588672
+              ],
+              [
+                3,
+                0.5047026765231452
+              ],
+              [
+                2,
+                0.40268120251788886
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "pick up the letters",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5482737194966388
+              ],
+              [
+                2,
+                0.27694560644945765
+              ],
+              [
+                1,
+                0.2649400943809792
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "water the grass",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5711182051104372
+              ],
+              [
+                3,
+                0.2891528331764026
+              ],
+              [
+                2,
+                0.2876855838878585
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "collect vintage toys",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5217264570743082
+              ],
+              [
+                2,
+                0.3908381104415428
+              ],
+              [
+                1,
+                0.2807538464781554
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a computer monitor",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5707490996670602
+              ],
+              [
+                3,
+                0.41640997924347334
+              ],
+              [
+                1,
+                0.15344191061245915
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · mow, lawn. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · repair, bathroom, faucet. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · collect, mail. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "cut the grass",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6216646855333132
+              ],
+              [
+                3,
+                0.30808375893216544
+              ],
+              [
+                2,
+                0.2841947670906929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a leaking tap",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5122437226588672
+              ],
+              [
+                3,
+                0.5047026765231452
+              ],
+              [
+                2,
+                0.40268120251788886
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "pick up the letters",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5482737194966388
+              ],
+              [
+                2,
+                0.27694560644945765
+              ],
+              [
+                1,
+                0.2649400943809792
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "water the grass",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5711182051104372
+              ],
+              [
+                3,
+                0.2891528331764026
+              ],
+              [
+                2,
+                0.2876855838878585
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "collect vintage toys",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5217264570743082
+              ],
+              [
+                2,
+                0.3908381104415428
+              ],
+              [
+                1,
+                0.2807538464781554
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a computer monitor",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5707490996670602
+              ],
+              [
+                3,
+                0.41640997924347334
+              ],
+              [
+                1,
+                0.15344191061245915
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "cut the grass",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6216646855333132
+              ],
+              [
+                3,
+                0.30808375893216544
+              ],
+              [
+                2,
+                0.2841947670906929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a leaking tap",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5122437226588672
+              ],
+              [
+                3,
+                0.5047026765231452
+              ],
+              [
+                2,
+                0.40268120251788886
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "pick up the letters",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5482737194966388
+              ],
+              [
+                2,
+                0.27694560644945765
+              ],
+              [
+                1,
+                0.2649400943809792
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "water the grass",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5711182051104372
+              ],
+              [
+                3,
+                0.2891528331764026
+              ],
+              [
+                2,
+                0.2876855838878585
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "collect vintage toys",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5217264570743082
+              ],
+              [
+                2,
+                0.3908381104415428
+              ],
+              [
+                1,
+                0.2807538464781554
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a computer monitor",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5707490996670602
+              ],
+              [
+                3,
+                0.41640997924347334
+              ],
+              [
+                1,
+                0.15344191061245915
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

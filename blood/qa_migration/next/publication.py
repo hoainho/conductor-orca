@@ -22,6 +22,7 @@ from run import PINS, UP, DOWN, check, checkout, git, sha, tree, same, mode
 MODEL="apple-en-512-r1"
 BUILD="3098341a59d2b6a2170088ad27839026aba8deac"
 BUILDS={BUILD:("8e93b16ec3e8738db0c1bc6f26a0081738dfcb43",312),
+        "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a":("04a1533ac26f512947a8756982cf908f1eb1de95",326),
         "32cf07a131a00e4d087d0f2dce284fbbb2ef9821":("1204f1a8867b04873090257f215105e8b8a716fb",321),
         "9d712b80add528def0fa15ec51761e6c4a6ab5fb":("55d2f6a3206b2f5c8d9d42f8770c726e143c83a7",316)}
 MIB=2**20

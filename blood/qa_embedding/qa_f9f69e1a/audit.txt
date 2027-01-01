@@ -1,0 +1,9 @@
+actions.log exit 0 removed /private/tmp/cbnb.I5MVH0jX 64672 64673
+body.log exit 0 removed /private/tmp/cbnb.ghTnD97P 63385 63386
+conditions.log exit 0 removed /private/tmp/cbnb.C7tXErdv 53248 53249
+formats.log exit 0 removed /private/tmp/cbnb.NNiUCiDs 62665 62666
+fresh.log exit 0 removed /private/tmp/cbnb.Qk5Q8Znw 60590 60591
+novel.log exit 0 removed /private/tmp/cbnb.Ak5KcwOg 62393 62394
+public_direct.log exit 0 removed /private/tmp/cbnb.AUWLn2Is 49994 49995
+typed.log exit 0 removed /private/tmp/cbnb.5dGjQKCp 55438 55439
+removed 8 roots with 16 distinct listener ports of 16

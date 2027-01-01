@@ -1,0 +1,863 @@
+{
+  "cases": {
+    "v9": {
+      "after_append": [
+        {
+          "active_rows": 513,
+          "chunk_ids": 513,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 513,
+          "document_ids": 513,
+          "duplicates": 0,
+          "elapsed": 0.097,
+          "eligible": 514,
+          "mapping_ids": 513,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "4a10e71de11ebfbc892dc906ff42e038ea84ca6e6f612753c55aa221b686dfc5",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 513,
+          "chunk_ids": 513,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 2,
+          "distinct_paths": 513,
+          "document_ids": 513,
+          "duplicates": 0,
+          "elapsed": 5.109,
+          "eligible": 514,
+          "mapping_ids": 513,
+          "minimum_cosine": 0.9999999783896634,
+          "missing_identities": 1,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 2,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "server_blob_ids": 2,
+          "sorted_mappings_sha256": "4a10e71de11ebfbc892dc906ff42e038ea84ca6e6f612753c55aa221b686dfc5",
+          "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 1,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        },
+        {
+          "active_rows": 514,
+          "chunk_ids": 514,
+          "dimensions": [
+            512,
+            768
+          ],
+          "distinct_f32_values": 3,
+          "distinct_paths": 514,
+          "document_ids": 514,
+          "duplicates": 0,
+          "elapsed": 15.104,
+          "eligible": 514,
+          "mapping_ids": 514,
+          "minimum_cosine": 0.9999999766288136,
+          "missing_identities": 0,
+          "missing_local": 0,
+          "no_active_vector": 0,
+          "projections": 3,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "server_blob_ids": 3,
+          "sorted_mappings_sha256": "0baf0dfdd1e1fdeb426a1db5d1fa4d4b2457e2afcb1a99c301635622de18da2e",
+          "sorted_values_sha256": "5190b17f7c3acfa0c48036abb42eae3224f3452cb19faf2ed117945244354bb3",
+          "unexpected_or_wrong": 0,
+          "vector_use_histogram": {
+            "1": 2,
+            "512": 1
+          },
+          "zero_padding_verified": true
+        }
+      ],
+      "after_retry": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "4a10e71de11ebfbc892dc906ff42e038ea84ca6e6f612753c55aa221b686dfc5",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "after_return": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "4a10e71de11ebfbc892dc906ff42e038ea84ca6e6f612753c55aa221b686dfc5",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "backup_links": 7,
+      "during_command": [
+        {
+          "chunks": 0,
+          "documents": 0,
+          "embedded": 0,
+          "free": 18772709376,
+          "local": 0,
+          "mappings": 0,
+          "paths": 0,
+          "pg_bytes": 9272343,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 0,
+          "sec": 2.034,
+          "vector_blobs": 0
+        },
+        {
+          "chunks": 90,
+          "documents": 90,
+          "embedded": 90,
+          "free": 18769235968,
+          "local": 90,
+          "mappings": 90,
+          "paths": 90,
+          "pg_bytes": 9772055,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 90,
+          "sec": 4.067,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 220,
+          "documents": 220,
+          "embedded": 220,
+          "free": 18765025280,
+          "local": 222,
+          "mappings": 220,
+          "paths": 220,
+          "pg_bytes": 10099735,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 220,
+          "sec": 6.121,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 315,
+          "documents": 315,
+          "embedded": 315,
+          "free": 18777972736,
+          "local": 318,
+          "mappings": 315,
+          "paths": 315,
+          "pg_bytes": 10386455,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 315,
+          "sec": 8.217,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 394,
+          "documents": 394,
+          "embedded": 394,
+          "free": 18758651904,
+          "local": 397,
+          "mappings": 394,
+          "paths": 394,
+          "pg_bytes": 10599447,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 394,
+          "sec": 10.344,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 462,
+          "documents": 462,
+          "embedded": 462,
+          "free": 18754797568,
+          "local": 462,
+          "mappings": 462,
+          "paths": 462,
+          "pg_bytes": 10796055,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 462,
+          "sec": 12.386,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18752102400,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10886167,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 14.432,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18750246912,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10902551,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 16.481,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18748301312,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10935319,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 18.524,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18745774080,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10951703,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 20.57,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18743902208,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10968087,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 22.617,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18742194176,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 10984471,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 24.665,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18740772864,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11000855,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 26.708,
+          "vector_blobs": 2
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 18737831936,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11009047,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 28.752,
+          "vector_blobs": 2
+        }
+      ],
+      "eligible": 513,
+      "exact_rollback": true,
+      "final_hash": "585dd55bc72ee60822ebba7898b35c9bfa93d405229a419f5b55a548cc591dd1",
+      "final_queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "foreground": {
+        "command": "install --upgrade-from",
+        "deferred": 0,
+        "eligible": 513,
+        "embedded": 513,
+        "error": null,
+        "failed": 0,
+        "indexed": 513,
+        "local_vectors": 513,
+        "new_documents": 513,
+        "new_vectors": 513,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "recall_status": "not_requested",
+        "rss_bytes": 57507840,
+        "sec": 29.058,
+        "server_check": "vsearch",
+        "server_embedded": 513,
+        "verdict": "installed"
+      },
+      "historical_follow": {
+        "pin": "39f3e3b432c0abaca352bc638798f39101717fdb",
+        "prefix_preserved": true,
+        "rows": 515,
+        "verified": true
+      },
+      "initial_bytes": 220648,
+      "initial_hash": "6f743f367a8616c247ab1f2b692ebd9f1e4186b9a07ddbc145f832b282e2cf3b",
+      "legacy_rows_without_memory_summary": 2,
+      "native_launcher_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "no_manual_continuation": true,
+      "numeric_progress": {
+        "deferred": 0,
+        "discovered": 516,
+        "eligible": 513,
+        "embedded": 513,
+        "excluded": 3,
+        "failed": 0,
+        "indexed": 513,
+        "local_vectors": 513,
+        "new_documents": 513,
+        "new_vectors": 513,
+        "pending": 0,
+        "pending_task_records": 1,
+        "server_embedded": 513
+      },
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "operations": [
+        {
+          "command": "plan --upgrade-from",
+          "eligible": 513,
+          "embedded": 0,
+          "error": null,
+          "failed": 0,
+          "indexed": 0,
+          "local_vectors": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 513,
+          "pending_task_records": 1,
+          "rc": 0,
+          "rss_bytes": 38191104,
+          "sec": 0.405,
+          "server_check": "unverified",
+          "server_embedded": null,
+          "verdict": "planned"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 513,
+          "new_vectors": 513,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 57507840,
+          "sec": 29.058,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "installed"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 37994496,
+          "sec": 6.048,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 37928960,
+          "sec": 7.009,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --recall pending task",
+          "eligible": 513,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 37339136,
+          "sec": 0.135,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall records accepted",
+          "eligible": 513,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "ambiguous",
+          "rss_bytes": 37535744,
+          "sec": 0.121,
+          "selected_verified": false,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 513,
+          "embedded": 513,
+          "error": null,
+          "failed": 0,
+          "indexed": 513,
+          "local_vectors": 513,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38191104,
+          "sec": 6.016,
+          "server_check": "vsearch",
+          "server_embedded": 513,
+          "verdict": "unchanged"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 514,
+          "embedded": 514,
+          "error": null,
+          "failed": 0,
+          "indexed": 514,
+          "local_vectors": 514,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 38010880,
+          "sec": 5.833,
+          "server_check": "vsearch",
+          "server_embedded": 514,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 37879808,
+          "sec": 5.68,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 12009472,
+          "sec": 0.243,
+          "verdict": "planned",
+          "warnings": []
+        },
+        {
+          "command": "install --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 12009472,
+          "sec": 0.294,
+          "verdict": "rolled_back",
+          "warnings": []
+        }
+      ],
+      "origin_present": false,
+      "preserved_bytes": 221072,
+      "provider": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+      "receipts": [
+        {
+          "actual_hash": "1a7ae5c56b000fa5341ebb71c12bec742b64b53c74962f5135f4014074b8b095",
+          "bytes": 33500,
+          "expected_hash": "1a7ae5c56b000fa5341ebb71c12bec742b64b53c74962f5135f4014074b8b095",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "1a7ae5c56b000fa5341ebb71c12bec742b64b53c74962f5135f4014074b8b095",
+          "bytes": 33500,
+          "expected_hash": "1a7ae5c56b000fa5341ebb71c12bec742b64b53c74962f5135f4014074b8b095",
+          "file_markers": 1,
+          "parts": 517,
+          "vectors": 513,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "4ab3cb138cceb37a8a8a259e2dd4f871f264719c1203f044ed36334560102419",
+          "bytes": 33565,
+          "expected_hash": "4ab3cb138cceb37a8a8a259e2dd4f871f264719c1203f044ed36334560102419",
+          "file_markers": 1,
+          "parts": 518,
+          "vectors": 514,
+          "verified": true,
+          "witnesses": 2
+        },
+        {
+          "actual_hash": "4ab3cb138cceb37a8a8a259e2dd4f871f264719c1203f044ed36334560102419",
+          "bytes": 33565,
+          "expected_hash": "4ab3cb138cceb37a8a8a259e2dd4f871f264719c1203f044ed36334560102419",
+          "file_markers": 1,
+          "parts": 518,
+          "vectors": 514,
+          "verified": true,
+          "witnesses": 2
+        }
+      ],
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "records": 513,
+      "restart": {
+        "active_rows": 513,
+        "chunk_ids": 513,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 2,
+        "distinct_paths": 513,
+        "document_ids": 513,
+        "duplicates": 0,
+        "eligible": 513,
+        "mapping_ids": 513,
+        "minimum_cosine": 0.9999999783896634,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 2,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 2,
+        "sorted_mappings_sha256": "4a10e71de11ebfbc892dc906ff42e038ea84ca6e6f612753c55aa221b686dfc5",
+        "sorted_values_sha256": "8d508731e315ead0bc59ad7fda6309f9cd2b09fe5a693252c3cc5003a8fbc978",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 1,
+          "512": 1
+        },
+        "zero_padding_verified": true
+      },
+      "retired_native_verified": true,
+      "retry_server": {
+        "chunks": 513,
+        "documents": 513,
+        "embedded": 513,
+        "local": 513,
+        "mapping_sha256": "68ff3009056b983426cda50f5d41b862f3e9ee8d1a27cc37015d58e5efa43912",
+        "mappings": 513,
+        "matched_paths_and_content": 513,
+        "paths": 513,
+        "pg_bytes": 11451415,
+        "rows": 513,
+        "vector_blobs": 2
+      },
+      "server": {
+        "chunks": 513,
+        "documents": 513,
+        "embedded": 513,
+        "local": 513,
+        "mapping_sha256": "68ff3009056b983426cda50f5d41b862f3e9ee8d1a27cc37015d58e5efa43912",
+        "mappings": 513,
+        "matched_paths_and_content": 513,
+        "paths": 513,
+        "pg_bytes": 11295767,
+        "rows": 513,
+        "vector_blobs": 2
+      },
+      "stopped_before_rollback": true,
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "elapsed_s": 82.05,
+  "free_end": 18740822016,
+  "free_start": 18865410048,
+  "parent": "04a1533ac26f512947a8756982cf908f1eb1de95",
+  "phase": "calibration",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "base_commit": "fa0b47c95d6cb85a267ed6137ff1ee6fb4d2215a",
+    "git_tree": "1c86951d18da0ec3a73aa903160f57d75dcfdce1",
+    "guide_sha256": "5a781f0c58d10095871ea0f48f99e3b434fcc59aa4d0684858162c52b4bb24cd",
+    "installer_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "release_record_sha256": "3e209aad954b83ff1b108470e87760c231cc218f318f7ea66002044106c14f62",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "pass",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "537dfb382e18d3880a7c424e3c9bda732834823a0db3724f420403782d9a2581",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "verified": {
+    "bundle_archive_sha256": "59cdae40f88d86114038d68ef5f5c638b9a82cbf9fec5a073dcf44e9084de693",
+    "bundle_entries": 326,
+    "bundle_manifest_sha256": "955dbaffaf47c96764afa311190600db57d8db4c3661ec35bcc50b8ef00d4f39"
+  }
+}

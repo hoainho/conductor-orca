@@ -1,0 +1,8 @@
+public_direct 72 observations equal True changes {}
+fresh 48 observations equal True changes {}
+novel 124 observations equal True changes {}
+typed 100 observations equal True changes {}
+formats 76 observations equal True changes {}
+conditions 88 observations equal True changes {}
+actions 204 observations equal False changes {'cli loss': 12, 'direct loss': 12, 'pack loss': 12, 'status': 28, 'cli gain': 16, 'direct gain': 16, 'pack gain': 16}
+body 56 observations equal True changes {}

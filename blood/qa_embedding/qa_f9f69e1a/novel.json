@@ -1,0 +1,2772 @@
+{
+  "binary": "f9f69e1a8d17fc1e232ba52fa1580c9772f72f79b841d51f9c9cba619084b73e",
+  "groups": {
+    "animals": {
+      "tasks": [
+        "Treat an injured horse",
+        "Deliver fresh bread",
+        "Measure ocean waves"
+      ],
+      "forward": {
+        "stored": {
+          "3": "Keywords v2 · measure, ocean, wave. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · treat, injured, horse. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · deliver, fresh, bread. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "care for a wounded pony",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.626294100403532
+              ],
+              [
+                2,
+                0.3150202676949214
+              ],
+              [
+                3,
+                0.12927559349974405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "bring newly baked loaves",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5823011711191288
+              ],
+              [
+                1,
+                0.36907901422330014
+              ],
+              [
+                3,
+                0.2388400776443288
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "record the height of sea swells",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5774805291019826
+              ],
+              [
+                2,
+                0.36965941437211824
+              ],
+              [
+                1,
+                0.2400821714876754
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "clean a horse saddle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5790799177907194
+              ],
+              [
+                1,
+                0.4881016573703536
+              ],
+              [
+                3,
+                0.29315096190937207
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "treat a broken washing machine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5476923710494963
+              ],
+              [
+                2,
+                0.39989672705792834
+              ],
+              [
+                3,
+                0.3044943060034444
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fresh water fishing",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5586924745118124
+              ],
+              [
+                1,
+                0.34977017717785497
+              ],
+              [
+                3,
+                0.29639459374807453
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "care for a wounded pony",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.626294100403532
+              ],
+              [
+                2,
+                0.3150202676949214
+              ],
+              [
+                3,
+                0.12927559349974405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "bring newly baked loaves",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5823011711191288
+              ],
+              [
+                1,
+                0.36907901422330014
+              ],
+              [
+                3,
+                0.2388400776443288
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "record the height of sea swells",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5774805291019826
+              ],
+              [
+                2,
+                0.36965941437211824
+              ],
+              [
+                1,
+                0.2400821714876754
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "clean a horse saddle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5790799177907194
+              ],
+              [
+                1,
+                0.4881016573703536
+              ],
+              [
+                3,
+                0.29315096190937207
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "treat a broken washing machine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5476923710494963
+              ],
+              [
+                2,
+                0.39989672705792834
+              ],
+              [
+                3,
+                0.3044943060034444
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fresh water fishing",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5586924745118124
+              ],
+              [
+                1,
+                0.34977017717785497
+              ],
+              [
+                3,
+                0.29639459374807453
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · deliver, fresh, bread. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · treat, injured, horse. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · measure, ocean, wave. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "care for a wounded pony",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.626294100403532
+              ],
+              [
+                2,
+                0.3150202676949214
+              ],
+              [
+                3,
+                0.12927559349974405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "bring newly baked loaves",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5823011711191288
+              ],
+              [
+                1,
+                0.36907901422330014
+              ],
+              [
+                3,
+                0.2388400776443288
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "record the height of sea swells",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5774805291019826
+              ],
+              [
+                2,
+                0.36965941437211824
+              ],
+              [
+                1,
+                0.2400821714876754
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "clean a horse saddle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5790799177907194
+              ],
+              [
+                1,
+                0.4881016573703536
+              ],
+              [
+                3,
+                0.29315096190937207
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "treat a broken washing machine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5476923710494963
+              ],
+              [
+                2,
+                0.39989672705792834
+              ],
+              [
+                3,
+                0.3044943060034444
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fresh water fishing",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5586924745118124
+              ],
+              [
+                1,
+                0.34977017717785497
+              ],
+              [
+                3,
+                0.29639459374807453
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "care for a wounded pony",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.626294100403532
+              ],
+              [
+                2,
+                0.3150202676949214
+              ],
+              [
+                3,
+                0.12927559349974405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "bring newly baked loaves",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5823011711191288
+              ],
+              [
+                1,
+                0.36907901422330014
+              ],
+              [
+                3,
+                0.2388400776443288
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "record the height of sea swells",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5774805291019826
+              ],
+              [
+                2,
+                0.36965941437211824
+              ],
+              [
+                1,
+                0.2400821714876754
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "clean a horse saddle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5790799177907194
+              ],
+              [
+                1,
+                0.4881016573703536
+              ],
+              [
+                3,
+                0.29315096190937207
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "treat a broken washing machine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5476923710494963
+              ],
+              [
+                2,
+                0.39989672705792834
+              ],
+              [
+                3,
+                0.3044943060034444
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fresh water fishing",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5586924745118124
+              ],
+              [
+                1,
+                0.34977017717785497
+              ],
+              [
+                3,
+                0.29639459374807453
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "music": {
+      "tasks": [
+        "Purchase a concert ticket",
+        "Mend a wool sweater",
+        "Clean the kitchen floor"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · mend, wool, sweater. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · clean, kitchen, floor. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · purchase, concert, ticket. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "buy admission to a musical performance",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5701352844241895
+              ],
+              [
+                2,
+                0.35178065007533754
+              ],
+              [
+                3,
+                0.2834438201093161
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a knitted jumper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5093353422483068
+              ],
+              [
+                1,
+                0.26190321364786573
+              ],
+              [
+                3,
+                0.24576173695756953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "wash the cooking area tiles",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5735804452727764
+              ],
+              [
+                3,
+                0.481790771952024
+              ],
+              [
+                1,
+                0.3204995243780798
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "purchase a parking permit",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5307020844282526
+              ],
+              [
+                3,
+                0.3213341687300164
+              ],
+              [
+                2,
+                0.28718742908259487
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a concert piano",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48935754149212796
+              ],
+              [
+                3,
+                0.3776249299073908
+              ],
+              [
+                2,
+                0.3534092840434824
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "buy a winter coat",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026331472218512
+              ],
+              [
+                1,
+                0.3818641511662231
+              ],
+              [
+                3,
+                0.2578790986086127
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "buy admission to a musical performance",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5701352844241895
+              ],
+              [
+                2,
+                0.35178065007533754
+              ],
+              [
+                3,
+                0.2834438201093161
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a knitted jumper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5093353422483068
+              ],
+              [
+                1,
+                0.26190321364786573
+              ],
+              [
+                3,
+                0.24576173695756953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "wash the cooking area tiles",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5735804452727764
+              ],
+              [
+                3,
+                0.481790771952024
+              ],
+              [
+                1,
+                0.3204995243780798
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "purchase a parking permit",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5307020844282526
+              ],
+              [
+                3,
+                0.3213341687300164
+              ],
+              [
+                2,
+                0.28718742908259487
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a concert piano",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48935754149212796
+              ],
+              [
+                3,
+                0.3776249299073908
+              ],
+              [
+                2,
+                0.3534092840434824
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "buy a winter coat",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026331472218512
+              ],
+              [
+                1,
+                0.3818641511662231
+              ],
+              [
+                3,
+                0.2578790986086127
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · mend, wool, sweater. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · clean, kitchen, floor. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · purchase, concert, ticket. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "buy admission to a musical performance",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5701352844241895
+              ],
+              [
+                2,
+                0.35178065007533754
+              ],
+              [
+                3,
+                0.2834438201093161
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a knitted jumper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5093353422483068
+              ],
+              [
+                1,
+                0.26190321364786573
+              ],
+              [
+                3,
+                0.24576173695756953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "wash the cooking area tiles",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5735804452727764
+              ],
+              [
+                3,
+                0.481790771952024
+              ],
+              [
+                1,
+                0.3204995243780798
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "purchase a parking permit",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5307020844282526
+              ],
+              [
+                3,
+                0.3213341687300164
+              ],
+              [
+                2,
+                0.28718742908259487
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a concert piano",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48935754149212796
+              ],
+              [
+                3,
+                0.3776249299073908
+              ],
+              [
+                2,
+                0.3534092840434824
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "buy a winter coat",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026331472218512
+              ],
+              [
+                1,
+                0.3818641511662231
+              ],
+              [
+                3,
+                0.2578790986086127
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "buy admission to a musical performance",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5701352844241895
+              ],
+              [
+                2,
+                0.35178065007533754
+              ],
+              [
+                3,
+                0.2834438201093161
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a knitted jumper",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5093353422483068
+              ],
+              [
+                1,
+                0.26190321364786573
+              ],
+              [
+                3,
+                0.24576173695756953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "wash the cooking area tiles",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5735804452727764
+              ],
+              [
+                3,
+                0.481790771952024
+              ],
+              [
+                1,
+                0.3204995243780798
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "purchase a parking permit",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5307020844282526
+              ],
+              [
+                3,
+                0.3213341687300164
+              ],
+              [
+                2,
+                0.28718742908259487
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a concert piano",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.48935754149212796
+              ],
+              [
+                3,
+                0.3776249299073908
+              ],
+              [
+                2,
+                0.3534092840434824
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "buy a winter coat",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.5026331472218512
+              ],
+              [
+                1,
+                0.3818641511662231
+              ],
+              [
+                3,
+                0.2578790986086127
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "weak": {
+      "tasks": [
+        "Repair a wooden chair",
+        "Repair a wooden table"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · repair, wooden, table. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · repair, wooden, chair. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "repair wooden furniture",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.714695168559086
+              ],
+              [
+                2,
+                0.5316148833231953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a wooden chair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9207620165010253
+              ],
+              [
+                2,
+                0.579357351698394
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a wooden table",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8950808901986393
+              ],
+              [
+                1,
+                0.5965723463403623
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "repair a wooden door",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7544878109338516
+              ],
+              [
+                2,
+                0.5946482662851053
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "restore a garden bench",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4994304224485845
+              ],
+              [
+                2,
+                0.39648505510033116
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "repair wooden furniture",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.714695168559086
+              ],
+              [
+                2,
+                0.5316148833231953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a wooden chair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9207620165010253
+              ],
+              [
+                2,
+                0.579357351698394
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a wooden table",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8950808901986393
+              ],
+              [
+                1,
+                0.5965723463403623
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "repair a wooden door",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7544878109338516
+              ],
+              [
+                2,
+                0.5946482662851053
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "restore a garden bench",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4994304224485845
+              ],
+              [
+                2,
+                0.39648505510033116
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · repair, wooden, chair. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · repair, wooden, table. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "repair wooden furniture",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.714695168559086
+              ],
+              [
+                2,
+                0.5316148833231953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a wooden chair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9207620165010253
+              ],
+              [
+                2,
+                0.579357351698394
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a wooden table",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8950808901986393
+              ],
+              [
+                1,
+                0.5965723463403623
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "repair a wooden door",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7544878109338516
+              ],
+              [
+                2,
+                0.5946482662851053
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "restore a garden bench",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4994304224485845
+              ],
+              [
+                2,
+                0.39648505510033116
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "repair wooden furniture",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.714695168559086
+              ],
+              [
+                2,
+                0.5316148833231953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a wooden chair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9207620165010253
+              ],
+              [
+                2,
+                0.579357351698394
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "repair a wooden table",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8950808901986393
+              ],
+              [
+                1,
+                0.5965723463403623
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "repair a wooden door",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7544878109338516
+              ],
+              [
+                2,
+                0.5946482662851053
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "restore a garden bench",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4994304224485845
+              ],
+              [
+                2,
+                0.39648505510033116
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "condition": {
+      "tasks": [
+        "Deliver a parcel without a signature",
+        "Do not deliver a parcel"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · not, deliver, parcel. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, deliver, parcel, signature. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "deliver a parcel without a signature",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6666612743817567
+              ],
+              [
+                2,
+                0.5665526296129532
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "do not deliver a parcel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8579532525946771
+              ],
+              [
+                1,
+                0.7986256445261328
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "deliver a parcel with a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.40273877490961074
+              ],
+              [
+                2,
+                0.27820805126179393
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "deliver a parcel without insurance",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6114867363706219
+              ],
+              [
+                1,
+                0.5544304937505419
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not deliver a parcel without a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8449015226940745
+              ],
+              [
+                2,
+                0.7894585089062969
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "deliver a parcel without a signature",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6666612743817567
+              ],
+              [
+                2,
+                0.5665526296129532
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "do not deliver a parcel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8579532525946771
+              ],
+              [
+                1,
+                0.7986256445261328
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "deliver a parcel with a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.40273877490961074
+              ],
+              [
+                2,
+                0.27820805126179393
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "deliver a parcel without insurance",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6114867363706219
+              ],
+              [
+                1,
+                0.5544304937505419
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not deliver a parcel without a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8449015226940745
+              ],
+              [
+                2,
+                0.7894585089062969
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · not, deliver, parcel. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, deliver, parcel, signature. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "deliver a parcel without a signature",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6666612743817567
+              ],
+              [
+                2,
+                0.5665526296129532
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "do not deliver a parcel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8579532525946771
+              ],
+              [
+                1,
+                0.7986256445261328
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "deliver a parcel with a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.40273877490961074
+              ],
+              [
+                2,
+                0.27820805126179393
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "deliver a parcel without insurance",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6114867363706219
+              ],
+              [
+                1,
+                0.5544304937505419
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not deliver a parcel without a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8449015226940745
+              ],
+              [
+                2,
+                0.7894585089062969
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "deliver a parcel without a signature",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6666612743817567
+              ],
+              [
+                2,
+                0.5665526296129532
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "do not deliver a parcel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8579532525946771
+              ],
+              [
+                1,
+                0.7986256445261328
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "deliver a parcel with a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.40273877490961074
+              ],
+              [
+                2,
+                0.27820805126179393
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "deliver a parcel without insurance",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6114867363706219
+              ],
+              [
+                1,
+                0.5544304937505419
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not deliver a parcel without a signature",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8449015226940745
+              ],
+              [
+                2,
+                0.7894585089062969
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "single": {
+      "tasks": [
+        "Photograph a desert sunset"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · photograph, desert, sunset. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "take pictures at dusk in the desert",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6839906589496174
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "photograph a wedding",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.37756590635710596
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "desert water supplies",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5682244146453946
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "infectious disease research",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.21424885918425152
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "take pictures at dusk in the desert",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6839906589496174
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "photograph a wedding",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.37756590635710596
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "desert water supplies",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5682244146453946
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "infectious disease research",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.21424885918425152
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · photograph, desert, sunset. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "take pictures at dusk in the desert",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6839906589496174
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "photograph a wedding",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.37756590635710596
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "desert water supplies",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5682244146453946
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "infectious disease research",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.21424885918425152
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "take pictures at dusk in the desert",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6839906589496174
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "photograph a wedding",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.37756590635710596
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "desert water supplies",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5682244146453946
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "infectious disease research",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.21424885918425152
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "tasks": [
+        "Do not collect seashells",
+        "Collect smooth stones"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · collect, smooth, stone. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, collect, seashell. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "collect seashells",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6105843870970619
+              ],
+              [
+                1,
+                0.5144245762235878
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not collect seashells",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8356061932160791
+              ],
+              [
+                2,
+                0.41729192683498884
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "collect smooth stones",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.9228459506401456
+              ],
+              [
+                1,
+                0.40678448385954724
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones, not seashells",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7054571288536982
+              ],
+              [
+                1,
+                0.6935474247044133
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones without gloves",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7112585574090905
+              ],
+              [
+                1,
+                0.508492816952033
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "collect seashells",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6105843870970619
+              ],
+              [
+                1,
+                0.5144245762235878
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not collect seashells",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8356061932160791
+              ],
+              [
+                2,
+                0.41729192683498884
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "collect smooth stones",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.9228459506401456
+              ],
+              [
+                1,
+                0.40678448385954724
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones, not seashells",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7054571288536982
+              ],
+              [
+                1,
+                0.6935474247044133
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones without gloves",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7112585574090905
+              ],
+              [
+                1,
+                0.508492816952033
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, collect, seashell. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · collect, smooth, stone. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "collect seashells",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6105843870970619
+              ],
+              [
+                1,
+                0.5144245762235878
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not collect seashells",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8356061932160791
+              ],
+              [
+                2,
+                0.41729192683498884
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "collect smooth stones",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.9228459506401456
+              ],
+              [
+                1,
+                0.40678448385954724
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones, not seashells",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7054571288536982
+              ],
+              [
+                1,
+                0.6935474247044133
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones without gloves",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7112585574090905
+              ],
+              [
+                1,
+                0.508492816952033
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "collect seashells",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6105843870970619
+              ],
+              [
+                1,
+                0.5144245762235878
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "do not collect seashells",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8356061932160791
+              ],
+              [
+                2,
+                0.41729192683498884
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "collect smooth stones",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.9228459506401456
+              ],
+              [
+                1,
+                0.40678448385954724
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones, not seashells",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7054571288536982
+              ],
+              [
+                1,
+                0.6935474247044133
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "collect smooth stones without gloves",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7112585574090905
+              ],
+              [
+                1,
+                0.508492816952033
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

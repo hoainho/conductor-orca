@@ -1,0 +1,2219 @@
+{
+  "binary": "f9f69e1a8d17fc1e232ba52fa1580c9772f72f79b841d51f9c9cba619084b73e",
+  "groups": {
+    "single": {
+      "tasks": [
+        [
+          "storage",
+          "requirements"
+        ]
+      ],
+      "forward": {
+        "stored": {
+          "1": "Storage, hard drive capacity and filesystem usage. Document summary. The storage requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.588150114727769
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.47956293034916986
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Document storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6539536422448968
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5236361564254068
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage limitations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5337961044708002
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "storage of fresh vegetables",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.240001844571327
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "diplomatic relations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.19733241204096208
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.588150114727769
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.47956293034916986
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Document storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6539536422448968
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5236361564254068
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage limitations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5337961044708002
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "storage of fresh vegetables",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.240001844571327
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "diplomatic relations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.19733241204096208
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Storage, hard drive capacity and filesystem usage. Document summary. The storage requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.588150114727769
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.47956293034916986
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Document storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6539536422448968
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5236361564254068
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage limitations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5337961044708002
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "storage of fresh vegetables",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.240001844571327
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "diplomatic relations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.19733241204096208
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.588150114727769
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.47956293034916986
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Document storage requirements",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6539536422448968
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Storage policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5236361564254068
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage limitations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5337961044708002
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "storage of fresh vegetables",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.240001844571327
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "diplomatic relations",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.19733241204096208
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "several": {
+      "tasks": [
+        [
+          "scheduling",
+          "procedure"
+        ],
+        [
+          "permissions",
+          "policy"
+        ],
+        [
+          "quota",
+          "requirements"
+        ]
+      ],
+      "forward": {
+        "stored": {
+          "1": "Scheduling, calendar appointments and deadlines. Document summary. The scheduling procedure are recorded for review.",
+          "2": "Authorization, security and control over privileges. Document summary. The permissions policy are recorded for review.",
+          "3": "Quota, allowance and usage limits. Document summary. The quota requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "Scheduling procedure",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5424266815943819
+              ],
+              [
+                3,
+                0.5196781702196888
+              ],
+              [
+                2,
+                0.4669574128589271
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should permissions work",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.3418297483477539
+              ],
+              [
+                2,
+                0.3247456961918558
+              ],
+              [
+                1,
+                0.29610437235678577
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Document permissions policy",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6214395628408531
+              ],
+              [
+                3,
+                0.5872136921655488
+              ],
+              [
+                1,
+                0.5248804712851635
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Quota requirements",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6327310615496813
+              ],
+              [
+                2,
+                0.4868303627509649
+              ],
+              [
+                1,
+                0.4800881761595921
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "How does scheduling work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.247626769583714
+              ],
+              [
+                3,
+                0.24727543113007378
+              ],
+              [
+                2,
+                0.21730465359158824
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Quota policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5357499138608536
+              ],
+              [
+                2,
+                0.48728854595349747
+              ],
+              [
+                1,
+                0.3967648657940833
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Requirements",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5335628346870446
+              ],
+              [
+                1,
+                0.4372864416765905
+              ],
+              [
+                2,
+                0.41671596724512805
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Scheduling a music festival",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.259184013487884
+              ],
+              [
+                2,
+                0.20591928315573715
+              ],
+              [
+                3,
+                0.19066589478693496
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Scheduling procedure",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5424266815943819
+              ],
+              [
+                3,
+                0.5196781702196888
+              ],
+              [
+                2,
+                0.4669574128589271
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should permissions work",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.3418297483477539
+              ],
+              [
+                2,
+                0.3247456961918558
+              ],
+              [
+                1,
+                0.29610437235678577
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Document permissions policy",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6214395628408531
+              ],
+              [
+                3,
+                0.5872136921655488
+              ],
+              [
+                1,
+                0.5248804712851635
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Quota requirements",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6327310615496813
+              ],
+              [
+                2,
+                0.4868303627509649
+              ],
+              [
+                1,
+                0.4800881761595921
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "How does scheduling work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.247626769583714
+              ],
+              [
+                3,
+                0.24727543113007378
+              ],
+              [
+                2,
+                0.21730465359158824
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Quota policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5357499138608536
+              ],
+              [
+                2,
+                0.48728854595349747
+              ],
+              [
+                1,
+                0.3967648657940833
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Requirements",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5335628346870446
+              ],
+              [
+                1,
+                0.4372864416765905
+              ],
+              [
+                2,
+                0.41671596724512805
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Scheduling a music festival",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.259184013487884
+              ],
+              [
+                2,
+                0.20591928315573715
+              ],
+              [
+                3,
+                0.19066589478693496
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Scheduling, calendar appointments and deadlines. Document summary. The scheduling procedure are recorded for review.",
+          "2": "Authorization, security and control over privileges. Document summary. The permissions policy are recorded for review.",
+          "3": "Quota, allowance and usage limits. Document summary. The quota requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "Scheduling procedure",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5424266815943819
+              ],
+              [
+                3,
+                0.5196781702196888
+              ],
+              [
+                2,
+                0.4669574128589271
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should permissions work",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.3418297483477539
+              ],
+              [
+                2,
+                0.3247456961918558
+              ],
+              [
+                1,
+                0.29610437235678577
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Document permissions policy",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6214395628408531
+              ],
+              [
+                3,
+                0.5872136921655488
+              ],
+              [
+                1,
+                0.5248804712851635
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Quota requirements",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6327310615496813
+              ],
+              [
+                2,
+                0.4868303627509649
+              ],
+              [
+                1,
+                0.4800881761595921
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "How does scheduling work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.247626769583714
+              ],
+              [
+                3,
+                0.24727543113007378
+              ],
+              [
+                2,
+                0.21730465359158824
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Quota policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5357499138608536
+              ],
+              [
+                2,
+                0.48728854595349747
+              ],
+              [
+                1,
+                0.3967648657940833
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Requirements",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5335628346870446
+              ],
+              [
+                1,
+                0.4372864416765905
+              ],
+              [
+                2,
+                0.41671596724512805
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Scheduling a music festival",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.259184013487884
+              ],
+              [
+                2,
+                0.20591928315573715
+              ],
+              [
+                3,
+                0.19066589478693496
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Scheduling procedure",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5424266815943819
+              ],
+              [
+                3,
+                0.5196781702196888
+              ],
+              [
+                2,
+                0.4669574128589271
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should permissions work",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.3418297483477539
+              ],
+              [
+                2,
+                0.3247456961918558
+              ],
+              [
+                1,
+                0.29610437235678577
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Document permissions policy",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6214395628408531
+              ],
+              [
+                3,
+                0.5872136921655488
+              ],
+              [
+                1,
+                0.5248804712851635
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Quota requirements",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6327310615496813
+              ],
+              [
+                2,
+                0.4868303627509649
+              ],
+              [
+                1,
+                0.4800881761595921
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "How does scheduling work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.247626769583714
+              ],
+              [
+                3,
+                0.24727543113007378
+              ],
+              [
+                2,
+                0.21730465359158824
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Quota policy",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5357499138608536
+              ],
+              [
+                2,
+                0.48728854595349747
+              ],
+              [
+                1,
+                0.3967648657940833
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Requirements",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5335628346870446
+              ],
+              [
+                1,
+                0.4372864416765905
+              ],
+              [
+                2,
+                0.41671596724512805
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Scheduling a music festival",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.259184013487884
+              ],
+              [
+                2,
+                0.20591928315573715
+              ],
+              [
+                3,
+                0.19066589478693496
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "competing": {
+      "tasks": [
+        [
+          "storage",
+          "requirements"
+        ],
+        [
+          "routing",
+          "policy"
+        ],
+        [
+          "recovery",
+          "procedure"
+        ]
+      ],
+      "forward": {
+        "stored": {
+          "3": "Recovery, restoring data from saved copies after a failure. Document summary. The recovery procedure are recorded for review.",
+          "2": "Routing and selection of available providers. Document summary. The routing policy are recorded for review.",
+          "1": "Storage, hard drive capacity and filesystem usage. Document summary. The storage requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ],
+              [
+                2,
+                0.29844438906350423
+              ],
+              [
+                3,
+                0.2815363259471195
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ],
+              [
+                3,
+                0.3174220683225175
+              ],
+              [
+                2,
+                0.31298666765758654
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should routing work?",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.3412269114953883
+              ],
+              [
+                1,
+                0.29098805281720086
+              ],
+              [
+                3,
+                0.2720007962370705
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Recovery procedure",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5457802049801386
+              ],
+              [
+                1,
+                0.4952896460897275
+              ],
+              [
+                2,
+                0.44887027078485275
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "Storage procedure",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.528212490055282
+              ],
+              [
+                2,
+                0.4539388586738523
+              ],
+              [
+                3,
+                0.4437435746705697
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How should storage and routing work?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39051867630148007
+              ],
+              [
+                1,
+                0.37447599708404966
+              ],
+              [
+                3,
+                0.34558173954750515
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage of medicine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.3349677999031446
+              ],
+              [
+                3,
+                0.3325976558692394
+              ],
+              [
+                2,
+                0.2670609511415458
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How does routing work across countries?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.2737292713355163
+              ],
+              [
+                1,
+                0.19063293023072847
+              ],
+              [
+                3,
+                0.18412448943508974
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ],
+              [
+                2,
+                0.29844438906350423
+              ],
+              [
+                3,
+                0.2815363259471195
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ],
+              [
+                3,
+                0.3174220683225175
+              ],
+              [
+                2,
+                0.31298666765758654
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should routing work?",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.3412269114953883
+              ],
+              [
+                1,
+                0.29098805281720086
+              ],
+              [
+                3,
+                0.2720007962370705
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Recovery procedure",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5457802049801386
+              ],
+              [
+                1,
+                0.4952896460897275
+              ],
+              [
+                2,
+                0.44887027078485275
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "Storage procedure",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.528212490055282
+              ],
+              [
+                2,
+                0.4539388586738523
+              ],
+              [
+                3,
+                0.4437435746705697
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How should storage and routing work?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39051867630148007
+              ],
+              [
+                1,
+                0.37447599708404966
+              ],
+              [
+                3,
+                0.34558173954750515
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage of medicine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.3349677999031446
+              ],
+              [
+                3,
+                0.3325976558692394
+              ],
+              [
+                2,
+                0.2670609511415458
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How does routing work across countries?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.2737292713355163
+              ],
+              [
+                1,
+                0.19063293023072847
+              ],
+              [
+                3,
+                0.18412448943508974
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "3": "Recovery, restoring data from saved copies after a failure. Document summary. The recovery procedure are recorded for review.",
+          "2": "Routing and selection of available providers. Document summary. The routing policy are recorded for review.",
+          "1": "Storage, hard drive capacity and filesystem usage. Document summary. The storage requirements are recorded for review."
+        },
+        "before": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ],
+              [
+                2,
+                0.29844438906350423
+              ],
+              [
+                3,
+                0.2815363259471195
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ],
+              [
+                3,
+                0.3174220683225175
+              ],
+              [
+                2,
+                0.31298666765758654
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should routing work?",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.3412269114953883
+              ],
+              [
+                1,
+                0.29098805281720086
+              ],
+              [
+                3,
+                0.2720007962370705
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Recovery procedure",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5457802049801386
+              ],
+              [
+                1,
+                0.4952896460897275
+              ],
+              [
+                2,
+                0.44887027078485275
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "Storage procedure",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.528212490055282
+              ],
+              [
+                2,
+                0.4539388586738523
+              ],
+              [
+                3,
+                0.4437435746705697
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How should storage and routing work?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39051867630148007
+              ],
+              [
+                1,
+                0.37447599708404966
+              ],
+              [
+                3,
+                0.34558173954750515
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage of medicine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.3349677999031446
+              ],
+              [
+                3,
+                0.3325976558692394
+              ],
+              [
+                2,
+                0.2670609511415458
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How does routing work across countries?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.2737292713355163
+              ],
+              [
+                1,
+                0.19063293023072847
+              ],
+              [
+                3,
+                0.18412448943508974
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "How should storage work",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.32534895206206316
+              ],
+              [
+                2,
+                0.29844438906350423
+              ],
+              [
+                3,
+                0.2815363259471195
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should storage work?",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.35389438602783785
+              ],
+              [
+                3,
+                0.3174220683225175
+              ],
+              [
+                2,
+                0.31298666765758654
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "How should routing work?",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.3412269114953883
+              ],
+              [
+                1,
+                0.29098805281720086
+              ],
+              [
+                3,
+                0.2720007962370705
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Recovery procedure",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.5457802049801386
+              ],
+              [
+                1,
+                0.4952896460897275
+              ],
+              [
+                2,
+                0.44887027078485275
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "Storage procedure",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.528212490055282
+              ],
+              [
+                2,
+                0.4539388586738523
+              ],
+              [
+                3,
+                0.4437435746705697
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How should storage and routing work?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39051867630148007
+              ],
+              [
+                1,
+                0.37447599708404966
+              ],
+              [
+                3,
+                0.34558173954750515
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Storage of medicine",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.3349677999031446
+              ],
+              [
+                3,
+                0.3325976558692394
+              ],
+              [
+                2,
+                0.2670609511415458
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "How does routing work across countries?",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.2737292713355163
+              ],
+              [
+                1,
+                0.19063293023072847
+              ],
+              [
+                3,
+                0.18412448943508974
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

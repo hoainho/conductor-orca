@@ -15,7 +15,7 @@ with os.fdopen(os.open('/private/tmp/aya-502-translation.AbmnnQq8',os.O_RDONLY|o
     for i,(source,order) in enumerate(blocks):
         available=shutil.disk_usage('/private/tmp').free
         assert available>4*1024**3
-        r=Path((source/'root.txt').read_text().strip())
+        r=Path(sys.argv[2 if source==a else 3]) if len(sys.argv)==4 else Path((source/'root.txt').read_text().strip())
         key=('a' if source==a else 'b')+'-'+order
         print(i,key,'available',available,'load',os.getloadavg(),flush=True)
         log=directory/(key+'.log')

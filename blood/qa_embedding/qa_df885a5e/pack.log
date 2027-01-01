@@ -1,0 +1,6 @@
+exclusive translation lock acquired
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/postgres: OK
+/private/tmp/cbnb.Dm4ClOLZ/pg/bin/psql: OK
+/private/tmp/cbnb.cPqD6Xz9/nano-brain: OK
+verified_payload_files 323
+private_ports 53616 53617

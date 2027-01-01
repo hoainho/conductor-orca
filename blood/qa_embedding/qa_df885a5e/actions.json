@@ -1,0 +1,4210 @@
+{
+  "binary": "df885a5e7f314a351ed6b4273c9cea62c9ffce3397ce8b20b6a6e7ec8fc4032c",
+  "groups": {
+    "instrument-plain-first": {
+      "tasks": [
+        "Repair a guitar"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · repair, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7500048851850138
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7500048851850138
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · repair, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7500048851850138
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7500048851850138
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "instrument-plain-second": {
+      "tasks": [
+        "Sell a guitar"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · sell, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8070221572840036
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8070221572840036
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · sell, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8070221572840036
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8070221572840036
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "instrument-plain-pair": {
+      "tasks": [
+        "Repair a guitar",
+        "Sell a guitar"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · sell, guitar. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · repair, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ],
+              [
+                2,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8070221572840036
+              ],
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ],
+              [
+                2,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8070221572840036
+              ],
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · repair, guitar. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · sell, guitar. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ],
+              [
+                2,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8070221572840036
+              ],
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8424923766907252
+              ],
+              [
+                2,
+                0.7438754403437445
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8070221572840036
+              ],
+              [
+                1,
+                0.7481061989372801
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      }
+    },
+    "instrument-omit-first": {
+      "tasks": [
+        "Repair a guitar without strings"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, repair, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7355351519646781
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7355351519646781
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, repair, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7355351519646781
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fix a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7355351519646781
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "instrument-omit-second": {
+      "tasks": [
+        "Sell a guitar without strings"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, sell, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, sell, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a guitar without strings",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "instrument-omit-pair": {
+      "tasks": [
+        "Repair a guitar without strings",
+        "Sell a guitar without strings"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · not, sell, guitar, string. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, repair, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ],
+              [
+                2,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ],
+              [
+                2,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ],
+              [
+                2,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ],
+              [
+                2,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, repair, guitar, string. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, sell, guitar, string. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ],
+              [
+                2,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ],
+              [
+                2,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a guitar without strings",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195811110190155
+              ],
+              [
+                2,
+                0.6424537110919118
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a guitar without strings",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7195601031234283
+              ],
+              [
+                2,
+                0.6950203625265923
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "books-plain-first": {
+      "tasks": [
+        "Print a book"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · print, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "produce a printed copy of a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7635871497786407
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "produce a printed copy of a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7635871497786407
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · print, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "produce a printed copy of a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7635871497786407
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "produce a printed copy of a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7635871497786407
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "books-plain-second": {
+      "tasks": [
+        "Read a book"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · read, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Read a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7893922229534929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Read a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7893922229534929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · read, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Read a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7893922229534929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Read a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7893922229534929
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "books-plain-pair": {
+      "tasks": [
+        "Print a book",
+        "Read a book"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · read, book. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · print, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ],
+              [
+                2,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7893922229534929
+              ],
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ],
+              [
+                2,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7893922229534929
+              ],
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · print, book. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · read, book. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ],
+              [
+                2,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7893922229534929
+              ],
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8544635727731303
+              ],
+              [
+                2,
+                0.7631101526836314
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7893922229534929
+              ],
+              [
+                1,
+                0.7402786843055842
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      }
+    },
+    "books-omit-first": {
+      "tasks": [
+        "Print a book without pictures"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, print, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "produce a printed copy of a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.603501289475434
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "produce a printed copy of a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.603501289475434
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, print, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "produce a printed copy of a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.603501289475434
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "produce a printed copy of a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.603501289475434
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "books-omit-second": {
+      "tasks": [
+        "Read a book without pictures"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, read, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Read a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7032524740687579
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Read a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7032524740687579
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, read, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Read a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7032524740687579
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Read a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7032524740687579
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Print a book without pictures",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "books-omit-pair": {
+      "tasks": [
+        "Print a book without pictures",
+        "Read a book without pictures"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, print, book, picture. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, read, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ],
+              [
+                2,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7032524740687579
+              ],
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ],
+              [
+                2,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7032524740687579
+              ],
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, print, book, picture. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, read, book, picture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ],
+              [
+                2,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7032524740687579
+              ],
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Print a book without pictures",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6925146088622616
+              ],
+              [
+                2,
+                0.6757072856542099
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Read a book without pictures",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7032524740687579
+              ],
+              [
+                1,
+                0.6758459577877464
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      }
+    },
+    "transport-plain-first": {
+      "tasks": [
+        "Sell a bicycle"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · sell, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "offer a bicycle for sale",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6172548876816982
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "offer a bicycle for sale",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6172548876816982
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · sell, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "offer a bicycle for sale",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6172548876816982
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "offer a bicycle for sale",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6172548876816982
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "transport-plain-second": {
+      "tasks": [
+        "Rent a bicycle"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · rent, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Rent a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7702754835150104
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Rent a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7702754835150104
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · rent, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Rent a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7702754835150104
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "Rent a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7702754835150104
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "transport-plain-pair": {
+      "tasks": [
+        "Sell a bicycle",
+        "Rent a bicycle"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · rent, bicycle. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · sell, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ],
+              [
+                2,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7702754835150104
+              ],
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ],
+              [
+                2,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7702754835150104
+              ],
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · sell, bicycle. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · rent, bicycle. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ],
+              [
+                2,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7702754835150104
+              ],
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7437610823430404
+              ],
+              [
+                2,
+                0.7153652926632416
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7702754835150104
+              ],
+              [
+                1,
+                0.6664498730192743
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      }
+    },
+    "transport-omit-first": {
+      "tasks": [
+        "Sell a bicycle without lights"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, sell, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "offer a bicycle for sale without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5909639178561201
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "offer a bicycle for sale without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5909639178561201
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, sell, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "offer a bicycle for sale without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5909639178561201
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "offer a bicycle for sale without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5909639178561201
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "transport-omit-second": {
+      "tasks": [
+        "Rent a bicycle without lights"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, rent, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6008727871042058
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6008727871042058
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, rent, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6008727871042058
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6008727871042058
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Sell a bicycle without lights",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "transport-omit-pair": {
+      "tasks": [
+        "Sell a bicycle without lights",
+        "Rent a bicycle without lights"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, sell, bicycle, light. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, rent, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ],
+              [
+                2,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6008727871042058
+              ],
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ],
+              [
+                2,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6008727871042058
+              ],
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · not, rent, bicycle, light. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, sell, bicycle, light. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ],
+              [
+                2,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6008727871042058
+              ],
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ],
+        "after": [
+          {
+            "query": "Sell a bicycle without lights",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6245204974927719
+              ],
+              [
+                2,
+                0.6044750594214338
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Rent a bicycle without lights",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6008727871042058
+              ],
+              [
+                1,
+                0.5892040325324983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          }
+        ]
+      }
+    },
+    "related": {
+      "tasks": [
+        "Bake a chocolate cake",
+        "Repair a garden fence",
+        "Wash a wool blanket"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · chocolate, cake. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · repair, garden, fence. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · wash, wool, blanket. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "bake a chocolate cake",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9038987563841571
+              ],
+              [
+                3,
+                0.4646896181197122
+              ],
+              [
+                2,
+                0.25081154902302893
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a garden fence",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7777810306901783
+              ],
+              [
+                3,
+                0.6003399275736431
+              ],
+              [
+                1,
+                0.37553194303519566
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "wash a wool blanket",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.9312854512031038
+              ],
+              [
+                2,
+                0.5280287414619613
+              ],
+              [
+                1,
+                0.4176433403090697
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "decorate a chocolate cake",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8006214589106722
+              ],
+              [
+                3,
+                0.44000916910919496
+              ],
+              [
+                2,
+                0.3913243451691405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "paint a garden fence",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8172312526177226
+              ],
+              [
+                3,
+                0.5933320930132983
+              ],
+              [
+                1,
+                0.39227923186708147
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fold a wool blanket",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.8483764788363884
+              ],
+              [
+                1,
+                0.4556119427011167
+              ],
+              [
+                2,
+                0.45445839295178136
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "wash a wool scarf",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.7863132950847265
+              ],
+              [
+                2,
+                0.5738662387725073
+              ],
+              [
+                1,
+                0.5282750187505953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a garden shed",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8225844935673643
+              ],
+              [
+                3,
+                0.543020255509324
+              ],
+              [
+                1,
+                0.2573837868804991
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "bake a chocolate cookie",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7857606214256375
+              ],
+              [
+                3,
+                0.4668036738433783
+              ],
+              [
+                2,
+                0.2928629685778348
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "bake a chocolate cake",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9038987563841571
+              ],
+              [
+                3,
+                0.4646896181197122
+              ],
+              [
+                2,
+                0.25081154902302893
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a garden fence",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7777810306901783
+              ],
+              [
+                3,
+                0.6003399275736431
+              ],
+              [
+                1,
+                0.37553194303519566
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "wash a wool blanket",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.9312854512031038
+              ],
+              [
+                2,
+                0.5280287414619613
+              ],
+              [
+                1,
+                0.4176433403090697
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "decorate a chocolate cake",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8006214589106722
+              ],
+              [
+                3,
+                0.44000916910919496
+              ],
+              [
+                2,
+                0.3913243451691405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "paint a garden fence",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8172312526177226
+              ],
+              [
+                3,
+                0.5933320930132983
+              ],
+              [
+                1,
+                0.39227923186708147
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fold a wool blanket",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.8483764788363884
+              ],
+              [
+                1,
+                0.4556119427011167
+              ],
+              [
+                2,
+                0.45445839295178136
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "wash a wool scarf",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.7863132950847265
+              ],
+              [
+                2,
+                0.5738662387725073
+              ],
+              [
+                1,
+                0.5282750187505953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a garden shed",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8225844935673643
+              ],
+              [
+                3,
+                0.543020255509324
+              ],
+              [
+                1,
+                0.2573837868804991
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "bake a chocolate cookie",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7857606214256375
+              ],
+              [
+                3,
+                0.4668036738433783
+              ],
+              [
+                2,
+                0.2928629685778348
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · repair, garden, fence. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · wash, wool, blanket. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · chocolate, cake. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "bake a chocolate cake",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9038987563841571
+              ],
+              [
+                3,
+                0.4646896181197122
+              ],
+              [
+                2,
+                0.25081154902302893
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a garden fence",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7777810306901783
+              ],
+              [
+                3,
+                0.6003399275736431
+              ],
+              [
+                1,
+                0.37553194303519566
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "wash a wool blanket",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.9312854512031038
+              ],
+              [
+                2,
+                0.5280287414619613
+              ],
+              [
+                1,
+                0.4176433403090697
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "decorate a chocolate cake",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8006214589106722
+              ],
+              [
+                3,
+                0.44000916910919496
+              ],
+              [
+                2,
+                0.3913243451691405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "paint a garden fence",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8172312526177226
+              ],
+              [
+                3,
+                0.5933320930132983
+              ],
+              [
+                1,
+                0.39227923186708147
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fold a wool blanket",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.8483764788363884
+              ],
+              [
+                1,
+                0.4556119427011167
+              ],
+              [
+                2,
+                0.45445839295178136
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "wash a wool scarf",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.7863132950847265
+              ],
+              [
+                2,
+                0.5738662387725073
+              ],
+              [
+                1,
+                0.5282750187505953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a garden shed",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8225844935673643
+              ],
+              [
+                3,
+                0.543020255509324
+              ],
+              [
+                1,
+                0.2573837868804991
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "bake a chocolate cookie",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7857606214256375
+              ],
+              [
+                3,
+                0.4668036738433783
+              ],
+              [
+                2,
+                0.2928629685778348
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "bake a chocolate cake",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.9038987563841571
+              ],
+              [
+                3,
+                0.4646896181197122
+              ],
+              [
+                2,
+                0.25081154902302893
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "fix a garden fence",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7777810306901783
+              ],
+              [
+                3,
+                0.6003399275736431
+              ],
+              [
+                1,
+                0.37553194303519566
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "wash a wool blanket",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.9312854512031038
+              ],
+              [
+                2,
+                0.5280287414619613
+              ],
+              [
+                1,
+                0.4176433403090697
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "decorate a chocolate cake",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.8006214589106722
+              ],
+              [
+                3,
+                0.44000916910919496
+              ],
+              [
+                2,
+                0.3913243451691405
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "paint a garden fence",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8172312526177226
+              ],
+              [
+                3,
+                0.5933320930132983
+              ],
+              [
+                1,
+                0.39227923186708147
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "fold a wool blanket",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.8483764788363884
+              ],
+              [
+                1,
+                0.4556119427011167
+              ],
+              [
+                2,
+                0.45445839295178136
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          },
+          {
+            "query": "wash a wool scarf",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.7863132950847265
+              ],
+              [
+                2,
+                0.5738662387725073
+              ],
+              [
+                1,
+                0.5282750187505953
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair a garden shed",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.8225844935673643
+              ],
+              [
+                3,
+                0.543020255509324
+              ],
+              [
+                1,
+                0.2573837868804991
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "bake a chocolate cookie",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7857606214256375
+              ],
+              [
+                3,
+                0.4668036738433783
+              ],
+              [
+                2,
+                0.2928629685778348
+              ]
+            ],
+            "rc": 0,
+            "status": "unsupported",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

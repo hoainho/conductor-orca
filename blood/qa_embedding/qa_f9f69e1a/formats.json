@@ -1,0 +1,1577 @@
+{
+  "binary": "f9f69e1a8d17fc1e232ba52fa1580c9772f72f79b841d51f9c9cba619084b73e",
+  "groups": {
+    "format": {
+      "tasks": [
+        "Repair a broken telescope",
+        "Paint a garden gate"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · paint, garden, gate. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · repair, broken, telescope. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\r\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "# Repair a broken telescope\n\nInspect the glass.\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "## Repair a broken telescope\r\n\r\nDUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken\ntelescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "task: Repair a broken telescope\nnotes: DUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "{\"task\":\"Repair a broken telescope\"}\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": null,
+            "spec": "# Do not repair a broken telescope\n\nDetails.",
+            "raw": [
+              [
+                1,
+                0.6237375862639127
+              ],
+              [
+                2,
+                0.29621820345834704
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": null,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.7195370551675185
+              ],
+              [
+                2,
+                0.2970927841709037
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n\nDo not repair a broken telescope.",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n# Paint a garden gate\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "task: [\n# Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "notes: Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Find a library",
+            "want": null,
+            "spec": "# Find a library\n\nRepair a broken telescope",
+            "raw": [
+              [
+                2,
+                0.3572734012454314
+              ],
+              [
+                1,
+                0.3170925885767977
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\r\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "# Repair a broken telescope\n\nInspect the glass.\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "## Repair a broken telescope\r\n\r\nDUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken\ntelescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "task: Repair a broken telescope\nnotes: DUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "{\"task\":\"Repair a broken telescope\"}\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": null,
+            "spec": "# Do not repair a broken telescope\n\nDetails.",
+            "raw": [
+              [
+                1,
+                0.6237375862639127
+              ],
+              [
+                2,
+                0.29621820345834704
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": null,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.7195370551675185
+              ],
+              [
+                2,
+                0.2970927841709037
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n\nDo not repair a broken telescope.",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n# Paint a garden gate\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "task: [\n# Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "notes: Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Find a library",
+            "want": null,
+            "spec": "# Find a library\n\nRepair a broken telescope",
+            "raw": [
+              [
+                2,
+                0.3572734012454314
+              ],
+              [
+                1,
+                0.3170925885767977
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · repair, broken, telescope. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · paint, garden, gate. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\r\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "# Repair a broken telescope\n\nInspect the glass.\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "## Repair a broken telescope\r\n\r\nDUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken\ntelescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "task: Repair a broken telescope\nnotes: DUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "{\"task\":\"Repair a broken telescope\"}\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": null,
+            "spec": "# Do not repair a broken telescope\n\nDetails.",
+            "raw": [
+              [
+                1,
+                0.6237375862639127
+              ],
+              [
+                2,
+                0.29621820345834704
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": null,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.7195370551675185
+              ],
+              [
+                2,
+                0.2970927841709037
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n\nDo not repair a broken telescope.",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n# Paint a garden gate\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "task: [\n# Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "notes: Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Find a library",
+            "want": null,
+            "spec": "# Find a library\n\nRepair a broken telescope",
+            "raw": [
+              [
+                2,
+                0.3572734012454314
+              ],
+              [
+                1,
+                0.3170925885767977
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken telescope\r\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "# Repair a broken telescope\n\nInspect the glass.\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "## Repair a broken telescope\r\n\r\nDUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "Repair a broken\ntelescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "task: Repair a broken telescope\nnotes: DUMMY_EXCLUDED_COBALT_7904",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": 1,
+            "spec": "{\"task\":\"Repair a broken telescope\"}\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": null,
+            "spec": "# Do not repair a broken telescope\n\nDetails.",
+            "raw": [
+              [
+                1,
+                0.6237375862639127
+              ],
+              [
+                2,
+                0.29621820345834704
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": null,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.7195370551675185
+              ],
+              [
+                2,
+                0.2970927841709037
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n\nDo not repair a broken telescope.",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "# Repair a broken telescope\n# Paint a garden gate\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "task: [\n# Repair a broken telescope",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Repair a broken telescope",
+            "want": null,
+            "spec": "notes: Repair a broken telescope\n",
+            "raw": [
+              [
+                1,
+                0.8680485337826905
+              ],
+              [
+                2,
+                0.4285469325193708
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Find a library",
+            "want": null,
+            "spec": "# Find a library\n\nRepair a broken telescope",
+            "raw": [
+              [
+                2,
+                0.3572734012454314
+              ],
+              [
+                1,
+                0.3170925885767977
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "condition": {
+      "tasks": [
+        "Repair a broken telescope without glue",
+        "Do not repair a broken telescope"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, repair, broken, telescope, glue. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, repair, broken, telescope. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": 2,
+            "spec": "# Do not repair a broken telescope\n",
+            "raw": [
+              [
+                2,
+                0.8931587040596343
+              ],
+              [
+                1,
+                0.8297025197913905
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Repair a broken telescope with glue",
+            "want": null,
+            "spec": "# Repair a broken telescope with glue\n",
+            "raw": [
+              [
+                1,
+                0.586068802474925
+              ],
+              [
+                2,
+                0.4793388252967936
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": 2,
+            "spec": "# Do not repair a broken telescope\n",
+            "raw": [
+              [
+                2,
+                0.8931587040596343
+              ],
+              [
+                1,
+                0.8297025197913905
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Repair a broken telescope with glue",
+            "want": null,
+            "spec": "# Repair a broken telescope with glue\n",
+            "raw": [
+              [
+                1,
+                0.586068802474925
+              ],
+              [
+                2,
+                0.4793388252967936
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, repair, broken, telescope, glue. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, repair, broken, telescope. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": 2,
+            "spec": "# Do not repair a broken telescope\n",
+            "raw": [
+              [
+                2,
+                0.8931587040596343
+              ],
+              [
+                1,
+                0.8297025197913905
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Repair a broken telescope with glue",
+            "want": null,
+            "spec": "# Repair a broken telescope with glue\n",
+            "raw": [
+              [
+                1,
+                0.586068802474925
+              ],
+              [
+                2,
+                0.4793388252967936
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Repair a broken telescope without glue",
+            "want": 1,
+            "spec": "## Repair a broken telescope without glue\n",
+            "raw": [
+              [
+                1,
+                0.728347199565689
+              ],
+              [
+                2,
+                0.643845768479721
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Do not repair a broken telescope",
+            "want": 2,
+            "spec": "# Do not repair a broken telescope\n",
+            "raw": [
+              [
+                2,
+                0.8931587040596343
+              ],
+              [
+                1,
+                0.8297025197913905
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "Repair a broken telescope with glue",
+            "want": null,
+            "spec": "# Repair a broken telescope with glue\n",
+            "raw": [
+              [
+                1,
+                0.586068802474925
+              ],
+              [
+                2,
+                0.4793388252967936
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

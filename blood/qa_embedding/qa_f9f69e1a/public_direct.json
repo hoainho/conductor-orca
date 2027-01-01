@@ -1,0 +1,1599 @@
+{
+  "binary": "f9f69e1a8d17fc1e232ba52fa1580c9772f72f79b841d51f9c9cba619084b73e",
+  "groups": {
+    "0": {
+      "tasks": [
+        "Hoàn tiền giao dịch",
+        "Khôi phục bản sao lưu"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Chủ đề v2 (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+          "1": "Chủ đề v2 (EN) · refund, transaction. Công việc đã được chấp nhận."
+        },
+        "before": [
+          {
+            "query": "hoàn phí",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6923578164596208
+              ],
+              [
+                2,
+                0.3981157753845266
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "phục hồi dữ liệu",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5576208249279293
+              ],
+              [
+                2,
+                0.48728351874100184
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "hoàn phí",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6923578164596208
+              ],
+              [
+                2,
+                0.3981157753845266
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "phục hồi dữ liệu",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5576208249279293
+              ],
+              [
+                2,
+                0.48728351874100184
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Chủ đề v2 (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+          "1": "Chủ đề v2 (EN) · refund, transaction. Công việc đã được chấp nhận."
+        },
+        "before": [
+          {
+            "query": "hoàn phí",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6923578164596208
+              ],
+              [
+                2,
+                0.3981157753845266
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "phục hồi dữ liệu",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5576208249279293
+              ],
+              [
+                2,
+                0.48728351874100184
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "hoàn phí",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6923578164596208
+              ],
+              [
+                2,
+                0.3981157753845266
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "phục hồi dữ liệu",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5576208249279293
+              ],
+              [
+                2,
+                0.48728351874100184
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "1": {
+      "tasks": [
+        "Diagnose noisy refrigerator fan",
+        "Book a train for vacation",
+        "Check water purity"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · book, train, vacation. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · check, water, purity. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · diagnose, noisy, refrigerator, fan. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "appliance repair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39387509734425197
+              ],
+              [
+                3,
+                0.35951941277859545
+              ],
+              [
+                1,
+                0.2836472014662976
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "rail travel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6122275920896342
+              ],
+              [
+                3,
+                0.44289209031350874
+              ],
+              [
+                1,
+                0.24120531969200298
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "drinking quality",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6420329681115569
+              ],
+              [
+                1,
+                0.38644552414904754
+              ],
+              [
+                2,
+                0.2731290915835487
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          }
+        ],
+        "after": [
+          {
+            "query": "appliance repair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39387509734425197
+              ],
+              [
+                3,
+                0.35951941277859545
+              ],
+              [
+                1,
+                0.2836472014662976
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "rail travel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6122275920896342
+              ],
+              [
+                3,
+                0.44289209031350874
+              ],
+              [
+                1,
+                0.24120531969200298
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "drinking quality",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6420329681115569
+              ],
+              [
+                1,
+                0.38644552414904754
+              ],
+              [
+                2,
+                0.2731290915835487
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · book, train, vacation. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · diagnose, noisy, refrigerator, fan. Task outcome. The implement task was accepted.",
+          "3": "Keywords v2 · check, water, purity. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "appliance repair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39387509734425197
+              ],
+              [
+                3,
+                0.35951941277859545
+              ],
+              [
+                1,
+                0.2836472014662976
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "rail travel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6122275920896342
+              ],
+              [
+                3,
+                0.44289209031350874
+              ],
+              [
+                1,
+                0.24120531969200298
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "drinking quality",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6420329681115569
+              ],
+              [
+                1,
+                0.38644552414904754
+              ],
+              [
+                2,
+                0.2731290915835487
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          }
+        ],
+        "after": [
+          {
+            "query": "appliance repair",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.39387509734425197
+              ],
+              [
+                3,
+                0.35951941277859545
+              ],
+              [
+                1,
+                0.2836472014662976
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "rail travel",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6122275920896342
+              ],
+              [
+                3,
+                0.44289209031350874
+              ],
+              [
+                1,
+                0.24120531969200298
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "drinking quality",
+            "want": 3,
+            "spec": null,
+            "raw": [
+              [
+                3,
+                0.6420329681115569
+              ],
+              [
+                1,
+                0.38644552414904754
+              ],
+              [
+                2,
+                0.2731290915835487
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 3,
+            "direct": 3,
+            "pack": 3
+          }
+        ]
+      }
+    },
+    "2": {
+      "tasks": [
+        "Repair cracked pottery"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4320162176128547
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "ocean navigation",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4385816465562026
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4320162176128547
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "ocean navigation",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4385816465562026
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4320162176128547
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "ocean navigation",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4385816465562026
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4320162176128547
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "ocean navigation",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.4385816465562026
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "3": {
+      "tasks": [
+        "Private passphrase marigold velvet",
+        "Repair cracked pottery"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted.",
+          "1": "Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.4320162176128547
+              ],
+              [
+                1,
+                0.02580359464039328
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair cracked pottery",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.952830730390953
+              ],
+              [
+                1,
+                0.1616181152278292
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "accepted task",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5956494824278128
+              ],
+              [
+                2,
+                0.1735928917965368
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.4320162176128547
+              ],
+              [
+                1,
+                0.02580359464039328
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair cracked pottery",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.952830730390953
+              ],
+              [
+                1,
+                0.1616181152278292
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "accepted task",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5956494824278128
+              ],
+              [
+                2,
+                0.1735928917965368
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · repair, crack, pottery. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.4320162176128547
+              ],
+              [
+                1,
+                0.02580359464039328
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair cracked pottery",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.952830730390953
+              ],
+              [
+                1,
+                0.1616181152278292
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "accepted task",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5956494824278128
+              ],
+              [
+                2,
+                0.1735928917965368
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "marigold velvet",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.4320162176128547
+              ],
+              [
+                1,
+                0.02580359464039328
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "repair cracked pottery",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.952830730390953
+              ],
+              [
+                1,
+                0.1616181152278292
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "accepted task",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.5956494824278128
+              ],
+              [
+                2,
+                0.1735928917965368
+              ]
+            ],
+            "rc": 0,
+            "status": "ambiguous",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    },
+    "4": {
+      "tasks": [
+        "Organize a large summer exhibition for local artists without sculpture",
+        "Organize a large summer exhibition for local artists without photography"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, sculpture. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, organize, large, summer, local, artist, photography. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6667915499590387
+              ],
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ],
+              [
+                2,
+                0.6002017064052105
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6667915499590387
+              ],
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ],
+              [
+                2,
+                0.6002017064052105
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "2": "Keywords v2 · not, organize, large, summer, local, artist, photography. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, sculpture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6667915499590387
+              ],
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ],
+              [
+                2,
+                0.6002017064052105
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.6667915499590387
+              ],
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ],
+              [
+                2,
+                0.6002017064052105
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "5": {
+      "tasks": [
+        "Organize a large summer exhibition for local artists without photography"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, photography. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6667915499590387
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "summer without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.643139990831117
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6667915499590387
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "summer without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.643139990831117
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, photography. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6667915499590387
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "summer without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.643139990831117
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6667915499590387
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "summer without photography",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.643139990831117
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "6": {
+      "tasks": [
+        "Organize a large summer exhibition for local artists without sculpture"
+      ],
+      "forward": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, sculpture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, large, summer, local, artist, sculpture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": null,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6499275003732103
+              ]
+            ],
+            "rc": 0,
+            "status": "no_informative_match",
+            "cli": null,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.6742401192862983
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    },
+    "7": {
+      "tasks": [
+        "Organize a summer exhibition without sculpture",
+        "Organize a summer exhibition without photography"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · not, organize, summer, exhibition, photography. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · not, organize, summer, exhibition, sculpture. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7759385607728196
+              ],
+              [
+                1,
+                0.7588321823854413
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7852020957405741
+              ],
+              [
+                2,
+                0.6967510232665276
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7759385607728196
+              ],
+              [
+                1,
+                0.7588321823854413
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7852020957405741
+              ],
+              [
+                2,
+                0.6967510232665276
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · not, organize, summer, exhibition, sculpture. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · not, organize, summer, exhibition, photography. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7759385607728196
+              ],
+              [
+                1,
+                0.7588321823854413
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7852020957405741
+              ],
+              [
+                2,
+                0.6967510232665276
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ],
+        "after": [
+          {
+            "query": "summer exhibition without photography",
+            "want": 2,
+            "spec": null,
+            "raw": [
+              [
+                2,
+                0.7759385607728196
+              ],
+              [
+                1,
+                0.7588321823854413
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 2,
+            "direct": 2,
+            "pack": 2
+          },
+          {
+            "query": "summer exhibition without sculpture",
+            "want": 1,
+            "spec": null,
+            "raw": [
+              [
+                1,
+                0.7852020957405741
+              ],
+              [
+                2,
+                0.6967510232665276
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          }
+        ]
+      }
+    }
+  }
+}

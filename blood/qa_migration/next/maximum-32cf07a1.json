@@ -1,0 +1,1782 @@
+{
+  "cases": {
+    "v9": {
+      "after_retry": {
+        "active_rows": 8241,
+        "chunk_ids": 8241,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 52,
+        "distinct_paths": 8241,
+        "document_ids": 8241,
+        "duplicates": 0,
+        "eligible": 8241,
+        "mapping_ids": 8241,
+        "minimum_cosine": 0.9999999748645542,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 52,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 52,
+        "sorted_mappings_sha256": "8e1be59873a8652e9c22e2856e53bf21ff1bf7aa75b84d7ea7ec981b6849b0c0",
+        "sorted_values_sha256": "e8e0ec7b5de52e43c5d70e9df59069a71f9d2deb1543fa859bc96963dece73b4",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 51,
+          "8190": 1
+        },
+        "zero_padding_verified": true
+      },
+      "after_return": {
+        "active_rows": 8241,
+        "chunk_ids": 8241,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 52,
+        "distinct_paths": 8241,
+        "document_ids": 8241,
+        "duplicates": 0,
+        "eligible": 8241,
+        "mapping_ids": 8241,
+        "minimum_cosine": 0.9999999748645542,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 52,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 52,
+        "sorted_mappings_sha256": "8e1be59873a8652e9c22e2856e53bf21ff1bf7aa75b84d7ea7ec981b6849b0c0",
+        "sorted_values_sha256": "e8e0ec7b5de52e43c5d70e9df59069a71f9d2deb1543fa859bc96963dece73b4",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 51,
+          "8190": 1
+        },
+        "zero_padding_verified": true
+      },
+      "append_once_count": 8191,
+      "backup_links": 7,
+      "during_command": [
+        {
+          "chunks": 0,
+          "documents": 0,
+          "embedded": 0,
+          "free": 30188339200,
+          "local": 0,
+          "mappings": 0,
+          "paths": 0,
+          "pg_bytes": 9272343,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 0,
+          "sec": 15.034,
+          "vector_blobs": 0
+        },
+        {
+          "chunks": 0,
+          "documents": 0,
+          "embedded": 0,
+          "free": 29909880832,
+          "local": 0,
+          "mappings": 0,
+          "paths": 0,
+          "pg_bytes": 9272343,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 0,
+          "sec": 30.077,
+          "vector_blobs": 0
+        },
+        {
+          "chunks": 47,
+          "documents": 47,
+          "embedded": 47,
+          "free": 29746663424,
+          "local": 47,
+          "mappings": 47,
+          "paths": 47,
+          "pg_bytes": 9829399,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 47,
+          "sec": 45.112,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 29520609280,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11394071,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 60.151,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 29020213248,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11394071,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 75.198,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 28811288576,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11394071,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 90.243,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 512,
+          "documents": 512,
+          "embedded": 512,
+          "free": 29030043648,
+          "local": 512,
+          "mappings": 512,
+          "paths": 512,
+          "pg_bytes": 11394071,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 512,
+          "sec": 105.294,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 955,
+          "documents": 955,
+          "embedded": 955,
+          "free": 28640530432,
+          "local": 955,
+          "mappings": 955,
+          "paths": 955,
+          "pg_bytes": 12614679,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 955,
+          "sec": 120.34,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1024,
+          "documents": 1024,
+          "embedded": 1024,
+          "free": 28634267648,
+          "local": 1024,
+          "mappings": 1024,
+          "paths": 1024,
+          "pg_bytes": 12729367,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1024,
+          "sec": 135.385,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1024,
+          "documents": 1024,
+          "embedded": 1024,
+          "free": 28079370240,
+          "local": 1024,
+          "mappings": 1024,
+          "paths": 1024,
+          "pg_bytes": 12729367,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1024,
+          "sec": 150.439,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1024,
+          "documents": 1024,
+          "embedded": 1024,
+          "free": 27892158464,
+          "local": 1024,
+          "mappings": 1024,
+          "paths": 1024,
+          "pg_bytes": 12729367,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1024,
+          "sec": 165.478,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1162,
+          "documents": 1162,
+          "embedded": 1162,
+          "free": 27165749248,
+          "local": 1162,
+          "mappings": 1162,
+          "paths": 1162,
+          "pg_bytes": 13425687,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1162,
+          "sec": 180.521,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1536,
+          "documents": 1536,
+          "embedded": 1536,
+          "free": 26660175872,
+          "local": 1536,
+          "mappings": 1536,
+          "paths": 1536,
+          "pg_bytes": 14482455,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1536,
+          "sec": 195.573,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1536,
+          "documents": 1536,
+          "embedded": 1536,
+          "free": 26282430464,
+          "local": 1536,
+          "mappings": 1536,
+          "paths": 1536,
+          "pg_bytes": 14482455,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1536,
+          "sec": 210.616,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1536,
+          "documents": 1536,
+          "embedded": 1536,
+          "free": 26063970304,
+          "local": 1536,
+          "mappings": 1536,
+          "paths": 1536,
+          "pg_bytes": 14482455,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1536,
+          "sec": 225.66,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 1536,
+          "documents": 1536,
+          "embedded": 1536,
+          "free": 26146734080,
+          "local": 1536,
+          "mappings": 1536,
+          "paths": 1536,
+          "pg_bytes": 14875671,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 1536,
+          "sec": 240.701,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2024,
+          "documents": 2024,
+          "embedded": 2024,
+          "free": 26121670656,
+          "local": 2024,
+          "mappings": 2024,
+          "paths": 2024,
+          "pg_bytes": 15957015,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2024,
+          "sec": 255.743,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2048,
+          "documents": 2048,
+          "embedded": 2048,
+          "free": 25896341504,
+          "local": 2048,
+          "mappings": 2048,
+          "paths": 2048,
+          "pg_bytes": 16014359,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2048,
+          "sec": 271.216,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2048,
+          "documents": 2048,
+          "embedded": 2048,
+          "free": 25892487168,
+          "local": 2048,
+          "mappings": 2048,
+          "paths": 2048,
+          "pg_bytes": 16014359,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2048,
+          "sec": 286.332,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2048,
+          "documents": 2048,
+          "embedded": 2048,
+          "free": 25352933376,
+          "local": 2048,
+          "mappings": 2048,
+          "paths": 2048,
+          "pg_bytes": 16333847,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2048,
+          "sec": 301.388,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2245,
+          "documents": 2245,
+          "embedded": 2245,
+          "free": 25055621120,
+          "local": 2245,
+          "mappings": 2245,
+          "paths": 2245,
+          "pg_bytes": 16997399,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2245,
+          "sec": 316.438,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2560,
+          "documents": 2560,
+          "embedded": 2560,
+          "free": 24870785024,
+          "local": 2560,
+          "mappings": 2560,
+          "paths": 2560,
+          "pg_bytes": 17718295,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2560,
+          "sec": 331.511,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2560,
+          "documents": 2560,
+          "embedded": 2560,
+          "free": 24385368064,
+          "local": 2560,
+          "mappings": 2560,
+          "paths": 2560,
+          "pg_bytes": 17718295,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2560,
+          "sec": 346.564,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2560,
+          "documents": 2560,
+          "embedded": 2560,
+          "free": 24040435712,
+          "local": 2560,
+          "mappings": 2560,
+          "paths": 2560,
+          "pg_bytes": 17669143,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2560,
+          "sec": 361.619,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2560,
+          "documents": 2560,
+          "embedded": 2560,
+          "free": 23925190656,
+          "local": 2560,
+          "mappings": 2560,
+          "paths": 2560,
+          "pg_bytes": 17988631,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2560,
+          "sec": 376.685,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 2754,
+          "documents": 2754,
+          "embedded": 2754,
+          "free": 23579840512,
+          "local": 2758,
+          "mappings": 2754,
+          "paths": 2754,
+          "pg_bytes": 18947095,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 2754,
+          "sec": 391.91,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3072,
+          "documents": 3072,
+          "embedded": 3072,
+          "free": 23231172608,
+          "local": 3072,
+          "mappings": 3072,
+          "paths": 3072,
+          "pg_bytes": 19651607,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3072,
+          "sec": 407.072,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3072,
+          "documents": 3072,
+          "embedded": 3072,
+          "free": 22981324800,
+          "local": 3072,
+          "mappings": 3072,
+          "paths": 3072,
+          "pg_bytes": 19692567,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3072,
+          "sec": 422.123,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3072,
+          "documents": 3072,
+          "embedded": 3072,
+          "free": 22861279232,
+          "local": 3072,
+          "mappings": 3072,
+          "paths": 3072,
+          "pg_bytes": 19692567,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3072,
+          "sec": 437.24,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3072,
+          "documents": 3072,
+          "embedded": 3072,
+          "free": 22829248512,
+          "local": 3072,
+          "mappings": 3072,
+          "paths": 3072,
+          "pg_bytes": 20274199,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3072,
+          "sec": 452.294,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3549,
+          "documents": 3549,
+          "embedded": 3549,
+          "free": 22798520320,
+          "local": 3549,
+          "mappings": 3549,
+          "paths": 3549,
+          "pg_bytes": 21527575,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3549,
+          "sec": 467.345,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3584,
+          "documents": 3584,
+          "embedded": 3584,
+          "free": 22778929152,
+          "local": 3584,
+          "mappings": 3584,
+          "paths": 3584,
+          "pg_bytes": 21773335,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3584,
+          "sec": 482.402,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3584,
+          "documents": 3584,
+          "embedded": 3584,
+          "free": 22748446720,
+          "local": 3584,
+          "mappings": 3584,
+          "paths": 3584,
+          "pg_bytes": 21953559,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3584,
+          "sec": 497.453,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 3684,
+          "documents": 3684,
+          "embedded": 3684,
+          "free": 22742544384,
+          "local": 3684,
+          "mappings": 3684,
+          "paths": 3684,
+          "pg_bytes": 22797335,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 3684,
+          "sec": 512.499,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 4096,
+          "documents": 4096,
+          "embedded": 4096,
+          "free": 22624595968,
+          "local": 4096,
+          "mappings": 4096,
+          "paths": 4096,
+          "pg_bytes": 23534615,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4096,
+          "sec": 527.552,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 4096,
+          "documents": 4096,
+          "embedded": 4096,
+          "free": 22368534528,
+          "local": 4096,
+          "mappings": 4096,
+          "paths": 4096,
+          "pg_bytes": 23985175,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4096,
+          "sec": 542.602,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 4096,
+          "documents": 4096,
+          "embedded": 4096,
+          "free": 22593003520,
+          "local": 4096,
+          "mappings": 4096,
+          "paths": 4096,
+          "pg_bytes": 24755223,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4096,
+          "sec": 557.652,
+          "vector_blobs": 38
+        },
+        {
+          "chunks": 4608,
+          "documents": 4608,
+          "embedded": 4608,
+          "free": 22520852480,
+          "local": 4608,
+          "mappings": 4608,
+          "paths": 4608,
+          "pg_bytes": 26090519,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4608,
+          "sec": 572.704,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 4608,
+          "documents": 4608,
+          "embedded": 4608,
+          "free": 22420377600,
+          "local": 4608,
+          "mappings": 4608,
+          "paths": 4608,
+          "pg_bytes": 26172439,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4608,
+          "sec": 587.757,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 4608,
+          "documents": 4608,
+          "embedded": 4608,
+          "free": 22273105920,
+          "local": 4608,
+          "mappings": 4608,
+          "paths": 4608,
+          "pg_bytes": 26926103,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 4608,
+          "sec": 602.803,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5115,
+          "documents": 5115,
+          "embedded": 5115,
+          "free": 22269829120,
+          "local": 5117,
+          "mappings": 5115,
+          "paths": 5115,
+          "pg_bytes": 28408855,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5115,
+          "sec": 617.903,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5120,
+          "documents": 5120,
+          "embedded": 5120,
+          "free": 22265761792,
+          "local": 5120,
+          "mappings": 5120,
+          "paths": 5120,
+          "pg_bytes": 28417047,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5120,
+          "sec": 632.956,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5120,
+          "documents": 5120,
+          "embedded": 5120,
+          "free": 22261313536,
+          "local": 5120,
+          "mappings": 5120,
+          "paths": 5120,
+          "pg_bytes": 29006871,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5120,
+          "sec": 648.009,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5287,
+          "documents": 5287,
+          "embedded": 5287,
+          "free": 22248427520,
+          "local": 5288,
+          "mappings": 5287,
+          "paths": 5287,
+          "pg_bytes": 30161943,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5287,
+          "sec": 663.078,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5632,
+          "documents": 5632,
+          "embedded": 5632,
+          "free": 22355238912,
+          "local": 5632,
+          "mappings": 5632,
+          "paths": 5632,
+          "pg_bytes": 31054871,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5632,
+          "sec": 678.133,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5632,
+          "documents": 5632,
+          "embedded": 5632,
+          "free": 22237929472,
+          "local": 5632,
+          "mappings": 5632,
+          "paths": 5632,
+          "pg_bytes": 31808535,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5632,
+          "sec": 693.186,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 5695,
+          "documents": 5695,
+          "embedded": 5695,
+          "free": 22211117056,
+          "local": 5696,
+          "mappings": 5695,
+          "paths": 5695,
+          "pg_bytes": 32824343,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 5695,
+          "sec": 708.254,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6144,
+          "documents": 6144,
+          "embedded": 6144,
+          "free": 22194704384,
+          "local": 6144,
+          "mappings": 6144,
+          "paths": 6144,
+          "pg_bytes": 34176023,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6144,
+          "sec": 723.31,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6144,
+          "documents": 6144,
+          "embedded": 6144,
+          "free": 21953388544,
+          "local": 6144,
+          "mappings": 6144,
+          "paths": 6144,
+          "pg_bytes": 34929687,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6144,
+          "sec": 738.367,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6144,
+          "documents": 6144,
+          "embedded": 6144,
+          "free": 21817438208,
+          "local": 6144,
+          "mappings": 6144,
+          "paths": 6144,
+          "pg_bytes": 35740695,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6144,
+          "sec": 753.426,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6656,
+          "documents": 6656,
+          "embedded": 6656,
+          "free": 21956796416,
+          "local": 6656,
+          "mappings": 6656,
+          "paths": 6656,
+          "pg_bytes": 36961303,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6656,
+          "sec": 768.504,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6656,
+          "documents": 6656,
+          "embedded": 6656,
+          "free": 21907152896,
+          "local": 6656,
+          "mappings": 6656,
+          "paths": 6656,
+          "pg_bytes": 37321751,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6656,
+          "sec": 783.567,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6656,
+          "documents": 6656,
+          "embedded": 6656,
+          "free": 22207610880,
+          "local": 6656,
+          "mappings": 6656,
+          "paths": 6656,
+          "pg_bytes": 38009879,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6656,
+          "sec": 798.622,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 6656,
+          "documents": 6656,
+          "embedded": 6656,
+          "free": 22090833920,
+          "local": 6656,
+          "mappings": 6656,
+          "paths": 6656,
+          "pg_bytes": 38763543,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 6656,
+          "sec": 813.687,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7168,
+          "documents": 7168,
+          "embedded": 7168,
+          "free": 21947871232,
+          "local": 7168,
+          "mappings": 7168,
+          "paths": 7168,
+          "pg_bytes": 39803927,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7168,
+          "sec": 828.758,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7168,
+          "documents": 7168,
+          "embedded": 7168,
+          "free": 21830909952,
+          "local": 7168,
+          "mappings": 7168,
+          "paths": 7168,
+          "pg_bytes": 40475671,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7168,
+          "sec": 843.822,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7168,
+          "documents": 7168,
+          "embedded": 7168,
+          "free": 21815267328,
+          "local": 7168,
+          "mappings": 7168,
+          "paths": 7168,
+          "pg_bytes": 41073687,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7168,
+          "sec": 858.92,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7228,
+          "documents": 7228,
+          "embedded": 7228,
+          "free": 21598474240,
+          "local": 7230,
+          "mappings": 7228,
+          "paths": 7228,
+          "pg_bytes": 41851927,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7228,
+          "sec": 874.002,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7680,
+          "documents": 7680,
+          "embedded": 7680,
+          "free": 21573509120,
+          "local": 7680,
+          "mappings": 7680,
+          "paths": 7680,
+          "pg_bytes": 42884119,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7680,
+          "sec": 889.067,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7680,
+          "documents": 7680,
+          "embedded": 7680,
+          "free": 21455216640,
+          "local": 7680,
+          "mappings": 7680,
+          "paths": 7680,
+          "pg_bytes": 43392023,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7680,
+          "sec": 904.13,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 7680,
+          "documents": 7680,
+          "embedded": 7680,
+          "free": 21426458624,
+          "local": 7680,
+          "mappings": 7680,
+          "paths": 7680,
+          "pg_bytes": 44080151,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 7680,
+          "sec": 919.192,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 8034,
+          "documents": 8034,
+          "embedded": 8034,
+          "free": 21200687104,
+          "local": 8036,
+          "mappings": 8034,
+          "paths": 8034,
+          "pg_bytes": 45161495,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 8034,
+          "sec": 934.279,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 8192,
+          "documents": 8192,
+          "embedded": 8192,
+          "free": 21011304448,
+          "local": 8192,
+          "mappings": 8192,
+          "paths": 8192,
+          "pg_bytes": 45841431,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 8192,
+          "sec": 949.351,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 8192,
+          "documents": 8192,
+          "embedded": 8192,
+          "free": 21001101312,
+          "local": 8192,
+          "mappings": 8192,
+          "paths": 8192,
+          "pg_bytes": 46504983,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 8192,
+          "sec": 964.454,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 8192,
+          "documents": 8192,
+          "embedded": 8192,
+          "free": 21089640448,
+          "local": 8192,
+          "mappings": 8192,
+          "paths": 8192,
+          "pg_bytes": 47053847,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 8192,
+          "sec": 979.548,
+          "vector_blobs": 39
+        },
+        {
+          "chunks": 8192,
+          "documents": 8192,
+          "embedded": 8192,
+          "free": 20987969536,
+          "local": 8192,
+          "mappings": 8192,
+          "paths": 8192,
+          "pg_bytes": 47701015,
+          "queue": {
+            "embedding_queue_depth": 0,
+            "pg_status": "healthy",
+            "queue_depth": 0,
+            "queue_pending": 0
+          },
+          "rows": 8192,
+          "sec": 994.625,
+          "vector_blobs": 39
+        }
+      ],
+      "eligible": 8241,
+      "exact_rollback": true,
+      "final_hash": "8c12d00c11f7d73affde2462605601cd920b0992016175d5c9cb5bfa0ddbf307",
+      "final_queue": {
+        "embedding_queue_depth": 0,
+        "pg_status": "healthy",
+        "queue_depth": 0,
+        "queue_pending": 0
+      },
+      "foreground": {
+        "command": "install --upgrade-from",
+        "deferred": 0,
+        "eligible": 8241,
+        "embedded": 8241,
+        "error": null,
+        "failed": 0,
+        "indexed": 8241,
+        "local_vectors": 8241,
+        "new_documents": 8241,
+        "new_vectors": 8241,
+        "pending": 0,
+        "pending_task_records": 1,
+        "rc": 0,
+        "recall_status": "not_requested",
+        "rss_bytes": 110018560,
+        "sec": 1001.207,
+        "server_check": "vsearch",
+        "server_embedded": 8241,
+        "verdict": "installed"
+      },
+      "initial_bytes": 3530240,
+      "initial_hash": "8c12d00c11f7d73affde2462605601cd920b0992016175d5c9cb5bfa0ddbf307",
+      "legacy_rows_without_memory_summary": 2,
+      "native_launcher_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+      "no_manual_continuation": true,
+      "numeric_progress": {
+        "deferred": 0,
+        "discovered": 8244,
+        "eligible": 8241,
+        "embedded": 8241,
+        "excluded": 3,
+        "failed": 0,
+        "indexed": 8241,
+        "local_vectors": 8241,
+        "new_documents": 8241,
+        "new_vectors": 8241,
+        "pending": 0,
+        "pending_task_records": 1,
+        "server_embedded": 8241
+      },
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "operations": [
+        {
+          "command": "plan --upgrade-from",
+          "eligible": 8241,
+          "embedded": 0,
+          "error": null,
+          "failed": 0,
+          "indexed": 0,
+          "local_vectors": 0,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 8241,
+          "pending_task_records": 1,
+          "rc": 0,
+          "rss_bytes": 44318720,
+          "sec": 0.655,
+          "server_check": "unverified",
+          "server_embedded": null,
+          "verdict": "planned"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 8241,
+          "embedded": 8241,
+          "error": null,
+          "failed": 0,
+          "indexed": 8241,
+          "local_vectors": 8241,
+          "new_documents": 8241,
+          "new_vectors": 8241,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 110018560,
+          "sec": 1001.207,
+          "server_check": "vsearch",
+          "server_embedded": 8241,
+          "verdict": "installed"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 8241,
+          "embedded": 8241,
+          "error": null,
+          "failed": 0,
+          "indexed": 8241,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 61915136,
+          "sec": 61.801,
+          "server_check": "vsearch",
+          "server_embedded": 8241,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 60669952,
+          "sec": 61.919,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --recall pending task",
+          "eligible": 8241,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 49430528,
+          "sec": 0.826,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall records accepted",
+          "eligible": 8241,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "ambiguous",
+          "rss_bytes": 49692672,
+          "sec": 0.785,
+          "selected_verified": false,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall failed task",
+          "eligible": 8241,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 49446912,
+          "sec": 0.778,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "plan --recall abandoned task",
+          "eligible": 8241,
+          "embedded": null,
+          "error": null,
+          "failed": null,
+          "indexed": null,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": null,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "matched",
+          "rss_bytes": 49741824,
+          "sec": 0.787,
+          "selected_verified": true,
+          "server_check": "selected_only",
+          "server_embedded": null,
+          "verdict": "ready"
+        },
+        {
+          "command": "install --upgrade-from",
+          "deferred": 0,
+          "eligible": 8241,
+          "embedded": 8241,
+          "error": null,
+          "failed": 0,
+          "indexed": 8241,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 66584576,
+          "sec": 54.849,
+          "server_check": "vsearch",
+          "server_embedded": 8241,
+          "verdict": "unchanged"
+        },
+        {
+          "command": "plan --status",
+          "deferred": 0,
+          "eligible": 8241,
+          "embedded": 8241,
+          "error": null,
+          "failed": 0,
+          "indexed": 8241,
+          "local_vectors": 8241,
+          "new_documents": 0,
+          "new_vectors": 0,
+          "pending": 0,
+          "pending_task_records": 1,
+          "rc": 0,
+          "recall_status": "not_requested",
+          "rss_bytes": 61505536,
+          "sec": 56.22,
+          "server_check": "vsearch",
+          "server_embedded": 8241,
+          "verdict": "ready"
+        },
+        {
+          "command": "verify ",
+          "error": null,
+          "failures": [],
+          "rc": 0,
+          "rss_bytes": 68059136,
+          "sec": 59.685,
+          "verdict": "pass"
+        },
+        {
+          "command": "plan --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 12025856,
+          "sec": 0.269,
+          "verdict": "planned",
+          "warnings": []
+        },
+        {
+          "command": "install --rollback-to",
+          "error": null,
+          "rc": 0,
+          "rss_bytes": 12075008,
+          "sec": 0.343,
+          "verdict": "rolled_back",
+          "warnings": []
+        }
+      ],
+      "origin_present": false,
+      "over_append": {
+        "error": "ledger-append: Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate.\n",
+        "rc": 2,
+        "unchanged": true
+      },
+      "preserved_bytes": 3530240,
+      "provider": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+      "receipts": [
+        {
+          "actual_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "bytes": 535905,
+          "expected_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "file_markers": 5,
+          "parts": 8249,
+          "vectors": 8241,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "bytes": 535905,
+          "expected_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "file_markers": 5,
+          "parts": 8249,
+          "vectors": 8241,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "bytes": 535905,
+          "expected_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "file_markers": 5,
+          "parts": 8249,
+          "vectors": 8241,
+          "verified": true,
+          "witnesses": 1
+        },
+        {
+          "actual_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "bytes": 535905,
+          "expected_hash": "53634a101b33840ab5495703eed02f1fcca6e72ea0efa738c08a5e823e9b43a3",
+          "file_markers": 5,
+          "parts": 8249,
+          "vectors": 8241,
+          "verified": true,
+          "witnesses": 1
+        }
+      ],
+      "recorded_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+      "records": 8193,
+      "restart": {
+        "active_rows": 8241,
+        "chunk_ids": 8241,
+        "dimensions": [
+          512,
+          768
+        ],
+        "distinct_f32_values": 52,
+        "distinct_paths": 8241,
+        "document_ids": 8241,
+        "duplicates": 0,
+        "eligible": 8241,
+        "mapping_ids": 8241,
+        "minimum_cosine": 0.9999999748645542,
+        "missing_identities": 0,
+        "missing_local": 0,
+        "no_active_vector": 0,
+        "projections": 52,
+        "queue": {
+          "embedding_queue_depth": 0,
+          "pg_status": "healthy",
+          "queue_depth": 0,
+          "queue_pending": 0
+        },
+        "server_blob_ids": 52,
+        "sorted_mappings_sha256": "8e1be59873a8652e9c22e2856e53bf21ff1bf7aa75b84d7ea7ec981b6849b0c0",
+        "sorted_values_sha256": "e8e0ec7b5de52e43c5d70e9df59069a71f9d2deb1543fa859bc96963dece73b4",
+        "unexpected_or_wrong": 0,
+        "vector_use_histogram": {
+          "1": 51,
+          "8190": 1
+        },
+        "zero_padding_verified": true
+      },
+      "retired_native_verified": true,
+      "retry_server": {
+        "chunks": 8241,
+        "documents": 8241,
+        "embedded": 8241,
+        "local": 8241,
+        "mapping_sha256": "d6d40675dfd489af179ce5411cf4028d6c6ccb82fb3b2aa21231190fb75dc078",
+        "mappings": 8241,
+        "matched_paths_and_content": 8241,
+        "paths": 8241,
+        "pg_bytes": 55303191,
+        "rows": 8241,
+        "vector_blobs": 52
+      },
+      "server": {
+        "chunks": 8241,
+        "documents": 8241,
+        "embedded": 8241,
+        "local": 8241,
+        "mapping_sha256": "d6d40675dfd489af179ce5411cf4028d6c6ccb82fb3b2aa21231190fb75dc078",
+        "mappings": 8241,
+        "matched_paths_and_content": 8241,
+        "paths": 8241,
+        "pg_bytes": 53066775,
+        "rows": 8241,
+        "vector_blobs": 52
+      },
+      "stopped_before_rollback": true,
+      "umask": "0o77"
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "elapsed_s": 1319.93,
+  "free_end": 19723026432,
+  "free_start": 30436339712,
+  "parent": "1204f1a8867b04873090257f215105e8b8a716fb",
+  "phase": "maximum",
+  "pins": {
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "v9": "39f3e3b432c0abaca352bc638798f39101717fdb"
+  },
+  "release": {
+    "archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "base_commit": "32cf07a131a00e4d087d0f2dce284fbbb2ef9821",
+    "git_tree": "7507aef50f734c1d3c548a0404d295cb0e07b467",
+    "guide_sha256": "e8e4bc2a31c7cd175e9dc7205f7466e98380f22c4810acd5d6a0366d2b9555ba",
+    "installer_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb",
+    "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "release_record_sha256": "be6036e3dc05802281a60ce799db7b1eb06b228bafe0c25dc57dd583f575554b",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "result": "pass",
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "014501c776ffd0e1b8e7fc6092642965309928c83ad01d2ae184e48ec1ec9e3c",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true,
+  "verified": {
+    "bundle_archive_sha256": "f2b0a5b4e136ace71c6bc6878848e73f58f4a75d8ab137c5d4adfc7db5a819ea",
+    "bundle_entries": 321,
+    "bundle_manifest_sha256": "f38babbb6f5ad3abd372248b9e35a45a1c4a3d5f6dc8ec6f2a45db3ca766f4fb"
+  }
+}

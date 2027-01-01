@@ -1,0 +1,1151 @@
+{
+  "binary": "df885a5e7f314a351ed6b4273c9cea62c9ffce3397ce8b20b6a6e7ec8fc4032c",
+  "groups": {
+    "heading": {
+      "tasks": [
+        "Polish a marble statue",
+        "Wash a silk scarf"
+      ],
+      "forward": {
+        "stored": {
+          "2": "Keywords v2 · wash, silk, scarf. Task outcome. The implement task was accepted.",
+          "1": "Keywords v2 · polish, marble, statue. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nNotes: Use a dry cloth.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nTask: Polish a marble statue\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInstructions: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Wash a silk scarf\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nDo not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nNotes: Use a dry cloth.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Polish a marble statue\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInstructions: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Wash a silk scarf\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nDo not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nNotes: Use a dry cloth.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nTask: Polish a marble statue\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInstructions: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Wash a silk scarf\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nDo not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nNotes: Use a dry cloth.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Polish a marble statue\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInstructions: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Wash a silk scarf\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nDo not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      },
+      "reverse": {
+        "stored": {
+          "1": "Keywords v2 · polish, marble, statue. Task outcome. The implement task was accepted.",
+          "2": "Keywords v2 · wash, silk, scarf. Task outcome. The implement task was accepted."
+        },
+        "before": [
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nNotes: Use a dry cloth.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nTask: Polish a marble statue\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInstructions: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Wash a silk scarf\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nDo not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nNotes: Use a dry cloth.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Polish a marble statue\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInstructions: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Wash a silk scarf\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nDo not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          }
+        ],
+        "after": [
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nNotes: Use a dry cloth.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\n\nTask: Polish a marble statue\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInstructions: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Wash a silk scarf\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nDo not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\n\nTask: Do not polish a marble statue.\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nNotes: Use a dry cloth.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": 1,
+            "pack": 1
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": 1,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Polish a marble statue\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInstructions: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Wash a silk scarf\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nDo not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nInspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Inspect the surface carefully. Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          },
+          {
+            "query": "Polish a marble statue",
+            "want": null,
+            "spec": "# Polish a marble statue\r\n\r\nTask: Do not polish a marble statue.\r\n",
+            "raw": [
+              [
+                1,
+                0.7911773645239155
+              ],
+              [
+                2,
+                0.4926679451131859
+              ]
+            ],
+            "rc": 0,
+            "status": "matched",
+            "cli": 1,
+            "direct": null,
+            "pack": null
+          }
+        ]
+      }
+    }
+  }
+}

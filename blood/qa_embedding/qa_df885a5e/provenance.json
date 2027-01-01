@@ -1,0 +1,27 @@
+{
+  "commit": "8e660fea0b6f09681e87865a284100db5134c659",
+  "tree": "dcc2851513d249498c9e4e064b3e10390a8471f2",
+  "parent": "e6e4d903a5c27e203be458259bd7fffcc66789cf",
+  "base_ancestor": "32cf07a131a00e4d087d0f2dce284fbbb2ef9821",
+  "commits_since_base": 7,
+  "manifest_entries": 324,
+  "files_checked": 323,
+  "archive_payload": 323,
+  "release": {
+    "commit": "8e660fea0b6f09681e87865a284100db5134c659",
+    "compiler_archive_sha256": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+    "dependencies_sha256": {
+      "libpcre2-8.a": "37e295c6b047ed5b580783a2f9ada7158cfe88d15f583c2294c98bf85309c62d",
+      "libyaml.a": "8a4f5d5e1fb666837ef1913d12efcc8abcb858e11b34f437e641887413dabd7a",
+      "pcre2.h": "f8c5187bc3abd8e0478bf29e812355b3e3b2c6bfdaa4d7c4c044ac7ddac8636f",
+      "yaml.h": "d5393735cb0a7f3affe718f68906f382fa98697d902f19f28b36041f96715129"
+    },
+    "executable_sha256": "df885a5e7f314a351ed6b4273c9cea62c9ffce3397ce8b20b6a6e7ec8fc4032c",
+    "guide_sha256": "e8e4bc2a31c7cd175e9dc7205f7466e98380f22c4810acd5d6a0366d2b9555ba",
+    "profile": "conductor.main --offline --release",
+    "schema_version": 1,
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "tree": "dcc2851513d249498c9e4e064b3e10390a8471f2"
+  },
+  "fsck": "passed"
+}

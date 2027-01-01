@@ -81,6 +81,32 @@ def audit(build):
                 check(d["no_manual_continuation"] and d["receipts"][-1]["parts"]==8249 and
                       d["over_append"]["unchanged"] and d["final_hash"]==d["initial_hash"],"maximum")
             print(name,count,"mappings",d["after_return"]["distinct_f32_values"],"stored values")
+    if build=="fa0b47c9":
+        for name,pin,count in (("calibration","v9",513),("main-calibration","main",561),("interrupt","v9",513)):
+            r=result(name)
+            d=r["cases"][pin]
+            check(r["result"]=="pass" and r["service_stopped"] and d["exact_rollback"],name)
+            check(d["recorded_commit"]==PINS[pin]==d["historical_follow"]["pin"] and
+                  d["historical_follow"]["prefix_preserved"] and d["historical_follow"]["verified"] and
+                  d["native_launcher_sha256"]==pins["installer_sha256"],name+" executable or new write")
+            for stage in ("after_return","after_retry"):
+                check(complete(d[stage]) and d[stage]["mapping_ids"]==count and
+                      d[stage]["sorted_mappings_sha256"]==d["after_return"]["sorted_mappings_sha256"],name+" SQL")
+            if name=="interrupt":
+                check(d["interrupt"]["signal_exit"]==-9 and 0<d["preserved_partial_mappings"]<count,"interruption")
+            else:
+                check(d["no_manual_continuation"] and complete(d["restart"]) and
+                      complete(d["after_append"][-1]) and d["after_append"][-1]["mapping_ids"]==count+1,name+" append")
+            print(name,count,"mappings",d["after_return"]["distinct_f32_values"],"stored values, post-rollback write verified")
+        r=result("mixed")
+        check(r["stopped"] and r["result"]=="pass" and r["retry_unchanged"],"mixed")
+        for pin,d in r["cases"].items():
+            check(d["recorded"]==PINS[pin] and d["interruption"]["rc"]==2 and d["offline_rollback"] and
+                  all(x["unchanged"] and x["rc"]==2 for x in d["missing_receipt"]),"interrupted "+pin)
+        for stage in ("fresh","restart"):
+            check(len(r[stage]["recall"])==3 and all(v["selected"]==v["expected"] for v in r[stage]["recall"])
+                  and r[stage]["server"]["mappings"]==4,"mixed restart")
+        print("mixed interruption, offline rollback, four restored mappings and fresh retrieval")
 
 
 if __name__=="__main__":
