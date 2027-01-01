@@ -29,15 +29,21 @@ def exercise(n,k,b,baseline,scale,batch):
             title='Measure the drift of ocean currents'
             initial=original+b'\n'+b''.join((json.dumps(dict(row(i),task=title if i==630 else 'private fixture'))+'\n').encode() for i in range(101,740))
             ledger.write_bytes(initial)
-            first=act('install',*opts,code=3)
+            if baseline:
+                first=act('install',*opts,code=3)
+                m=first['memory']
+                rec['batch1']=[m[key] for key in ('embedded','deferred','pending')]
+                assert rec['batch1']==[512,128,128] and 'repeat' in first['error']
+                assert ledger.read_bytes()==initial and not (mark/'.blood-sources').exists()
+                assert proof(t,n,p,b)[:3]==[512,0,512]
+                continue
+            first=act('install',*opts)
             m=first['memory']
-            rec['batch1']=[m[key] for key in ('embedded','deferred','pending')]
-            assert rec['batch1']==[512,128,128] and 'repeat' in first['error']
-            assert ledger.read_bytes()==initial and not (mark/'.blood-sources').exists()
-            assert proof(t,n,p,b)[:3]==[512,0,512]
-            m=act('install',*opts)['memory']
-            rec['batch2']=[m[key] for key in ('embedded','new_vectors','pending')]
-            assert rec['batch2']==[640,128,0] and ledger.read_bytes()==initial
+            rec['automatic']=[m[key] for key in ('embedded','new_documents','new_vectors','deferred','pending')]
+            assert first['verdict']=='installed' and rec['automatic']==[640,640,640,0,0]
+            assert ledger.read_bytes()==initial and proof(t,n,p,b)[:3]==[640,0,640]
+            again=act('install',*opts)
+            assert again['verdict']=='unchanged' and all(again['memory'][k]==0 for k in ('new_documents','new_vectors','pending'))
             receipt=(mark/'.blood-sources').read_bytes()
             rec.update(receipt_bytes=len(receipt),parts=len(receipt.splitlines()),proof=proof(t,n,p,b))
             assert len(receipt.splitlines())==644 and len(receipt)<1048576

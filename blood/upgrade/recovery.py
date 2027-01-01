@@ -46,6 +46,8 @@ class Responder(BaseHTTPRequestHandler):
         elif path == '/api/v1/init':
             root = req['root_path']
             result = dict(root_path=root, workspace_hash=hashlib.sha256(os.fsencode(root)).hexdigest())
+        elif path == '/api/v1/write' and 'write' in (getattr(self.server, 'faults', None) or ()):
+            code, result = 503, {}
         elif path == '/api/v1/write':
             key = req['source_path']
             result = docs[key] = dict(req, id=key, workspace_hash=ws,
@@ -54,6 +56,8 @@ class Responder(BaseHTTPRequestHandler):
             result = docs.get(req['path'], {})
             if not result:
                 code = 404
+        elif path == '/api/v1/vsearch' and 'confirmation' in (getattr(self.server, 'faults', None) or ()):
+            result = dict(results=[])
         elif path == '/api/v1/vsearch':
             result = dict(results=[dict(workspace_hash=ws, source_path=k, document_id=k, score=1,
                                         snippet=v['content'], collection=v['collection'])
@@ -71,9 +75,10 @@ class Responder(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def responder():
+def responder(faults=None):
     with HTTPServer(('127.0.0.1', 0), Responder) as server:
         server.docs = {}
+        server.faults = faults
         t = threading.Thread(target=server.serve_forever, daemon=True)
         t.start()
         try:
@@ -275,6 +280,63 @@ class Recovery(Trial):
             else:
                 assert 'verified private backup' in advice and 'retry uninstall' not in advice
 
+    def fresh_removal(self, pin=None):
+        # A fresh install has no migration alternate, even if an earlier
+        # installation left a retired backup in this project.
+        if pin is None:
+            self.project = self.tmp / 'empty native'
+            self.git('init', '-q', self.project)
+            self.mark = self.project / '.conductor-orca'
+        else:
+            self.setup_project(pin, 'reinstalled', rules=False)
+            assert self.action('uninstall')['verdict'] == 'uninstalled'
+        fx = self.pins[0] / 'tests/fixtures'
+        args = ['--policy-dir', fx / 'policy', '--omp-config', fx / 'omp.yml']
+        if pin:
+            args.append('--with-omp-rules')
+        assert self.action('install', *args, online=True)['verdict'] == 'installed'
+        mark = self.mark
+        def retained():
+            state = mark / 'state'
+            return (tree(state) if state.exists() else None, tree(mark / '.blood-index'),
+                    fingerprint(mark / '.blood-sources'))
+
+        saved = retained()
+        journal = mark / '.blood-uninstall'
+        manifest = mark / 'manifest.json'
+        assert not (mark / '.blood-v1').exists()
+        for leaf in [mark / 'config.json', mark / 'bin/pick', manifest, journal]:
+            failure = self.action('uninstall', code=2, deny=f'(deny file-write-unlink (literal "{leaf}"))')
+            assert 'retry uninstall' in failure['error'] and journal.exists() and leaf.exists()
+            if leaf == manifest:
+                assert not (mark / 'toolkit').exists() and not (mark / 'config.json').exists()
+            before = tree(mark)
+            advice = self.action('plan', '--status', code=2)['error']
+            assert failure['error'].endswith(advice) and tree(mark) == before
+            real = journal.read_bytes()
+            for copy in (False, True):
+                if copy:
+                    journal.rename(self.tmp / 'original journal')
+                    journal.write_bytes(real)
+                    journal.chmod(0o600)
+                else:
+                    journal.write_bytes(real + b' ')
+                changed = tree(mark)
+                for op in ('plan', 'uninstall'):
+                    assert 'verified private backup' in self.action(op, code=2)['error']
+                    assert tree(mark) == changed
+                if copy:
+                    journal.unlink()
+                    (self.tmp / 'original journal').rename(journal)
+                else:
+                    journal.write_bytes(real)
+        assert self.action('uninstall')['verdict'] == 'uninstalled'
+        assert not journal.exists() and not manifest.exists()
+        assert self.action('uninstall')['verdict'] == 'not_installed'
+        assert saved == retained()
+        assert self.action('install', *args, online=True)['verdict'] == 'installed'
+        assert self.action('verify', online=True)['verdict'] == 'pass'
+
     def empty_removal(self, pin):
         self.project = self.tmp / (pin.name + ' empty removal')
         self.mark = self.project/'.conductor-orca'
@@ -421,6 +483,9 @@ if __name__ == '__main__':
         root = Path(tempfile.mkdtemp(prefix='cb-recovery-', dir='/private/tmp'))
         print(root, flush=True)
         t = Recovery(root, Path(sys.argv[1]).resolve(), port)
+        for origin in [None, *t.pins]:
+            t.fresh_removal(origin)
+            print(origin.name if origin else 'empty', 'fresh removal retry passed', flush=True)
         for pin in t.pins:
             for name in ('judge.log', 'orca-ledger.jsonl'):
                 for remove in (False, True):

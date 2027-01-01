@@ -62,7 +62,17 @@ fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,usage:std.json.V
     let old=try { read_json(path)? } catch { Problem { .. }=>std.json.Value.Null }
     if num(val(old,"schema"))!=2.0 { old=parsed("{}") }
     let raw=quota_snapshot(usage,t,"")
-    let r=gate_read(raw,rules,t,val(old,"devin_meter"),req.failed,req.strict)
+    // There is one Devin fallback, but native alternatives can share a
+    // provider. Keep their admission constraints apart from pool accounting.
+    let targets=quota_targets(usage)
+    let seats=raw.clone()
+    for choice in req.candidates { if choice.devin && targets.contains(choice.selector) { seats=quota_view(usage,t,"",choice.selector) } }
+    let r=gate_read(seats,rules,t,val(old,"devin_meter"),req.failed,req.strict)
+    for choice in req.candidates {
+        if choice.devin || !targets.contains(choice.selector) { continue }
+        let view=quota_view(usage,t,"",choice.selector)
+        r.scoped.insert(choice.selector.clone(),accounts(view,val(rules,"pools")))
+    }
     let g=Gate { r,rules:rules.clone(),cfg:val(rules,"pacing"),now:t,data:old.clone(),events:[],notify:!c.opts.contains("--no-notify"),
         tasks:gate_expire(val(old,"tasks"),"updated",t),acct:val(old,"accounts"),notices:gate_expire(val(old,"notices"),"ts",t),
         sets:val(old,"anonymous_sets"),unmeasured:val(old,"unmeasured"),low:yes(val(old,"exhaustion_mode")),day:field(old,"day"),

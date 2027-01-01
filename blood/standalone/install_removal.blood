@@ -6,6 +6,11 @@ fn removal_guard(site:Installation,mark:std.os.DirFd,sub:str) needs { Codec,std.
     let active=sweep_present(mark,".blood-v1")?
     let removing=sweep_present(mark,".blood-removing")?
     let inspect="Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner. Do not rename markers or reinstall."
+    if sweep_present(mark,".blood-uninstall")? {
+        upgrade_check(!active && !removing,removal_conflict())?
+        if sub!="uninstall" { fail Problem { message:removal_advice(site,mark) } }
+        return
+    }
     if !active && !removing {
         // Older builds could retire the journal before deleting the manifest.
         // A past archive alone cannot prove intent for this installation.
@@ -47,21 +52,87 @@ fn removal_conflict() -> str {
     "Cannot confirm removal state. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner."
 }
 
+// A fresh install has no migration alternate to journal its removal.
+// Seal the exact live manifest and its file identity to this project and
+// journal inode. A copied record cannot authorize a new uninstall.
+fn fresh_seal(mark:std.os.DirFd,id:u64,body:str) -> str needs { std.os.Libc } fails { std.os.Errno } {
+    let st=mark.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?
+    install_hash("uninstall\n${std.sys.stat_dev(st)}\n${std.sys.stat_ino(st)}\n$id\n$body")
+}
+fn fresh_record(mark:std.os.DirFd) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+    let raw=upgrade_file(mark,"manifest.json",384)?
+    let stamp=sweep_stamp_key(upgrade_metadata(mark,"manifest.json",32768)?)
+    let body="$stamp\n$raw"
+    let tmp=".uninstall-${install_hash(std.sys.Random.bytes(16)?)}"
+    let fd=mark.open_at_bytes(tmp,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    defer std.os.close_quiet(move fd)
+    let seal=fresh_seal(mark,std.sys.stat_ino(fd.fstat()?),body)?
+    upgrade_check(65+body.len()<=1048576,removal_conflict())?
+    std.os.write_all(fd,"$seal\n$body")?
+    std.os.sync(fd)?
+    sweep_move(mark,tmp,mark,".blood-uninstall")?
+}
+fn fresh_removal(site:Installation,mark:std.os.DirFd,finish:bool) -> std.json.Value needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let error=removal_conflict()
+    upgrade_check(!sweep_present(mark,".blood-v1")? && !sweep_present(mark,".blood-removing")?,error)?
+    let raw=upgrade_file(mark,".blood-uninstall",384)?
+    let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-uninstall",32768)?)
+    let lines=raw.split("\n")
+    upgrade_check(lines.len()>=3 && lines[0].len()==64 && lines[0]==fresh_seal(mark,id,after(raw,65))?,error)?
+    let current=after(raw,66+lines[1].len())
+    let m=checked_manifest(site,parse_json(current)?,false)?
+    upgrade_check(field(m,"status")=="complete" && field(m,"target")==site.target && field(val(m,"toolkit"),"root")==site.root,error)?
+    let live=sweep_present(mark,"manifest.json")?
+    if live {
+        upgrade_check(sweep_stamp_key(upgrade_metadata(mark,"manifest.json",32768)?)==lines[1] &&
+            upgrade_file(mark,"manifest.json",384)?==current,error)?
+    }
+    // Reverse-order unlink permits only a missing suffix. Once the live
+    // manifest is gone only the journal itself may still need removal.
+    let absent=finish || !live
+    for e in all_entries(m) {
+        let rel=field(e,"path")
+        let path=install_path(site.target,rel)?
+        let name=sweep_leaf(rel)
+        let owner=sweep_parent(path)?
+        defer std.os.DirFd.close_quiet(move owner)
+        let kind=field(e,"kind")
+        if kind=="dir" { let _=upgrade_stat(owner,name,16384)?;continue }
+        if !sweep_present(owner,name)? { absent=true;continue }
+        upgrade_check(!absent,error)?
+        if kind=="file" { upgrade_check(upgrade_stat(owner,name,32768)?==493,error)? }
+        else { let _=upgrade_stat(owner,name,40960)? }
+        let have=disk_entry(path)?
+        upgrade_check(same_entry(have,e) && toolkit_owned(site,rel,have,m),error)?
+    }
+    m
+}
+
 // The private alternate itself is the journal. Move it without replacement
 // before the first unlink. Keep the sealed manifest until all owned leaves
 // are gone, then move it into the journal before archiving both together.
-fn removal_begin(site:Installation,mark:std.os.DirFd) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn removal_begin(site:Installation,mark:std.os.DirFd) -> std.json.Value needs { Codec,std.sys.Random,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let resume=sweep_present(mark,".blood-removing")?
-    if !resume && !sweep_present(mark,".blood-v1")? { return .Null }
+    let fresh=sweep_present(mark,".blood-uninstall")?
+    if !fresh && !resume && !sweep_present(mark,".blood-v1")? {
+        // Pending installations and edited/partial manifests keep the
+        // existing per-file conflict reporting and exit 4 behavior.
+        let live=read_manifest(site,true)?
+        if field(live,"status")!="complete" || !install_integrity(site)?.trusted { return .Null }
+        upgrade_check(field(val(live,"toolkit"),"root")==site.root,removal_conflict())?
+        fresh_record(mark)?
+        return fresh_removal(site,mark,false)?
+    }
     let m=try { removal_validate(site,mark,resume)? }
         catch { Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>fail Problem { message:removal_conflict() } }
-    if !resume {
+    if !resume && !fresh {
         upgrade_check(install_integrity(site)?.trusted,"keep all files; inspect the original upgrade and snapshot before uninstall")?
         sweep_move(mark,".blood-v1",mark,".blood-removing")?
     }
     m
 }
 fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    if sweep_present(mark,".blood-uninstall")? { return fresh_removal(site,mark,false)? }
     let stage=if resume { ".blood-removing" } else { ".blood-v1" }
     let alt=sweep_private_dir(mark,stage)?
     defer std.os.DirFd.close_quiet(move alt)
@@ -117,6 +188,16 @@ fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) -> std.json
 fn removal_retire(site:Installation) needs { Codec,std.os.Libc,std.sys.Random,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
     let mark=sweep_parent("${site.target}/.conductor-orca/manifest.json")?
     defer std.os.DirFd.close_quiet(move mark)
+    if sweep_present(mark,".blood-uninstall")? {
+        let _=fresh_removal(site,mark,true)?
+        if sweep_present(mark,"manifest.json")? {
+            std.sys.Fs.remove("${site.target}/.conductor-orca/manifest.json")?
+            mark.sync()?
+        }
+        mark.unlink_at(".blood-uninstall",0)?
+        mark.sync()?
+        return
+    }
     let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-removing",16384)?)
     retain_main(mark,site.target,".blood-removing",".blood-retired-$id")?
     let alt=sweep_private_dir(mark,".blood-removing")?

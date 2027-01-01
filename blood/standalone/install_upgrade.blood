@@ -93,10 +93,19 @@ fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply ne
     let brain="null"
     if !rollback {
         if !dry && !saved {
-            let _=index_install(site,true,false,"")?
+            let initial=false
+            if history_main_manifest(u.before,site.target) {
+                initial=!sweep_present(mark,".blood-index")?
+                if !initial {
+                    let dir=sweep_private_dir(mark,".blood-index")?
+                    defer std.os.DirFd.close_quiet(move dir)
+                    initial=sweep_present(dir,".initial-main")?
+                }
+            }
+            let _=index_install(site,!initial,false,"",initial)?
             upgrade_stage(u,mark)?
         }
-        brain=index_install(site,dry,false,"")?
+        brain=install_backfill(site,dry)?
         if !dry && num(val(parsed(brain),"pending"))>0.0 { return index_pending(brain) }
     }
     let pending=!complete || (rollback && saved)

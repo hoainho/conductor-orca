@@ -46,7 +46,7 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
             if !std.f64.is_finite(left) { continue }
             let window = field(val(limit,"window"),"id")
             if window == "" { window = field(val(limit,"scope"),"windowId") }
-            if window == "5h" { used = .Some(1.0-left) }
+            if window == "5h" { used = .Some(std.f64.max(used ?? 0.0,1.0-left)) }
             else if window == "7d" || window == "1w" {
                 let ts=val(val(limit,"window"),"resetsAt")
                 let end:Option<f64>=if ts.is_number() { .Some(num(ts)/1000.0) } else { .None }

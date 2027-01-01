@@ -9,6 +9,7 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
     let seen=Map.new<str,str>()
     let trees:Vec<str>=[project.clone()]
     let checked=false
+    let launches=Map.new<str,std.json.Value>()
     for n in sweep_names(d)? {
         if !sources.contains(n) { work.private_files+=1;continue }
         let raw=if n=="orca-ledger.jsonl" { history_read(d)? } else {
@@ -25,21 +26,30 @@ fn index_read(d:std.os.DirFd,mut work:IndexWork,project:str,main_pin:bool,retain
             let scope=IndexIntent {}
             let identity=""
             if n=="orca-ledger.jsonl" {
-                if v.get_view("worktree_path").is_some() && !val(v,"worktree_path").is_null() {
+                let member=true
+                if marker(v)=="result" {
+                    // Older writers omitted worktree_path. Resolve the preceding
+                    // launch, never a note, a verdict or a path-wide permission.
+                    member=false
+                    if launches.lookup(dispatch_key(v)) is .Some(launch) {
+                        member=!launch.is_null() && launch_fields_match(launch,v)
+                    }
+                } else if !val(v,"worktree_path").is_null() {
                     let tree=field(v,"worktree_path")
                     if tree!=project && !checked { trees=history_trees(project);checked=true }
-                    if !trees.contains(tree) {
-                        let record=install_hash(canonical_json(v))
-                        let key=install_hash("$n\n$record\n${index_task(v)}")
-                        if !retained.contains(install_hash("$model\n$ws\n$key")) {
-                            work.foreign+=1;work.excluded+=1;continue
-                        }
-                    }
+                    member=trees.contains(tree) || retained.contains(history_vector_id(v,ws,model))
                 }
-                let main_row=validate(v,main_ledger_schema()).is_empty() &&
-                    (!v.get_view("run_id").is_some() || (val(v,"run_id").is_str() && field(v,"run_id")!="")) &&
-                    !v.get_view("event_type").is_some() && !v.get_view("harness").is_some()
-                if ((main_row || validate(v,ledger_line_schema()).is_empty()) && valid_ledger_row(v)) || (main_pin && history_plain(v)) {
+                let valid=history_protocol(v) || (main_pin && history_plain(v))
+                if opening(v) {
+                    let id=dispatch_key(v)
+                    let unique=true
+                    if launches.lookup(id) is .Some(previous) {
+                        unique=!previous.is_null() && launch_digest(previous)==launch_digest(v)
+                    }
+                    launches.insert(id,if member && valid && unique { v.clone() } else { .Null })
+                }
+                if !member { work.foreign+=1;work.excluded+=1;continue }
+                if valid {
                     let outcome=field(v,"outcome")
                     if outcome=="pending" { work.pending_tasks+=1 }
                     summary=index_domain(v,mut scope)?
@@ -293,7 +303,7 @@ fn index_report(work:IndexWork,model:str,indexed:u64,embedded:u64,writes:u64,vec
         "pending","${n-embedded}","failed","0","new_documents","$writes","new_vectors","$vectors","pending_task_records","${work.pending_tasks}","nearest",hit.clone()])
 }
 
-fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+fn index_install(site:Installation,dry:bool,require:bool,query:str,prepare_origin:bool=false) -> str needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let mark="${site.target}/.conductor-orca"
     let ws=install_hash(site.target)
     let requested=setting("CONDUCTOR_MEMORY_PORT","")
@@ -328,6 +338,10 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
             defer std.os.DirFd.close_quiet(move dir)
             let cfg=parse_json(upgrade_file(dir,"service",384)?)?
             upgrade_check(field(cfg,"workspace")==ws && num(val(cfg,"schema_version"))==1.0,"wrong project for local index")?
+            if sweep_present(dir,".initial-main")? {
+                upgrade_check((dry || prepare_origin) && sweep_names(dir)?.len()==2 &&
+                    !sweep_present(m,".blood-sources")? && upgrade_file(dir,".initial-main",384)?==source_seal(ws,[]),source_warning())?
+            }
             proof=source_receipt(m,dir,ws,model,work)?
             port=field(cfg,"port")
             upgrade_check(requested=="" || requested==port,"conflicting NanoBrain service port")?
@@ -364,10 +378,22 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
         let d=sweep_private_dir(base,temp)?
         defer std.os.DirFd.close_quiet(move d)
         upgrade_put(d,"service",object(["workspace",q(ws),"port",q(port),"schema_version","1"]),384)?
+        // Publish service and its pending empty receipt together. Failure
+        // of the cross-directory rename leaves positive evidence for retry.
+        if prepare_origin { upgrade_put(d,".initial-main",source_seal(ws,[]),384)? }
         sweep_move(base,temp,base,".blood-index")?
     }
     let d=sweep_private_dir(base,".blood-index")?
     defer std.os.DirFd.close_quiet(move d)
+    // A first main migration needs a durable zero-confirmation baseline
+    // before the rollback alternate or any event checkpoint can appear.
+    // Never synthesize an empty receipt over an existing workspace.
+    if prepare_origin {
+        upgrade_check(!dry && !sweep_present(base,".blood-sources")? && sweep_names(d)?.len()==2 &&
+            upgrade_file(d,".initial-main",384)?==source_seal(ws,[]),source_warning())?
+        sweep_move(d,".initial-main",base,".blood-sources")?
+        return "null"
+    }
     if !known { proof=source_receipt(base,d,ws,model,work)? }
     let report=index_run(d,work,proof,port,ws,model,dry,values,query!="",supported,intent)?
     if field(parsed(report),"server_check")!="selected_only" && num(val(parsed(report),"pending"))==0.0 {

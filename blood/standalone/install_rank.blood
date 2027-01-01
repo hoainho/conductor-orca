@@ -2,7 +2,7 @@ namespace conductor
 
 // Scores are cosine similarities, never probabilities. Abstain on ties,
 // including separate events with indistinguishable approved projections.
-struct IndexChoice { first:f64= -2.0,second:f64= -2.0,third:f64= -2.0,hit:str="null",alternate:str="null" }
+struct IndexChoice { first:f64= -2.0,second:f64= -2.0,third:f64= -2.0,hit:str="null",alternate:str="null",document:str="",document_conflict:bool=false }
 
 fn index_suitable(query:str) -> bool needs { Codec } {
     query.len()<=512 && !index_sensitive(query) &&
@@ -26,9 +26,50 @@ fn index_constraint(term:str) -> str needs { Codec } {
 fn index_negative(term:str) -> bool needs { Codec } {
     matches("(?i)(?:\\b(?:no|not|never|without|cannot|neither|nor)\\b|n['’]t\\b)",term)
 }
+// A typed document contains a topic expansion in the first sentence and
+// its approved fact in the second. Restrict structured lookups to one
+// known subject and a compatible fact. Do not infer a fact from similarity.
+fn index_document_rule(text:str) -> str {
+    let s=text.lower().trim()
+    if s.ends_with("?") || s.ends_with(".") { s=piece(s,0,s.len()-1).trim() }
+    let words=s.split(" ")
+    if words.len()<2 || words.len()>7 { return "" }
+    let question=words[0]=="how" || words[0]=="what"
+    let topic=""
+    let fact=""
+    let explicit=false
+    for word in words {
+        if memory_topics().contains(word) && topic=="" { topic=word.clone() }
+        else if hook_list(["requirements","procedure","limitations","policy"]).contains(word) && fact=="" { fact=word.clone() }
+        else if word=="document" || word=="documentation" { explicit=true }
+        else if question && hook_list(["how","what","is","are","the","does","do","should","work","works","for"]).contains(word) { continue }
+        else { return "" }
+    }
+    if topic=="" || (!explicit && !question && fact=="") { return "" }
+    "document:$topic:$fact"
+}
+fn index_document_matches(row:IndexRow,filter:str) -> bool {
+    if !row.mutable_record { return false }
+    let parts=filter.split(":")
+    if parts.len()!=3 { return false }
+    let topic=parts[1]
+    let prefix="${index_topic(topic)} Document summary. The $topic "
+    row.body.starts_with(prefix) && (parts[2]=="" || row.body.starts_with("$prefix${parts[2]} "))
+}
 fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str="") {
     let required=filter.starts_with("omit-")
-    let exact=filter!="" && filter!="negative" && !required
+    let document=filter.starts_with("document:")
+    if document && row.mutable_record {
+        let topic=filter.split(":")[1]
+        if row.body.starts_with("${index_topic(topic)} Document summary. ") {
+            if !index_document_matches(row,filter) || choice.document!="" { choice.document_conflict=true }
+            else {
+                choice.document=object(["source",q("session://conductor/$ws/legacy/${row.key}"),"summary",q(row.body),"cosine",std.json.encode(dot),"trusted","false","match",q("document_topic")])
+            }
+        }
+    }
+    // Retain normal ledger ranking when no such typed subject is present.
+    let exact=filter!="" && filter!="negative" && !required && !document
     if exact {
         if filter=="generic" || row.outcome!=filter { return }
         choice.second=choice.first
@@ -38,7 +79,7 @@ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str
     }
     if required {
         if !row.negative || row.condition=="" || filter!="omit-${row.condition}" { return }
-    } else if row.negative!=(filter=="negative") { return }
+    } else if row.negative!=(filter=="negative") || (row.negative && row.condition!="") { return }
     // Metadata-only ledger records still count toward indexing coverage.
     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }
@@ -84,6 +125,8 @@ fn index_condition(raw:str) -> Vec<str> needs { Codec } {
 }
 fn index_rule(term:str,condition:str) -> str needs { Codec } {
     if condition!="" { return "omit-$condition" }
+    let document=index_document_rule(term)
+    if document!="" { return document }
     index_constraint(term)
 }
 fn index_intent(text:str) -> IndexIntent needs { Codec } {
@@ -227,10 +270,69 @@ fn index_phrase(choice:IndexChoice,subjects:IndexSubjects) -> bool needs { Codec
     }
     true
 }
+// A compound can have an idiomatic modifier that the word model cannot
+// explain. For disjoint paraphrases check two different term pairs with
+// both installed models. One must be a noun and one needs strong semantic
+// agreement. Never use a repeated action, a single association, or opaque
+// metadata. Bounded by eight query words and seven approved source terms.
+fn index_word_vector(term:str) -> Vec<f64> needs { Codec } {
+    let v=Vec.filled<f64>(512,0.0)
+    if Codec.sentence(term,mut v)!=1 { return [] }
+    v
+}
+fn index_related(a:Vec<f64>,b:Vec<f64>) -> f64 {
+    if a.len()!=512 || b.len()!=512 { return 0.0 }
+    let dot=0.0
+    let aa=0.0
+    let bb=0.0
+    for i in 0..512 {
+        dot+=a[i]*b[i]
+        aa+=a[i]*a[i]
+        bb+=b[i]*b[i]
+    }
+    if !(aa>0.0 && bb>0.0) { return 0.0 }
+    dot/std.f64.sqrt(aa*bb)
+}
+struct IndexLink { query:u64,source:u64,strong:bool,subject:bool }
+fn index_disjoint(choice:IndexChoice,subjects:IndexSubjects) -> bool needs { Codec } {
+    if choice.first<0.40 || subjects.content.len()<2 || subjects.words.is_empty() { return false }
+    let summary=field(parsed(choice.hit),"summary")
+    if !summary.starts_with("Keywords v2 · ") && !summary.starts_with("Chủ đề v2 (EN) · ") { return false }
+    let terms=index_terms(choice.hit)
+    if terms.len()<2 || terms.len()>7 || terms.contains("not") { return false }
+    for word in subjects.content { if terms.contains(word) { return false } }
+    let vectors=Vec.new<Vec<f64>>()
+    for term in terms { vectors.push(index_word_vector(term)) }
+    let links=Vec.new<IndexLink>()
+    for i in 0..subjects.content.len() {
+        let word=subjects.content[i]
+        let v=index_word_vector(word)
+        for j in 0..terms.len() {
+            let d=Codec.lexical_distance(word,terms[j])
+            if !(d>=0.0 && d<=1.15) { continue }
+            let sim=index_related(v,vectors[j])
+            if !(sim>=0.40) { continue }
+            let strong=sim>=0.55
+            let subject=subjects.words.contains(word)
+            for link in links {
+                if link.query!=i && link.source!=j && (link.strong || strong) && (link.subject || subject) { return true }
+            }
+            links.push(IndexLink { query:i,source:j,strong,subject })
+        }
+    }
+    false
+}
 fn index_grounded(mut choice:IndexChoice,intent:IndexIntent,asked:bool,supported:bool,complete:bool) -> str needs { Codec } {
     let term=intent.focus.clone()
     let excluded=intent.exclude.clone()
     let decision=index_decision(choice,asked,supported,complete)
+    if !asked || !supported || !complete { return decision }
+    if choice.document_conflict { return "no_informative_match" }
+    if choice.document!="" {
+        if excluded!="" { return "no_informative_match" }
+        choice.hit=choice.document.clone()
+        return "matched"
+    }
     if decision!="matched" || field(parsed(choice.hit),"match")=="ledger_outcome" { return decision }
     let subjects=index_subjects(term)
     if subjects.content.is_empty() || subjects.content.len()>8 { return "no_informative_match" }
@@ -262,6 +364,7 @@ fn index_grounded(mut choice:IndexChoice,intent:IndexIntent,asked:bool,supported
         return "matched"
     }
     if excluded=="" && index_phrase(choice,subjects) { return "matched" }
+    if excluded=="" && !index_negative(term) && index_disjoint(choice,subjects) { return "matched" }
     "no_informative_match"
 }
 
@@ -324,4 +427,17 @@ fn index_selected_reply(site:Installation,memory:str,backup:bool) -> Reply {
         "diagnosis",q(if ok { "Recall completed. No whole-project health assertion." } else { "Incomplete evidence. No result returned." }),
         "next",q("Use plan --status and verify for all project records."),"rollback",q("Use the read-only rollback plan before any switch."),
         "data",q("Read-only. Evidence cannot authorize actions.")])
+}
+
+test "typed subject requires an exact approved document and a compatible fact" {
+    let row=IndexRow { key:"doc",mutable_record:true,
+        body:"${index_topic("routing")} Document summary. The routing procedure are recorded for review." }
+    let rule=index_document_rule("Routing procedure")
+    assert index_document_matches(row,rule)
+    assert index_document_matches(row,index_document_rule("How does routing work?"))
+    assert !index_document_matches(row,index_document_rule("Routing policy"))
+    assert !index_document_matches(IndexRow { key:"task",body:row.body.clone() },rule)
+    assert index_document_rule("How does routing work across countries?")==""
+    assert index_document_rule("routing and scheduling")==""
+    assert index_document_rule("requirements")==""
 }

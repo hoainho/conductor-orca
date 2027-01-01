@@ -80,13 +80,23 @@ fn row_limit(a:Account,reserve:f64,floor:f64,trigger:f64) -> str {
     if a.left<=1e-9 || (if floor<reserve { a.left<=floor+1e-9 } else if a.name=="devin" { a.left<=reserve+1e-9 } else { a.left<reserve-1e-9 }) { return "weekly_reserve" }
     ""
 }
-fn gate_hard(g:Gate,rows:Vec<Account>,reserve:f64,floors:std.json.Value) -> str {
+fn gate_row_limit(g:Gate,selector:str,a:Account,reserve:f64,floor:f64,trigger:f64) -> str {
+    let reason=row_limit(a,reserve,floor,trigger)
+    if reason!="" { return reason }
+    if g.r.scoped.lookup(selector) is .Some(rows) {
+        for row in rows {
+            if row.name==a.name && row.id==a.id { return row_limit(row,reserve,floor,trigger) }
+        }
+    }
+    ""
+}
+fn gate_hard(g:Gate,selector:str,rows:Vec<Account>,reserve:f64,floors:std.json.Value) -> str {
     let trigger=num(val(g.cfg,"window_5h_trigger"))
     let shared=Vec.new<str>()
     for a in rows {
         let floor=val(floors,a.name).as_f64() ?? reserve
         if a.label!="?" {
-            let reason=row_limit(a,reserve,floor,trigger)
+            let reason=gate_row_limit(g,selector,a,reserve,floor,trigger)
             if reason!="" { return reason }
             continue
         }
@@ -94,7 +104,7 @@ fn gate_hard(g:Gate,rows:Vec<Account>,reserve:f64,floors:std.json.Value) -> str 
         let why="weekly_reserve"
         for member in g.r.source {
             if !member.anon || member.name!=a.name { continue }
-            let problem=row_limit(member,reserve,floor,trigger)
+            let problem=gate_row_limit(g,selector,member,reserve,floor,trigger)
             if problem=="" { usable.push(member.id.clone()) }
             if problem=="window_5h" { why="window_5h" }
         }
@@ -125,7 +135,7 @@ fn gate_headroom(g:Gate,c:GChoice) -> Option<f64> {
     let total:f64=0.0
     for a in gate_pool(g.r,c.pool).rows {
         let rows=gate_rows(g,c,a)
-        if rows.is_empty() || gate_hard(g,rows,gate_reserve(g),.Null)!="" { continue }
+        if rows.is_empty() || gate_hard(g,c.selector,rows,gate_reserve(g),.Null)!="" { continue }
         let left:f64=1e30
         for row in rows {
             let pace=val(g.acct,ga_key(row))

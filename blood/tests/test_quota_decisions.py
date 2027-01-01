@@ -1,4 +1,5 @@
 """Run with BLOOD_TOOLKIT=<standalone build> python3 -IB blood/tests/test_quota_decisions.py -v."""
+import itertools
 import json
 import os
 from pathlib import Path
@@ -310,6 +311,140 @@ class Decisions(unittest.TestCase):
             self.waits()
         self.reports(report("openai-codex", 0), report("anthropic", .87), row)
         self.assertEqual(self.gate().get("reserve_override"), "7/e42")
+
+    def window_pick(self, expected, chain=True):
+        args = ("--chain-order",) if chain else ()
+        r = self.cli("pick", "personal", "review", "--against", "devin/claude-sonnet-5-5:high", "--json", *args)
+        self.assertEqual(r.returncode, (4 if chain else 2) if expected is None else 0, r.stdout + r.stderr)
+        if expected is not None:
+            a = json.loads(r.stdout)
+            self.assertEqual((a["provider"], a["remaining"]), ("openai-codex", expected))
+
+    def window_reports(self, *rows):
+        self.reports(*rows, report("devin", 0, allowed=False), report("anthropic", 0, allowed=False))
+
+    def test_window_order(self):
+        p = "openai-codex"
+        for style in ["distinct", "redundant", "scope-only"]:
+            healthy = limit(p, .9, "5h")
+            tight = limit(p, .04, "5h")
+            if style == "distinct":
+                tight["id"] = "second"
+            else:
+                tight["scope"] = {"windowId": "5h"}
+                if style == "scope-only":
+                    del tight["window"]["id"]
+            for limits in itertools.permutations([limit(p, .8), healthy, tight]):
+                with self.subTest(style=style, limits=limits):
+                    row = report(p, .8, accountId="A", credentialId=1, allowed=True)
+                    self.window_reports(dict(row, limits=limits))
+                    for role, model in [("plan", ASTRA), ("implement", SOL)]:
+                        for flag in ("--native-only", "--pin-current"):
+                            d = self.verbose_gate(role, model, flag)
+                            self.assertEqual(d["action"], "wait", d)
+                            self.assertIsNone(d["target"])
+                            self.assertNotIn("reserve_override", d)
+                            if style == "distinct":
+                                self.assertEqual(d["reason"], "window_5h")
+                    self.window_pick(None)
+                    # Main ranks by remaining fraction. The chain also enforces the 5h trigger.
+                    self.window_pick(.04, chain=False)
+                    alert = json.loads(self.cli("quota-alert", "--print", "--usage-file", "usage").stdout)
+                    self.assertEqual(len(alert["window_5h_high"]), 1)
+
+    def test_window_active_and_boundary(self):
+        p = "openai-codex"
+        for left, reset, blocked in [(.15, 1, True), (.151, 1, False), (.14, None, True),
+                                     (.01, 0, False), (.01, -1, False)]:
+            short = dict(limit(p, left, "5h"), id="second")
+            if reset is None:
+                del short["window"]["resetsAt"]
+            else:
+                short["window"]["resetsAt"] = (NOW + reset) * 1000
+            for limits in itertools.permutations([limit(p, .9, "5h"), short]):
+                with self.subTest(left=left, reset=reset, limits=limits):
+                    self.window_reports(dict(report(p, .8, accountId="A"), limits=[limit(p, .8), *limits]))
+                    d = self.verbose_gate("plan", ASTRA, "--pin-current")
+                    self.assertEqual(d["action"], "wait" if blocked else "continue", d)
+                    remaining = .8 if reset is not None and reset <= 0 else left
+                    self.window_pick(None if blocked else remaining)
+                    self.window_pick(remaining, chain=False)
+
+    def test_window_invalid_and_independent_accounts(self):
+        p = "openai-codex"
+        base = self.observation(.8, accountId="A")
+        for changes in [dict(amount={}), dict(amount=dict(remainingFraction=1.1)),
+                        dict(window=dict(id="5h", resetsAt="bad")), dict(scope=dict(windowId="7d"))]:
+            bad = dict(limit(p, .9, "5h"), id="second", **changes)
+            for limits in ([bad, *base["limits"]], [*base["limits"], bad]):
+                with self.subTest(limits=limits):
+                    row = dict(base, limits=limits)
+                    self.window_reports(row)
+                    self.assertEqual(self.verbose_gate("implement", SOL, "--native-only")["action"], "wait")
+                    self.window_pick(None)
+                    self.window_reports(row, self.observation(.61, accountId="B"))
+                    self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "continue")
+                    self.window_pick(.61)
+
+    def test_window_selector_denial(self):
+        base = self.observation(.8, 2, accountId="A", credentialId=1, allowed=True)
+        denied = self.observation(0, accountId="A", credentialId=1, allowed=False)
+        for lim in denied["limits"]:
+            lim["scope"] = {"selector": ASTRA}
+        omp = self.root / "omp.yml"
+        omp.write_text((FIX / "omp.yml").read_text().replace("openai-codex/gpt-6-astra:high", ASTRA))
+        self.env["OMP_CONFIG"] = str(omp)
+        # The independent provider policy also names a different Astra.
+        self.window_reports(base, denied)
+        for args in [(), ("--chain-order",)]:
+            r = self.cli("pick", "personal", "review", "--against", "devin/claude-sonnet-5-5:high", "--json", *args)
+            self.assertEqual(json.loads(r.stdout)["selector"], "openai-codex/gpt-6-astra:high")
+        policy = self.policy / "providers.json"
+        policy.write_text(policy.read_text().replace("openai-codex/gpt-6-astra:high", ASTRA))
+        for rows in [(base, denied), (denied, base)]:
+            with self.subTest(rows=rows):
+                self.window_reports(*rows)
+                for flag in ("--pin-current", "--native-only"):
+                    self.assertEqual(self.verbose_gate("plan", ASTRA, flag)["action"], "wait")
+                    self.assertEqual(self.verbose_gate("implement", SOL, flag)["action"], "continue")
+                self.window_pick(None)
+                self.window_pick(None, chain=False)
+                self.window_reports(*rows, self.observation(.61, accountId="B", credentialId=2))
+                self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "continue")
+                self.window_pick(.61)
+        self.window_reports(base, dict(denied, fetchedAt=(NOW - 301) * 1000))
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "continue")
+        self.window_reports(denied)
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "wait")
+        current = self.observation(.75, accountId="A", credentialId=1, allowed=True)
+        for lim in current["limits"]:
+            lim["scope"] = {"selector": ASTRA}
+        for conflict in [denied, dict(denied, fetchedAt="unknown")]:
+            self.window_reports(base, conflict, current)
+            self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "wait")
+        self.window_reports(base, dict(denied, fetchedAt=(NOW - 1) * 1000), current)
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "continue")
+        self.window_reports(dict(base, metadata=dict(accountId="A", allowed=False)), current)
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["action"], "wait")
+        current["limits"][1]["amount"] = dict(remainingFraction=.04, usedFraction=.96)
+        self.window_reports(base, current)
+        self.assertEqual(self.verbose_gate("plan", ASTRA, "--pin-current")["reason"], "window_5h")
+        self.window_pick(None)
+        self.window_pick(.04, chain=False)
+
+    def test_window_selector_cannot_prove_exception(self):
+        self.seed()
+        base = self.observation(.8, 2, accountId="A")
+        scoped = self.observation(0, accountId="A", allowed=False)
+        for lim in scoped["limits"]:
+            lim["scope"] = {"selector": ASTRA}
+        seat = report("devin", .08, credentialId=101)
+        self.reports(base, scoped, seat, report("anthropic", .87))
+        self.waits()
+        self.reports(self.observation(0, accountId="A"), seat, report("anthropic", .87))
+        self.assertEqual(self.gate().get("reserve_override"), "7/e42")
+        self.pages(page(event(DENIAL)))
+        self.waits()
 
     def test_denial_reproduction(self):
         self.waits()

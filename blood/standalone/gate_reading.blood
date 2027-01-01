@@ -2,7 +2,7 @@ namespace conductor
 
 struct GatePool { name:str,rows:Vec<Account>,left:f64,reset:Option<f64>,anonymous:u64,ambiguous:bool }
 struct GateRead {
-    pools:Vec<GatePool>,source:Vec<Account>,unknown:Vec<str>,active:Vec<str>,enabled:Vec<str>,
+    scoped:Map<str,Vec<Account>>,pools:Vec<GatePool>,source:Vec<Account>,unknown:Vec<str>,active:Vec<str>,enabled:Vec<str>,
     seats:Map<str,str>,weeks:Map<str,SeatWeek>,stops:Vec<str>,meter:std.json.Value,weekly:Vec<str>
 }
 fn gf(n:f64) -> str { floating(.Some(n)) }
@@ -110,7 +110,7 @@ fn gate_read(raw:std.json.Value,rules:std.json.Value,t:f64,old:std.json.Value,fa
     let sample=seat_measurements(seat_claims(raw,inv,t),seat_history(file,t),t)
     let stop=sample.seats.lookup(failed) ?? ""
     let meter=seat_meter(sample,old,t,stop)
-    let r=GateRead { pools:[],source:source.clone(),unknown:gate_unknown(filtered,cfg,source),active:[],enabled:[],
+    let r=GateRead { scoped:Map.new<str,Vec<Account>>(),pools:[],source:source.clone(),unknown:gate_unknown(filtered,cfg,source),active:[],enabled:[],
         seats:sample.seats.clone(),weeks:Map.new<str,SeatWeek>(),stops:[],meter:meter.clone(),weekly:[] }
     for name in keys(cfg) {
         if name=="devin" { continue }

@@ -76,6 +76,29 @@ fn pack_project() -> str needs { std.sys.Process,std.sys.Fs } {
     if !path.starts_with("/") || !kind_of("$path/.conductor-orca",.Dir) { return "" }
     install_real(path)
 }
+// Extract a query without rewriting the spec or forwarding its body.
+// Never reinterpret malformed structured input as a title. A trailing
+// newline is formatting, not a signal that the file is a YAML mapping.
+fn pack_title(raw:str) -> str needs { Codec } fails { Problem } {
+    if raw.len()>65536 { return "" }
+    let text=raw.trim().replace("\r\n","\n")
+    if text=="" { return "" }
+    if text.starts_with("{") || text.starts_with("[") || text.starts_with("---") ||
+        matches("(?m)^[ \\t]*[A-Za-z_][A-Za-z_0-9-]*[ \\t]*:",text) {
+        return field(yaml_parse(raw)?,"task").trim()
+    }
+    let first=text.split("\n")[0].trim()
+    let heading=matches("^#{1,6}[ \\t]+",first)
+    if heading || text.contains("\n\n") {
+        // Do not drop a late exclusion or guess between conflicting
+        // headings. Only the selected line can reach the local model.
+        let rest=after(text,first.len()).trim()
+        if index_negative(rest) || matches("(?im)(?:^[ \\t]*#|\\b(?:except|excluding|instead|rather|avoid|exclude)\\b|không|đừng|ngoại trừ|thay vì)",rest) { return "" }
+        if heading { return substitute("^#{1,6}[ \\t]+",first,"").trim() }
+        return first
+    }
+    text.replace("\n"," ")
+}
 fn pack_build(c:Cli,limit:i64,installed:str) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem } {
     let profile=c.pos[0].clone()
     let repo=c.pos[1].clone()
@@ -103,9 +126,7 @@ fn pack_build(c:Cli,limit:i64,installed:str) -> str needs { Codec,std.sys.Fs,std
     if name!=install_hash(project) { return "$header\nNo recalled context. Verify the exact project workspace in the profile.\n" }
     // The YAML body can contain paths, commands and private criteria.
     // A short title is the only supported on-device semantic query.
-    let title=if raw.len()<=65536 && (raw.contains("\n") || raw.starts_with("{")) {
-        try { field(yaml_parse(raw)?,"task") } catch { Problem { .. }=>return "$header\nNo relevant project context.\n" }
-    } else { raw.trim() }
+    let title=try { pack_title(raw)? } catch { Problem { .. }=>return "$header\nNo relevant project context.\n" }
     let hit=try { index_evidence(project,title)? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return "$header\nNanoBrain unavailable. No recalled context.\n" }
     if hit.is_null() { return "$header\nNo relevant project context.\n" }
     let rows:Vec<Candidate>=[Candidate { category:"document",title:"Project evidence",summary:field(hit,"text"),ref:field(hit,"source") }]
