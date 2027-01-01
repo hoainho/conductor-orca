@@ -1,6 +1,6 @@
 namespace conductor
 
-// The installer writes v9's exact guard command as settings data. It never runs a guard.
+// The installer owns the native guard only. External hooks retain their original interpreters.
 fn guard_group(index:u64,command:str) -> str {
     let handler=Vec.new<str>()
     add_pair(mut handler,"type",q("command"))
@@ -147,8 +147,8 @@ fn guard_plan(c:Cli,updates:std.json.Value) -> Reply needs { std.sys.Fs,std.sys.
         fail Problem { message:"$store belongs to $owner, not to $stem.json; refusing to use it" }
     }
     let base=toolkit()?
-    let guard=quoted("$base/hooks/claude-code/conductor_guard.py")
-    let commands:Vec<str>=["python3 -I $guard post","python3 -I $guard pre"]
+    let guard=quoted("$base/hooks/claude-code/conductor-guard")
+    let commands:Vec<str>=["$guard post","$guard pre"]
     let known=strings(val(state,"commands"))
     for cmd in commands { known.push(cmd.clone()) }
     let changed=true

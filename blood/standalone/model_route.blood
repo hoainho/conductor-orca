@@ -19,7 +19,7 @@ fn route_question(c:Cli,task:std.json.Value,table:TableRoute) -> std.json.Value 
     if reply.code!=0 { return std.json.Value.Null }
     parsed(reply.out)
 }
-fn decide_model(c:Cli,task:std.json.Value,rules:std.json.Value,policy:std.json.Value) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem,std.sys.IoError } {
+fn decide_model(persist:bool,c:Cli,task:std.json.Value,rules:std.json.Value,policy:std.json.Value) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem,std.sys.IoError } {
     let jev=val(policy,"jev")
     if strings(val(jev,"never_decides")).contains("model_route") { fail Problem { message:"Jev never decides 'model_route' (policy jev.never_decides)" } }
     let tags=strings(val(task,"tags"))
@@ -110,7 +110,7 @@ fn decide_model(c:Cli,task:std.json.Value,rules:std.json.Value,policy:std.json.V
     }
     if table.reviewer!="" { add_pair(mut fields,"plan_reviewer",q(table.reviewer)) }
     let result=object(fields)
-    route_append(path,parsed(result),profile,item)?
+    if persist { route_append(path,parsed(result),profile,item)? }
     let code=if escalate { 4u8 } else if refused.contains("context_over_pool_limit") { 11u8 } else if !refused.is_empty() { 2u8 } else { 0u8 }
     Reply { code,out:"${indent_one(result)}\n" }
 }
@@ -126,7 +126,7 @@ fn route_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sy
         let rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
         let why=rule_error(rules)
         if why!="" { fail Problem { message:why } }
-        decide_model(c,route_task(task),rules,policy)?
+        decide_model(true,c,route_task(task),rules,policy)?
     } catch {
         Problem { message }=>Reply { code:2,err:"model-route: $message\n" },
         std.Malformed { .. }=>Reply { code:2,err:"model-route: invalid UTF-8\n" },

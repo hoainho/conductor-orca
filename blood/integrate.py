@@ -44,6 +44,7 @@ def assemble(work):
             shutil.copy2(work/"bin"/name,dst)
         else:
             os.link(dst.parent/COMMANDS[0],dst)
+    os.link(candidate/"native-bin"/COMMANDS[0],candidate/"hooks/claude-code/conductor-guard")
     for name in COMMANDS:
         (candidate/"bin"/name).write_text(LAUNCH)
     os.link(candidate/"native-bin"/COMMANDS[0],candidate/"conductor_orca/launch")

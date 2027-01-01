@@ -74,6 +74,21 @@ def main():
         # Fixture-only equivalent: name the disposable file explicitly instead of --local.
         fixture = repo / "tests/test_claude_hooks.py"
         fixture.write_text(fixture.read_text().replace('"config", "--local",', '"config", "--file", ".git/config",'))
+        if "--daily-package" in sys.argv[4:]:
+            if "--deny-host-inventory" not in sys.argv[4:] or "daily" not in pattern or pattern==".":
+                raise ValueError("Only use the isolated daily subset")
+            # Preserve every assertion. The original fixture copies only a launcher
+            # and the Python package, so include the required native executable too.
+            daily=repo/"tests/test_disk_gc_daily.py"
+            copy="        shutil.copyfile(ROOT / 'bin/disk-gc', self.toolkit / 'bin/disk-gc')"
+            text=daily.read_text()
+            assert text.count(copy)==1
+            if source!=ROOT:
+                daily.write_text(text.replace(copy,copy+"\n        (self.toolkit / 'native-bin').mkdir()\n        shutil.copy2(ROOT / 'native-bin/disk-gc',self.toolkit / 'native-bin/disk-gc')"))
+            for name,command in [("ps","echo fixture"),("lsof",r"printf 'p100\000f1\000n/dev/null\000\n'")]:
+                stub=base/"bin"/name
+                stub.write_text("#!/bin/sh\n"+command+"\n")
+                stub.chmod(0o500)
         if "--fixture-ps" in sys.argv[4:]:
             # Additional diagnostic only. Keep real lsof for synthetic open FD and cwd.
             observe = repo / "conductor_orca/disk_gc_observe.py"
@@ -90,6 +105,8 @@ def main():
             (deny network-outbound (remote ip "localhost:4318") (remote ip "localhost:6006")
                  (remote ip "localhost:3101") (remote ip "localhost:31400"))
             (deny process-exec (subpath "/Applications/Orca.app"))'''
+        if "--deny-host-inventory" in sys.argv[4:]:
+            profile+='(deny process-exec (literal "/bin/ps") (literal "/usr/bin/ps") (literal "/usr/sbin/lsof"))'
         return subprocess.call(["sandbox-exec", "-p", profile, sys.executable, "-B", "-s", "-c", RUN, shard, count, pattern, *OMIT],
                                cwd=repo, env=env, stdin=subprocess.DEVNULL)
 

@@ -1,0 +1,134 @@
+namespace conductor
+struct HookWrite { kind:str,path:str,base:str }
+fn hook_tree(root:str,all:bool) -> str needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem } {
+    let real=disk_resolve(root,0)?
+    let paths:Vec<str>=[root.clone()]
+    let seen=0u64
+    while !paths.is_empty() {
+        let path=paths[paths.len()-1].clone()
+        let _=try paths.pop()
+        try {
+            let dir=std.os.DirFd.open_dir(parent_dir(path))?
+            defer std.os.DirFd.close_quiet(move dir)
+            let st=dir.fstatat(sweep_leaf(path),std.os.AT_SYMLINK_NOFOLLOW)?
+            let kind=std.sys.stat_mode(st)&61440
+            if kind==16384 {
+                let sub=std.os.DirFd.open_dir_nofollow(path)?
+                defer std.os.DirFd.close_quiet(move sub)
+                let names=sweep_names(sub)?
+                seen+=names.len()
+                if seen>20000 { return "$root holds more than 20000 entries" }
+                for name in names { paths.push("$path/$name") }
+            } else if kind==40960 {
+                if all || !inside(disk_resolve(path,0)?,real) { return "$path is a symlink" }
+            } else if std.sys.stat_nlink(st)>1 { return "$path has several hard links" }
+        } catch { std.os.Errno { code } if code==std.os.ENOENT=>continue,std.os.Errno { code }=>return "$path cannot be read (${guard_os(code)})",_=>? }
+    }
+    ""
+}
+fn hook_join(base:str,path:str) -> str needs { std.sys.Env } {
+    if path=="~" || path.starts_with("~/") { return "${home_dir()}${after(path,1)}" }
+    if path.starts_with("/") { path.clone() } else { "$base/$path" }
+}
+fn hook_glob(path:str) -> Vec<str> needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem } {
+    if sweep_lexists(path)? { return [path.clone()] }
+    let dirs:Vec<str>=[""]
+    for part in path.split("/") {
+        if part=="" { continue }
+        let more=Vec.new<str>()
+        for dir in dirs {
+            if !matches("[*?\\[]",part) { if sweep_lexists("$dir/$part")? { more.push("$dir/$part") };continue }
+            try {
+                let fd=std.os.DirFd.open_dir(if dir=="" { "/" } else { dir.clone() })?
+                defer std.os.DirFd.close_quiet(move fd)
+                for name in sweep_names(fd)? {
+                    if name.starts_with(".") && !part.starts_with(".") { continue }
+                    if route_match(part,name) { more.push("$dir/$name") }
+                }
+            } catch { std.os.Errno { .. }=>continue,_=>? }
+        }
+        dirs=more
+    }
+    dirs
+}
+fn hook_copy(p:HookPaths,sources:Vec<str>,dest:str,cwd:str,known:bool) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.os.Libc } fails { Problem } {
+    if matches(guard_shell_expanded_re(),dest) || dest.starts_with("~+") || dest.starts_with("~-") { return "the destination $dest is expanded by the shell, so its tree cannot be checked first" }
+    if !known && !dest.starts_with("/") && !dest.starts_with("~/") && dest!="~" { return "the destination $dest is relative to a directory the hook cannot determine" }
+    let path=guard_real(cwd,dest)?
+    if kind_of(path,.Dir) {
+        let why=hook_tree(path,false)?
+        if why!="" { return why }
+    }
+    if !guard_runpath(p,path,"write") { return "" }
+    for source in sources {
+        if !known && !source.starts_with("/") && !source.starts_with("~/") && source!="~" { return "the source $source is relative to a directory the hook cannot determine" }
+        let found=hook_glob(hook_join(cwd,source))?
+        if found.is_empty() { return "the source $source cannot be checked before the command runs" }
+        for f in found { let why=hook_tree(f,true)?;if why!="" { return why } }
+    }
+    ""
+}
+fn recursive_notice(why:str,path:str) -> str {
+    finding("file_out_of_scope","scope-guard","BLOCKED (file_out_of_scope): this recursive copy or directory move could write through a link: $why. Copy the files one by one by name, or use a destination and a source without links, in a separate command.",path)
+}
+fn hook_into(args:Vec<str>) -> str needs { Codec } {
+    for i in 0..args.len() {
+        let a=args[i].clone()
+        if a=="--" { break }
+        if a.starts_with("--target-directory=") { return after(a,19) }
+        if a=="--target-directory" || matches("^-[A-Za-z]*t\\z",a) { return if i+1<args.len() { args[i+1].clone() } else { "" } }
+        if a.starts_with("-t") && a.len()>2 { return after(a,2) }
+    }
+    ""
+}
+fn hook_add(mut writes:Vec<HookWrite>,kind:str,cwd:str,paths:Vec<str>) {
+    for path in paths { writes.push(HookWrite { kind:kind.clone(),path:path.clone(),base:cwd.clone() }) }
+}
+fn hook_cp_mv(cmd:str,args:Vec<str>,cwd:str,known:bool,p:HookPaths,mut writes:Vec<HookWrite>,mut out:Vec<str>) needs { Codec,std.sys.Fs,std.sys.Env,std.os.Libc } fails { Problem } {
+    let guarded=p.error!="" || !p.patterns.is_empty()
+    let flags:Vec<str>=if cmd=="git-mv" { [] } else if cmd=="mv" { ["-t","--target-directory"] } else { ["-t","--target-directory","-m","--mode","-o","-g"] }
+    let pos=hook_pos(args,flags)
+    let into=hook_into(args)
+    let last=if pos.is_empty() { "" } else { pos[pos.len()-1].clone() }
+    let dest=if into!="" { into.clone() } else { last.clone() }
+    let sources=Vec.new<str>()
+    for i in 0..pos.len() { if (into!="" && pos[i]!=into) || (into=="" && i+1<pos.len()) { sources.push(pos[i].clone()) } }
+    if cmd=="mv" || cmd=="git-mv" {
+        if cmd=="mv" && guarded && dest!="" && (into!="" || pos.len()>1) && guard_runpath(p,guard_real(cwd,dest)?,"write") {
+            for source in sources {
+                let path=hook_join(cwd,source)
+                if kind_of(path,.Dir) && !kind_of_link(path) {
+                    let why=hook_tree(path,false)?
+                    if why!="" { out.push(recursive_notice(why,source)) }
+                }
+            }
+        }
+        if !pos.is_empty() {
+            hook_add(mut writes,"move_src",cwd,pos.slice(0,pos.len()-1))
+            hook_add(mut writes,"create",cwd,[last.clone()])
+            hook_add(mut writes,"move_dest",cwd,[last.clone()])
+        }
+        return
+    }
+    let link=cmd=="ln" || cmd=="link"
+    let recurse=false
+    for arg in args {
+        if cmd=="cp" && matches("^(?:${guard_cp_link_re()})\\z",arg) { link=true }
+        if matches("^${guard_cp_recursive_re()}\\z",arg) || (arg.len()>4 && ("--recursive".starts_with(arg) || "--archive".starts_with(arg))) { recurse=true }
+    }
+    let kind=if link { "link" } else { "create" }
+    if !pos.is_empty() && !(link && into!="") { hook_add(mut writes,kind,cwd,[last.clone()]) }
+    let expand=link && into!=""
+    if dest!="" && !link {
+        let path=guard_real(cwd,dest)?
+        expand=kind_of(path,.Dir) && guard_runpath(p,path,"write")
+        if guarded && cmd=="cp" && recurse {
+            let why=hook_copy(p,sources,dest,cwd,known)?
+            if why!="" { out.push(recursive_notice(why,dest)) }
+        }
+    }
+    if expand { for source in sources { hook_add(mut writes,kind,cwd,[std.path.join(dest,sweep_leaf(disk_rstrip(source,"/")))]) } }
+}
+fn kind_of_link(path:str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.lstat(path)?.kind==.Symlink } catch { std.sys.IoError { .. }=>false }
+}

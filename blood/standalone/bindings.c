@@ -234,3 +234,29 @@ int32_t conductor_renameatx(int32_t src,const uint8_t *old,size_t n,int32_t dst,
     if(n==0 || m==0 || old[n-1] || new[m-1] || memchr(old,0,n-1) || memchr(new,0,m-1)) return EINVAL;
     return renameatx_np(src,(const char *)old,dst,(const char *)new,flags)==0 ? 0 : errno;
 }
+int32_t conductor_captures(uint64_t handle,const uint8_t *text,size_t n,size_t at,uint64_t *indices,size_t capacity) {
+    pcre2_match_data *d=pcre2_match_data_create(capacity/2,NULL);
+    if (!d) return PCRE2_ERROR_NOMEMORY;
+    int rc=pcre2_match((void *)(uintptr_t)handle,text,n,at,0,d,NULL);
+    if (rc>0 && (size_t)rc<=capacity/2) memcpy(indices,pcre2_get_ovector_pointer(d),2*rc*sizeof(*indices));
+    pcre2_match_data_free(d);
+    return rc;
+}
+
+// Existing v9 snapshot digest format, streamed through system CommonCrypto.
+#include <CommonCrypto/CommonDigest.h>
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+uint64_t conductor_sha1_init(void) {
+    CC_SHA1_CTX *ctx=malloc(sizeof(*ctx));
+    if(ctx) CC_SHA1_Init(ctx);
+    return (uintptr_t)ctx;
+}
+void conductor_sha1_feed(uint64_t h,const uint8_t *src,size_t n) {
+    CC_SHA1_Update((void *)(uintptr_t)h,src,(CC_LONG)n);
+}
+void conductor_sha1_finish(uint64_t h,uint8_t *dst,size_t n) {
+    if(n==CC_SHA1_DIGEST_LENGTH) CC_SHA1_Final(dst,(void *)(uintptr_t)h);
+    free((void *)(uintptr_t)h);
+}
+#pragma clang diagnostic pop

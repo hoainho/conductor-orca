@@ -25,13 +25,17 @@ fn decision_audit(root:str,task:std.json.Value,profile:str,item:i64) -> Decision
     let escalated=if row.get_view("escalate_to").is_some() { route_truth(val(row,"escalate_to")) } else { route_truth(val(row,"escalate_to_nho")) }
     DecisionAudit { unreadable_tags:h.unreadable_tags,latest:row,flags:union_keys(h.flags,h.all_flags),tags:h.tags.clone(),escalated:escalated && !waiver }
 }
-fn decision_profile(name:str,repo:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs } fails { DecisionScope } {
+fn active_profile(name:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs } fails { DecisionScope } {
     if !matches("^[a-z0-9][a-z0-9_-]*\\z",name) { fail DecisionScope { message:"invalid profile name" } }
     let p=try { read_json("${policy_dir()}/profiles/$name.json")? }
         catch { Problem { .. }=>fail DecisionScope { message:"cannot read profile $name" } }
     if field(p,"status")!="active" || field(p,"company")!=name {
         fail DecisionScope { message:"profile $name is not active or has the wrong company" }
     }
+    p
+}
+fn decision_profile(name:str,repo:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs } fails { DecisionScope } {
+    let p=active_profile(name)?
     let repos=val(p,"repos")
     for i in 0..repos.len() { if field(elem(repos,i),"orca_repo")==repo { return p } }
     fail DecisionScope { message:"repo $repo is not in profile $name" }

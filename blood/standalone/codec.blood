@@ -1,6 +1,10 @@
 namespace conductor
 
 extern service Codec {
+    fn sha1_init() -> u64 = "conductor_sha1_init"
+    fn sha1_feed(handle:u64,src:[u8]) = "conductor_sha1_feed"
+    fn sha1_finish(handle:u64,mut out:[u8]) = "conductor_sha1_finish"
+    fn captures(handle:u64,text:[u8],at:u64,mut indices:[u64]) -> i32 = "conductor_captures"
     fn renameatx(src:i32,old:[u8],dst:i32,name:[u8],flags:u32) -> i32 = "conductor_renameatx"
     fn dir_start(fd:i32) -> u64 = "conductor_dir_start"
     fn dir_next(handle:u64,mut name:[u8]) -> i32 = "conductor_dir_next"

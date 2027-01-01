@@ -55,8 +55,8 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
                 c.stop = .Some(Reply { code: 0, out: help.clone() })
                 return c
             }
-            if name=="route-decision record" {
-                if key=="--item" {
+            if name=="route-decision record" || name.starts_with("dispatch") {
+                if key=="--item" || key=="--round" || key=="--running-credential" || key=="--credential-id" {
                     let n=try { std.num.parse_i64(arg.trim())? } catch {
                         std.Malformed { .. } | std.Overflow { .. }=>{
                             c.stop=.Some(diagnostic(name,usage,"argument $key: invalid int value: ${repr(arg)}"))
@@ -68,6 +68,15 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
                 if key=="--approver" && arg!="owner" && arg!="delegate" && arg!="nho" {
                     c.stop=.Some(diagnostic(name,usage,"argument $key: invalid choice: ${repr(arg)} (choose from 'nho', 'owner', 'delegate')"))
                     return c
+                }
+            }
+            if name=="dispatch handoff" || name=="dispatch claim-recover" {
+                let group:Vec<str>=if name=="dispatch handoff" { ["--rate-limited","--weekly-exhausted","--running-credential"] } else { ["--dry-run","--apply"] }
+                if group.contains(key) {
+                    for prior in group { if prior!=key && c.opts.contains(prior) {
+                        c.stop=.Some(diagnostic(name,usage,"argument $key: not allowed with argument $prior"))
+                        return c
+                    } }
                 }
             }
             if name=="quota-gate" {

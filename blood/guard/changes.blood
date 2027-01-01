@@ -1,0 +1,120 @@
+namespace conductor
+
+fn guard_hits(pattern:str,s:str) -> Vec<Vec<str>> needs { Codec } fails { Problem } {
+    let h=Codec.compile(pattern)
+    if h==0 { fail Problem { message:"invalid hook expression" } }
+    defer Codec.close_re(h)
+    let out=Vec.new<Vec<str>>()
+    let idx=Vec.filled<u64>(48,0)
+    let pos=0u64
+    while pos<s.len() {
+        let n=Codec.captures(h,s,pos,mut idx)
+        if n== -1 { break }
+        if n<=0 || idx[1]<=pos { fail Problem { message:"hook match was incomplete" } }
+        let groups=Vec.new<str>()
+        for i in 0..n.to_u64() { groups.push(if idx[2*i]==std.u64.MAX { "" } else { piece(s,idx[2*i],idx[2*i+1]) }) }
+        out.push(groups)
+        pos=idx[1]
+    }
+    out
+}
+fn guard_sub(pattern:str,s:str,replace:str) -> str needs { Codec } fails { Problem } {
+    let h=Codec.compile(pattern)
+    if h==0 { fail Problem { message:"invalid substitution" } }
+    defer Codec.close_re(h)
+    let a=0u64
+    let b=0u64
+    let pos=0u64
+    let out=""
+    while pos<s.len() {
+        let code=Codec.search(h,s,pos,mut a,mut b)
+        if code== -1 { break }
+        if code<0 || b<=pos { fail Problem { message:"incomplete substitution" } }
+        out.push(piece(s,pos,a));out.push(replace)
+        pos=b
+    }
+    out.push(after(s,pos))
+    out
+}
+fn guard_test(rel:str) -> bool needs { Codec } {
+    if rel=="" { return false }
+    for part in rel.split("/") { if guard_vendored().contains(part) { return false } }
+    matches(test_path_re(),rel) || matches(test_path_re(),"$rel/")
+}
+fn guard_skip(r:Rules,s:str) -> u64 needs { Codec } fails { Problem } {
+    let n=0u64
+    for line in without_blocks(r,s,true).lines() {
+        if has(r.comment,line) && !matches("^\\s*#\\[",line) { continue }
+        let bare=guard_sub(guard_trailing_comment_re(),guard_sub(guard_string_re(),line,"\"\"")?,"")?
+        if has(r.skip,bare) || matches(guard_extra_skip_re(),bare) { n+=1 }
+    }
+    n
+}
+fn guard_values(patterns:Vec<str>,s:str,key:str) -> Vec<f64> needs { Codec } fails { Problem } {
+    let n=Vec.new<f64>()
+    for pattern in patterns {
+        for row in guard_hits(pattern,s)? {
+            if key=="" || row[1].lower()==key {
+                n.push(try { std.num.parse_f64(row[row.len()-1])? } catch { std.Malformed { .. }=>fail Problem { message:"invalid test bound" } })
+            }
+        }
+    }
+    n
+}
+fn guard_looser(old:Vec<f64>,new:Vec<f64>,more:bool,precision:bool) -> bool {
+    let marked=Vec.filled<bool>(new.len(),false)
+    let removed=0u64
+    let before=0.0
+    for n in old {
+        let found=false
+        for i in 0..new.len() {
+            if !marked[i] && new[i]==n { marked[i]=true;found=true;break }
+        }
+        if !found {
+            if removed==0 || (more && n>before) || (!more && n<before) { before=n }
+            removed+=1
+        }
+    }
+    let added=0u64
+    let later=0.0
+    for i in 0..new.len() {
+        if marked[i] { continue }
+        let n=new[i]
+        if added==0 || (more && n>later) || (!more && n<later) { later=n }
+        added+=1
+    }
+    if removed==0 { return false }
+    if added<removed { return precision }
+    if more { later>before } else { later<before }
+}
+fn guard_change(rel:str,old:str,new:str) -> Vec<str> needs { Codec } fails { Problem } {
+    let why=Vec.new<str>()
+    let isTest=guard_test(rel)
+    if isTest {
+        let r=compile_rules()
+        defer release_rules(r)
+        let a=live_assertions(r,old)
+        let b=live_assertions(r,new)
+        if a>b { why.push("it removes or comments out ${a-b} assertion(s)") }
+        if guard_skip(r,new)?>guard_skip(r,old)? { why.push("it adds a skip/only/xfail/ignore marker") }
+        for bound in guard_bounds() {
+            let x=guard_values([bound.pattern.clone()],old,"")?
+            let y=guard_values([bound.pattern.clone()],new,"")?
+            if guard_looser(x,y,bound.larger,bound.name=="close_digits" || bound.name=="places") {
+                why.push("it loosens an asserted bound or tolerance (${bound.name})")
+                break
+            }
+        }
+    }
+    if isTest || matches(guard_config_re(),rel) {
+        let keys=Vec.new<str>()
+        for re in guard_thresholds() { for row in guard_hits(re,old)? { keys.push(row[1].lower()) } }
+        for k in unique(keys) {
+            if guard_looser(guard_values(guard_thresholds(),old,k)?,guard_values(guard_thresholds(),new,k)?,false,true) {
+                why.push("it lowers or removes the coverage/quality threshold '$k'")
+                break
+            }
+        }
+    }
+    why
+}

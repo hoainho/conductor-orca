@@ -20,6 +20,9 @@ COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-p
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
+    for file in (HERE/"guard").glob("*.blood"):
+        if file.name!="driver.blood":
+            shutil.copyfile(file,src/file.name)
     shutil.copyfile(HERE/"receipts/receipt_storage.blood",src/"receipt_storage.blood")
     for file in ("scope.blood","findings.blood","local.blood"):
         # Exports are FFI roots, not normal Blood-callable functions.
@@ -74,6 +77,8 @@ def build(archive):
         subprocess.run([compiler,*args],cwd=src,env=env,stdout=sys.stderr,check=True)
     for name in (*COMMANDS[1:],"launch"):
         os.link(out,out.with_name(name))
+    (work/"hooks/claude-code").mkdir(parents=True)
+    os.link(out,work/"hooks/claude-code/conductor-guard")
     print(work)
 
 

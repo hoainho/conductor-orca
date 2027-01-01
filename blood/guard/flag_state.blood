@@ -15,10 +15,11 @@ fn state_read(dir:std.os.DirFd,name:str) -> std.json.Value needs { std.os.Libc }
     parsed(raw)
 }
 fn state_replace(dir:std.os.DirFd,name:str,data:std.json.Value) needs { std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
-    try {
+    let _=try {
         let st=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
         if (std.sys.stat_mode(st)&61440)==40960 { fail Problem { message:"$name is a symlink" } }
-    } catch { std.os.Errno { code } if code == std.os.ENOENT =>{},_=>? }
+        true
+    } catch { std.os.Errno { code } if code == std.os.ENOENT =>false,_=>? }
     let token=piece(std.enc.hex_32(std.crypto.sha256(std.sys.Random.bytes(16)?)),0,16)
     let tmp=".state-$token.tmp"
     let fd=dir.open_at_bytes(tmp,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
