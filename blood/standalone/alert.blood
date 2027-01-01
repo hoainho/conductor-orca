@@ -183,7 +183,7 @@ fn alert_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, st
         let rules = read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
         let error = rule_error(rules)
         if error != "" { return Reply { code:2,err:"quota-alert: $error\n" } }
-        let r = reading(raw,rules)?
+        let r = reading(quota_snapshot(raw,gate_now(),""),rules)?
         if c.opts.contains("--print") { return Reply { code:0,out:"${pretty(show_reading(r),1)}\n" } }
         let now = std.time.wall_ns()/1000000000
         let raw_now = setting("QUOTA_NOW","")

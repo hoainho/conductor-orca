@@ -1,5 +1,37 @@
 namespace conductor
 
+// The old LF counter accepted 8192 terminated records and one tail.
+// Keep that maximum, independent of final LF and blank separator lines.
+fn history_limit() -> u64 { 8193 }
+fn history_cap() -> str {
+    "Ledger exceeds bounded import (16 MiB or 8193 nonblank records). The saved ledger remains intact but index coverage cannot be confirmed. Pause writes and request a larger migration. Do not truncate."
+}
+// Skip blank lines before splitting to bound allocations even on all-LF
+// inputs. The append path checks the same limits on the locked original.
+fn history_rows(raw:[u8],adding:bool) -> str fails { Problem } {
+    let count=0u64
+    let at=0u64
+    let out=std.bytes.Bytes.new()
+    while at<raw.len() {
+        let end=at
+        let blank=true
+        while end<raw.len() && raw[end]!=10 {
+            if raw[end]!=32 && raw[end]!=9 && raw[end]!=13 { blank=false }
+            end+=1
+        }
+        if !blank {
+            count+=1
+            if count>history_limit() || (adding && count==history_limit()) { fail Problem { message:history_cap() } }
+            if !adding {
+                out.push_bytes(raw[at..end])
+                out.push_bytes([10])
+            }
+        }
+        at=end+1
+    }
+    try { out.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:source_warning() } }
+}
+
 // Read only the project ledger through its pinned directory. Other managed
 // sources and installer metadata retain their independent 1 MiB limit.
 fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
@@ -9,7 +41,7 @@ fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std
     let uid=std.os.current_euid()
     upgrade_check(uid.is_some() && std.sys.stat_uid(before)==(uid ?? 0) && (mode&61440)==32768 &&
         (mode&3602)==0 && std.sys.stat_nlink(before)==1,"unsafe ledger owner, type, links or permissions; preserve the original and inspect a private backup")?
-    let cap="Ledger exceeds bounded import (16 MiB or 8192 lines). Preserve all history and request a larger migration. Do not truncate."
+    let cap=history_cap()
     upgrade_check(std.sys.stat_size(before)<=16777216,cap)?
     let f=d.open_at_bytes(n,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
     defer std.os.close_quiet(move f)
@@ -18,17 +50,14 @@ fn history_read(d:std.os.DirFd) -> str needs { std.os.Libc } fails { Problem,std
     upgrade_check(sweep_stamp_key(f.fstat()?)==stamp,busy)?
     let bytes=std.bytes.Bytes.new()
     let block=Vec.filled<u8>(65536,0)
-    let lines=0u64
     loop {
         let count=std.os.read(f,mut block)?
         if count==0 { break }
         upgrade_check(bytes.len()+count<=16777216,cap)?
-        for i in 0..count { if block[i]==10 { lines+=1 } }
-        upgrade_check(lines<=8192,cap)?
         bytes.push_bytes(block[..count])
     }
     upgrade_check(sweep_stamp_key(f.fstat()?)==stamp && sweep_stamp_key(d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?)==stamp,busy)?
-    try { bytes.to_str()? } catch { std.Malformed { .. }=>fail Problem { message:source_warning() } }
+    history_rows(bytes,false)?
 }
 
 // Ask Git for the registered worktrees once, never probe a path supplied in
@@ -63,22 +92,103 @@ fn history_plain(v:std.json.Value) -> bool needs { Codec } {
     }
     validate(v,main_ledger_schema()).is_empty()
 }
+fn history_main_manifest(raw:str,project:str) -> bool {
+    let m=parsed(raw)
+    field(m,"target")==project && field(m,"status")=="complete" &&
+        field(val(m,"toolkit"),"commit")=="844e5a0427026e605097df9c1ef7f3b1f6049fee"
+}
+
+// Check the exact generation independently of the current source set. The
+// ordinary source preflight still checks the actual event and vector keys.
+fn origin_ids(dir:std.os.DirFd,ws:str,receipt:str) -> Vec<str> needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let ids=Vec.new<str>()
+    if receipt==source_seal(ws,ids) { return ids }
+    let parts=receipt.split("\n")
+    upgrade_check(parts.len()>=4 && parts.len()<=source_parts_limit(),source_warning())?
+    for i in 3..parts.len() {
+        upgrade_check(parts[i]!="" && (i==3 || parts[i-1]<parts[i]),source_warning())?
+        ids.push(parts[i].clone())
+    }
+    let stamp=install_hash(receipt)
+    upgrade_check(receipt==source_seal(ws,ids) && sweep_present(dir,".covered-$stamp")? &&
+        upgrade_file(dir,".covered-$stamp",384)?==stamp,source_warning())?
+    ids
+}
+
+fn origin_record(alt:std.os.DirFd,project:str,archive:str,receipt:str) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let original=upgrade_file(alt,"original",384)?
+    upgrade_check(history_main_manifest(original,project),source_warning())?
+    let seal=upgrade_file(alt,"seal",384)?
+    let copy=upgrade_file(alt,"manifest.json",384)?
+    let config=upgrade_file(alt,"config.copy",384)?
+    let stamp=install_hash("$archive\n$original\n$copy\n$config\n$seal\n$receipt")
+    "$archive\n$stamp\n$receipt"
+}
+
+// Preflight an occupied slot before changing the installation. If publication
+// was interrupted before the archive rename, only the exact record can resume.
+fn origin_pending(mark:std.os.DirFd,project:str,stage:str,archive:str) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let alt=sweep_private_dir(mark,stage)?
+    defer std.os.DirFd.close_quiet(move alt)
+    if !history_main_manifest(upgrade_file(alt,"original",384)?,project) { return "" }
+    // An interrupted upgrade may need offline rollback before indexing.
+    if !sweep_present(mark,".blood-sources")? || !sweep_present(mark,".blood-index")? { return "" }
+    let record=origin_record(alt,project,archive,upgrade_file(mark,".blood-sources",384)?)?
+    if !sweep_present(mark,".blood-main-origin")? { return record }
+    if upgrade_file(mark,".blood-main-origin",384)?!=record { let _=retained_main(mark,project)? }
+    ""
+}
+
+// Publish once, after validating the switch and before retiring its alternate.
+fn retain_main(mark:std.os.DirFd,project:str,stage:str,archive:str) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+    let record=origin_pending(mark,project,stage,archive)?
+    if record=="" { return }
+    let temp=".origin-${install_hash(std.sys.Random.bytes(16)?)}"
+    upgrade_put(mark,temp,record,384)?
+    sweep_move(mark,temp,mark,".blood-main-origin")?
+}
+
+fn retained_main(mark:std.os.DirFd,project:str) -> bool needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    if !sweep_present(mark,".blood-main-origin")? { return false }
+    let record=upgrade_file(mark,".blood-main-origin",384)?
+    let fields=record.split("\n")
+    upgrade_check(fields.len()>=6 && fields[1].len()==64,source_warning())?
+    let archive=fields[0].clone()
+    upgrade_check((archive.starts_with(".blood-retired-") || archive.starts_with(".blood-rollback-")) &&
+        !archive.contains("/") && !archive.contains("\x00") && sweep_present(mark,archive)? &&
+        sweep_present(mark,".blood-index")? && sweep_present(mark,".blood-sources")?,source_warning())?
+    let alt=sweep_private_dir(mark,archive)?
+    defer std.os.DirFd.close_quiet(move alt)
+    let prior=after(record,archive.len()+fields[1].len()+2)
+    upgrade_check(record==origin_record(alt,project,archive,prior)?,source_warning())?
+    let dir=sweep_private_dir(mark,".blood-index")?
+    defer std.os.DirFd.close_quiet(move dir)
+    let ws=install_hash(project)
+    let service=parsed(upgrade_file(dir,"service",384)?)
+    upgrade_check(field(service,"workspace")==ws && num(val(service,"schema_version"))==1.0,source_warning())?
+    let confirmed=origin_ids(dir,ws,prior)?
+    let current=origin_ids(dir,ws,upgrade_file(mark,".blood-sources",384)?)?
+    for id in confirmed { upgrade_check(current.contains(id),source_warning())? }
+    true
+}
 fn history_main(mark:std.os.DirFd,project:str,active:bool) -> bool needs { std.os.Libc } fails { Problem,std.os.Errno } {
-    if !sweep_present(mark,"manifest.json")? { return false }
+    if !sweep_present(mark,"manifest.json")? { return !active && retained_main(mark,project)? }
     let current=upgrade_file(mark,"manifest.json",384)?
-    let before=current.clone()
     if sweep_present(mark,".blood-v1")? {
         let alt=sweep_private_dir(mark,".blood-v1")?
         defer std.os.DirFd.close_quiet(move alt)
-        before=upgrade_file(alt,"original",384)?
+        let before=upgrade_file(alt,"original",384)?
         if active {
             let config=upgrade_file(mark,"config.json",493)?
             if upgrade_file(alt,"seal",384)?!=install_hash("$before\n$config\n$current") { return false }
         }
-    } else if active { return false }
-    let manifest=parsed(before)
-    field(manifest,"target")==project && field(manifest,"status")=="complete" &&
-        field(val(manifest,"toolkit"),"commit")=="844e5a0427026e605097df9c1ef7f3b1f6049fee"
+        return history_main_manifest(before,project) || (!active && retained_main(mark,project)?)
+    }
+    if !active && history_main_manifest(current,project) { return true }
+    let manifest=parsed(current)
+    if active && (field(manifest,"target")!=project || field(manifest,"status")!="complete" ||
+        sweep_present(mark,".blood-removing")?) { return false }
+    retained_main(mark,project)?
 }
 fn history_project(path:str) -> str needs { Codec,std.sys.Fs } {
     let suffix="/.conductor-orca/state/orca-ledger.jsonl"
@@ -98,6 +208,8 @@ fn history_main_writer(path:str) -> bool needs { Codec,std.sys.Fs,std.os.Libc } 
     try {
         let mark=std.os.DirFd.open_dir_nofollow("$project/.conductor-orca")?
         defer std.os.DirFd.close_quiet(move mark)
-        history_main(mark,project,true)?
-    } catch { Problem { .. } | std.os.Errno { .. }=>false }
+        if !history_main(mark,project,true)? { return false }
+        let manifest=parsed(upgrade_file(mark,"manifest.json",384)?)
+        field(val(manifest,"toolkit"),"root")==toolkit()? && !manifest.get_view("next").is_some()
+    } catch { Problem { .. } | std.os.Errno { .. } | std.sys.IoError { .. }=>false }
 }

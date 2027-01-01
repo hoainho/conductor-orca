@@ -86,10 +86,16 @@ fn gate_complete(g:Gate,p:GatePool,measured:bool) -> bool {
     if p.rows.is_empty() { return false }
     if p.name=="devin" {
         for cid in g.r.active { if !g.r.weeks.contains(cid) { return false } }
-        if measured { for cid in g.r.enabled { if !g.r.weeks.contains(cid) { return false } } }
+        if measured {
+            for cid in g.r.enabled {
+                let .Some(w)=g.r.weeks.lookup(cid) else { return false }
+                if !w.live { return false }
+            }
+        }
         return true
     }
     if p.ambiguous { return false }
+    for a in p.rows { if a.denied && a.week.is_none() { return false } }
     for k in keys(g.acct) {
         if field(val(g.acct,k),"pool")!=p.name { continue }
         let found=false

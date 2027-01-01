@@ -91,7 +91,7 @@ fn merged_entries(entries:Vec<std.json.Value>) -> str {
 fn install_reply(code:u8,fields:Vec<str>) -> Reply {
     Reply { code,out:"${pretty(object(fields),2)}\n" }
 }
-fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Random } fails { Problem,std.sys.IoError,std.os.Errno } {
     let m=read_manifest(site,true)?
     let removed=Vec.new<str>()
     let kept=Vec.new<str>()
