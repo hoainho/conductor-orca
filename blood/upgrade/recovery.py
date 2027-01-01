@@ -129,12 +129,11 @@ class Recovery(Trial):
         assert self.action('install', *self.up, online=True)['verdict']=='installed'
 
     def append(self, value):
-        # Avoid a detached refresh during the exact offline boundary checks.
-        self.env['ORCA_LEDGER'] = str(self.ledger)
-        try:
-            self.call(self.mark/'bin/ledger-append', '-', data=json.dumps(value), offline=True)
-        finally:
-            del self.env['ORCA_LEDGER']
+        # Explicit project ledgers now refresh too. Keep the real writer but
+        # deny its detached worker only for these offline interruption checks.
+        # ledger_checks.py exercises the unsuppressed automatic refresh.
+        self.call(self.mark/'bin/ledger-append', '-', data=json.dumps(value), offline=True,
+                  deny='(deny process-exec (regex #"/libexec/conductor-memory$"))')
 
     def refused(self):
         before = tree(self.project)
