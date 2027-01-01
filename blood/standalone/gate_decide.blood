@@ -24,7 +24,7 @@ fn system_exhausted(g:Gate) -> bool {
         if n=="devin" { if !gate_week_spent(g,n,0.0) { return false };continue }
         let p=gate_pool(g.r,n)
         if p.rows.is_empty() { return false }
-        for a in p.rows { if a.left>1e-9 { return false } }
+        for a in p.rows { if a.week.is_none() || a.left>1e-9 { return false } }
     }
     true
 }
@@ -39,19 +39,6 @@ fn gate_req_setup(mut req:GateRequest,g:Gate) {
             if (g.r.seats.lookup(req.running) ?? "")==a.id { req.seat=a.label.clone();break }
         }
     }
-}
-fn gate_stale_for(g:Gate,s:Sweep,swept:bool,floor:f64,selected:bool) -> Vec<i64> {
-    let stale=gate_stale(g,floor)
-    if !selected || s.min.len()==0 { return stale }
-    let cfg=val(g.cfg,"devin_sweep")
-    for cid in g.r.active {
-        let .Some(w)=g.r.weeks.lookup(cid) else { continue }
-        let id=parsed(cid).as_i64() ?? 0
-        let near=w.reset>g.now && w.reset-g.now<=num(val(cfg,"hours_before_reset"))*3600.0 && (w.balance.as_f64() ?? -1.0)==0.0
-        if (if near { w.left<=s.margin+1e-9 } else { swept && w.left<=floor+1e-9 }) && !stale.contains(id) { stale.push(id) }
-    }
-    stale.sort()
-    stale
 }
 fn gate_retry_safe(g:Gate,s:Sweep,floor:f64,failed:str) -> bool {
     let .Some(seat)=g.r.seats.lookup(failed) else { return false }
@@ -91,9 +78,11 @@ fn gate_decide(mut g:Gate,input:GateRequest,grant:std.json.Value) -> GateDecisio
     if r.selected.selector=="" && !grant.is_null() && gate_week_spent(g,field(grant,"while_exhausted"),0.0) &&
         gate_complete(g,gate_pool(g.r,field(grant,"pool")),true) {
         let retry=gate_route(g,req,s,parsed(object([field(grant,"pool"),val(grant,"floor").encode()])))
-        if retry.selected.pool==field(grant,"pool") && retry.selected.selector!="" {
+        let effective=std.f64.min(floor,num(val(grant,"floor")))
+        if retry.selected.pool==field(grant,"pool") && retry.selected.selector!="" &&
+            (!retry.selected.devin || gate_stale(g,s,effective,false).is_empty()) {
             r=retry
-            if r.selected.devin { floor=std.f64.min(floor,num(val(grant,"floor"))) }
+            if r.selected.devin { floor=effective }
             proof="${val(grant,"owner_item").encode()}/${field(grant,"owner_event")}"
         }
     }
@@ -122,7 +111,7 @@ fn gate_decide(mut g:Gate,input:GateRequest,grant:std.json.Value) -> GateDecisio
         "notify_nho",std.json.encode(!g.events.is_empty()),"ts",q(fmt_ts(g.now.to_i64()))]
     if proof!="" { add_pair(mut fields,"reserve_override",q(proof)) }
     if req.stopped { add_pair(mut fields,"devin_stop",req.running) }
-    let stale=gate_stale_for(g,s,swept,floor,chosen.devin)
+    let stale=gate_stale(g,s,floor,swept)
     if !stale.is_empty() {
         add_pair(mut fields,"devin_stale_credentials",std.json.encode(stale))
         r.flags.push("devin_stale_credentials")

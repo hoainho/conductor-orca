@@ -168,6 +168,11 @@ fn reading(raw: std.json.Value, rules: std.json.Value) -> Reading fails { Proble
         if pool.rows.is_empty() { r.unknown.push(p.clone()); continue }
         let multiple = pool.rows.len() > 1 || !strings(val(val(cfg,p),"account_order")).is_empty()
         for row in pool.rows {
+            if row.denied && row.week.is_none() {
+                if required.contains(p) { r.all_low=false }
+                if !r.unknown.contains(p) { r.unknown.push(p.clone()) }
+                continue
+            }
             let key = "$p:${row.id}"
             let display = if multiple || row.label == "?" { q("$p:${row.label}") } else { q(p) }
             names.push(key.clone())
