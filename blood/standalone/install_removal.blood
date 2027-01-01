@@ -5,52 +5,75 @@ namespace conductor
 fn removal_guard(site:Installation,mark:std.os.DirFd,sub:str) needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.os.Errno } {
     let active=sweep_present(mark,".blood-v1")?
     let removing=sweep_present(mark,".blood-removing")?
-    if !active && !removing { return }
     let inspect="Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner. Do not rename markers or reinstall."
+    if !active && !removing {
+        // Older builds could retire the journal before deleting the manifest.
+        // A past archive alone cannot prove intent for this installation.
+        if sweep_present(mark,"manifest.json")? && !sweep_present(mark,"config.json")? && !sweep_present(mark,"toolkit")? {
+            let m=parsed(upgrade_file(mark,"manifest.json",384)?)
+            // A normal partial uninstall lists only the remaining conflicts.
+            let paths=Vec.new<str>()
+            for e in all_entries(m) { paths.push(field(e,"path")) }
+            upgrade_check(field(m,"status")!="complete" || !paths.contains(".conductor-orca/config.json") ||
+                !paths.contains(".conductor-orca/toolkit"),"Missing installation files without an active removal journal. $inspect")?
+        }
+        return
+    }
     upgrade_check(!(active && removing),"Conflicting migration and removal markers. $inspect")?
-    let stage=if active { ".blood-v1" } else { ".blood-removing" }
-    let id=std.sys.stat_ino(upgrade_metadata(mark,stage,16384)?)
+    if removing {
+        if sub!="uninstall" { fail Problem { message:removal_advice(site,mark) } }
+        return
+    }
+    let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-v1",16384)?)
     upgrade_check(!sweep_present(mark,".blood-retired-$id")?,"Conflicting snapshot archive. $inspect")?
     upgrade_check(sweep_present(mark,"manifest.json")? &&
         field(parsed(upgrade_file(mark,"manifest.json",384)?),"status")=="complete" &&
-        (removing || sweep_present(mark,"config.json")?),
+        sweep_present(mark,"config.json")?,
         "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. $inspect")?
-    if removing && sub!="uninstall" { fail Problem { message:removal_advice(site,mark) } }
 }
 
 // Status and the first failed unlink must agree. A marker alone does not
 // establish that the seal, checkout and remaining files still match.
 fn removal_advice(site:Installation,mark:std.os.DirFd) -> str needs { Codec,std.sys.Fs,std.os.Libc } {
     let valid=try {
-        removal_validate(site,mark,true)?
+        let _=removal_validate(site,mark,true)?
         !sweep_present(mark,".blood-v1")?
     } catch { Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>false }
-    if !valid { return "Cannot confirm removal state. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner." }
+    if !valid { return removal_conflict() }
     "An unfinished removal may have left installed commands missing. Keep writers paused and retain backups. After resolving the filesystem error, retry uninstall with the same checkout and target using bin/conductor-install uninstall --target \"$$P\"."
+}
+
+fn removal_conflict() -> str {
+    "Cannot confirm removal state. Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner."
 }
 
 // The private alternate itself is the journal. Move it without replacement
 // before the first unlink. Keep the sealed manifest until all owned leaves
-// are gone, then archive the whole alternate before deleting the manifest.
-fn removal_begin(site:Installation,mark:std.os.DirFd) -> bool needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+// are gone, then move it into the journal before archiving both together.
+fn removal_begin(site:Installation,mark:std.os.DirFd) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
     let resume=sweep_present(mark,".blood-removing")?
-    if !resume && !sweep_present(mark,".blood-v1")? { return false }
-    removal_validate(site,mark,resume)?
+    if !resume && !sweep_present(mark,".blood-v1")? { return .Null }
+    let m=try { removal_validate(site,mark,resume)? }
+        catch { Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>fail Problem { message:removal_conflict() } }
     if !resume {
         upgrade_check(install_integrity(site)?.trusted,"keep all files; inspect the original upgrade and snapshot before uninstall")?
         sweep_move(mark,".blood-v1",mark,".blood-removing")?
     }
-    true
+    m
 }
-fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) -> std.json.Value needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
     let stage=if resume { ".blood-removing" } else { ".blood-v1" }
     let alt=sweep_private_dir(mark,stage)?
     defer std.os.DirFd.close_quiet(move alt)
-    let current=upgrade_file(mark,"manifest.json",384)?
-    let m=read_manifest(site,false)?
+    // Exactly one location is valid. An archived live manifest can only
+    // authorize finishing the archive, never removal of reappeared files.
+    let moved=sweep_present(alt,"removed-manifest")?
+    upgrade_check((!moved || resume) && moved!=sweep_present(mark,"manifest.json")?,removal_conflict())?
+    let current=if moved { upgrade_file(alt,"removed-manifest",384)? } else { upgrade_file(mark,"manifest.json",384)? }
+    let m=checked_manifest(site,parse_json(current)?,false)?
     let original=upgrade_file(alt,"original",384)?
     let cfg=config_body(val(m,"inputs"))
-    let conflict="Removal conflict. Preserve all files and snapshots. Compare with a verified private backup and review with the owner."
+    let conflict=removal_conflict()
     upgrade_check(field(m,"status")=="complete" && field(val(m,"toolkit"),"root")==site.root &&
         upgrade_file(alt,"manifest.json",384)?==original && upgrade_file(alt,"config.copy",384)?==cfg &&
         upgrade_file(alt,"seal",384)?==install_hash("$original\n$cfg\n$current") && !upgrade_bin(alt)?,conflict)?
@@ -61,7 +84,7 @@ fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) needs { Cod
         upgrade_check(upgrade_file(alt,"old-$tool",384)?==legacy_wrapper(tool),conflict)?
     }
     let prior=field(val(parsed(original),"toolkit"),"root")
-    let absent=false
+    let absent=moved
     for e in all_entries(m) {
         let rel=field(e,"path")
         let path=install_path(site.target,rel)?
@@ -89,11 +112,20 @@ fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) needs { Cod
         let have=disk_entry(path)?
         upgrade_check(same_entry(have,e) && toolkit_owned(site,rel,have,m),conflict)?
     }
+    m
 }
-fn removal_retire(site:Installation) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+fn removal_retire(site:Installation) needs { Codec,std.os.Libc,std.sys.Random,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
     let mark=sweep_parent("${site.target}/.conductor-orca/manifest.json")?
     defer std.os.DirFd.close_quiet(move mark)
     let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-removing",16384)?)
     retain_main(mark,site.target,".blood-removing",".blood-retired-$id")?
+    let alt=sweep_private_dir(mark,".blood-removing")?
+    defer std.os.DirFd.close_quiet(move alt)
+    if sweep_present(mark,"manifest.json")? {
+        try { sweep_move(mark,"manifest.json",alt,"removed-manifest")? }
+        catch { Problem { message }=>fail Problem { message:"${site.target}/.conductor-orca/manifest.json: $message" }, _=>? }
+    }
+    // Only retire a complete journal with no live installation files.
+    let _=removal_validate(site,mark,true)?
     sweep_move(mark,".blood-removing",mark,".blood-retired-$id")?
 }

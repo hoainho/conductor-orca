@@ -40,6 +40,9 @@ fn read_manifest(site:Installation,removal:bool) -> std.json.Value needs { Codec
     let m=try { read_json(path)? } catch {
         Problem { message }=>fail Problem { message:"manifest unreadable ($message); inspect $path by hand" }
     }
+    checked_manifest(site,m,removal)?
+}
+fn checked_manifest(site:Installation,m:std.json.Value,removal:bool) -> std.json.Value needs { Codec,std.sys.Fs } fails { Problem } {
     let errors=validate(m,install_manifest_schema())
     if !errors.is_empty() { fail Problem { message:"manifest invalid: ${std.text.join(errors.slice(0,std.num.min<u64>(3,errors.len())),"; ")}" } }
     if install_real(field(m,"target"))!=site.target { fail Problem { message:"manifest belongs to ${field(m,"target")}, not ${site.target}" } }
@@ -48,7 +51,7 @@ fn read_manifest(site:Installation,removal:bool) -> std.json.Value needs { Codec
         if !permitted_entry(site.root,e,removal) { fail Problem { message:"manifest lists a path or link target outside what this toolkit owns: ${repr(field(e,"path"))}" } }
         let _=install_path(site.target,field(e,"path"))?
     }
-    m
+    m.clone()
 }
 fn same_entry(have:std.json.Value,want:std.json.Value) -> bool {
     if have.is_null() || field(have,"kind")!=field(want,"kind") { return false }
@@ -91,8 +94,9 @@ fn merged_entries(entries:Vec<std.json.Value>) -> str {
 fn install_reply(code:u8,fields:Vec<str>) -> Reply {
     Reply { code,out:"${pretty(object(fields),2)}\n" }
 }
-fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Random } fails { Problem,std.sys.IoError,std.os.Errno } {
-    let m=read_manifest(site,true)?
+fn remove_install(site:Installation,journal:std.json.Value) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Random } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let retire=!journal.is_null()
+    let m=if retire { journal.clone() } else { read_manifest(site,true)? }
     let removed=Vec.new<str>()
     let kept=Vec.new<str>()
     let entries=all_entries(m)
@@ -124,8 +128,7 @@ fn remove_install(site:Installation,retire:bool) -> Reply needs { Codec,std.sys.
     if retire {
         upgrade_check(!partial,"files changed during removal; preserve edits")?
         removal_retire(site)?
-    }
-    if !partial && !m.is_null() { std.sys.Fs.remove(install_path(site.target,".conductor-orca/manifest.json")?)? }
+    } else if !partial && !m.is_null() { std.sys.Fs.remove(install_path(site.target,".conductor-orca/manifest.json")?)? }
     for nested in [true,false] {
         for rel in dirs {
             if rel.contains("/")!=nested { continue }

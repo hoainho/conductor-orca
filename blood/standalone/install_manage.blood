@@ -15,11 +15,12 @@ fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.
         return upgrade_apply(site,c,mark,dry)?
     }
     if sub=="uninstall" {
-        if !kind_of(path,.Dir) { return remove_install(site,false)? }
+        if !kind_of(path,.Dir) { return remove_install(site,.Null)? }
         let mark=std.os.DirFd.open_dir_nofollow(path)?
         defer std.os.DirFd.close_quiet(move mark)
-        if !removal_begin(site,mark)? { return remove_install(site,false)? }
-        try { return remove_install(site,true)? }
+        let journal=removal_begin(site,mark)?
+        if journal.is_null() { return remove_install(site,.Null)? }
+        try { return remove_install(site,journal)? }
         catch {
             std.sys.IoError { kind,path }=>fail Problem { message:"${run_io_message(kind,path)}. ${removal_advice(site,mark)}" },
             std.os.Errno { code }=>fail Problem { message:"Removal stopped (errno $code). ${removal_advice(site,mark)}" },
