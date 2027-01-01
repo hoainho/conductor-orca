@@ -79,7 +79,7 @@ fn index_candidate(mut choice:IndexChoice,row:IndexRow,ws:str,dot:f64,filter:str
     }
     if required {
         if !row.negative || row.condition=="" || filter!="omit-${row.condition}" { return }
-    } else if row.negative!=(filter=="negative") { return }
+    } else if row.negative!=(filter=="negative") || (row.negative && row.condition!="") { return }
     // Metadata-only ledger records still count toward indexing coverage.
     if !row.mutable_record && !row.body.starts_with("Keywords v2 · ") &&
         !row.body.starts_with("Chủ đề v2 (EN) · ") { return }

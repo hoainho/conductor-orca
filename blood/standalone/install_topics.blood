@@ -69,6 +69,13 @@ fn index_domain(v:std.json.Value,mut scope:IndexIntent) -> str needs { Codec } f
     // Do not attach any term that was omitted by the privacy or size filter.
     if negated {
         let clause=index_intent(text)
+        // A truncated, ambiguous or unsupported omission is not a ban.
+        // Keep an impossible condition in memory unless the source
+        // positively establishes a prohibition or an approved omission.
+        // A literal question mark cannot be produced by index_condition.
+        if clause.focus=="" || clause.exclude!="" || !index_negative(clause.focus) {
+            scope.condition="?"
+        }
         if clause.condition!="" {
             let kept=true
             for word in clause.condition.split(" ") { if !words.contains(word) { kept=false } }
