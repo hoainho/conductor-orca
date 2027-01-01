@@ -28,13 +28,11 @@ fn gate_grant(req:GateRequest,rules:std.json.Value,now:f64,path:str,mut err:str)
         ordered.push(entry)
         while j>0 && gate_prior(ordered[j],ordered[j-1]) { ordered.swap(j,j-1); j-=1 }
     }
-    let checked=Map.new<str,str>()
     for entry in ordered {
         let item=val(entry,"owner_item").as_u64() ?? 0
         let event=field(entry,"owner_event")
         let key="$item/$event"
-        if !checked.contains(key) { checked.insert(key.clone(),owner_check(item,event)) }
-        let why=checked.lookup(key) ?? "missing"
+        let why=owner_check(entry,now)
         if why=="" { return entry.clone() }
         err.push("quota: reserve override $key ignored: $why\n")
     }
@@ -72,6 +70,7 @@ fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,raw:std.json.Val
     if !g.sets.is_object() { g.sets=parsed("{}") }
     if !g.unmeasured.is_object() { g.unmeasured=parsed("{}") }
     let grant=gate_recheck(verified,overrides,rules,t,mut err)
+    if !grant.is_null() && !measured_empty(raw,t,field(grant,"while_exhausted")) { grant=.Null }
     let reply=gate_decide(mut g,req,grant)
     let dry=c.opts.contains("--dry-run")
     if !dry { gate_write(g,path)? }
@@ -84,7 +83,7 @@ fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,raw:std.json.Val
             set_field(mut row,"status",q("in_flight"))
             set_field(mut g.notices,id,row.encode())
             gate_write(g,path)?
-            let outcome=try { send_notice(subject,field(row,"body"),mut err)? }
+            let outcome=try { send_notice(subject,field(row,"body"),true,mut err)? }
                 catch { std.sys.IoError { path,.. }=>{ err.push("quota: sender raised (result unknown): $path\n");"unknown" } }
             let status=if outcome=="delivered" { "delivered" } else if outcome=="unknown" { "unconfirmed" } else { "pending" }
             let count=(val(row,"attempts").as_u64() ?? 0)+1

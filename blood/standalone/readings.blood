@@ -15,7 +15,11 @@ fn unique_sorted(list: Vec<str>) -> Vec<str> {
     result.sort()
     result
 }
+fn access_denied(meta:std.json.Value) -> bool {
+    yes(val(meta,"limitReached")) || val(meta,"allowed").as_bool()==.Some(false)
+}
 struct Account {
+    denied:bool=false,
     name: str, id: str, identity: str, email: str, anon: bool, left: f64, used: Option<f64>,
     label: str = "", reset:Option<f64> = .None, week:Option<f64> = .None, balance:Option<f64> = .None
 }
@@ -52,7 +56,7 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
         }
         let meta = val(report,"metadata")
         let stopped = yes(val(meta,"limitReached"))
-        if weekly.is_none() && !stopped && (val(meta,"allowed").as_bool() ?? true) { continue }
+        if weekly.is_none() && !access_denied(meta) { continue }
         let email = if p == "devin" { "" } else { field(meta,"email") }
         let account = val(meta,"accountId")
         let credential = val(meta,"credentialId")
@@ -67,7 +71,7 @@ fn accounts(raw: std.json.Value, cfg: std.json.Value) -> Vec<Account> {
         }
         let id = token12("$p|$identity")
         let left = if stopped { 0.0 } else { std.f64.clamp(weekly ?? 0.0,0.0,1.0) }
-        result.push(Account { name:p.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,left,used,reset,week:weekly })
+        result.push(Account { name:p.clone(),id:id.clone(),identity:identity.clone(),email:email.clone(),anon,left,used,reset,week:weekly,denied:access_denied(meta) })
         if special is .Some(x) {
             for other in keys(cfg) {
                 if field(val(cfg,other),"bucket_of") == p {

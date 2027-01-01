@@ -91,6 +91,7 @@ fn schema_walk(v: std.json.Value, schema: std.json.Value, root: std.json.Value, 
     if v.is_array() {
         let minimum = val(schema,"minItems").as_u64() ?? 0
         if v.len() < minimum { errors.push("$path: fewer than $minimum items") }
+        if val(schema,"maxItems").as_u64() is .Some(maximum) && v.len()>maximum { errors.push("$path: more than $maximum items") }
         if val(schema,"uniqueItems").as_bool() ?? false {
             let seen = Set.new<str>()
             for i in 0..v.len() { let _ = seen.insert(elem(v,i).encode()) }

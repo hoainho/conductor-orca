@@ -62,9 +62,10 @@ fn alert_message(r: Reading, prev: std.json.Value, pacing: std.json.Value, now: 
     }
     std.text.join(lines,"\n")
 }
-fn persist(path: str, r: Reading, delivered: std.json.Value, flight: bool, now: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+fn persist(path: str, r: Reading, delivered: std.json.Value, uncertain:std.json.Value, flight: bool, now: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
     let sig = signature(r)
     let fields: Vec<str> = ["schema","2","seen",seen(r),"names",r.names.encode(),"ts",q(fmt_ts(now)),"delivered",delivered.encode()]
+    if !uncertain.is_null() { add_pair(mut fields,"unconfirmed",uncertain.encode()) }
     if flight { fields.push("in_flight"); fields.push(sig.clone()) }
     let content = pretty(compact(parsed(update_json(parsed(sig),fields))),1)
     replace_private(parent_dir(absolute(path)),path,content)?
@@ -78,7 +79,7 @@ fn first_chars(s: str, limit: u64) -> str {
 fn diagnostic_text(err: [u8], out: [u8]) -> str {
     first_chars(if err.len() != 0 { std.text.from_utf8_lossy(err).trim() } else { std.text.from_utf8_lossy(out).trim() },300)
 }
-fn send_notice(subject:str, body: str, mut err: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+fn send_notice(subject:str, body: str, legacy_exit:bool, mut err: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let dir = setting("TMPDIR","/tmp")
     let (pid,nonce) = std.sys.Fs.temp_seed("quota-notice")
     let path = std.path.join(dir,"quota-notice-$pid-$nonce.tmp")
@@ -90,12 +91,14 @@ fn send_notice(subject:str, body: str, mut err: str) -> str needs { std.sys.Fs, 
     std.sys.timeout(mut cmd,60000000000)
     let status = try {
         let result = std.sys.run_bytes(cmd,std.u64.MAX)?
-        if result.status == std.sys.Exit.Code(0) { "delivered" }
-        else {
-            err.push("quota: send to bot:BOSS failed: ${diagnostic_text(result.stderr,result.stdout)}\n")
-            let answer = parsed(std.text.from_utf8_lossy(result.stdout))
-            if val(answer,"ok").as_bool() ?? true { "unknown" } else { "rejected" }
-        }
+        let answer=try { parsed(std.text.from_utf8_slice(result.stdout)?) } catch { std.Malformed { .. }=>std.json.Value.Null }
+        let ok:Option<bool>=if unique(keys(answer)).len()==answer.len() { val(answer,"ok").as_bool() } else { .None }
+        // v9 gate notices also support an exit-only sender. Any response
+        // bytes require an affirmative envelope, even for a successful exit.
+        let silent=legacy_exit && result.stdout.len()==0 && result.stderr.len()==0
+        if result.status==std.sys.Exit.Code(0) && (silent || (ok==.Some(true) && val(answer,"error").is_null())) { "delivered" }
+        else if ok==.Some(false) { err.push("quota: send to bot:BOSS rejected\n"); "rejected" }
+        else { err.push("quota: send to bot:BOSS unconfirmed\n"); "unknown" }
     } catch {
         std.sys.IoError { kind:.NotFound, .. } => {
             err.push("quota: send to bot:BOSS could not start: [Errno 2] No such file or directory: ${repr(program)}\n")
@@ -115,28 +118,30 @@ fn alert_state(mut r: Reading, rules: std.json.Value, path: str, now: i64, send:
     if num(val(previous,"schema")) != 2.0 { previous = .Null }
     let delivered = val(previous,"delivered")
     let err = ""
+    let uncertain=val(previous,"unconfirmed")
     let flight = val(previous,"in_flight")
     if flight.is_object() && flight.len() > 0 {
         err.push("quota-alert: a previous alert was being sent when the run stopped; not resent (check bot:BOSS's inbox)\n")
-        delivered = flight
+        uncertain = flight
     }
     let pacing = val(rules,"pacing")
     merge_reading(mut r,previous,pacing)
     let sig = parsed(signature(r))
     if previous.is_null() && r.low.is_empty() && r.high.is_empty() && !r.all_low { delivered = sig.clone() }
-    if compact(sig) == compact(delivered) {
-        persist(path,r,delivered,false,now)?
+    if compact(sig) == compact(delivered) || compact(sig)==compact(uncertain) {
+        persist(path,r,delivered,uncertain,false,now)?
         return Reply { code:1, err }
     }
     let message = alert_message(r,delivered,pacing,now)
     let outcome = "delivered"
     if send {
         message.push("\nMã thông báo (idempotency): alert:${token12(compact(sig))}")
-        persist(path,r,delivered,true,now)?
-        outcome = send_notice("Cảnh báo quota",message,mut err)?
+        persist(path,r,delivered,uncertain,true,now)?
+        outcome = send_notice("Cảnh báo quota",message,false,mut err)?
     }
-    if outcome != "rejected" { delivered = sig }
-    persist(path,r,delivered,false,now)?
+    if outcome=="delivered" { delivered=sig; uncertain=.Null }
+    else if outcome=="unknown" { uncertain=sig }
+    persist(path,r,delivered,uncertain,false,now)?
     if outcome == "unknown" { err.push("quota-alert: send result unknown, not resent (check bot:BOSS's inbox)\n") }
     Reply { code: if outcome == "delivered" { 0 } else { 5 }, out:"$message\n",err }
 }

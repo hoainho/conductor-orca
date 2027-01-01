@@ -75,7 +75,7 @@ fn delegate_route(task:std.json.Value,b:std.json.Value,sel:str,rules:std.json.Va
     delegated_scope(task,rules,role,sel,audit.tags)?
 }
 fn delegate_question(item:i64,ref:str,bot:str) -> i64 needs { std.sys.Env,std.sys.Process,std.sys.Random,Codec } fails { DecisionError } {
-    let rows=decision_events(item,"",true)?
+    let rows=decision_events(item,true)?
     let latest=""
     let asked:i64=0
     for row in rows {
@@ -112,11 +112,14 @@ fn delegate_evidence(grant:std.json.Value,item:i64,approval:str,question:str,exp
     }
     let origin=std.json.Value.Null
     let reply=std.json.Value.Null
-    for row in decision_events(val(grant,"item").as_i64() ?? 0,"",true)? {
+    for row in decision_events(val(grant,"item").as_i64() ?? 0,true)? {
+        if !origin.is_null() && field(val(row,"actor"),"kind")=="owner" {
+            fail DecisionError { message:"owner acted after the delegation grant" }
+        }
         if field(row,"id")==field(grant,"event") { origin=row.clone() }
         if field(row,"id")==approval { reply=row.clone() }
     }
-    if field(origin,"kind")!="commented" || field(val(origin,"actor"),"kind")!="owner" {
+    if !owner_comment(origin) {
         fail DecisionError { message:"delegation grant is not an owner comment on the configured item" }
     }
     let text=field(val(origin,"data"),"text")

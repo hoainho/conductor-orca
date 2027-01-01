@@ -68,9 +68,9 @@ fn seat_history(file:str,now:f64) -> Map<str,SeatWeek> needs { std.sys.Fs,std.sy
     }
     weeks
 }
-struct MeterSample { seats:Map<str,str>,keys:Vec<str>,weeks:Map<str,SeatWeek>,blocked:Map<str,f64>,short:Map<str,f64> }
+struct MeterSample { denied:Set<str>,seats:Map<str,str>,keys:Vec<str>,weeks:Map<str,SeatWeek>,blocked:Map<str,f64>,short:Map<str,f64> }
 fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> MeterSample {
-    let s=MeterSample { seats:Map.new<str,str>(),keys:[],weeks:Map.new<str,SeatWeek>(),blocked:Map.new<str,f64>(),short:Map.new<str,f64>() }
+    let s=MeterSample { denied:Set.new<str>(),seats:Map.new<str,str>(),keys:[],weeks:Map.new<str,SeatWeek>(),blocked:Map.new<str,f64>(),short:Map.new<str,f64>() }
     for i in 0..src.reports.len() {
         let r=src.reports[i].clone()
         let m=val(r,"metadata")
@@ -86,6 +86,8 @@ fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> Meter
             s.seats.insert(id.clone(),key.clone())
         }
         if key=="" { continue }
+        // Permission denial is not proof that the weekly balance is spent.
+        if access_denied(m) { let _=s.denied.insert(key.clone()) }
         if !s.weeks.contains(key) && history.lookup(key) is .Some(h) { s.weeks.insert(key.clone(),h.clone()) }
         let at=num(val(r,"fetchedAt"))/1000.0
         let balance=val(m,"overageBalanceUsd")

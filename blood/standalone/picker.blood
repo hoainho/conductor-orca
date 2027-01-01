@@ -144,11 +144,9 @@ fn available(usage: std.json.Value, name: str) -> Availability {
                 if x < (item.reset ?? 1e300) { item.reset = .Some(x) }
             }
         }
-        if item.left.is_none() {
-            let meta = val(report,"metadata")
-            if yes(val(meta,"limitReached")) || !(val(meta,"allowed").as_bool() ?? true) { item.left = .Some(0.0) }
-            else if yes(val(meta,"allowed")) { item.left = .Some(1.0) }
-        }
+        let meta = val(report,"metadata")
+        if access_denied(meta) { item.left = .Some(0.0) }
+        else if item.left.is_none() && yes(val(meta,"allowed")) { item.left = .Some(1.0) }
         if item.left.is_some() && (best.left.is_none() || outranks(item,best)) { best = item }
     }
     best
@@ -174,7 +172,7 @@ fn pool_hard(all: Vec<Account>, name: str, pacing: std.json.Value, exhausted: bo
     for row in all {
         if row.name != name { continue }
         found = true
-        if row.left <= 1e-9 || row.left < floor-1e-9 { continue }
+        if row.denied || row.left <= 1e-9 || row.left < floor-1e-9 || (name=="devin" && row.left<=floor+1e-9) { continue }
         if (row.used ?? -1.0) < num(val(pacing,"window_5h_trigger"))-1e-9 { return false }
     }
     found
@@ -200,7 +198,7 @@ fn pick_error(json: bool, code: u8, message: str, detail: str) -> Reply {
 fn cap_text(n: u64) -> str { if n == 0 { "unlimited" } else { "$n" } }
 struct PickInput {
     policy:std.json.Value, profile:std.json.Value, config:std.json.Value, workers:std.json.Value, status:std.json.Value, usage:std.json.Value, state:std.json.Value, rules:std.json.Value,
-    role:str, against:str, vendor:str, chain:bool, json:bool
+    role:str, against:str, vendor:str, chain:bool, v9:bool, json:bool
 }
 fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
     let limits = val(v.policy,"limits")
@@ -208,7 +206,8 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
     let max_total = cap(limits,"max_workers_total")?
     let full = max_total > 0 && live.total >= max_total
     let capacity = "worker capacity reached: ${live.total}/$max_total total"
-    if full && !independence(v.role) { return pick_error(v.json,3,capacity,"") }
+    let escalate=v.v9 && independence(v.role)
+    if full && !escalate { return pick_error(v.json,3,capacity,"") }
     let max_provider = cap(limits,"max_workers_per_provider")?
     let raw = accounts(v.usage,val(v.rules,"pools"))
     let exhausted = proven(raw,v.state,v.rules)
@@ -238,7 +237,7 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
         else if v.vendor != "" && vendor == v.vendor { reason = "same model vendor $vendor as --against" }
         else if denied.contains(p) { reason = "provider is blocked by conductor status" }
         let quota = available(v.usage,p)
-        if reason == "" && (independence(v.role) || !at_limit) {
+        if reason == "" && (escalate || !at_limit) {
             if (quota.left ?? 1.0) <= 0.0 { reason = "provider quota is exhausted" }
             else if v.chain && pool_hard(raw,p,val(v.rules,"pacing"),exhausted) {
                 reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
@@ -263,7 +262,7 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
             return pick_error(v.json,3,if full { capacity.clone() } else { "every policy-eligible provider is at per-provider capacity" },"")
         }
         let details = std.text.join(reasons,"; ")
-        if v.vendor != "" {
+        if v.v9 && v.vendor != "" {
             let msg = "no eligible $role of another model vendor than ${v.vendor}: needs Nho's decision ($details)"
             let detail = object(["needs",q("nho_decision"),"role",q(role),"against",q(v.against),"against_vendor",q(v.vendor),
                 "exhaustion_mode",std.json.encode(yes(val(v.state,"exhaustion_mode"))),"exhaustion_proven",std.json.encode(exhausted),
@@ -333,7 +332,9 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Env, std.sys.Fs, std
         let rules = read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
         let error = rule_error(rules)
         if error != "" { fail Problem { message:error } }
-        select_model(PickInput { policy,profile,config,workers,status,usage,state,rules,role,against,vendor,chain:c.opts.contains("--chain-order"),json })?
+        let chain=c.opts.contains("--chain-order")
+        let v9=chain || setting("PICK_CONTRACT","main")=="v9"
+        select_model(PickInput { policy,profile,config,workers,status,usage,state,rules,role,against,vendor,chain,v9,json })?
     } catch {
         Problem { message } => pick_error(json,2,message,""),
         std.sys.IoError { path,.. } => pick_error(json,2,"cannot read $path","")
