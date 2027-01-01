@@ -74,10 +74,7 @@ fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std
         let _=upgrade_stat(project,".conductor-orca",16384)?
         let mark=project.open_dir_at_nofollow(".conductor-orca")?
         defer std.os.DirFd.close_quiet(move mark)
-        if sweep_present(mark,".blood-removing")? {
-            upgrade_check(sub=="uninstall" && !sweep_present(mark,".blood-v1")?,
-                "unfinished removal; retain the backups and retry uninstall with the same checkout")?
-        }
+        removal_guard(mark,sub)?
         if sweep_present(mark,"state")? {
             let _=upgrade_stat(mark,"state",16384)?
             let state=mark.open_dir_at_nofollow("state")?

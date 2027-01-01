@@ -1,5 +1,24 @@
 namespace conductor
 
+// Old removals left .blood-v1 behind without recording intent. An atomic
+// migration never removes the live config or leaves a pending manifest.
+fn removal_guard(mark:std.os.DirFd,sub:str) needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let active=sweep_present(mark,".blood-v1")?
+    let removing=sweep_present(mark,".blood-removing")?
+    if !active && !removing { return }
+    let inspect="Stop writers. Preserve all files and snapshots. Compare with a verified private backup and review with the owner before retrying."
+    upgrade_check(!(active && removing),"Conflicting migration and removal markers. $inspect")?
+    let stage=if active { ".blood-v1" } else { ".blood-removing" }
+    let id=std.sys.stat_ino(upgrade_metadata(mark,stage,16384)?)
+    upgrade_check(!sweep_present(mark,".blood-retired-$id")?,"Conflicting snapshot archive. $inspect")?
+    upgrade_check(sweep_present(mark,"manifest.json")? &&
+        field(parsed(upgrade_file(mark,"manifest.json",384)?),"status")=="complete" &&
+        (removing || sweep_present(mark,"config.json")?),
+        "Ambiguous snapshot with missing or incomplete installation metadata. Do not infer removal intent. $inspect")?
+    upgrade_check(!removing || sub=="uninstall",
+        "unfinished removal; retain the backups and retry uninstall with the same checkout")?
+}
+
 // The private alternate itself is the journal. Move it without replacement
 // before the first unlink. Keep the sealed manifest until all owned leaves
 // are gone, then archive the whole alternate before deleting the manifest.

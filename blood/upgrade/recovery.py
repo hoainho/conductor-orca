@@ -222,6 +222,44 @@ class Recovery(Trial):
             path.write_bytes(original)
         self.rollback(pin)
 
+    def ambiguous(self, pin):
+        self.setup_project(pin, 'ambiguous removal', rules=False)
+        self.append(row(14))
+        saved = tree(self.project)
+        fx = pin/'tests/fixtures'
+        fresh = ['--policy-dir', fx/'policy', '--omp-config', fx/'omp.yml']
+
+        def blocked():
+            before = tree(self.project)
+            cases = [('uninstall', [])] + [(op, args) for op in ('plan', 'install')
+                                           for args in (fresh, self.up, self.undo)]
+            for op, args in cases:
+                result = self.action(op, *args, online=args is fresh, code=2)
+                assert result['verdict'] == 'refused' and 'verified private backup' in result['error']
+                assert tree(self.project) == before
+
+        # Before journaling, config was unlinked first. Its absence, a missing
+        # manifest, or a later pending manifest cannot authorize a fresh install.
+        config, manifest = self.mark/'config.json', self.mark/'manifest.json'
+        config.rename(self.tmp/'saved-config')
+        blocked()
+        manifest.rename(self.tmp/'saved-manifest')
+        blocked()
+        (self.tmp/'saved-config').rename(config)
+        pending = json.loads((self.tmp/'saved-manifest').read_bytes())
+        pending['status'] = 'pending'
+        manifest.write_text(json.dumps(pending))
+        blocked()
+        manifest.unlink()
+        (self.tmp/'saved-manifest').rename(manifest)
+        alt = self.mark/'.blood-v1'
+        for conflict in (self.mark/'.blood-removing', self.mark/f'.blood-retired-{alt.stat().st_ino}'):
+            conflict.mkdir()
+            blocked()
+            conflict.rmdir()
+        assert tree(self.project) == saved
+        self.rollback(pin)
+
     def removal(self, pin):
         self.setup_project(pin, 'interrupted removal')
         alt = self.mark/'.blood-v1'
@@ -310,3 +348,5 @@ if __name__ == '__main__':
             print(pin.name, 'switch retry passed', flush=True)
             t.removal(pin)
             print(pin.name, 'removal retry passed', flush=True)
+            t.ambiguous(pin)
+            print(pin.name, 'ambiguous removal refused without changes', flush=True)
