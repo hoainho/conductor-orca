@@ -80,6 +80,12 @@ For more than eight records recall ranks local scoped vectors, then checks only 
 "$OLD/bin/conductor-install" verify --target "$P"
 ```
 
+Require rollback exit 0 before returning control to Python. A successful rollback verifies the restored Python files and archives the complementary Blood files under the reported `.blood-rollback-…` path. A repeated rollback validates that archive and can return `unchanged`. If archival was interrupted, keep both checkouts and all files in place, repeat the read-only rollback plan and complete the same rollback before using Python uninstall. Never remove an active alternate manually.
+
+After successful rollback and historical verification, use the original Python checkout for any approved uninstall. After successful Blood or Python uninstall, keep the private state and archives. For a new Blood installation at a different package location use the fresh plan and install commands with the same project and service, then check full status and verify. To migrate a newly installed supported Python pin, verify it and use its own recorded checkout with `--upgrade-from`. Never substitute another package during an active switch.
+
+Keep `.blood-main-origin`, the archive it references, `.blood-sources` and the entire `.blood-index` together in every backup. On a project migrated from the supported main pin, this evidence preserves ordinary main ledger compatibility across removal and fresh Blood installation. A later v9 migration can read retained main history while its writer enforces v9 rules. An empty verified main history may receive its first record after reinstall. Missing or inconsistent proof cannot grant that compatibility. Stop on a conflict and compare with the verified backup.
+
 If restoring from backup, first preserve the current project, metadata and post-upgrade ledger in a separate verified private copy. Rehearse restoration in isolation. Compare history and reconcile new rows with the project owner before any switch. Stop on conflicts. The installer has no destructive data restore command.
 
 For deliberate uninstall use the active checkout's `bin/conductor-install uninstall --target "$P"`. Project state, private memory and backup directories remain. Never commit or upload these files.

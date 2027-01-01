@@ -56,6 +56,7 @@ fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) needs { Cod
         upgrade_file(alt,"seal",384)?==install_hash("$original\n$cfg\n$current") && !upgrade_bin(alt)?,conflict)?
     let id=std.sys.stat_ino(upgrade_metadata(mark,stage,16384)?)
     upgrade_check(!sweep_present(mark,".blood-retired-$id")?,conflict)?
+    let _=origin_pending(mark,site.target,stage,".blood-retired-$id")?
     for tool in installed_tools() {
         upgrade_check(upgrade_file(alt,"old-$tool",384)?==legacy_wrapper(tool),conflict)?
     }
@@ -89,9 +90,10 @@ fn removal_validate(site:Installation,mark:std.os.DirFd,resume:bool) needs { Cod
         upgrade_check(same_entry(have,e) && toolkit_owned(site,rel,have,m),conflict)?
     }
 }
-fn removal_retire(site:Installation) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+fn removal_retire(site:Installation) needs { Codec,std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
     let mark=sweep_parent("${site.target}/.conductor-orca/manifest.json")?
     defer std.os.DirFd.close_quiet(move mark)
     let id=std.sys.stat_ino(upgrade_metadata(mark,".blood-removing",16384)?)
+    retain_main(mark,site.target,".blood-removing",".blood-retired-$id")?
     sweep_move(mark,".blood-removing",mark,".blood-retired-$id")?
 }
